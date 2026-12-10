@@ -6,31 +6,59 @@ This is the one current handover. Replace the **Current state** section at each 
 
 | Item | Value |
 |---|---|
-| Active phase | Documentation import (owner's "Phase 0") and its technical pattern review are complete and awaiting owner review. The owner's latest request called this work "Phase 00", which is also the pack's name for local foundation and CI (decision 1 below). No implementation phase has started. |
-| Branch and commits | `main`, no commits yet. The import is uncommitted in the working tree. Remote `origin` is `github.com/hadibayern8-eng/tornaki`. |
-| Product baseline | [business-flow.md](../product/business-flow.md), revision (4), SHA-256 recorded in [baseline.md](../product/baseline.md) |
-| Last verified milestone | Documentation import: every supplied file mapped, local links checked, baseline hash matched. Technical pattern review: all 14 patterns mapped to an authoritative home, with links and anchors checked. See the [import report](import-report.md#technical-pattern-review--december-10-2026). |
+| Active phase | **Phase 0 · Documentation and planning: closed.** No implementation phase has started. Implementation phase 00 waits for the owner's explicit authorization. |
+| Phase naming | *Phase 0* is documentation and planning. *Implementation phase 00* is local foundation and CI, and phases 01 to 08 follow the roadmap. The owner set this on December 10, 2026. Brief filenames and numbers are unchanged. |
+| Branch and commits | `main` tracks `origin/main` at `github.com/hadibayern8-eng/tornaki`. History: `562ab9b` (import), `1774c97` (landing design note, added from ChatGPT), then the Phase 0 closure commit. The commit message records the closure SHA. |
+| Product baseline | [business-flow.md](../product/business-flow.md), revision (4), SHA-256 recorded in [baseline.md](../product/baseline.md). Unchanged in Phase 0 closure. |
+| Last verified milestone | Phase 0 closure checks (below). |
 | Running services, migrations, credentials | None. No application code, dependencies, cloud resources or provider accounts exist. |
-| Next concrete task | Owner reviews [docs/README.md](../README.md) and the [import report](import-report.md), answers the decisions below, and commits the import. Then start [phase 00 · Local foundation and CI](phases/00-foundation.md) with `/tornaki-phase 00`. First file to open: [phases/00-foundation.md](phases/00-foundation.md). |
+| Next concrete task | The owner answers decisions 1 to 4 below and authorizes implementation phase 00. Then run `/tornaki-phase 00`. First file to open: [phases/00-foundation.md](phases/00-foundation.md). |
 
 ### Outstanding decisions for the owner
 
-Business rules default to the business flow until these are answered. Details and sources are in the [import report](import-report.md#conflicts-and-resolutions).
+Business rules default to the business flow until these are answered. Each recommendation below **awaits owner confirmation**. None is recorded as approved. Sources are in the [import report](import-report.md#conflicts-and-resolutions).
 
-1. **Phase naming.** Confirm that the pack's phase 00 (local foundation and CI) is the first implementation phase and that the documentation import stays a separate pre-phase.
-2. **Colors status.** [colors.md](../ux/colors.md) calls itself a proposed baseline. Confirm its palette is approved for implementation.
-3. **French.** [colors.md](../ux/colors.md) mentions French. The business flow approves only Arabic and English. Confirm whether French is in scope, and when.
-4. **Cashier permission wording.** Confirm that cashiers may select Confirm paid, void their own sale before settlement and verify reward short codes. The business flow's checkout sections allow this; its permissions section is narrower. See [roles and permissions](../product/roles-permissions.md).
-5. **Accepted business-verification papers.** The business flow says the exact official papers accepted remain open. Needed before [phase 02](phases/02-retail.md).
-6. **Uncertain automatic renewal (P1).** The question: when an automatic renewal charge at the paid-through date times out and the gateway cannot yet confirm whether it was charged, does the retailer keep plan benefits, or are they frozen as for a failed payment? How long may that state last before finance must resolve it? If the charge is later confirmed, does the term start on the original renewal date or on the confirmation date? The business flow defines only the failed case (*Subscription experience*). Meanwhile no second charge is attempted ([billing](../product/billing.md#payment-callbacks-duplicates-and-timeouts)). Needed before [phase 02](phases/02-retail.md) ships automatic renewal.
+1. **Colors.** Recommendation: keep the documented palette in [colors.md](../ux/colors.md). It still calls itself a proposed baseline. Needed before the first screens are built (phase 00 shells can use the tokens provisionally).
+2. **Languages.** Recommendation: English and Arabic at launch, French deferred. This matches the business flow; [colors.md](../ux/colors.md) mentions French. Needed before phase 01, which builds the English and Arabic login screens.
+3. **Cashier permissions.** Recommendation: follow the detailed checkout workflow. Cashiers may select Confirm paid, void their own sale before settlement and verify reward short codes. The permissions section of the business flow is narrower. See [roles and permissions](../product/roles-permissions.md). Needed before [phase 01](phases/01-identity.md), which builds role guards. Checkout in [phase 04](phases/04-checkout.md) exercises it.
+4. **Business-verification papers.** Recommendation: decide the accepted official papers before [phase 02](phases/02-retail.md). The business flow leaves this open.
+5. **Uncertain automatic renewal (P1).** No decision has been made. A [proposal](../product/proposals/uncertain-renewal-payment.md) covers entitlements while pending, the maximum period, late confirmation, duplicate-charge prevention, notifications, and finance escalation and audit. It separates approved rules from proposed ones. Needed before phase 02 ships automatic renewal.
+6. **Landing page.** The [visual direction](../landing/design.md) is exploratory. Upload `docs/landing/landing-concept.png`, and approve the direction and copy before the landing page is built in phase 02.
 
 ### Technical choices to settle by ADR during implementation
 
-These choices are not owner decisions. They are recorded in [the technology register](../decisions/0001-technology-baseline.md#unresolved): IaC tool, PostgreSQL connection pooling and connection budget, PostgreSQL row-level security, geospatial extension availability, runtime provider circuit breaker, abuse rate-limit thresholds, idempotency replay retention, edge caching of public discovery, mobile release toolchain, and test tool versions.
+These are not owner decisions. Each is decided in its own record when its phase starts. Details are in [the technology register](../decisions/0001-technology-baseline.md#unresolved).
+
+| Choice | Phase |
+|---|---|
+| ORM or query library, package manager, library and test-tool versions | 00 |
+| PostgreSQL connection pooling and connection budget | 00 or 07 |
+| PostgreSQL row-level security; runtime provider circuit breaker; sign-in and send rate-limit thresholds | 01 |
+| Geospatial extension (for example PostGIS) | 02 or 06 |
+| Idempotency replay retention; claim rate-limit thresholds | 04 |
+| Edge caching of public discovery | 06 |
+| IaC tool; help-desk and status-page vendors; mobile release toolchain | 07 (the toolchain must be chosen before the first store release) |
+
+The Launch, Growth and Scale architecture is unchanged. Kubernetes, sharding and custom consistent hashing remain deferred.
 
 ### Blockers
 
-None for phase 00, which needs no cloud account, credential or production retailer. Later phases depend on the external gates listed in [status](status.md#external-qualification).
+None for implementation phase 00, which needs no cloud account, credential or production retailer. Phase 02 depends on decisions 4 and 5. Later phases depend on the external gates in [status](status.md#external-qualification).
+
+### Phase 0 closure checks
+
+Run December 10, 2026. Documentation and Git only. No application tests were run because there is no code.
+
+| Check | Result |
+|---|---|
+| Git reconciliation | `git fetch`: local `main` and `origin/main` were both at `1774c97`, with no divergence. The ChatGPT landing note was already in local history. Nothing was reset, rebased or force-pushed. |
+| Root files | `README.md`, `CLAUDE.md`, `.gitignore` and `.gitattributes` were untracked. They are added in the closure commit. The six project skills in `.claude/skills/` were already tracked. |
+| Git exclusions | The supplied ZIP and two original source files are ignored. Added: mobile signing keys, `.claude/settings.local.json` and generated output. A pattern search for keys and tokens found no secrets. |
+| Relative links and anchors | Every relative Markdown link and anchor resolves. Checked with a local script. |
+| Source-of-truth hierarchy | Every derived contract carries an authority line. The landing note and the renewal proposal defer to the business flow. The business flow is unchanged. |
+| Phase numbering | Briefs 00 to 08, the status table and the index agree. *Phase 0* refers only to documentation. |
+| Roadmap and technology | No technology was promoted. PostGIS is a candidate with a fallback. IaC, ORM, pooling, row-level security, the toolchain and circuit breakers stay unresolved, each with a phase. |
+| Landing note | Its color values match [colors.md](../ux/colors.md). It forbids invented prices and claims, and it keeps pilot features out of launch copy. The concept image is not in the repository. |
 
 ## Session-end checklist
 

@@ -64,7 +64,7 @@ Business behavior follows the approved business flow. "Owner" means the item is 
 
 | ID | Conflict | Sources | Resolution |
 |---|---|---|---|
-| C1 | **Phase naming.** The owner's "Phase 0" is the documentation import; the pack's phase 00 is local foundation and CI. | Owner's request; `phases/00-foundation.md` | Kept the pack numbering; the import is recorded as a pre-phase in [status](status.md). **Owner to confirm.** |
+| C1 | **Phase naming.** The owner's "Phase 0" is the documentation import; the pack's phase 00 is local foundation and CI. | Owner's request; `phases/00-foundation.md` | Kept the pack numbering; the import is recorded as a pre-phase in [status](status.md). **Confirmed by the owner, December 10, 2026:** Phase 0 is documentation and planning, and implementation phase 00 is local foundation and CI. |
 | C2 | **Languages.** Colors lists English, Arabic and French; the business flow and `ux-ui.md` commit to Arabic and English. | `Tornaki_Colors.md` §intro; business flow *How are shoppers supported?* | Arabic and English only. **Owner to confirm French.** |
 | C3 | **Colors status.** The owner names colors.md as the source of truth; the file calls itself a "Proposed baseline for review". | Owner's request; `Tornaki_Colors.md` header | It is the authoritative home. **Owner to confirm the values are approved.** |
 | C4 | **Cashier scope.** The permissions section limits cashiers to issuing purchase and collection QRs; the checkout sections let them Confirm paid, void before settlement and verify reward codes. | Business flow *Retailer permissions and cashier invitations* vs *Promotional sale settlement* and *Completion, collection, and history*; pack `security.md` | Followed the specific checkout rules in [roles-permissions.md](../product/roles-permissions.md). **Owner to confirm the wording.** |
@@ -80,7 +80,7 @@ Business behavior follows the approved business flow. "Owner" means the item is 
 
 | Area | Covered by | Gaps |
 |---|---|---|
-| Public landing page | Business flow *Retailer account and subscription* and *Launch scope*; [screens](../ux/screens.md) (Public web); [colors](../ux/colors.md) §3; [ui-patterns](../ux/ui-patterns.md) §2 | No landing copy, SEO or information architecture beyond the screen list |
+| Public landing page | Business flow *Retailer account and subscription* and *Launch scope*; [screens](../ux/screens.md) (Public web); [colors](../ux/colors.md) §3; [ui-patterns](../ux/ui-patterns.md) §2 | Exploratory visual direction added later in [landing/design.md](../landing/design.md), not approved for implementation. No approved landing copy, SEO or information architecture beyond the screen list. |
 | Authenticated retailer portal | Business flow subscription, permissions and program sections; screens (Retailer); colors §6; ui-patterns §1, §4 | Spacing and typography tokens |
 | iOS and Android customer app | Business flow signup, collection and history; screens; colors §4; [architecture](../architecture/overview.md) | Storefront and country list not yet published; release toolchain unresolved |
 | Cashier QR workflow | Business flow *Cashier checkout*; [checkout rules](../product/checkout-rules.md); screens; colors §5 | — |

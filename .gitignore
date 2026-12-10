@@ -1,0 +1,31 @@
+# Supplied source materials: kept locally, imported into docs/
+*.zip
+/Tornaki_Colors.md
+/Tornaki_UI_Pattern_Recommendations.md
+
+# Secrets and local environment
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.mobileprovision
+.claude/settings.local.json
+
+# Generated output
+node_modules/
+dist/
+build/
+.next/
+out/
+coverage/
+.expo/
+*.log
+
+# OS and editor files
+.DS_Store
+Thumbs.db

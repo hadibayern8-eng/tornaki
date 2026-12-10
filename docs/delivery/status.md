@@ -10,16 +10,19 @@ This file tracks three things separately:
 
 An approved requirement can still be unimplemented. Never mark anything verified from code review alone. Record evidence paths or commands in the Evidence column.
 
-## Documentation import
+## Phase 0 · Documentation and planning
 
 | Step | State | Evidence |
 |---|---|---|
-| Import supplied materials into `docs/` | Done; awaiting owner review and first commit | [Import report](import-report.md) |
+| Import supplied materials into `docs/` | Done; committed | [Import report](import-report.md); commit `562ab9b` |
 | Technical pattern review (14 patterns) | Done; documentation only. Scenarios QR-04, BILL-04, PRV-01, OPS-02 and DB-01 are approved but not implemented or verified. | [Import report: pattern review](import-report.md#technical-pattern-review--december-10-2026) |
+| Landing page visual direction | Recorded as exploratory. Not approved for implementation. Concept image `docs/landing/landing-concept.png` not uploaded yet. | [landing/design.md](../landing/design.md); commit `1774c97` |
+| Uncertain renewal payment proposal | Drafted. Awaiting the owner; not approved. | [Proposal](../product/proposals/uncertain-renewal-payment.md) |
+| Phase 0 closure: Git sync and documentation checks | Done | [Handover](handover.md#phase-0-closure-checks) |
 
 ## Implementation phases
 
-Phase numbering follows the supplied pack. The documentation import above is the owner's "Phase 0" and is not the same as phase 00 below.
+*Phase 0* is documentation and planning. *Implementation phase 00* is local foundation and CI. The owner set this naming on December 10, 2026. The phase numbers and brief filenames below are unchanged.
 
 | Phase | Brief | Implemented | Verified | Evidence |
 |---|---|---|---|---|

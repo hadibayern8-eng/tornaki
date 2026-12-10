@@ -88,7 +88,7 @@ Decide each of these with its own decision record when the phase that needs it s
 | Idempotency replay-record retention | Not in the active text. Must cover at least the 24-hour claim window and shift-close reconciliation ([data and API](../architecture/data-api.md#idempotent-retries-and-receipts)). | Phase 04 |
 | Abuse rate-limit thresholds | Active text names the limited routes (sign-in, verification sends, claim and redemption attempts) but not the values ([overview](../architecture/overview.md#rate-limits)) | Phase 01 (sign-in, sends), phase 04 (claims) |
 | Edge caching of public discovery responses | Active text forbids caching authenticated traffic and claims but is silent on public discovery reads ([overview](../architecture/overview.md#edge-caching-and-load-balancing)) | Phase 06 |
-| Mobile release toolchain and over-the-air updates | Active text: validate before selecting. The appendix suggested EAS Update. | Before the first store release |
+| Mobile release toolchain and over-the-air updates | Active text: validate before selecting. The appendix suggested EAS Update. | Before the first store release: phase 07 at the latest, because phase 08 starts with release candidates |
 | ORM or query library, package manager, library versions | Not specified | Phase 00 |
 | Help-desk and status-page vendors | Budgeted as free plans; no vendor named | Phase 07 |
 
