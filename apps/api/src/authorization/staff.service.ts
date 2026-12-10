@@ -1,0 +1,170 @@
+import { HttpStatus } from '@nestjs/common';
+import type { Kysely } from 'kysely';
+import type { Database } from '@tornaki/db';
+import type { AssignmentListResponse, StaffContextResponse } from '@tornaki/contracts';
+import type { Clock } from '@tornaki/platform';
+import { writeAudit } from '../audit.js';
+import type { Principal, SessionService } from '../auth/session.service.js';
+import { ApiError, forbidden } from '../errors.js';
+import type { AuthorizationService, ShopAccess } from './authorization.service.js';
+
+/**
+ * Staff assignments and shifts. Granting assignments arrives with invitations in phase 02;
+ * phase 01 reads and revokes them. Revocation takes effect on the next request from every
+ * device, because every staff request re-reads the active assignment.
+ */
+export class StaffService {
+  constructor(
+    private readonly db: Kysely<Database>,
+    private readonly clock: Clock,
+    private readonly authz: AuthorizationService,
+    private readonly sessions: SessionService,
+  ) {}
+
+  /** Select the shop at the start of a shift (business flow, Cashier checkout). */
+  async startShift(principal: Principal, shopId: string): Promise<StaffContextResponse> {
+    const access = await this.authz.requireShop(principal, shopId, 'shift.start');
+    await this.sessions.setActiveShop(principal.sessionId, access.retailer.id, access.shop.id);
+    await writeAudit(this.db, this.clock, {
+      action: 'shift.started',
+      actorUserId: principal.userId,
+      retailerId: access.retailer.id,
+      shopId: access.shop.id,
+      details: { sessionId: principal.sessionId },
+    });
+    return this.#context(access, principal);
+  }
+
+  async staffContext(principal: Principal, shopId: string): Promise<StaffContextResponse> {
+    const access = await this.authz.shopAccess(principal.userId, shopId);
+    if (!access || access.grants.length === 0) throw forbidden();
+    return this.#context(access, principal);
+  }
+
+  async listForShop(principal: Principal, shopId: string): Promise<AssignmentListResponse> {
+    const access = await this.authz.requireShop(principal, shopId, 'shop.assignments.read');
+    return this.#list(access.retailer.id, shopId);
+  }
+
+  async listForRetailer(principal: Principal, retailerId: string): Promise<AssignmentListResponse> {
+    const retailer = await this.authz.requireRetailer(principal, retailerId, 'retailer.assignments.read');
+    return this.#list(retailer.id, null);
+  }
+
+  /**
+   * Revoke a manager or cashier assignment. The owner role is not revoked here: ownership
+   * transfer has its own audited procedure (business flow: "Who can take over a retailer?").
+   */
+  async revoke(
+    principal: Principal,
+    retailerId: string,
+    assignmentId: string,
+    reason: string,
+  ): Promise<{ id: string; status: 'revoked'; revokedAt: string }> {
+    const retailer = await this.authz.requireRetailer(principal, retailerId, 'assignment.revoke');
+    return this.db.transaction().execute(async (trx) => {
+      const assignment = await trx
+        .selectFrom('role_assignments')
+        .select(['id', 'user_id', 'role', 'shop_id', 'status', 'revoked_at'])
+        .where('id', '=', assignmentId)
+        .where('retailer_id', '=', retailer.id)
+        .forUpdate()
+        .executeTakeFirst();
+      if (!assignment) {
+        throw new ApiError(
+          HttpStatus.NOT_FOUND,
+          'assignment_not_found',
+          'No such assignment at this retailer',
+        );
+      }
+      if (assignment.role === 'owner') {
+        throw new ApiError(
+          HttpStatus.CONFLICT,
+          'owner_transfer_required',
+          'The owner role changes only through the ownership transfer procedure',
+        );
+      }
+      if (assignment.status === 'revoked' && assignment.revoked_at) {
+        return {
+          id: assignment.id,
+          status: 'revoked' as const,
+          revokedAt: assignment.revoked_at.toISOString(),
+        };
+      }
+      const now = this.clock.now();
+      await trx
+        .updateTable('role_assignments')
+        .set({ status: 'revoked', revoked_at: now, revoked_by: principal.userId, revoke_reason: reason })
+        .where('id', '=', assignment.id)
+        .execute();
+      if (assignment.shop_id) {
+        // Sessions that had selected this shop lose it on every device.
+        await trx
+          .updateTable('sessions')
+          .set({ active_retailer_id: null, active_shop_id: null })
+          .where('user_id', '=', assignment.user_id)
+          .where('active_shop_id', '=', assignment.shop_id)
+          .execute();
+      }
+      await writeAudit(trx, this.clock, {
+        action: 'assignment.revoked',
+        actorUserId: principal.userId,
+        subjectUserId: assignment.user_id,
+        retailerId: retailer.id,
+        shopId: assignment.shop_id,
+        details: { assignmentId: assignment.id, role: assignment.role },
+      });
+      return { id: assignment.id, status: 'revoked' as const, revokedAt: now.toISOString() };
+    });
+  }
+
+  #context(access: ShopAccess, principal: Principal): StaffContextResponse {
+    return {
+      retailer: access.retailer,
+      shop: access.shop,
+      role: access.shopRole,
+      isOwner: access.isOwner,
+      capabilities: this.authz.usable(access, principal),
+    };
+  }
+
+  async #list(retailerId: string, shopId: string | null): Promise<AssignmentListResponse> {
+    let query = this.db
+      .selectFrom('role_assignments as a')
+      .innerJoin('retailers as r', 'r.id', 'a.retailer_id')
+      .innerJoin('users as u', 'u.id', 'a.user_id')
+      .leftJoin('shops as s', (join) =>
+        join.onRef('s.id', '=', 'a.shop_id').onRef('s.retailer_id', '=', 'a.retailer_id'),
+      )
+      .select([
+        'a.id',
+        'a.role',
+        'a.status',
+        'a.granted_at',
+        'a.revoked_at',
+        'r.id as retailer_id',
+        'r.legal_name',
+        's.id as shop_id',
+        's.name as shop_name',
+        'u.id as user_id',
+        'u.display_name',
+      ])
+      .where('a.retailer_id', '=', retailerId)
+      .orderBy('a.granted_at')
+      .orderBy('a.id');
+    if (shopId) query = query.where('a.shop_id', '=', shopId);
+    const rows = await query.execute();
+    return {
+      assignments: rows.map((row) => ({
+        id: row.id,
+        role: row.role,
+        status: row.status,
+        retailer: { id: row.retailer_id, name: row.legal_name },
+        shop: row.shop_id && row.shop_name ? { id: row.shop_id, name: row.shop_name } : null,
+        user: { id: row.user_id, displayName: row.display_name },
+        grantedAt: row.granted_at.toISOString(),
+        revokedAt: row.revoked_at ? row.revoked_at.toISOString() : null,
+      })),
+    };
+  }
+}

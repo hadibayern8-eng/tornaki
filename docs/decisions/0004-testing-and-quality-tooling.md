@@ -24,12 +24,16 @@
 | Type checks | `tsc -b` for the server and packages, plus the test sources and the web and mobile projects | Phase 00 | `pnpm typecheck` |
 | Dependency scanning | `pnpm audit --prod`, failing on high or critical | Phase 00 (CI) | CI job `security` |
 | Secret scanning | gitleaks 8.30.1 over the full Git history, with reviewed false positives in `.gitleaks.toml` | Phase 00 (CI) | CI job `security` |
-| Web journeys | Playwright | Phase 02, with the first web journey | — |
-| React Native component tests | React Native Testing Library | Phase 01, with the first interactive screen | — |
+| Web journeys | Playwright 1.65 (Chromium; desktop and narrow-mobile viewports) against the built static export and the built API | Phase 01, with the first web journey (the sign-in screens). Planned for phase 02; it moved earlier because the first web journey did. | `pnpm test:e2e` |
+| React Native component tests | React Native Testing Library | Phase 04, with Maestro and the cashier screens. Planned for phase 01; see the note below. | — |
 | Mobile flows | Maestro | Phase 04, with the cashier and scan flows | — |
 | Load | k6 | Phase 07, for the baseline load exercise | — |
 
 Integration tests fail, rather than skip, when `TEST_DATABASE_URL` is missing, so a green run always means PostgreSQL was exercised.
+
+**Phase 01 changes (December 10, 2026).**
+- Playwright was adopted for the web sign-in journeys. It runs in the CI integration job after the PostgreSQL tests, and its report and screenshots are kept as a build artifact.
+- React Native Testing Library moved to phase 04. Running React Native component tests needs a second runner (Jest with the Expo preset) beside Vitest. Phase 01 keeps the mobile sign-in logic thin and shares its texts and digit handling with the web through `packages/i18n`, which Vitest tests. The web journey covers the same API behavior in a real browser. Phase 04 adds the runner together with Maestro, when the cashier screens need both. Until then the mobile screen is checked by type checking and the JavaScript bundle build only, and device checks stay pending.
 
 **Deviation from the test strategy.** The strategy asks for exact versions of every tool in phase 00. Only the tools phase 00 uses are installed and pinned. Playwright, React Native Testing Library, Maestro and k6 are selected here, but each is pinned in the lockfile when its first test is written in the phase shown. Pinning unused tools now would leave untested versions to go stale.
 

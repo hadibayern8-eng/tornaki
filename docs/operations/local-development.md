@@ -1,6 +1,6 @@
 ﻿# Local development
 
-This is the authoritative list of local commands, environment variables and fakes. It covers implementation phase 00 (local foundation and CI). Toolchain choices are in [0002](../decisions/0002-workspace-and-toolchain.md), database access in [0003](../decisions/0003-database-access-and-migrations.md) and test tooling in [0004](../decisions/0004-testing-and-quality-tooling.md).
+This is the authoritative list of local commands, environment variables and fakes. It covers implementation phase 00 (local foundation and CI) and phase 01 (identity, tenants and permissions). Toolchain choices are in [0002](../decisions/0002-workspace-and-toolchain.md), database access in [0003](../decisions/0003-database-access-and-migrations.md) and test tooling in [0004](../decisions/0004-testing-and-quality-tooling.md).
 
 Everything here is local and synthetic. No command contacts a cloud account, payment gateway or messaging provider.
 
@@ -14,14 +14,16 @@ Everything here is local and synthetic. No command contacts a cloud account, pay
 
 | Path | Contents |
 |---|---|
-| `apps/api` | NestJS REST API. Phase 00: `/v1/health/live`, `/v1/health/ready` and `/v1/session` (fake auth only). |
-| `apps/worker` | Separate NestJS process with no HTTP server. Phase 00: heartbeat; email adapter wired but unused. |
-| `apps/web` | Next.js static-export shell. It is not the landing page. |
-| `apps/mobile` | Expo / React Native shell for the customer and cashier app |
-| `packages/platform` | Clock (system and fake), environment guards, email adapters (local and disabled) |
+| `apps/api` | NestJS REST API: health, sign-in, sessions, account, phone verification, staff assignments and shifts ([identity and session API](../architecture/data-api.md#identity-and-session-api)) |
+| `apps/worker` | Separate NestJS process with no HTTP server: heartbeat and identity housekeeping; email adapter wired but unused |
+| `apps/web` | Next.js static export: development shell and the English and Arabic sign-in screens (`/en/sign-in/`, `/ar/sign-in/`). It is not the landing page. |
+| `apps/mobile` | Expo / React Native app for customers and cashiers: English and Arabic sign-in |
+| `packages/platform` | Clock (system and fake), environment guards, email adapters, circuit breaker, WhatsApp code adapters (fake and disabled) |
 | `packages/contracts` | Wire schemas (zod) shared by the API and its clients |
+| `packages/domain` | Pure rules: phone normalization, staff capability policy |
+| `packages/i18n` | English and Arabic catalogs, text direction, digit handling |
 | `packages/db` | Bounded pools, Kysely types, the migration runner, seeds and reset, the `cli.js` command |
-| `packages/tokens` | Provisional color tokens from [colors.md](../ux/colors.md) |
+| `packages/tokens` | Approved color tokens from [colors.md](../ux/colors.md) |
 | `db/migrations`, `db/seeds` | Versioned SQL schema and synthetic fixtures |
 | `tests/support` | Shared helpers for integration tests |
 
@@ -41,6 +43,7 @@ Run from the repository root.
 | Type check everything | `pnpm typecheck` |
 | Unit tests | `pnpm test` |
 | Integration tests (needs PostgreSQL and a build) | `pnpm build:server`, then `pnpm test:integration` with `TEST_DATABASE_URL` set |
+| Browser journeys for the sign-in screens (needs PostgreSQL) | `pnpm build:server`; then `NEXT_PUBLIC_API_BASE_URL=http://localhost:4100 pnpm --filter "@tornaki/web..." run build`; once, `pnpm exec playwright install chromium`; then `pnpm test:e2e` with `TEST_DATABASE_URL` set. It resets `tornaki_test`, starts the API on port 4100 and the static export on port 4173. |
 | Build every entry point | `pnpm build` |
 
 `pnpm local:up` runs `docker compose up --build --wait`. It returns when PostgreSQL is healthy, migrations and seeds have completed, the API reports ready and the worker has recorded a heartbeat. The API listens on `http://127.0.0.1:3000`.
@@ -51,8 +54,8 @@ Run from the repository root.
 |---|---|---|
 | API | `pnpm --filter @tornaki/api build`, then `pnpm --filter @tornaki/api start` | Needs the variables below in the environment |
 | Worker | `pnpm --filter @tornaki/worker build`, then `pnpm --filter @tornaki/worker start` | As above |
-| Web | `pnpm --filter @tornaki/web dev` (development server) or `... build` (static export to `apps/web/out`) | |
-| Mobile | `pnpm --filter @tornaki/mobile start` (Expo development server) or `... build` (Android and iOS JavaScript bundles in `apps/mobile/dist`) | Native builds and physical devices are outside phase 00 |
+| Web | `pnpm --filter @tornaki/web dev -- --port 3001` (development server), or `... build` (static export to `apps/web/out`) | Open `http://localhost:3001/en/sign-in/` with the local stack running. The Compose API allows the `http://localhost:3001` origin. `NEXT_PUBLIC_API_BASE_URL` selects the API (default `http://localhost:3000`). |
+| Mobile | `pnpm --filter @tornaki/mobile start` (Expo development server) or `... build` (Android and iOS JavaScript bundles in `apps/mobile/dist`) | `EXPO_PUBLIC_API_BASE_URL` selects the API (default `http://127.0.0.1:3000`; an Android emulator reaches the host at `10.0.2.2`). Native builds and physical devices are not exercised yet. |
 
 ## Database
 
@@ -81,6 +84,22 @@ A managed, remote or differently named database is refused even when `APP_ENV` i
 
 All names are invented, and every retailer is marked `is_synthetic`.
 
+**Synthetic identities** (`db/seeds/0002_synthetic_identities.sql`, mirrored in `SYNTHETIC_PERSONAS` and `SYNTHETIC_PHONES`):
+
+| Persona | Method | Account and roles |
+|---|---|---|
+| `synthetic-owner-a` | Google | Owner of Retailer A |
+| `synthetic-manager-a` | Apple | Manager at Cedar Cup · Shop 1 |
+| `synthetic-cashier-a` | Facebook | Cashier at Cedar Cup · Shops 1 and 2 (the AUTH-01 cashier) |
+| `synthetic-owner-b` | Google | Owner of Retailer B |
+| `synthetic-cashier-b` | Google | Cashier at Harbor Pages · Shop 1 |
+| `synthetic-customer-1` | Google | Customer, no verified number |
+| `synthetic-customer-2` | Apple | Customer with verified number +1 202 555 0102 |
+| `synthetic-newcomer-1`, `synthetic-spare-apple`, `synthetic-spare-facebook` | Google, Apple, Facebook | No account yet: signing in creates one; linking attaches one to an existing account |
+| Phone +1 202 555 0101 | Phone | "Synthetic Phone Customer", a phone-only account |
+
+Every user is marked `is_synthetic`. All phone numbers lie in the fictional +1 202 555 0100–0199 block.
+
 ## Environment variables
 
 `.env.example` lists synthetic values. The Compose file sets its own values. The API and worker refuse to start with an invalid configuration and report every problem at once.
@@ -91,9 +110,18 @@ All names are invented, and every retailer is marked `is_synthetic`.
 | `DATABASE_URL` | all | PostgreSQL URL | Required |
 | `PORT` | API | port | `3000` |
 | `DB_POOL_MAX` | API and worker | positive integer | API 10 (max 50); worker 4 (max 20) |
-| `AUTH_MODE` | API | `fake` (local and test only), `disabled` | `disabled` |
+| `AUTH_MODE` | API | `fake` (local and test only), `cognito`, `disabled` | `disabled` |
+| `COGNITO_REGION`, `COGNITO_USER_POOL_ID`, `COGNITO_CLIENT_IDS` | API, only with `AUTH_MODE=cognito` | Region such as `eu-central-1`; pool ID in that region; comma-separated app client IDs | None: all three are required and validated |
+| `WHATSAPP_MODE` | API | `fake` (local and test only), `disabled` | `disabled` |
+| `LOCAL_CODE_SINK_DIR` | API, with `WHATSAPP_MODE=fake` | folder | `.local/codes` |
+| `MFA_MODE` | API | `fake` (local and test only), `disabled` | `disabled` |
+| `CORS_ORIGINS` | API | Comma-separated exact origins (`https`, or `http` in local and test) | None (no CORS) |
+| `TRUST_PROXY_HOPS` | API | 0 to 5 trusted proxies in front of the API | `0` |
 | `WORKER_ID` | worker | letters, digits, `.`, `_`, `-` | `worker-<hostname>` |
 | `HEARTBEAT_INTERVAL_MS` | worker | 1000 to 300000 | `10000` |
+| `HOUSEKEEPING_INTERVAL_MS` | worker | 60000 to 86400000 | `3600000` |
+| `NEXT_PUBLIC_API_BASE_URL` | web build | API base URL | `http://localhost:3000` |
+| `EXPO_PUBLIC_API_BASE_URL` | mobile | API base URL | `http://127.0.0.1:3000` |
 | `EMAIL_MODE` | worker | `local` (local and test only), `disabled` | `disabled` |
 | `LOCAL_MAILBOX_DIR` | worker | folder | `.local/mailbox` |
 | `MIGRATIONS_DIR`, `SEEDS_DIR` | db CLI | folder | `db/migrations`, `db/seeds` (set to `/app/db/...` in the image) |
@@ -106,9 +134,23 @@ The PostgreSQL host port defaults to 15432, not 5432, to avoid clashing with a P
 
 | Fake | How to use | Guard |
 |---|---|---|
-| Fake authentication | `AUTH_MODE=fake`. Send exactly `Authorization: Bearer fake-<persona>`, where the persona is `synthetic-owner-a`, `synthetic-cashier-a` or `synthetic-customer-1`. Any other value, including object property names such as `constructor` or a header with extra text, is rejected. Personas carry no roles; roles arrive in phase 01. | Startup fails when `AUTH_MODE=fake` and `APP_ENV` is `staging` or `production`, or when `APP_ENV` is missing. The adapter also refuses to construct outside local and test. `disabled` never falls back to the fake. |
+| Fake identity provider | `AUTH_MODE=fake`. Sign in with `POST /v1/auth/sessions` and the body `{"credential":"fake-<persona>","client":"mobile"}`, where the persona is one of the synthetic identities above. Then call the API with `Authorization: Bearer <accessToken>`. Any other credential is rejected, including object property names such as `constructor` and values with extra text. `fake-<persona>` is a sign-in credential, not a session token. | Startup fails when `AUTH_MODE=fake` and `APP_ENV` is `staging` or `production`, or when `APP_ENV` is missing. The adapter also refuses to construct outside local and test. `disabled` and `cognito` never fall back to the fake. |
+| Local WhatsApp codes | `WHATSAPP_MODE=fake` writes each code as JSON in `LOCAL_CODE_SINK_DIR` (in Compose, the `codes` volume: `docker compose exec api sh -c 'cat /home/node/codes/*'`). Only +1 202 555 0100–0199 is delivered. 0190 simulates quota exhaustion, 0191 a timeout before sending, 0192 a rejected recipient and 0193 a timeout after the code was sent. | Local and test only. `disabled` sends nothing, and the API answers `verification_unavailable`. |
+| Fake MFA and recovery | `MFA_MODE=fake`: `POST /v1/auth/mfa/verify` with `{"code":"000000"}`. Backup codes `synthetic-backup-1` and `synthetic-backup-2` work once per user per API process. Owner actions need an MFA-verified session. | Local and test only. `disabled` makes MFA unavailable, so owner actions stay denied. |
 | Local email | `EMAIL_MODE=local` writes each message as JSON in `LOCAL_MAILBOX_DIR` (in Compose, the `mailbox` volume). Tests use the in-memory mailbox. | Same rule: local and test only. `disabled` sends nothing. |
 | Fake clock | `FakeClock` from `@tornaki/platform`, injected wherever code reads time (for example the worker heartbeat) | Used by tests only; processes use `SystemClock` |
+
+## Identity demonstration (AUTH-01)
+
+With the stack running (`pnpm local:up`), these calls remove a cashier's shop during a shift. Each response carries an `accessToken`; use it in place of the `<…>` placeholders.
+
+1. The cashier signs in: `curl -s -X POST http://127.0.0.1:3000/v1/auth/sessions -H "content-type: application/json" -d '{"credential":"fake-synthetic-cashier-a","client":"mobile"}'`
+2. The cashier starts a shift at Cedar Cup · Shop 1: `curl -s -X POST -H "authorization: Bearer <cashier>" http://127.0.0.1:3000/v1/shops/00000000-0000-4000-8000-00000000c001/shift`. The answer is 200.
+3. The owner signs in as in step 1 with `fake-synthetic-owner-a`, then verifies MFA: `curl -s -X POST -H "authorization: Bearer <owner>" -H "content-type: application/json" -d '{"code":"000000"}' http://127.0.0.1:3000/v1/auth/mfa/verify`
+4. The owner revokes the assignment: `curl -s -X POST -H "authorization: Bearer <owner>" -H "content-type: application/json" -d '{"reason":"Synthetic offboarding"}' http://127.0.0.1:3000/v1/retailers/00000000-0000-4000-8000-00000000a001/assignments/00000000-0000-4000-8000-0000000e0003/revoke`
+5. The cashier repeats step 2 with the same token: 403 `forbidden`. The same call for Shop 2 (`…c002/shift`) still answers 200.
+
+`pnpm local:reset` restores the fixtures afterwards.
 
 ## Health endpoints
 

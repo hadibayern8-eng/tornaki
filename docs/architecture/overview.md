@@ -10,11 +10,12 @@ Use TypeScript for React Native mobile, Next.js web and NestJS API/worker. Nativ
 | apps/worker | Outbox delivery, schedule execution, expiry, escalation, provider reconciliation | Created in phase 00 |
 | apps/web | Landing, discovery/claim fallback, retailer dashboard and restricted platform console | Created in phase 00 (shell) |
 | apps/mobile | Customer wallet/scanner and cashier tiles with server-enforced roles | Created in phase 00 (shell) |
-| packages/contracts | Versioned wire schemas and generated clients, free of secrets or database handles | Created in phase 00 |
-| packages/domain | Pure earning, proration and eligibility rules shared by API and worker | Created with the first pure rule |
-| packages/platform | Injected clock, environment guards and local adapters such as email | Created in phase 00 |
+| packages/contracts | Versioned wire schemas and generated clients, free of secrets or database handles | Created in phase 00; identity and session schemas in phase 01 |
+| packages/domain | Pure earning, proration and eligibility rules shared by API and worker | Created in phase 01: phone normalization and the staff capability policy |
+| packages/platform | Injected clock, environment guards and local adapters such as email | Created in phase 00; circuit breaker and WhatsApp code port in phase 01 |
 | packages/db | Bounded pools, typed queries, the migration runner and fixtures ([0003](../decisions/0003-database-access-and-migrations.md)) | Created in phase 00 |
-| packages/tokens | Shared color tokens from [colors](../ux/colors.md) | Created in phase 00 (provisional values) |
+| packages/tokens | Shared color tokens from [colors](../ux/colors.md) | Created in phase 00; values approved December 10, 2026 |
+| packages/i18n | English and Arabic message catalogs, text direction, digit handling | Created in phase 01 (sign-in) |
 | db/migrations, db/seeds | Schema evolution and synthetic fixtures | Created in phase 00 |
 | infra, tests | Versioned deployment definitions, integration tests and cross-client journeys | `tests/support` created in phase 00; `infra` in phase 07 |
 
@@ -61,7 +62,15 @@ Keep abuse limits separate from business limits. They never share counters, keys
 - **Marketing frequency rules** are product rules in [notifications](../product/notifications.md). They include consent, quiet hours, reminder intervals, three marketing deliveries per shopper per local day and one per brand per day. They are stored durably and evaluated before dispatch. A nearby alert that passes the abuse limits still has to pass these rules.
 - **Cashier and shop redemption limits** are campaign rules set before publication (business flow *Cashier checkout*). They are enforced inside the redemption transaction.
 
-The numeric abuse thresholds are not yet set. See [open decisions](../decisions/0001-technology-baseline.md#unresolved).
+Thresholds for sign-in, verification sends, code checks and MFA are set in [0008](../decisions/0008-abuse-rate-limits.md). Claim and redemption thresholds are still [open](../decisions/0001-technology-baseline.md#unresolved), for phase 04.
+
+**API modules (phase 01).** The API is one process; modules are folders under `apps/api/src`, wired in `app.module.ts`:
+
+- `auth`: identity providers, sessions, the global guard, MFA and recovery contracts.
+- `identity`: users, linked identities, phone verification.
+- `authorization`: tenant and shop scope, staff assignments and shifts.
+
+Rate limits and audit records are shared modules. Services are plain classes, so business rules stay out of controllers and can be tested against PostgreSQL directly.
 
 ## Scaling and worker capacity
 

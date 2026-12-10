@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@tornaki/i18n": "workspace:*",
     "@tornaki/tokens": "workspace:*",
     "next": "16.5.1",
     "react": "19.3.0",

@@ -15,6 +15,8 @@ export const workerConfigSchema = z
       .regex(/^[A-Za-z0-9._-]{1,100}$/)
       .default(`worker-${hostname()}`),
     HEARTBEAT_INTERVAL_MS: z.coerce.number().int().min(1_000).max(300_000).default(10_000),
+    // Retention sweep of expired identity working records (apps/worker/src/housekeeping.ts).
+    HOUSEKEEPING_INTERVAL_MS: z.coerce.number().int().min(60_000).max(86_400_000).default(3_600_000),
     // local: write messages to LOCAL_MAILBOX_DIR. disabled: no email. Real provider: later phase.
     EMAIL_MODE: z.enum(['local', 'disabled']).default('disabled'),
     LOCAL_MAILBOX_DIR: z.string().default('.local/mailbox'),

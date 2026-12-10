@@ -27,7 +27,7 @@ An approved requirement can still be unimplemented. Never mark anything verified
 | Phase | Brief | Implemented | Verified | Evidence |
 |---|---|---|---|---|
 | 00 | [Local foundation and CI](phases/00-foundation.md) | Yes, on `main` | Yes, December 10, 2026: locally and in CI (all five jobs green) | [Phase 00 evidence](#phase-00-evidence) |
-| 01 | [Identity, tenants and permissions](phases/01-identity.md) | Not started | — | — |
+| 01 | [Identity, tenants and permissions](phases/01-identity.md) | Yes, on `main` | Locally, December 10, 2026, with fake providers; CI result in the evidence section. Real Cognito, WhatsApp, MFA factor and devices: pending. | [Phase 01 evidence](#phase-01-evidence) |
 | 02 | [Retailer signup, verification and subscription](phases/02-retail.md) | Not started | — | — |
 | 03 | [Programs, entitlements and loyalty ledger](phases/03-programs.md) | Not started | — | — |
 | 04 | [Checkout, web claim and settlement](phases/04-checkout.md) | Not started | — | — |
@@ -73,6 +73,51 @@ The default local PostgreSQL host port moved from 55432 to 15432. Windows had re
 
 Not verified in phase 00 and still pending: native iOS and Android builds, physical devices, and any cloud or provider behavior.
 
+## Owner decisions · December 10, 2026
+
+| Decision | Approved | Recorded in |
+|---|---|---|
+| 1. Colors: palette and semantic tokens approved without value changes; provisional status removed | Yes | [colors.md](../ux/colors.md); `packages/tokens` (`TOKENS_STATUS = 'approved'`) |
+| 2. Languages: English and Arabic at launch with full RTL; French deferred | Yes | [colors.md](../ux/colors.md); [import report C2](import-report.md#conflicts-and-resolutions); `packages/i18n` |
+| 3. Cashier permissions: QR issue, payment confirmation, voiding own unsettled sales, reward code verification, within active assignments; nothing managerial, financial or campaign | Yes | [Business flow revision R1](../product/baseline.md#approved-revisions); [roles and permissions](../product/roles-permissions.md) |
+
+Decisions 4 to 6 remain pending ([handover](handover.md#outstanding-decisions-for-the-owner)).
+
+## Phase 01 evidence
+
+Observed on December 10, 2026, on Windows 10 with Docker Desktop, Node 24.16, pnpm 10.34.9 and PostgreSQL 17 (Compose). All providers were the local fakes; no real message, charge or cloud call was possible. Commands are in [local development](../operations/local-development.md).
+
+| Acceptance criterion ([brief](phases/01-identity.md)) or requirement | How | Observed result |
+|---|---|---|
+| **AUTH-01**: remove a cashier's shop during a shift; next write denied; other assignment works | `apps/api/test/identity.int.test.ts` through the API; and by hand against the Compose stack with the calls in [local development](../operations/local-development.md#identity-demonstration-auth-01) | Integration: shift at Shop 1 → 200. Owner (MFA) revokes → 200. The same session's next shift at Shop 1 → 403 `forbidden`; a second device of the cashier → 403; staff context → 403; the session's selected shop is cleared. Shift at Shop 2 → 200. Second revoke is idempotent, audited once. Compose: 200, `mfa_required`, 200, 200 `revoked`, **403 `forbidden`**, 200. |
+| Denial across tenants and shops | Same suite | Owner A on Retailer B: list 403, shop list 403, revoke via B 403, via A 404, and the row stayed active. Manager confined to Shop 1 (Shop 2, Olive Crumb, Retailer B and a missing shop: 403). Cashier B: foreign and missing shops give identical 403 bodies; malformed ID 400. Customer: no staff access. |
+| Role escalation | Same suite | Spoofed `x-tornaki-role`, `x-retailer-id`, `x-shop-id`, `x-mfa-verified` headers and body fields ignored (403). Manager denied owner actions. Owner without MFA → `mfa_required`; wrong code 400; owner role cannot be revoked (`owner_transfer_required`); owner gets no cashier duty. Backup code works once. |
+| Revoked sessions | Same suite; `services.int.test.ts` | Sign-out ends one session; sign-out-all ends every session and its refresh; a replayed refresh token revokes the session (audited); disabled user denied at once. Access expires after 15 minutes, idle sessions after 7 days, all after 30 days (fake clock). |
+| Duplicate verified phone numbers | Same suite; `services.int.test.ts`; `identity-schema.int.test.ts` | Verifying another account's number → 409 `phone_in_use`, holder unchanged, `phone.reassignment_refused` audited. Two accounts confirming one number concurrently → exactly one succeeds. Two concurrent raw inserts → one fails on `verified_phones_active_number_key`. A phone sign-in with a number another account verified → 409 and no account created. |
+| Account-linking conflicts and concurrent attempts | Same suite; `services.int.test.ts` | Link with proof → 201, repeat is idempotent, the linked identity signs into the same account. Linking another account's identity → 409, audited. Two accounts linking one identity concurrently → one 201, one 409, one active row. Five concurrent first sign-ins → one account. Linking after 10 minutes → `reauthentication_required`; a stale credential → `stale_credential`. Last identity cannot be unlinked. |
+| Invalid or missing provider configuration; no fake fallback | `api.int.test.ts`; `auth.test.ts` | Startup exits 1 for: `AUTH_MODE=fake` in staging/production; `WHATSAPP_MODE=fake` in production; `MFA_MODE=fake` in staging; Cognito missing, without app clients, or with a pool from another region. With a valid Cognito configuration a fake credential gets 401 and the fake and phone endpoints are 404. Disabled mode: 401 and no methods. |
+| Sign-in and verification rate limits | `identity.int.test.ts`; `services.int.test.ts` | The 31st sign-in from one address in 10 minutes → 429; another address unaffected. A second send to one number within a minute → 429 with `retryAfterSeconds`. Code attempts count down 4, 3 and lock after 5. |
+| Provider failure behavior | `identity.int.test.ts`; `services.int.test.ts`; `jwt.test.ts` | WhatsApp quota → 503 `verification_unavailable` (retry 60 s); rejection → 422; timeout → `uncertain`; timeout after sending → `uncertain` and the code still works. Breaker opens after 5 timeouts, fails fast without calling the fake, recovers after 30 s. Cognito keys unreachable → `identity_provider_unavailable`; cached keys keep working. |
+| Cognito ID-token verification | `jwt.test.ts` (locally generated RSA keys, no network) | Valid Google, Apple, Facebook and phone tokens accepted; wrong issuer, audience, token use, expiry, future dates, `none`, HS256, unknown key, wrong key, tampering and malformed tokens rejected; native users and multiple identities refused. |
+| English and Arabic sign-in journeys and RTL layout | `pnpm test:e2e` (Playwright, Chromium 1.65; desktop and Pixel 7 viewports) | 8 of 8 passed, twice in a row: English social sign-in through the fake with HttpOnly, Secure, SameSite=Strict cookies (not readable by script); Arabic `dir=rtl` with mirrored header and a left-to-right phone field; WhatsApp code typed in Arabic-Indic digits signs in; Arabic error messages for an invalid number and a wrong code (4 attempts left) and recovery; language switch. The masked number measured in left-to-right order inside the Arabic text. |
+| Colors and contrast | Computed from the approved palette | Every pairing used meets its target: text from 5.56:1 (Muted on Disabled) to 16.15:1; control outline 4.92:1, focus ring 13.12:1. |
+| New constraints and migration behavior | `identity-schema.int.test.ts`; `api.int.test.ts`; Compose | Constraints enforced: one active role per user and shop, one owner per retailer, owner and shop scope, revocation needs a reason, cross-retailer shop assignment and shift shop rejected, E.164 format and four sign-in methods only. On a populated phase 00 database 0002 applied forward with shops and jobs unchanged, and seeds ran twice. The API is not ready on a 0001-only schema and ready after migrating. Compose from clean volumes: migrate applied 0001 and 0002, the second run applied none (check script passed); readiness `required 0002_identity`. |
+| Old-reader compatibility | Phase 00 API built from `f22133d` in a temporary worktree, run against `tornaki_test` migrated to 0002 | Readiness 200 with `required 0001_foundation, applied 0002_identity`; its session route still answered. |
+| Builds and static checks | `pnpm build`, `pnpm lint`, `pnpm format:check`, `pnpm typecheck` | All passed. Web export includes `/en/sign-in/` and `/ar/sign-in/`; Android and iOS bundles built (about 1.5 MB each). |
+| Test totals | `pnpm test`; `pnpm test:integration` | Unit 130 passed (10 files). Integration 83 passed (7 files). |
+| Secret scan | gitleaks 8.30.1 on the staged changes | No leaks. |
+
+**Reviews run in phase 01 scope.**
+
+- **Security** (`/tornaki-security-review`). Finding: an MFA verification stayed valid for the whole 30-day session, including across refreshes. Fixed: owner actions now need an MFA verification less than 12 hours old ([0005](../decisions/0005-identity-sessions-and-phone-verification.md)); a fake-clock test covers it. Accepted residual risks:
+  - Code digests are unpeppered SHA-256. Codes live 10 minutes and five attempts, and reading the digests needs database access.
+  - Two simultaneous refreshes from one client are treated as a replay and end the session, so clients must refresh one at a time.
+  - After a page reload the web screen does not restore the CSRF token until it refreshes.
+- **Data** (`/tornaki-data-review`). The migration is additive, with no backfill, money or outbox in this phase. Empty, populated and old-reader paths were exercised as above. Not tested: query plans at seeded volume (DB-01, owned by phase 04). `audit_events.shop_id` has no composite foreign key, by design for an append-only record.
+- **UX** (`/tornaki-ux-review`). The web screens were checked in Chromium at desktop and Pixel 7 sizes in English and Arabic. One finding was fixed: the resend countdown could show 61 s when the device clock lags; it is capped at 60. Pending: the mobile screen has not been run on a simulator or a device (type check and bundle build only), and Safari and Firefox were not tested.
+
+Not verified and still pending: a real Cognito pool, hosted or browser and mobile handoff, the WhatsApp custom challenge, real WhatsApp delivery, the real owner MFA factor, physical devices, and any cloud behavior.
+
 ## External qualification
 
 These checks depend on providers, accounts or devices and stay pending until observed. The full list and their owners are in [release readiness](release-readiness.md).
@@ -81,6 +126,6 @@ These checks depend on providers, accounts or devices and stay pending until obs
 |---|---|
 | NetCommerce written terms and sandbox tests | Pending: no merchant-specific confirmation on file |
 | WhatsApp business verification, templates and live tier | Pending: unverified |
-| Cognito Lite proof of concept (four sign-in methods, WhatsApp challenge, MFA recovery) | Pending |
+| Cognito Lite proof of concept (four sign-in methods, WhatsApp challenge, MFA recovery) | Pending. The API side (token verification, mapping, platform sessions) is built and tested with local keys only. |
 | EU readiness (Article 3 assessment, Article 27 representative) | Pending: no representative appointed |
 | Physical-device QR, deep link, push and geofence tests | Pending |

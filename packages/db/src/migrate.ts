@@ -7,7 +7,7 @@ import type pg from 'pg';
  * Lowest schema version the current API and worker need. A database at this
  * version or later (compatible additions only) is acceptable to readiness.
  */
-export const REQUIRED_SCHEMA_VERSION = '0001_foundation';
+export const REQUIRED_SCHEMA_VERSION = '0002_identity';
 
 /** Arbitrary constant key for the session advisory lock that serializes migration runs. */
 const MIGRATION_LOCK_KEY = 7_340_001;

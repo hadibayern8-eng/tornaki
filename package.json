@@ -21,12 +21,15 @@
     "local:up": "docker compose up --build --wait",
     "local:down": "docker compose down",
     "local:reset": "docker compose down --volumes && docker compose up --build --wait",
-    "local:logs": "docker compose logs --follow"
+    "local:logs": "docker compose logs --follow",
+    "test:e2e": "playwright test -c apps/web/playwright.config.ts"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
+    "@playwright/test": "1.65.2",
     "@tornaki/contracts": "workspace:*",
     "@tornaki/db": "workspace:*",
+    "@tornaki/domain": "workspace:*",
     "@tornaki/platform": "workspace:*",
     "@types/node": "24.19.5",
     "eslint": "10.16.0",

@@ -1,7 +1,16 @@
 import { spawn, type ChildProcess } from 'node:child_process';
+import { readdir, readFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { TEST_DATABASES, assertDisposableDatabase, createPool, type DbPool } from '@tornaki/db';
+import {
+  TEST_DATABASES,
+  assertDisposableDatabase,
+  createPool,
+  migrate,
+  seed,
+  type DbPool,
+} from '@tornaki/db';
 
 export const repoPath = (relative: string) => fileURLToPath(new URL(`../../${relative}`, import.meta.url));
 export const MIGRATIONS_DIR = repoPath('db/migrations');
@@ -27,6 +36,69 @@ export async function dropSchema(pool: DbPool): Promise<void> {
   await assertDisposableDatabase(pool, 'test', 'empty a test database', TEST_DATABASES);
   await pool.query('DROP SCHEMA IF EXISTS public CASCADE');
   await pool.query('CREATE SCHEMA public');
+}
+
+/** Empty the test database, apply every migration and load the synthetic fixtures. */
+export async function resetTestDatabase(pool: DbPool): Promise<void> {
+  await dropSchema(pool);
+  await migrate(pool, MIGRATIONS_DIR);
+  await seed(pool, SEEDS_DIR, 'test');
+}
+
+export interface ApiResult<T = Record<string, unknown>> {
+  status: number;
+  body: T;
+  headers: Headers;
+}
+
+let ipCounter = 0;
+/** A fresh documentation-range address (RFC 5737), so per-address limits do not interfere. */
+export function nextTestIp(): string {
+  ipCounter += 1;
+  return `198.51.100.${(ipCounter % 250) + 1}`;
+}
+
+/**
+ * Call the API. The API under test trusts one proxy hop, so X-Forwarded-For sets the client
+ * address; each call gets its own address unless the test fixes one.
+ */
+export async function api<T = Record<string, unknown>>(
+  base: string,
+  method: string,
+  path: string,
+  options: { token?: string; body?: unknown; headers?: Record<string, string>; ip?: string } = {},
+): Promise<ApiResult<T>> {
+  const headers: Record<string, string> = {
+    'x-forwarded-for': options.ip ?? nextTestIp(),
+    ...options.headers,
+  };
+  if (options.token) headers.authorization = `Bearer ${options.token}`;
+  if (options.body !== undefined) headers['content-type'] = 'application/json';
+  const response = await fetch(`${base}${path}`, {
+    method,
+    headers,
+    body: options.body === undefined ? undefined : JSON.stringify(options.body),
+  });
+  const text = await response.text();
+  return { status: response.status, body: (text ? JSON.parse(text) : {}) as T, headers: response.headers };
+}
+
+/** The latest code the local WhatsApp fake delivered to a number. */
+export async function latestCode(sinkDir: string, e164: string): Promise<string> {
+  const prefix = `${e164.slice(1)}-`;
+  const names = (await readdir(sinkDir).catch(() => [] as string[])).filter((name) =>
+    name.startsWith(prefix),
+  );
+  const messages = await Promise.all(
+    names.map(
+      async (name) =>
+        JSON.parse(await readFile(join(sinkDir, name), 'utf8')) as { code: string; deliveredAt: string },
+    ),
+  );
+  messages.sort((a, b) => a.deliveredAt.localeCompare(b.deliveredAt));
+  const code = messages.at(-1)?.code;
+  if (!code) throw new Error(`No code delivered to ${e164} in ${sinkDir}`);
+  return code;
 }
 
 export async function freePort(): Promise<number> {

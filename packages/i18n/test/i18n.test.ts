@@ -1,0 +1,52 @@
+import { describe, expect, it } from 'vitest';
+import { CATALOGS, LOCALES, direction, errorMessage, isolateLtr, t, toAsciiDigits } from '../src/index.js';
+
+const placeholders = (text: string) => [...text.matchAll(/\{(\w+)\}/g)].map((match) => match[1]).sort();
+
+describe('locale catalogs', () => {
+  it('ship English and Arabic only (French is deferred)', () => {
+    expect(LOCALES).toEqual(['en', 'ar']);
+  });
+
+  it('have the same keys and the same placeholders in both languages, with no empty text', () => {
+    const keys = Object.keys(CATALOGS.en).sort();
+    expect(Object.keys(CATALOGS.ar).sort()).toEqual(keys);
+    for (const key of keys) {
+      const english = CATALOGS.en[key as keyof typeof CATALOGS.en];
+      const arabic = CATALOGS.ar[key as keyof typeof CATALOGS.ar];
+      expect(english.trim(), key).not.toBe('');
+      expect(arabic.trim(), key).not.toBe('');
+      expect(placeholders(arabic), key).toEqual(placeholders(english));
+    }
+  });
+
+  it('write the Arabic catalog in Arabic, except the language switch', () => {
+    for (const [key, text] of Object.entries(CATALOGS.ar)) {
+      if (key === 'signIn.language') continue;
+      expect(/[؀-ۿ]/.test(text), key).toBe(true);
+    }
+  });
+
+  it('set the document direction per locale', () => {
+    expect(direction('en')).toBe('ltr');
+    expect(direction('ar')).toBe('rtl');
+  });
+
+  it('fill placeholders and keep a number in left-to-right order inside Arabic', () => {
+    const phone = isolateLtr('+1 202•••••01');
+    const text = t('ar', 'signIn.code.label', { phone });
+    expect(text).toContain('⁦+1 202•••••01⁩');
+    expect(t('en', 'error.invalid_code', { attempts: 3 })).toBe('That code is not right. Attempts left: 3.');
+  });
+
+  it('map API error codes to messages, with a generic fallback', () => {
+    expect(errorMessage('ar', 'phone_in_use')).toBe(CATALOGS.ar['error.phone_in_use']);
+    expect(errorMessage('en', 'something_new')).toBe(CATALOGS.en['error.generic']);
+    expect(errorMessage('en', undefined)).toBe(CATALOGS.en['error.generic']);
+  });
+
+  it('accept Arabic-Indic digits in codes', () => {
+    expect(toAsciiDigits('١٢٣٤٥٦')).toBe('123456');
+    expect(toAsciiDigits('۱۲۳۴۵۶')).toBe('123456');
+  });
+});

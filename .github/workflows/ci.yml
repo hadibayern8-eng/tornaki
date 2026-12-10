@@ -66,6 +66,24 @@ jobs:
           pnpm db:migrate | tee second.log
           node scripts/ci/check-migration-runs.mjs db/migrations first.log second.log
       - run: pnpm test:integration
+      - name: Build the web export for the browser journeys (API on port 4100)
+        run: pnpm --filter "@tornaki/web..." run build
+        env:
+          NEXT_PUBLIC_API_BASE_URL: http://localhost:4100
+      - name: Install Chromium for Playwright
+        run: pnpm exec playwright install --with-deps chromium
+      - name: English and Arabic sign-in journeys (Playwright)
+        run: pnpm test:e2e
+      - name: Keep the browser report and screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: |
+            apps/web/playwright-report
+            apps/web/test-results
+          retention-days: 14
+          if-no-files-found: ignore
 
   build:
     name: Build all entry points

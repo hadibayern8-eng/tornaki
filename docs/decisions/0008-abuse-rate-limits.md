@@ -1,0 +1,59 @@
+# 0008 · Abuse rate limits for sign-in and verification sends
+
+- **Status:** Accepted for sign-in, verification sends, code attempts and MFA attempts. Claim and redemption limits remain open until phase 04.
+- **Date:** December 10, 2026
+- **Decider:** Technical lead (implementation phase 01), within the owner's phase 01 authorization
+- **Context:** The business flow requires rate limits on "sign-in, verification sends and claim attempts" (*Production reliability and security*), with WAF as the first layer and PostgreSQL-backed shared limits at Launch and Growth, moving to Valkey at Scale (answer 12 of the 17 review questions). [Rate limits](../architecture/overview.md#rate-limits) keeps abuse limits separate from marketing caps and campaign redemption limits. The values were left open in [0001](0001-technology-baseline.md#unresolved). Launch answer 4 sizes WhatsApp conservatively at 250 unique recipients a day and asks to "throttle resends and preserve headroom for login".
+
+## Decision
+
+Fixed-window counters in `rate_limit_counters`, incremented with one atomic upsert per rule (`apps/api/src/rate-limit.ts`).
+- Every rule is counted on every attempt, including refused ones.
+- A request is refused with 429 `rate_limited` and `retryAfterSeconds` when any rule is over its limit.
+- Bucket keys hold SHA-256 digests of phone numbers and addresses, never the raw values.
+- The worker deletes counters a day after their window ends.
+
+| Route | Rule | Limit |
+|---|---|---|
+| `POST /v1/auth/sessions` (sign-in exchange) | Per client address | 30 per 10 minutes |
+| Verification send: `POST /v1/auth/phone/challenges` and `POST /v1/me/phone/challenges` | Per number (resend cooldown) | 1 per minute |
+|  | Per number | 5 per hour, 10 per day |
+|  | Per client address | 20 per hour |
+|  | Per signed-in user | 10 per day |
+| Code check (`…/verify`) | Per challenge (on the row itself) | 5 attempts, then the challenge is locked |
+|  | Per number, across challenges | 15 per hour |
+|  | Per client address | 30 per 10 minutes |
+| MFA and backup-code check | Per user | 5 per 15 minutes |
+
+**Client address.** `TRUST_PROXY_HOPS` sets how many proxies (CloudFront, the load balancer) are trusted for `X-Forwarded-For`. It is 0 when the API is reached directly. A wrong value would let clients choose their own address, so it is set per stage in the deployment configuration.
+
+**Reasoning for the values.**
+- The per-number cooldown and hourly cap stop a single number being used to drain WhatsApp tier headroom (launch answer 4).
+- The per-address limit stops one client cycling numbers.
+- 30 sign-in attempts per 10 minutes is far above a person's need, even on a shared shop network or mobile NAT.
+- Five attempts on a six-digit code gives a guessing chance of 5 in 1,000,000 per challenge. The per-number cap stops rotating challenges to get more guesses.
+
+All values are pilot defaults, to be tuned from measured traffic. The edge layer (WAF rate rules) is configured in phase 07 and is not part of this record.
+
+## Alternatives considered
+
+- **Sliding windows or token buckets.** Smoother, but they need more state per key. Fixed windows can allow up to twice the limit at a boundary, which is acceptable for abuse protection; business limits are enforced separately and transactionally.
+- **In-memory counters.** They do not hold across hosts at Growth. The business flow asks for shared limits.
+- **Counting only failures for sign-in.** A credential-stuffing run with valid credentials would never be slowed.
+
+## Evidence
+
+- `apps/api/test/identity.int.test.ts`:
+  - the 31st sign-in from one address gets 429 while another address is unaffected
+  - a second send to one number within a minute gets 429
+  - code attempts count down and lock
+- `apps/api/test/services.int.test.ts`: windows reset on the fake clock.
+- `apps/worker/test/housekeeping.int.test.ts`: counter cleanup.
+
+Results: [status](../delivery/status.md#phase-01-evidence).
+
+## Consequences
+
+- Phase 04 adds claim and redemption limits to the same limiter and to this record.
+- At Scale the limiter moves behind the same interface to Valkey, with the degraded policy of follow-up answer 11.
+- If the limiter store fails, sign-in and sends fail closed: the request errors rather than skipping the limit.

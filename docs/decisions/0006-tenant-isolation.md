@@ -1,0 +1,62 @@
+# 0006 · Tenant isolation and PostgreSQL row-level security
+
+- **Status:** Accepted
+- **Date:** December 10, 2026
+- **Decider:** Technical lead (implementation phase 01), within the owner's phase 01 authorization
+- **Context:** The business flow requires "tenant, assigned-shop and role checks on every API operation", tests of "cross-retailer and cross-shop isolation" and "tenant isolation tests" (*Production reliability and security*; *Data and operations*). Row-level security (RLS) as a second layer appears only in the historical appendix, and [0001](0001-technology-baseline.md#unresolved) left it for phase 01 to settle. The runtime is a modular monolith with one application database role and bounded in-process pools ([0003](0003-database-access-and-migrations.md)). A shopper identity spans retailers, and the worker processes work for every tenant.
+
+## Decision
+
+Isolation is enforced in the application and the schema. **RLS is not adopted at Launch.**
+
+1. **Deny by default.** A global guard rejects every route without a valid session unless the route is explicitly public: health checks and the sign-in exchange.
+2. **Scope comes from the database, not the client.** `AuthorizationService` reads the actor's active `role_assignments` on every staff request and derives capabilities from `packages/domain/src/permissions.ts`.
+   - Retailer and shop IDs in a path are only lookup keys.
+   - Role claims, tenant headers and body fields are ignored.
+   - Owner-derived capabilities need an MFA-verified session.
+   - A foreign shop and a missing shop get the same 403, so responses do not reveal what exists.
+3. **The schema keeps references inside a tenant.**
+   - Shop assignments reference `shops (retailer_id, id)`, so an assignment cannot point at another retailer's shop.
+   - A session's selected shift shop is constrained the same way.
+   - Partial unique indexes allow one active role per user and shop, and one active owner per retailer.
+4. **Queries that return tenant data filter by the resolved retailer**, as in `StaffService`. Revoking an assignment matches both its ID and the owner's retailer.
+5. **Isolation is tested at the API and in PostgreSQL:**
+   - two synthetic retailers
+   - shops of different brands
+   - a manager confined to one shop
+   - cashiers at one and two shops
+   - spoofed role and tenant headers
+   - the AUTH-01 revocation
+
+## Alternatives considered
+
+- **RLS on tenant tables now.** Every request would run in a transaction that sets the actor, for example with `SET LOCAL`, and every policy would need to cover several kinds of access:
+  - shoppers whose wallet spans retailers
+  - staff confined to their shop
+  - platform support
+  - the worker, which must see all tenants
+
+  With one application role that owns the tables, RLS also needs `FORCE ROW LEVEL SECURITY` and a separate owner role for migrations. All of this has to hold with pooled connections; a transaction that forgets to set the actor fails open or closed depending on how the policy is written.
+
+  Phase 01 has a single tenant-owned table with staff data, `role_assignments`. The first data-heavy tenant tables arrive in phases 02 to 04. Adding the session-variable discipline to every query path now would cost more than it protects. The risk RLS reduces, a forgotten tenant filter, is addressed by points 2 to 5 and by review.
+- **A database role per tenant.** Incompatible with bounded shared pools at the expected number of retailers.
+- **Schema per tenant.** It breaks cross-retailer shopper history and multiplies migrations.
+
+## Revisit when
+
+Write a superseding record before any of these happens:
+
+- Anything other than the API and worker gets direct database access, such as reporting tools or analysts.
+- A tenant-isolation defect reaches review or production.
+- The Scale stage moves to RDS with separate services.
+- A tenant table is added that has no composite tenant key.
+
+## Evidence
+
+`apps/api/test/identity.int.test.ts` covers AUTH-01, tenant and shop isolation, and role escalation. `packages/db/test/identity-schema.int.test.ts` covers the cross-retailer foreign keys and unique active roles. Results: [status](../delivery/status.md#phase-01-evidence).
+
+## Consequences
+
+- Every new tenant-owned table carries `retailer_id` and composite foreign keys to the tenant rows it references.
+- Every new staff endpoint calls `AuthorizationService` with a named capability; there is no route-level role annotation.
+- The [security review](../../.claude/skills/tornaki-security-review/SKILL.md) checks for both in each phase.

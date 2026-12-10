@@ -1,11 +1,11 @@
 /**
  * Shared color tokens for web and mobile.
  *
- * PROVISIONAL. Values come from docs/ux/colors.md ("Proposed baseline for review").
- * The owner has not yet approved the palette (handover decision 1). When a color
- * decision changes, update docs/ux/colors.md and this file in the same change.
+ * APPROVED. Values come from docs/ux/colors.md, which the owner approved on
+ * December 10, 2026 without value changes. When a color decision changes, update
+ * docs/ux/colors.md and this file in the same change; a unit test compares them.
  */
-export const TOKENS_STATUS = 'provisional' as const;
+export const TOKENS_STATUS = 'approved' as const;
 
 /** Palette: token name to sRGB hex, exactly as in docs/ux/colors.md section 1. */
 export const palette = {
@@ -60,6 +60,7 @@ export const roles = {
   'border.decorative': palette.Line,
   'border.control': palette.Control,
   'control.disabled': palette.Disabled,
+  'control.disabled.text': palette.Muted,
   'focus.inner': palette.White,
   'focus.outer': palette.Brand,
   'qr.module': palette.Black,

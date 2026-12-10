@@ -1,0 +1,72 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createDb, SYNTHETIC_PERSONAS } from '@tornaki/db';
+import { FakeClock } from '@tornaki/platform';
+import { RETENTION, runHousekeeping } from '../src/housekeeping.js';
+import { resetTestDatabase, testPool } from '../../../tests/support/integration.js';
+
+const pool = testPool();
+const db = createDb(pool);
+const user = SYNTHETIC_PERSONAS['synthetic-customer-1'].userId;
+const DAY = 24 * 60 * 60 * 1000;
+
+beforeAll(async () => {
+  await resetTestDatabase(pool);
+});
+
+afterAll(async () => {
+  await pool.end();
+});
+
+async function insertSession(digestChar: string, createdAt: Date, expiresAt: Date, revokedAt: Date | null) {
+  await pool.query(
+    `INSERT INTO sessions (user_id, client_kind, access_token_digest, access_expires_at, refresh_token_digest,
+       created_at, authenticated_at, idle_expires_at, expires_at, revoked_at, revoke_reason)
+     VALUES ($1, 'mobile', repeat($2, 64), $3, repeat($4, 64), $3, $3, $5, $5, $6, $7)`,
+    [
+      user,
+      digestChar,
+      createdAt,
+      digestChar.toUpperCase(),
+      expiresAt,
+      revokedAt,
+      revokedAt ? 'sign_out' : null,
+    ],
+  );
+}
+
+describe('identity housekeeping', () => {
+  it('deletes only expired counters, old challenges and long-ended sessions', async () => {
+    const clock = new FakeClock('2026-12-10T12:00:00Z');
+    const now = clock.now().getTime();
+    const at = (offsetMs: number) => new Date(now + offsetMs);
+
+    await pool.query(
+      `INSERT INTO rate_limit_counters (bucket, window_start, window_end, hits) VALUES
+         ('old', $1, $2, 3), ('current', $3, $4, 1)`,
+      [at(-3 * DAY), at(-RETENTION.rateLimitCountersMs - 1000), at(-60_000), at(60_000)],
+    );
+    await pool.query(
+      `INSERT INTO phone_challenges (purpose, e164, code_digest, max_attempts, created_at, expires_at) VALUES
+         ('sign_in', '+12025550101', repeat('0', 64), 5, $1, $2),
+         ('sign_in', '+12025550101', repeat('0', 64), 5, $3, $4)`,
+      [at(-2 * DAY), at(-2 * DAY + 600_000), at(-60_000), at(540_000)],
+    );
+    await insertSession('a', at(-40 * DAY), at(-35 * DAY), null);
+    await insertSession('b', at(-40 * DAY), at(5 * DAY), at(-31 * DAY));
+    await insertSession('c', at(-1 * DAY), at(29 * DAY), null);
+    await insertSession('d', at(-2 * DAY), at(28 * DAY), at(-1 * DAY));
+
+    expect(await runHousekeeping(db, clock)).toEqual({
+      rateLimitCounters: 1,
+      phoneChallenges: 1,
+      sessions: 2,
+    });
+    const { rows } = await pool.query('SELECT left(access_token_digest, 1) AS d FROM sessions ORDER BY 1');
+    expect(rows).toEqual([{ d: 'c' }, { d: 'd' }]);
+    expect(await runHousekeeping(db, clock)).toEqual({
+      rateLimitCounters: 0,
+      phoneChallenges: 0,
+      sessions: 0,
+    });
+  });
+});

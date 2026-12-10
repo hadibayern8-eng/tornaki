@@ -3,6 +3,8 @@
   "references": [
     { "path": "packages/platform" },
     { "path": "packages/contracts" },
+    { "path": "packages/domain" },
+    { "path": "packages/i18n" },
     { "path": "packages/db" },
     { "path": "packages/tokens" },
     { "path": "apps/api" },

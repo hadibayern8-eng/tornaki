@@ -1,0 +1,142 @@
+/**
+ * Locale catalogs shared by the web and mobile clients. Launch languages are English and
+ * Arabic with full right-to-left support; French is deferred (owner decision, December 10,
+ * 2026). Phase 01 covers the sign-in journey. Brand and provider names stay in Latin script.
+ */
+export const LOCALES = ['en', 'ar'] as const;
+export type Locale = (typeof LOCALES)[number];
+
+export function isLocale(value: unknown): value is Locale {
+  return value === 'en' || value === 'ar';
+}
+
+export function direction(locale: Locale): 'ltr' | 'rtl' {
+  return locale === 'ar' ? 'rtl' : 'ltr';
+}
+
+/**
+ * Wrap a left-to-right run (a phone number, a code, a reference) in Unicode isolates, so
+ * that inside Arabic text its characters keep their order.
+ */
+export function isolateLtr(text: string): string {
+  return `⁦${text}⁩`;
+}
+
+/** Arabic-Indic and Extended Arabic-Indic digits to ASCII, for code and phone entry. */
+export function toAsciiDigits(value: string): string {
+  return value.replace(/[٠-٩۰-۹]/g, (digit) => {
+    const code = digit.charCodeAt(0);
+    return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
+  });
+}
+
+const en = {
+  'signIn.title': 'Sign in to Tornaki',
+  'signIn.subtitle': 'Use the same account in the app and on the web.',
+  'signIn.continue.google': 'Continue with Google',
+  'signIn.continue.apple': 'Continue with Apple',
+  'signIn.continue.facebook': 'Continue with Facebook',
+  'signIn.or': 'or',
+  'signIn.phone.label': 'Mobile number',
+  'signIn.phone.hint': 'Include the country code, for example {example}.',
+  'signIn.phone.submit': 'Send code on WhatsApp',
+  'signIn.code.label': 'Enter the 6-digit code we sent on WhatsApp to {phone}.',
+  'signIn.code.submit': 'Verify and sign in',
+  'signIn.code.resend': 'Resend code',
+  'signIn.code.resendIn': 'Resend available in {seconds} s',
+  'signIn.code.changeNumber': 'Use a different number',
+  'signIn.code.uncertain':
+    'WhatsApp has not confirmed delivery yet. If the code arrives, enter it here. Otherwise, resend it in a minute.',
+  'signIn.done.title': 'You are signed in',
+  'signIn.done.as': 'Signed in as {name}',
+  'signIn.done.unnamed': 'your account',
+  'signIn.signOut': 'Sign out',
+  'signIn.language': 'العربية',
+  'signIn.local.title': 'Local synthetic sign-in',
+  'signIn.local.note': 'Development only. Choose a synthetic identity; no real provider is contacted.',
+  'signIn.local.newAccount': 'New account',
+  'signIn.cancel': 'Back',
+  'signIn.loading': 'Please wait…',
+  'signIn.unavailable': 'Sign-in is not available in this environment.',
+  'signIn.providerPending': 'This sign-in method is not configured in this environment yet.',
+  'error.invalid_phone': 'Enter a valid mobile number with its country code.',
+  'error.rate_limited': 'Too many attempts. Try again in {seconds} seconds.',
+  'error.verification_unavailable':
+    'We cannot send WhatsApp codes right now. Try again later, or continue with Google, Apple or Facebook.',
+  'error.whatsapp_unreachable': 'This number cannot receive WhatsApp messages.',
+  'error.invalid_code': 'That code is not right. Attempts left: {attempts}.',
+  'error.challenge_expired': 'This code has expired. Request a new one.',
+  'error.challenge_locked': 'Too many wrong codes. Request a new one.',
+  'error.phone_in_use':
+    'This number is already verified on another account. Sign in the way you did before, or contact support.',
+  'error.identity_provider_unavailable': 'Sign-in is temporarily unavailable. Try again shortly.',
+  'error.invalid_credential': 'We could not verify that sign-in. Try again.',
+  'error.network': 'We cannot reach Tornaki. Check your connection and try again.',
+  'error.generic': 'Something went wrong. Try again.',
+} as const;
+
+export type MessageKey = keyof typeof en;
+
+const ar: Record<MessageKey, string> = {
+  'signIn.title': 'تسجيل الدخول إلى Tornaki',
+  'signIn.subtitle': 'استخدم الحساب نفسه في التطبيق وعلى الويب.',
+  'signIn.continue.google': 'المتابعة باستخدام Google',
+  'signIn.continue.apple': 'المتابعة باستخدام Apple',
+  'signIn.continue.facebook': 'المتابعة باستخدام Facebook',
+  'signIn.or': 'أو',
+  'signIn.phone.label': 'رقم الهاتف المحمول',
+  'signIn.phone.hint': 'أدخل رمز البلد، مثل {example}.',
+  'signIn.phone.submit': 'إرسال الرمز عبر واتساب',
+  'signIn.code.label': 'أدخل الرمز المؤلّف من 6 أرقام الذي أرسلناه عبر واتساب إلى {phone}.',
+  'signIn.code.submit': 'تحقّق وسجّل الدخول',
+  'signIn.code.resend': 'إعادة إرسال الرمز',
+  'signIn.code.resendIn': 'يمكنك إعادة الإرسال بعد {seconds} ثانية',
+  'signIn.code.changeNumber': 'استخدام رقم آخر',
+  'signIn.code.uncertain':
+    'لم يؤكّد واتساب وصول الرمز بعد. إذا وصلك الرمز فأدخله هنا، وإلّا فأعد إرساله بعد دقيقة.',
+  'signIn.done.title': 'تم تسجيل دخولك',
+  'signIn.done.as': 'مسجَّل الدخول باسم {name}',
+  'signIn.done.unnamed': 'حسابك',
+  'signIn.signOut': 'تسجيل الخروج',
+  'signIn.language': 'English',
+  'signIn.local.title': 'تسجيل دخول تجريبي محلي',
+  'signIn.local.note': 'للتطوير فقط. اختر هوية تجريبية؛ لا يتم الاتصال بأي مزوّد حقيقي.',
+  'signIn.local.newAccount': 'حساب جديد',
+  'signIn.cancel': 'رجوع',
+  'signIn.loading': 'يرجى الانتظار…',
+  'signIn.unavailable': 'تسجيل الدخول غير متاح في هذه البيئة.',
+  'signIn.providerPending': 'طريقة تسجيل الدخول هذه غير مُعدّة في هذه البيئة بعد.',
+  'error.invalid_phone': 'أدخل رقم هاتف محمول صحيحًا مع رمز البلد.',
+  'error.rate_limited': 'محاولات كثيرة. حاول مجددًا بعد {seconds} ثانية.',
+  'error.verification_unavailable':
+    'لا يمكننا إرسال رموز واتساب الآن. حاول لاحقًا، أو تابع باستخدام Google أو Apple أو Facebook.',
+  'error.whatsapp_unreachable': 'لا يمكن لهذا الرقم استقبال رسائل واتساب.',
+  'error.invalid_code': 'الرمز غير صحيح. المحاولات المتبقية: {attempts}.',
+  'error.challenge_expired': 'انتهت صلاحية هذا الرمز. اطلب رمزًا جديدًا.',
+  'error.challenge_locked': 'أدخلت رموزًا خاطئة عدة مرات. اطلب رمزًا جديدًا.',
+  'error.phone_in_use':
+    'هذا الرقم موثَّق على حساب آخر. سجّل الدخول بالطريقة التي استخدمتها سابقًا، أو تواصل مع الدعم.',
+  'error.identity_provider_unavailable': 'تسجيل الدخول غير متاح مؤقتًا. حاول مجددًا بعد قليل.',
+  'error.invalid_credential': 'تعذّر التحقق من تسجيل الدخول. حاول مجددًا.',
+  'error.network': 'تعذّر الاتصال بـ Tornaki. تحقّق من اتصالك وحاول مجددًا.',
+  'error.generic': 'حدث خطأ ما. حاول مجددًا.',
+};
+
+export const CATALOGS: Readonly<Record<Locale, Readonly<Record<MessageKey, string>>>> = { en, ar };
+
+/** Look up a message and fill its {placeholders}. Unknown placeholders are left visible. */
+export function t(locale: Locale, key: MessageKey, params: Record<string, string | number> = {}): string {
+  return CATALOGS[locale][key].replace(/\{(\w+)\}/g, (whole, name: string) =>
+    name in params ? String(params[name]) : whole,
+  );
+}
+
+/** The message for an API error code, falling back to a generic message. */
+export function errorMessage(
+  locale: Locale,
+  code: string | undefined,
+  params: Record<string, string | number> = {},
+): string {
+  const key = `error.${code ?? 'generic'}`;
+  return key in en ? t(locale, key as MessageKey, params) : t(locale, 'error.generic');
+}

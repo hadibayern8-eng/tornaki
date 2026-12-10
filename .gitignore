@@ -34,3 +34,6 @@ next-env.d.ts
 # OS and editor files
 .DS_Store
 Thumbs.db
+# Playwright output
+apps/web/playwright-report/
+apps/web/test-results/

@@ -1,8 +1,8 @@
 # Tornaki color specification
 
-**Proposed baseline for review · Light theme · Intended repository path: `docs/ux/colors.md`**
+**Approved baseline · Light theme · Repository path: `docs/ux/colors.md`**
 
-Use this file as the color reference for the landing page, iOS and Android apps, retailer portal, and staff dashboards. The business-flow document determines which screens, actions, entitlements, and statuses exist. This file determines how they look. Use the same color roles in English, Arabic, French, and RTL layouts.
+Use this file as the color reference for the landing page, iOS and Android apps, retailer portal, and staff dashboards. The business-flow document determines which screens, actions, entitlements, and statuses exist. This file determines how they look. Use the same color roles in English and Arabic, including right-to-left layouts.
 
 ## 1. Shared tokens
 
@@ -120,9 +120,9 @@ Apply these treatments wherever the approved staff workflow exposes the relevant
 
 ## Import notes
 
-Imported December 10, 2026 from `Tornaki_Colors.md`, which was supplied beside the implementation pack. The text above is unchanged. This file is the standalone source of truth for color usage. Reference it when implementing the shared web and mobile design tokens.
+Imported December 10, 2026 from `Tornaki_Colors.md`, which was supplied beside the implementation pack. The text above is unchanged apart from the header and the language sentence, both edited on the owner's approval (see **Status** and **Languages** below). This file is the standalone source of truth for color usage. Reference it when implementing the shared web and mobile design tokens.
 
-- **Status.** The header calls this a "Proposed baseline for review". It is the authoritative home for color either way. Whether the owner has approved the values is tracked in the [import report](../delivery/import-report.md).
-- **Languages.** The introduction lists English, Arabic and French. The approved [business flow](../product/business-flow.md) commits to Arabic and English only, so French is not launch scope until the owner approves it.
+- **Status.** The owner approved the palette and semantic roles on December 10, 2026, with no value changes. The header previously read "Proposed baseline for review"; only the header and the language sentence changed (see Git history and the [import report](../delivery/import-report.md)).
+- **Languages.** The imported introduction listed English, Arabic and French. The owner confirmed on December 10, 2026: English and Arabic at launch, with full right-to-left support. French is deferred. If it is added later, the same roles apply unchanged.
 - **Pilot screens.** The prize wheel and nearby-radius treatments apply only where the business flow exposes those features. The wheel and background nearby alerts are pilot features.
 - **Other tokens.** Spacing, typography and motion tokens are required by [screens](screens.md) and are not defined yet.

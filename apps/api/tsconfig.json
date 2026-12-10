@@ -10,6 +10,7 @@
   "references": [
     { "path": "../../packages/platform" },
     { "path": "../../packages/contracts" },
+    { "path": "../../packages/domain" },
     { "path": "../../packages/db" }
   ]
 }

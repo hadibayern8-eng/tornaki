@@ -12,6 +12,7 @@ import { createDb, createPool, type Database } from '@tornaki/db';
 import { DisabledEmailSender, LocalFileMailbox, SystemClock, type Clock } from '@tornaki/platform';
 import type { WorkerConfig } from './config.js';
 import { Heartbeat } from './heartbeat.js';
+import { runHousekeeping } from './housekeeping.js';
 
 export const WORKER_CONFIG = Symbol('WORKER_CONFIG');
 export const DB = Symbol('DB');
@@ -58,6 +59,37 @@ export class HeartbeatService implements OnApplicationBootstrap, OnApplicationSh
   }
 }
 
+/** Deletes expired identity working records on a fixed interval (see housekeeping.ts). */
+@Injectable()
+export class HousekeepingService implements OnApplicationBootstrap, OnApplicationShutdown {
+  readonly #logger = new Logger('Housekeeping');
+  #timer: NodeJS.Timeout | undefined;
+
+  constructor(
+    @Inject(DB) private readonly db: Kysely<Database>,
+    @Inject(CLOCK) private readonly clock: Clock,
+    @Inject(WORKER_CONFIG) private readonly config: WorkerConfig,
+  ) {}
+
+  onApplicationBootstrap(): void {
+    this.#timer = setInterval(() => void this.#run(), this.config.HOUSEKEEPING_INTERVAL_MS);
+    this.#timer.unref();
+  }
+
+  onApplicationShutdown(): void {
+    clearInterval(this.#timer);
+  }
+
+  async #run(): Promise<void> {
+    try {
+      const deleted = await runHousekeeping(this.db, this.clock);
+      this.#logger.log(JSON.stringify({ event: 'housekeeping_done', deleted }));
+    } catch (error) {
+      this.#logger.error(JSON.stringify({ event: 'housekeeping_failed', error: (error as Error).message }));
+    }
+  }
+}
+
 @Module({})
 export class WorkerModule {
   static forRoot(config: WorkerConfig): DynamicModule {
@@ -87,6 +119,7 @@ export class WorkerModule {
               : new DisabledEmailSender(),
         },
         HeartbeatService,
+        HousekeepingService,
       ],
     };
   }

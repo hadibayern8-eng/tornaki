@@ -27,4 +27,8 @@ To change an accepted decision, write a new record that supersedes it and update
 | [0001](0001-technology-baseline.md) | Technology baseline and stage classification from the imported sources | Accepted (from the approved business flow) |
 | [0002](0002-workspace-and-toolchain.md) | Workspace, package manager and toolchain versions | Accepted (phase 00) |
 | [0003](0003-database-access-and-migrations.md) | Database access, migrations and connection pools | Accepted (phase 00); production connection budget open until phase 07 |
-| [0004](0004-testing-and-quality-tooling.md) | Testing and quality tooling | Accepted (phase 00) |
+| [0004](0004-testing-and-quality-tooling.md) | Testing and quality tooling | Accepted (phase 00); Playwright adopted in phase 01 |
+| [0005](0005-identity-sessions-and-phone-verification.md) | Identity, platform sessions and phone verification | Accepted (phase 01); real Cognito behavior pending the proof of concept |
+| [0006](0006-tenant-isolation.md) | Tenant isolation; PostgreSQL row-level security not adopted at Launch | Accepted (phase 01) |
+| [0007](0007-provider-failure-handling.md) | Runtime provider failure handling and circuit breakers | Accepted (phase 01) |
+| [0008](0008-abuse-rate-limits.md) | Abuse rate limits for sign-in and verification sends | Accepted (phase 01); claim limits open until phase 04 |

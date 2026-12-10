@@ -4,7 +4,12 @@ Tornaki is an international retail loyalty platform, launching first in Lebanon.
 
 ## Status
 
-Implementation phase 00 (local foundation and CI) is in place: a TypeScript workspace with an API, a worker, web and mobile shells, local PostgreSQL, migrations, synthetic fixtures and CI. No product features exist yet. Progress is tracked in [docs/delivery/status.md](docs/delivery/status.md).
+Two implementation phases are in place:
+
+- **Phase 00, local foundation and CI:** a TypeScript workspace with an API, a worker, web and mobile apps, local PostgreSQL, migrations, synthetic fixtures and CI.
+- **Phase 01, identity, tenants and permissions:** canonical users and linked identities, verified phone numbers, revocable sessions, server-side retailer and shop authorization, and English and Arabic sign-in screens. It runs with local fake providers; real providers are not connected.
+
+Progress is tracked in [docs/delivery/status.md](docs/delivery/status.md).
 
 ## Quick start
 

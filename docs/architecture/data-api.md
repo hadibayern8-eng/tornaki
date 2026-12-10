@@ -10,7 +10,21 @@ Implementation names below are defaults. Define concrete columns, indexes, FK de
 - `jobs` and `outbox` with their phase 00 partial indexes
 - `worker_heartbeats`
 
-These tables hold no business state. Identities, roles, verification, billing and the ledger arrive with their phases. Scope relationships with composite tenant keys wherever a record references another tenant-owned entity.
+These tables hold no business state.
+
+Migration `0002_identity` (phase 01) adds, additively:
+
+- `users`: canonical internal UUID, display name, status, `is_synthetic`.
+- `linked_identities`: provider issuer and subject, unique among active rows, and the upstream social identity behind Cognito, also unique among active rows. Methods are limited to Google, Apple, Facebook and phone.
+- `verified_phones`: E.164 check. A partial unique index allows one active row per number and one per user; release keeps history.
+- `phone_challenges`: the code is stored as a digest, with attempts and expiry.
+- `sessions`: access, refresh and CSRF token digests; idle and absolute expiry; revocation reason; the selected shift shop, with a composite key to `shops`.
+- `role_assignments`: owner retailer-wide, manager and cashier per shop, with a composite shop key. One active role per user and shop, and one active owner per retailer.
+- `audit_events` and `rate_limit_counters`.
+
+Decisions: [0005](../decisions/0005-identity-sessions-and-phone-verification.md), [0006](../decisions/0006-tenant-isolation.md), [0008](../decisions/0008-abuse-rate-limits.md). Readiness now requires `0002_identity`.
+
+Invitations, verification, billing and the ledger arrive with their phases. Scope relationships with composite tenant keys wherever a record references another tenant-owned entity.
 
 | Aggregate and initial tables | Keys and invariants |
 |---|---|
@@ -37,6 +51,28 @@ These tables hold no business state. Identities, roles, verification, billing an
 | POST /v1/subscription/quotes, /subscription/changes | Owner only; commit bound to quote version/expiry, settlement and idempotency |
 | POST /v1/webhooks/{provider} | Verify raw callback then persist once for processing; reconcile out-of-order events against provider truth |
 | GET /v1/discovery, /me/wallet, /me/history, /retailer/reports | Public or scoped projections; paginate, redact, exclude synthetic events from merchant metrics |
+
+### Identity and session API
+
+Phase 01, implemented. Wire schemas are in `packages/contracts`. Every route needs a session unless it is marked public. Errors are `{code, message}`, plus `retryAfterSeconds` or `attemptsRemaining` where they apply.
+
+| Route | Who | Result and error codes |
+|---|---|---|
+| `GET /v1/auth/config` | Public | Provider mode, offered methods, whether this API runs phone sign-in |
+| `GET /v1/auth/fake/personas` | Public, `AUTH_MODE=fake` only (404 otherwise) | Registered synthetic personas |
+| `POST /v1/auth/sessions` `{credential, client}` | Public; rate-limited | 201 session (mobile: tokens in the body; web: HttpOnly cookies and a CSRF token). Errors: `invalid_credential`, `unsupported_sign_in_method` (401); `account_disabled` (403); `origin_not_allowed` (403); `phone_in_use`, `identity_conflict` (409); `rate_limited` (429); `identity_provider_unavailable` (503) |
+| `POST /v1/auth/sessions/refresh` | Public; refresh token in the body (mobile) or cookie (web) | 200 rotated tokens. A replayed refresh token revokes the session. |
+| `POST /v1/auth/phone/challenges`, `…/{id}/verify` | Public; phone sign-in through the local fake only (404 with Cognito); rate-limited | 201 challenge (`delivery` is `sent` or `uncertain`); verify returns 200 with a session. Errors: `invalid_phone` (400); `whatsapp_unreachable` (422); `verification_unavailable` (503); `invalid_code` (400); `challenge_expired`, `challenge_locked` (410); `phone_in_use` (409); `rate_limited` (429) |
+| `GET /v1/session`; `DELETE /v1/session` | Signed in | Current session; sign out (204) |
+| `POST /v1/auth/mfa/verify`, `/v1/auth/mfa/recovery` | Signed in; rate-limited | Marks the session MFA-verified. Errors: `invalid_mfa_code` (400); `mfa_unavailable` (503) |
+| `GET /v1/me`; `GET /v1/me/assignments` | Signed in | Account, identities, masked phone, active assignments |
+| `POST /v1/me/sessions/revoke-all` | Signed in | Revokes every session of the user |
+| `POST /v1/me/identities` `{credential}`; `DELETE /v1/me/identities/{id}` | Signed in within the last 10 minutes | Link (201, idempotent) or unlink (204). Errors: `reauthentication_required`, `stale_credential` (401); `identity_linked_to_another_account`, `last_identity` (409) |
+| `POST /v1/me/phone/challenges`, `…/{id}/verify`; `DELETE /v1/me/phone` | Signed in; release also needs recent sign-in | Verify or release the account's number. Errors as for phone sign-in, plus `phone_already_verified` and `phone_is_sign_in_identity` (409) |
+| `POST /v1/shops/{shopId}/shift`; `GET /v1/shops/{shopId}/staff-context` | Active manager or cashier assignment at the shop | Selected shop, role and usable capabilities. Otherwise `forbidden` (403), the same response for foreign and missing shops |
+| `GET /v1/shops/{shopId}/assignments` | Same-shop manager, or owner with MFA | Assignments at the shop |
+| `GET /v1/retailers/{retailerId}/assignments` | Owner with MFA | All assignments of the retailer. Without MFA: `mfa_required` (403) |
+| `POST /v1/retailers/{retailerId}/assignments/{id}/revoke` `{reason}` | Owner with MFA | Revoked (idempotent); effective on the next request from every device. Errors: `assignment_not_found` (404); `owner_transfer_required` (409) |
 
 Generate OpenAPI and a typed client. Include sanitized examples for success, expired token, quota reached, verification required, duplicate retry, denied scope and conflict. Keep raw tokens out of URLs used for telemetry; redact claim links at every logging boundary.
 

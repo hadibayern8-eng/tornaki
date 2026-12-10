@@ -1,19 +1,12 @@
-﻿import {
-  Controller,
-  Get,
-  Headers,
-  HttpException,
-  HttpStatus,
-  Inject,
-  UnauthorizedException,
-} from '@nestjs/common';
-import type { LivenessResponse, ReadinessResponse, SessionResponse } from '@tornaki/contracts';
+import { Controller, Get, HttpException, HttpStatus, Inject } from '@nestjs/common';
+import type { LivenessResponse, ReadinessResponse } from '@tornaki/contracts';
 import type { DbPool } from '@tornaki/db';
-import type { AuthAdapter } from './auth.js';
+import { Public } from './auth/guard.js';
 import { checkReadiness } from './readiness.js';
-import { AUTH_ADAPTER, PG_POOL } from './tokens.js';
+import { PG_POOL } from './tokens.js';
 
 @Controller('v1/health')
+@Public()
 export class HealthController {
   constructor(@Inject(PG_POOL) private readonly pool: DbPool) {}
 
@@ -31,19 +24,5 @@ export class HealthController {
       throw new HttpException(result, HttpStatus.SERVICE_UNAVAILABLE);
     }
     return result;
-  }
-}
-
-@Controller('v1/session')
-export class SessionController {
-  constructor(@Inject(AUTH_ADAPTER) private readonly auth: AuthAdapter) {}
-
-  @Get()
-  current(@Headers('authorization') authorization: string | undefined): SessionResponse {
-    const principal = this.auth.authenticate(authorization);
-    if (!principal) {
-      throw new UnauthorizedException({ code: 'unauthenticated', message: 'Authentication required' });
-    }
-    return principal;
   }
 }

@@ -2,14 +2,30 @@ import { z } from 'zod';
 import { appEnvSchema, fakesAllowed, intFromEnv, parseEnv } from '@tornaki/platform';
 
 /**
- * AUTH_MODE:
- * - fake: synthetic personas for local development and tests. Refused outside local and test.
- * - disabled: every request is unauthenticated. The default, and the only mode a deployed
- *   environment can use until the real identity adapter arrives in phase 01.
- * There is no fallback between modes: a misconfigured mode stops the process at startup.
+ * AUTH_MODE selects the identity provider that verifies sign-in credentials:
+ * - fake: registered synthetic personas and the local phone challenge. Local and test only.
+ * - cognito: Amazon Cognito ID tokens, verified against the configured user pool and app
+ *   clients. Every COGNITO_* variable is required and validated; nothing is defaulted.
+ * - disabled: no sign-in at all. The default.
+ * There is no fallback between modes: a missing or invalid configuration stops the
+ * process at startup. Sessions are always the platform's own, whatever the provider.
  */
-export const authModeSchema = z.enum(['fake', 'disabled']);
+export const authModeSchema = z.enum(['fake', 'cognito', 'disabled']);
 export type AuthMode = z.infer<typeof authModeSchema>;
+
+const COGNITO_REGION = /^[a-z]{2}(-gov)?-[a-z]+-\d$/;
+const COGNITO_POOL_ID = /^[a-z]{2}(-gov)?-[a-z]+-\d_[0-9A-Za-z]{1,55}$/;
+const COGNITO_CLIENT_ID = /^[0-9a-z]{1,128}$/;
+
+const csv = z
+  .string()
+  .optional()
+  .transform((value) =>
+    (value ?? '')
+      .split(',')
+      .map((item) => item.trim())
+      .filter(Boolean),
+  );
 
 export const apiConfigSchema = z
   .object({
@@ -19,14 +35,87 @@ export const apiConfigSchema = z
     // Bounded pool per API process; see docs/decisions/0003-database-access-and-migrations.md.
     DB_POOL_MAX: intFromEnv(10, 50),
     AUTH_MODE: authModeSchema.default('disabled'),
+    COGNITO_REGION: z.string().regex(COGNITO_REGION).optional(),
+    COGNITO_USER_POOL_ID: z.string().regex(COGNITO_POOL_ID).optional(),
+    COGNITO_CLIENT_IDS: csv,
+    // WhatsApp authentication codes: fake (local code sink, synthetic numbers only) or disabled.
+    WHATSAPP_MODE: z.enum(['fake', 'disabled']).default('disabled'),
+    LOCAL_CODE_SINK_DIR: z.string().min(1).default('.local/codes'),
+    // MFA and recovery adapter: fake (local and test) or disabled. Disabled denies every
+    // action that needs MFA, such as the owner's privileged actions.
+    MFA_MODE: z.enum(['fake', 'disabled']).default('disabled'),
+    // Browser origins allowed to call the API with cookies. Empty: no CORS at all.
+    CORS_ORIGINS: csv,
+    // Reverse proxies in front of the API whose X-Forwarded-For is trusted (0 locally).
+    TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
   })
   .superRefine((config, ctx) => {
-    if (config.AUTH_MODE === 'fake' && !fakesAllowed(config.APP_ENV)) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['AUTH_MODE'],
-        message: `fake authentication is not allowed when APP_ENV=${config.APP_ENV}`,
-      });
+    const local = fakesAllowed(config.APP_ENV);
+    for (const key of ['AUTH_MODE', 'WHATSAPP_MODE', 'MFA_MODE'] as const) {
+      if (config[key] === 'fake' && !local) {
+        ctx.addIssue({
+          code: 'custom',
+          path: [key],
+          message: `${key === 'AUTH_MODE' ? 'fake authentication' : `fake ${key}`} is not allowed when APP_ENV=${config.APP_ENV}`,
+        });
+      }
+    }
+    if (config.AUTH_MODE === 'cognito') {
+      if (!config.COGNITO_REGION) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['COGNITO_REGION'],
+          message: 'required when AUTH_MODE=cognito',
+        });
+      }
+      if (!config.COGNITO_USER_POOL_ID) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['COGNITO_USER_POOL_ID'],
+          message: 'required when AUTH_MODE=cognito',
+        });
+      } else if (
+        config.COGNITO_REGION &&
+        !config.COGNITO_USER_POOL_ID.startsWith(`${config.COGNITO_REGION}_`)
+      ) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['COGNITO_USER_POOL_ID'],
+          message: 'must belong to COGNITO_REGION',
+        });
+      }
+      if (config.COGNITO_CLIENT_IDS.length === 0) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['COGNITO_CLIENT_IDS'],
+          message: 'required when AUTH_MODE=cognito',
+        });
+      }
+      for (const id of config.COGNITO_CLIENT_IDS) {
+        if (!COGNITO_CLIENT_ID.test(id)) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['COGNITO_CLIENT_IDS'],
+            message: 'contains an invalid client ID',
+          });
+        }
+      }
+    }
+    for (const origin of config.CORS_ORIGINS) {
+      let ok: boolean;
+      try {
+        const url = new URL(origin);
+        ok = (url.protocol === 'https:' || (local && url.protocol === 'http:')) && url.origin === origin;
+      } catch {
+        ok = false;
+      }
+      if (!ok) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['CORS_ORIGINS'],
+          message: `"${origin}" must be an exact origin (https, or http in local and test)`,
+        });
+      }
     }
   });
 

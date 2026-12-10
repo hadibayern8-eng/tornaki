@@ -13,6 +13,16 @@ This file records which business-flow revision Tornaki builds against and how to
 
 The dated (4) edition includes explicit POS **Confirm paid**, outage receipt recovery, stage-specific regional recovery and low-volume operating coverage. Its historical appendix preserves alternatives.
 
+## Approved revisions
+
+The imported original keeps its provenance and hash above. Owner-approved changes to business rules are recorded here, separately from the original. The wording before each revision is in Git history.
+
+| Revision | Date and approver | Section changed | Change |
+|---|---|---|---|
+| R1 | December 10, 2026, project owner | **Retailer permissions and cashier invitations** | The cashier role sentence now lists the approved cashier actions, within active retailer and shop assignments enforced server-side: issue authorized purchase and reward-collection QR codes; confirm payment within the authorized shop and checkout workflow; void the cashier's own unsettled sales where permitted; verify reward short codes within the authorized scope. No managerial, financial or campaign permissions. Same-shop manager permissions and the detailed checkout rules are unchanged. This resolves conflict C4 in the [import report](../delivery/import-report.md#conflicts-and-resolutions). |
+
+Owner decisions of the same date that did not change the business flow: the color palette in [colors.md](../ux/colors.md) is approved without value changes (C3), and launch languages are English and Arabic with full right-to-left support, with French deferred (C2). The business flow already named English and Arabic.
+
 ## Which parts govern
 
 The sections from the top through **Verification before paid launch** govern business behavior. Everything under **Earlier business-flow wording and review record** is historical, including the Lightsail comparison it contains. Items the active text labels *recommended*, *provisional*, *candidate* or *pilot* keep that status. They do not become launch commitments by being implemented.

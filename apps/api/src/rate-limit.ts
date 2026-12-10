@@ -1,0 +1,85 @@
+import { createHash } from 'node:crypto';
+import { sql, type Kysely } from 'kysely';
+import type { Database } from '@tornaki/db';
+import type { Clock } from '@tornaki/platform';
+
+/**
+ * Shared abuse limits in PostgreSQL, so they hold across API hosts (Launch and Growth).
+ * Thresholds and reasoning: docs/decisions/0008-abuse-rate-limits.md. These limits never
+ * share counters with marketing frequency rules or campaign redemption limits.
+ */
+export interface RateRule {
+  bucket: string;
+  limit: number;
+  windowSeconds: number;
+}
+
+export type RateDecision = { allowed: true } | { allowed: false; retryAfterSeconds: number };
+
+const MINUTE = 60;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+
+/** Digest of an identifying value, so counter keys never hold raw phone numbers or addresses. */
+export function keyOf(value: string): string {
+  return createHash('sha256').update(value).digest('hex').slice(0, 32);
+}
+
+/** Approved Launch thresholds (ADR 0008). */
+export const LIMITS = {
+  signIn: (ip: string): RateRule[] => [
+    { bucket: `signin:ip:${keyOf(ip)}`, limit: 30, windowSeconds: 10 * MINUTE },
+  ],
+  verificationSend: (input: { e164: string; ip: string; userId: string | null }): RateRule[] => [
+    { bucket: `send:phone:${keyOf(input.e164)}:1m`, limit: 1, windowSeconds: MINUTE },
+    { bucket: `send:phone:${keyOf(input.e164)}:1h`, limit: 5, windowSeconds: HOUR },
+    { bucket: `send:phone:${keyOf(input.e164)}:1d`, limit: 10, windowSeconds: DAY },
+    { bucket: `send:ip:${keyOf(input.ip)}:1h`, limit: 20, windowSeconds: HOUR },
+    ...(input.userId ? [{ bucket: `send:user:${input.userId}:1d`, limit: 10, windowSeconds: DAY }] : []),
+  ],
+  codeAttempt: (input: { e164: string; ip: string }): RateRule[] => [
+    { bucket: `code:phone:${keyOf(input.e164)}:1h`, limit: 15, windowSeconds: HOUR },
+    { bucket: `code:ip:${keyOf(input.ip)}:10m`, limit: 30, windowSeconds: 10 * MINUTE },
+  ],
+  mfaAttempt: (userId: string): RateRule[] => [
+    { bucket: `mfa:user:${userId}`, limit: 5, windowSeconds: 15 * MINUTE },
+  ],
+} as const;
+
+/** Per-challenge code attempts, enforced on the challenge row itself. */
+export const CODE_ATTEMPTS_PER_CHALLENGE = 5;
+
+export class PostgresRateLimiter {
+  constructor(
+    private readonly db: Kysely<Database>,
+    private readonly clock: Clock,
+  ) {}
+
+  /**
+   * Count one attempt against every rule, in fixed windows. Denied when any rule is over
+   * its limit. Every rule is incremented either way, so retries keep counting.
+   */
+  async consume(rules: readonly RateRule[]): Promise<RateDecision> {
+    const now = this.clock.now().getTime();
+    let retryAfterSeconds = 0;
+    for (const rule of rules) {
+      const windowMs = rule.windowSeconds * 1000;
+      const start = Math.floor(now / windowMs) * windowMs;
+      const end = start + windowMs;
+      const row = await this.db
+        .insertInto('rate_limit_counters')
+        .values({ bucket: rule.bucket, window_start: new Date(start), window_end: new Date(end), hits: 1 })
+        .onConflict((conflict) =>
+          conflict
+            .columns(['bucket', 'window_start'])
+            .doUpdateSet({ hits: sql`rate_limit_counters.hits + 1` }),
+        )
+        .returning('hits')
+        .executeTakeFirstOrThrow();
+      if (row.hits > rule.limit) {
+        retryAfterSeconds = Math.max(retryAfterSeconds, Math.ceil((end - now) / 1000));
+      }
+    }
+    return retryAfterSeconds > 0 ? { allowed: false, retryAfterSeconds } : { allowed: true };
+  }
+}

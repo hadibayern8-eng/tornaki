@@ -10,4 +10,18 @@ Use Cognito behind an identity adapter. Store provider issuer/subject mappings i
 
 Use least-privilege workload credentials, HTTPS on each production hop, encryption at rest, protected secrets and signed short-lived private document access. Restrict document type/size and quarantine unreviewed uploads. Save only necessary metadata. Use high-entropy single-use claim tokens, store digests, never log secrets, raw OTPs, full claim links, receipt photos or precise coordinates. Apply OTP resend limits, route caps and degraded-mode rules; the limit layers and their storage by stage are in [rate limits](../architecture/overview.md#rate-limits). Web sessions require secure cookie and CSRF protections where applicable. Mobile secrets belong in OS-protected storage. Keep card data in hosted checkout.
 
+**Identity controls implemented in phase 01** (decisions [0005](../decisions/0005-identity-sessions-and-phone-verification.md), [0006](../decisions/0006-tenant-isolation.md), [0007](../decisions/0007-provider-failure-handling.md), [0008](../decisions/0008-abuse-rate-limits.md)):
+
+- **Deny by default.** A global session guard admits only health checks and the sign-in routes without a session.
+- **Server-side scope.** Staff scope is read from active assignments in PostgreSQL on every request. Owner capabilities need an MFA-verified session.
+- **Sessions.** Platform sessions are revocable. Tokens are stored as digests: a 15-minute access token, a rotating refresh token whose replay revokes the session, a 7-day idle limit and a 30-day absolute limit.
+- **Web.** HttpOnly, `Secure`, `SameSite=Strict` cookies, a session-bound CSRF token, an origin allowlist and JSON-only bodies.
+- **Mobile.** Tokens are kept in OS-protected storage.
+- **Phone numbers.** Normalized to E.164 and unique among active identities in the database. Reassignment is refused and audited. A phone sign-in never opens another account's verified number.
+- **Linking.** Needs a recent sign-in plus a fresh credential for the new identity. Accounts are never merged by email.
+- **Audit records** hold masked numbers only: no tokens, codes or provider payloads.
+- **No fallback.** Fake providers are refused outside local and test, and a missing or invalid real provider configuration stops startup.
+
+Real Cognito, WhatsApp and MFA factors are not yet verified.
+
 Implement account deletion in app and via public web route; handle disputes/holds and restore-time deletion replay. Use the baseline’s retention schedule for evidence, operational records, history and backups. Log privileged access without copying sensitive payloads. Include dependency and secret scanning in CI, test tenant isolation in PostgreSQL and API, and record review evidence before paid launch.

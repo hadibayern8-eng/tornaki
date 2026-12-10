@@ -11,6 +11,7 @@ FROM base AS build
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
 COPY packages/platform/package.json packages/platform/
 COPY packages/contracts/package.json packages/contracts/
+COPY packages/domain/package.json packages/domain/
 COPY packages/db/package.json packages/db/
 COPY packages/tokens/package.json packages/tokens/
 COPY apps/api/package.json apps/api/
@@ -19,6 +20,7 @@ RUN pnpm install --frozen-lockfile --filter tornaki --filter "@tornaki/api..." -
 COPY tsconfig.base.json tsconfig.json ./
 COPY packages/platform packages/platform
 COPY packages/contracts packages/contracts
+COPY packages/domain packages/domain
 COPY packages/db packages/db
 COPY apps/api apps/api
 COPY apps/worker apps/worker
@@ -35,6 +37,9 @@ COPY --from=build /out/api ./
 # Migrations ship with the API image; the one-off migrate step runs from it.
 COPY db ./db
 ENV MIGRATIONS_DIR=/app/db/migrations SEEDS_DIR=/app/db/seeds
+# Folder for the local WhatsApp code sink, owned by the runtime user so a Compose volume
+# mounted here is writable. Unused unless WHATSAPP_MODE=fake (local and test only).
+RUN mkdir -p /home/node/codes && chown node:node /home/node/codes
 USER node
 EXPOSE 3000
 CMD ["node", "dist/main.js"]

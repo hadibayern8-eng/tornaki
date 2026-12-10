@@ -39,9 +39,17 @@ services:
     environment:
       APP_ENV: local
       AUTH_MODE: fake
+      # Local fakes only: WhatsApp codes go to the codes volume; MFA accepts the synthetic code.
+      WHATSAPP_MODE: fake
+      LOCAL_CODE_SINK_DIR: /home/node/codes
+      MFA_MODE: fake
+      # The web sign-in screen served by the Next.js development server.
+      CORS_ORIGINS: http://localhost:3001
       DATABASE_URL: *database-url
       DB_POOL_MAX: '10'
       PORT: '3000'
+    volumes:
+      - codes:/home/node/codes
     ports:
       - '127.0.0.1:${API_HOST_PORT:-3000}:3000'
     depends_on:
@@ -80,3 +88,4 @@ services:
 volumes:
   pgdata:
   mailbox:
+  codes:

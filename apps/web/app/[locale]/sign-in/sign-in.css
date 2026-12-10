@@ -1,0 +1,262 @@
+/*
+ * Sign-in styles. Colors come only from the approved semantic roles (docs/ux/colors.md,
+ * section 4 "Splash, sign-in and verification"). Layout uses logical properties so the same
+ * rules serve English (LTR) and Arabic (RTL).
+ */
+body {
+  margin: 0;
+  background: var(--color-surface-public);
+  color: var(--color-text-primary);
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    Tahoma,
+    'Noto Sans Arabic',
+    sans-serif;
+  line-height: 1.5;
+}
+
+.signin {
+  max-inline-size: 28rem;
+  margin-inline: auto;
+  padding-block: 2rem;
+  padding-inline: 1rem;
+}
+
+.signin-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-block-end: 1.5rem;
+}
+
+.wordmark {
+  color: var(--color-action-primary-background);
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+
+.language {
+  color: var(--color-action-primary-background);
+}
+
+.panel {
+  background: var(--color-surface-card);
+  border: 1px solid var(--color-border-decorative);
+  border-radius: 12px;
+  padding: 1.5rem;
+  text-align: start;
+}
+
+.panel h1 {
+  font-size: 1.5rem;
+  margin-block: 0 0.25rem;
+}
+
+.panel h2 {
+  font-size: 1.125rem;
+  margin-block: 0 0.5rem;
+}
+
+.muted {
+  color: var(--color-text-muted);
+}
+
+.small {
+  font-size: 0.875rem;
+}
+
+.providers {
+  display: grid;
+  gap: 0.75rem;
+  margin-block: 1.25rem;
+}
+
+button {
+  font: inherit;
+  cursor: pointer;
+  min-block-size: 44px;
+  border-radius: 8px;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible {
+  outline: 2px solid var(--color-focus-outer);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--color-focus-inner);
+}
+
+.provider,
+.secondary {
+  background: var(--color-surface-card);
+  color: var(--color-action-secondary-border);
+  border: 1px solid var(--color-action-secondary-border);
+  padding-inline: 1rem;
+  inline-size: 100%;
+}
+
+.provider:hover:not(:disabled),
+.secondary:hover:not(:disabled) {
+  background: var(--color-action-secondary-hover);
+}
+
+.primary {
+  background: var(--color-action-primary-background);
+  color: var(--color-action-primary-text);
+  border: none;
+  inline-size: 100%;
+  margin-block-start: 1rem;
+}
+
+.primary:hover:not(:disabled) {
+  background: var(--color-action-primary-hover);
+}
+
+.primary:active:not(:disabled) {
+  background: var(--color-action-primary-pressed);
+}
+
+button.primary:disabled,
+button.provider:disabled,
+button.secondary:disabled {
+  background: var(--color-control-disabled);
+  color: var(--color-control-disabled-text);
+  border-color: var(--color-control-disabled);
+}
+
+.link {
+  background: none;
+  border: none;
+  color: var(--color-action-primary-background);
+  text-decoration: underline;
+  padding: 0;
+  min-block-size: 44px;
+}
+
+.divider {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  color: var(--color-text-muted);
+  margin-block: 1rem;
+}
+
+.divider::before,
+.divider::after {
+  content: '';
+  flex: 1;
+  border-block-start: 1px solid var(--color-border-decorative);
+}
+
+label {
+  display: block;
+  font-weight: 600;
+  margin-block-end: 0.25rem;
+}
+
+input[type='tel'] {
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-block-size: 44px;
+  padding-inline: 0.75rem;
+  font: inherit;
+  color: var(--color-text-primary);
+  background: var(--color-surface-card);
+  border: 1px solid var(--color-border-control);
+  border-radius: 8px;
+  /* A phone number reads left to right in both languages; it starts at the field's start edge. */
+  text-align: start;
+}
+
+.code-boxes {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 0.5rem;
+  margin-block: 0.75rem;
+}
+
+.code-boxes .box {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  block-size: 3rem;
+  font-size: 1.5rem;
+  font-variant-numeric: tabular-nums;
+  background: var(--color-surface-card);
+  border: 1px solid var(--color-border-control);
+  border-radius: 8px;
+}
+
+.code-boxes .box.current {
+  border: 2px solid var(--color-focus-outer);
+}
+
+/* One real input over the boxes: paste, correction and one-time-code autofill all work. */
+.code-input {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  opacity: 0;
+  font-size: 16px;
+}
+
+.alert {
+  border-radius: 8px;
+  padding: 0.75rem;
+  margin-block: 0.75rem;
+}
+
+.alert.error {
+  color: var(--color-status-error-text);
+  background: var(--color-status-error-background);
+}
+
+.alert.info {
+  color: var(--color-status-info-text);
+  background: var(--color-status-info-background);
+}
+
+.alert.warning {
+  color: var(--color-status-warning-text);
+  background: var(--color-status-warning-background);
+}
+
+.alert.success {
+  color: var(--color-status-success-text);
+  background: var(--color-status-success-background);
+}
+
+.personas ul {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.personas .secondary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.tag {
+  font-size: 0.75rem;
+  color: var(--color-status-info-text);
+  background: var(--color-status-info-background);
+  border-radius: 999px;
+  padding-inline: 0.5rem;
+}
+
+.row {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-block-start: 0.5rem;
+}
