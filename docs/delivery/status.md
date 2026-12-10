@@ -27,7 +27,7 @@ An approved requirement can still be unimplemented. Never mark anything verified
 | Phase | Brief | Implemented | Verified | Evidence |
 |---|---|---|---|---|
 | 00 | [Local foundation and CI](phases/00-foundation.md) | Yes, on `main` | Yes, December 10, 2026: locally and in CI (all five jobs green) | [Phase 00 evidence](#phase-00-evidence) |
-| 01 | [Identity, tenants and permissions](phases/01-identity.md) | Yes, on `main` | Locally, December 10, 2026, with fake providers; CI result in the evidence section. Real Cognito, WhatsApp, MFA factor and devices: pending. | [Phase 01 evidence](#phase-01-evidence) |
+| 01 | [Identity, tenants and permissions](phases/01-identity.md) | Yes, on `main` | Yes, December 10, 2026, with fake providers: locally and in CI (all five jobs green). Real Cognito, WhatsApp, MFA factor and devices: pending. | [Phase 01 evidence](#phase-01-evidence) |
 | 02 | [Retailer signup, verification and subscription](phases/02-retail.md) | Not started | — | — |
 | 03 | [Programs, entitlements and loyalty ledger](phases/03-programs.md) | Not started | — | — |
 | 04 | [Checkout, web claim and settlement](phases/04-checkout.md) | Not started | — | — |
@@ -106,6 +106,7 @@ Observed on December 10, 2026, on Windows 10 with Docker Desktop, Node 24.16, pn
 | Builds and static checks | `pnpm build`, `pnpm lint`, `pnpm format:check`, `pnpm typecheck` | All passed. Web export includes `/en/sign-in/` and `/ar/sign-in/`; Android and iOS bundles built (about 1.5 MB each). |
 | Test totals | `pnpm test`; `pnpm test:integration` | Unit 130 passed (10 files). Integration 83 passed (7 files). |
 | Secret scan | gitleaks 8.30.1 on the staged changes | No leaks. |
+| CI | GitHub Actions `CI` [run 48651611399](https://github.com/hadibayern8-eng/tornaki/actions/runs/48651611399) on `28eeae8` | All five jobs succeeded. Unit 130 passed; integration 83 passed; Playwright 8 passed; migration check passed in the integration and Compose jobs (2 migrations once, then none); audit 2 moderate, 0 high; gitleaks found no leaks in the full history. The first run, [48651181753](https://github.com/hadibayern8-eng/tornaki/actions/runs/48651181753) on `43b1b65`, passed three jobs and failed two, both on runner setup rather than tests: `playwright install --with-deps` could not find font packages on the Ubuntu 26.04 image, and setup-node's pnpm cache had no store to save in the scan job. Fixed in `28eeae8`. |
 
 **Reviews run in phase 01 scope.**
 
