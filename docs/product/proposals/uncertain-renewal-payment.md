@@ -1,6 +1,6 @@
 # Proposal · Uncertain automatic renewal payment
 
-**Status:** Proposal awaiting the owner's decision (handover decision 6). **None of it is approved.** Until the owner decides, the [business flow](../business-flow.md) governs and the only defined behavior is the one marked *Approved* below. When the owner decides, record the chosen rules in the business flow's *Subscription experience* section and in [billing](../billing.md), then mark this file superseded.
+**Status:** Proposal awaiting the owner's decision (handover decision 5). **None of it is approved.** Until the owner decides, the [business flow](../business-flow.md) governs and the only defined behavior is the one marked *Approved* below. When the owner decides, record the chosen rules in the business flow's *Subscription experience* section and in [billing](../billing.md), then mark this file superseded.
 
 **The gap.** An automatic renewal charge at the paid-through date times out, or the gateway cannot yet say whether the card was charged. The business flow defines only the *failed* case. A timeout can happen after the provider has already charged the retailer.
 

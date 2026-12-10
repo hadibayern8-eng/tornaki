@@ -4,7 +4,20 @@ Tornaki is an international retail loyalty platform, launching first in Lebanon.
 
 ## Status
 
-No application code yet. The repository holds the project documentation, imported December 10, 2026. Progress is tracked in [docs/delivery/status.md](docs/delivery/status.md).
+Implementation phase 00 (local foundation and CI) is in place: a TypeScript workspace with an API, a worker, web and mobile shells, local PostgreSQL, migrations, synthetic fixtures and CI. No product features exist yet. Progress is tracked in [docs/delivery/status.md](docs/delivery/status.md).
+
+## Quick start
+
+Requires Node.js 24, Corepack and Docker.
+
+```sh
+corepack enable
+pnpm install
+pnpm local:up      # PostgreSQL, migrations and seed, API on :3000, worker
+curl http://127.0.0.1:3000/v1/health/ready
+```
+
+All commands, environment variables and local fakes: [docs/operations/local-development.md](docs/operations/local-development.md).
 
 ## Where to start
 
@@ -12,6 +25,7 @@ No application code yet. The repository holds the project documentation, importe
 - **Business rules:** [docs/product/business-flow.md](docs/product/business-flow.md)
 - **Current state and next task:** [docs/delivery/handover.md](docs/delivery/handover.md)
 - **Working rules for Claude Code:** [CLAUDE.md](CLAUDE.md)
+- **Local development:** [docs/operations/local-development.md](docs/operations/local-development.md)
 
 ## Planned stack
 

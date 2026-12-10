@@ -52,6 +52,7 @@ Start every task here. Then read the [current status](delivery/status.md), the [
 
 | Topic | Authoritative file | What belongs there |
 |---|---|---|
+| Local development | [operations/local-development.md](operations/local-development.md) | Commands to boot, reset, lint, test and build; environment variables; local fakes and their guards. |
 | Deployment, monitoring and recovery | [operations/deployment-and-recovery.md](operations/deployment-and-recovery.md) | Environments per stage, release process, monitoring signals, the incident runbook order and recovery drills. |
 
 ## Delivery

@@ -1,0 +1,45 @@
+# syntax=docker/dockerfile:1
+# API and worker images. The same images run under Docker Compose locally and at the
+# Launch and Growth stages (docs/decisions/0001-technology-baseline.md).
+
+FROM node:24-alpine AS base
+ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH
+RUN corepack enable
+WORKDIR /repo
+
+FROM base AS build
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
+COPY packages/platform/package.json packages/platform/
+COPY packages/contracts/package.json packages/contracts/
+COPY packages/db/package.json packages/db/
+COPY packages/tokens/package.json packages/tokens/
+COPY apps/api/package.json apps/api/
+COPY apps/worker/package.json apps/worker/
+RUN pnpm install --frozen-lockfile --filter tornaki --filter "@tornaki/api..." --filter "@tornaki/worker..."
+COPY tsconfig.base.json tsconfig.json ./
+COPY packages/platform packages/platform
+COPY packages/contracts packages/contracts
+COPY packages/db packages/db
+COPY apps/api apps/api
+COPY apps/worker apps/worker
+RUN pnpm exec tsc -b apps/api apps/worker \
+ && pnpm --filter @tornaki/api deploy --legacy --prod /out/api \
+ && pnpm --filter @tornaki/worker deploy --legacy --prod /out/worker
+
+FROM node:24-alpine AS runtime
+ENV NODE_ENV=production
+WORKDIR /app
+
+FROM runtime AS api
+COPY --from=build /out/api ./
+# Migrations ship with the API image; the one-off migrate step runs from it.
+COPY db ./db
+ENV MIGRATIONS_DIR=/app/db/migrations SEEDS_DIR=/app/db/seeds
+USER node
+EXPOSE 3000
+CMD ["node", "dist/main.js"]
+
+FROM runtime AS worker
+COPY --from=build /out/worker ./
+USER node
+CMD ["node", "dist/main.js"]

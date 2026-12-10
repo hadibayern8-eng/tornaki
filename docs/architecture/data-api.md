@@ -2,7 +2,15 @@
 
 > **Authority.** This is an implementation contract derived from the [business flow](../product/business-flow.md). Where the two differ, the business flow governs business behavior.
 
-Implementation names below are defaults. Define concrete columns, indexes, FK delete behavior and migration order in versioned SQL. Scope relationships with composite tenant keys wherever a record references another tenant-owned entity.
+Implementation names below are defaults. Define concrete columns, indexes, FK delete behavior and migration order in versioned SQL.
+
+**Created so far.** Migration `0001_foundation` (phase 00) creates:
+
+- the tenancy skeleton: `retailers` (with `is_synthetic`), `brands` and `shops`, with composite `(retailer_id, id)` keys and a same-retailer brand constraint on shops
+- `jobs` and `outbox` with their phase 00 partial indexes
+- `worker_heartbeats`
+
+These tables hold no business state. Identities, roles, verification, billing and the ledger arrive with their phases. Scope relationships with composite tenant keys wherever a record references another tenant-owned entity.
 
 | Aggregate and initial tables | Keys and invariants |
 |---|---|

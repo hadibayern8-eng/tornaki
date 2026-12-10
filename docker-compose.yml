@@ -1,0 +1,82 @@
+﻿# Local services only. Every value below is synthetic and valid only on a developer machine.
+# Start everything with `pnpm local:up`; see docs/operations/local-development.md.
+name: tornaki
+
+x-database-url: &database-url postgres://tornaki:tornaki_local_only@postgres:5432/tornaki
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: tornaki
+      POSTGRES_PASSWORD: tornaki_local_only
+      POSTGRES_DB: tornaki
+    ports:
+      - '127.0.0.1:${POSTGRES_HOST_PORT:-55432}:5432'
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # Creates the separate tornaki_test database used by integration tests.
+      - ./db/local:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U tornaki -d tornaki']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  migrate:
+    build: { context: ., target: api }
+    image: tornaki-api:local
+    command: ['node', 'node_modules/@tornaki/db/dist/cli.js', 'migrate', '--seed']
+    environment:
+      APP_ENV: local
+      DATABASE_URL: *database-url
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: 'no'
+
+  api:
+    image: tornaki-api:local
+    environment:
+      APP_ENV: local
+      AUTH_MODE: fake
+      DATABASE_URL: *database-url
+      DB_POOL_MAX: '10'
+      PORT: '3000'
+    ports:
+      - '127.0.0.1:${API_HOST_PORT:-3000}:3000'
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/v1/health/ready').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  worker:
+    build: { context: ., target: worker }
+    image: tornaki-worker:local
+    environment:
+      APP_ENV: local
+      DATABASE_URL: *database-url
+      DB_POOL_MAX: '4'
+      WORKER_ID: worker-local-1
+      HEARTBEAT_INTERVAL_MS: '5000'
+      EMAIL_MODE: local
+      LOCAL_MAILBOX_DIR: /home/node/mailbox
+    volumes:
+      - mailbox:/home/node/mailbox
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test: ['CMD', 'node', 'dist/healthcheck.js']
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+volumes:
+  pgdata:
+  mailbox:

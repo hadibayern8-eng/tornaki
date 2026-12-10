@@ -4,16 +4,21 @@
 
 Use TypeScript for React Native mobile, Next.js web and NestJS API/worker. Native Swift/Kotlin modules are limited to device capabilities that require them. SQL migrations and managed PostgreSQL own the durable business state. The static landing page, retailer dashboard and internal administration web app use S3/CloudFront; the web claim screen shares the shopper identity. Keep public discovery media separate from private verification files.
 
-| Proposed project path | Responsibility |
-|---|---|
-| apps/api | REST /v1, authorization, validation, transactional commands |
-| apps/worker | Outbox delivery, schedule execution, expiry, escalation, provider reconciliation |
-| apps/web | Landing, discovery/claim fallback, retailer dashboard and restricted platform console |
-| apps/mobile | Customer wallet/scanner and cashier tiles with server-enforced roles |
-| packages/contracts | Versioned wire schemas and generated clients, free of secrets or database handles |
-| packages/domain | Pure earning, proration and eligibility rules shared by API and worker |
-| db/migrations, db/seeds | Schema evolution and synthetic fixtures |
-| infra, tests | Versioned deployment definitions, integration tests and cross-client journeys |
+| Project path | Responsibility | Status |
+|---|---|---|
+| apps/api | REST /v1, authorization, validation, transactional commands | Created in phase 00 |
+| apps/worker | Outbox delivery, schedule execution, expiry, escalation, provider reconciliation | Created in phase 00 |
+| apps/web | Landing, discovery/claim fallback, retailer dashboard and restricted platform console | Created in phase 00 (shell) |
+| apps/mobile | Customer wallet/scanner and cashier tiles with server-enforced roles | Created in phase 00 (shell) |
+| packages/contracts | Versioned wire schemas and generated clients, free of secrets or database handles | Created in phase 00 |
+| packages/domain | Pure earning, proration and eligibility rules shared by API and worker | Created with the first pure rule |
+| packages/platform | Injected clock, environment guards and local adapters such as email | Created in phase 00 |
+| packages/db | Bounded pools, typed queries, the migration runner and fixtures ([0003](../decisions/0003-database-access-and-migrations.md)) | Created in phase 00 |
+| packages/tokens | Shared color tokens from [colors](../ux/colors.md) | Created in phase 00 (provisional values) |
+| db/migrations, db/seeds | Schema evolution and synthetic fixtures | Created in phase 00 |
+| infra, tests | Versioned deployment definitions, integration tests and cross-client journeys | `tests/support` created in phase 00; `infra` in phase 07 |
+
+Commands and environment variables for these paths are in [local development](../operations/local-development.md).
 
 Use a modular monolith with separate worker process. Keep rules in server-side domain modules. Mobile and web may show a preview; the server decides entitlement and inventory when committing. Represent tenant as retailer, brand as retailer-scoped identity, shop as brand at one physical location. Selected locations share progress only within one retailer and one brand. Shopper identity spans retailers; never expose cross-retailer activity to a merchant.
 

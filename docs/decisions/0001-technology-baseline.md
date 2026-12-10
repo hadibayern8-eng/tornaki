@@ -72,7 +72,7 @@ The same container images, standard PostgreSQL and IaC are used at every stage, 
 | Technology | Status |
 |---|---|
 | Amazon Rekognition moderation labels | Candidate for the image screening queue |
-| Playwright, React Native component tests, Maestro or equivalent, k6, a TypeScript unit runner | Recommended in the [test strategy](../testing/test-strategy.md). Pick exact tools and versions in phase 00. |
+| Playwright, React Native component tests, Maestro or equivalent, k6, a TypeScript unit runner | Selected in [0004](0004-testing-and-quality-tooling.md). Vitest is adopted in phase 00; each other tool is pinned in the phase that first uses it. |
 
 ## Unresolved
 
@@ -81,7 +81,7 @@ Decide each of these with its own decision record when the phase that needs it s
 | Question | Where it stands | Needed by |
 |---|---|---|
 | IaC tool | Active text requires IaC but names no tool. The appendix suggested Terraform or AWS CDK. | Phase 07 (definitions can start earlier) |
-| PostgreSQL connection pooling | Active text requires bounded connection pools and bounded worker concurrency to protect checkout. The appendix suggested PgBouncer. Decide the connection budget split between API and worker per stage. | Phase 00 or 07 |
+| PostgreSQL connection pooling | **Partly decided in [0003](0003-database-access-and-migrations.md):** bounded in-process pools per process (API 10, worker 4 by default), with no external pooler. Still open: the production budget split between API and worker per stage, against the provisioned database. The appendix suggested PgBouncer. | Phase 07 |
 | PostgreSQL row-level security as a second isolation layer | Appendix suggestion only. The active text requires tenant-isolation tests. | Phase 01 |
 | Geospatial extension (for example PostGIS) on the Launch database | Active text: "verify required geospatial extensions on the chosen database". Availability on the Lightsail managed database, high-availability Lightsail and RDS is unverified. Don't depend on it until it is verified on the stage's actual database. Fallback: a bounding-box B-tree with an exact distance check ([data and API](../architecture/data-api.md#indexes-and-uniqueness-for-checkout)). | Phase 02 or 06 |
 | Runtime circuit breaker for provider calls | Not in the active text. The required degraded behavior is approved ([integrations](../architecture/integrations.md#provider-failure-behavior)). Choose whether to add a breaker, and its thresholds, per provider. Separate from the ECS deployment circuit breaker, which is approved for Scale. | Phase 01 |
@@ -89,7 +89,7 @@ Decide each of these with its own decision record when the phase that needs it s
 | Abuse rate-limit thresholds | Active text names the limited routes (sign-in, verification sends, claim and redemption attempts) but not the values ([overview](../architecture/overview.md#rate-limits)) | Phase 01 (sign-in, sends), phase 04 (claims) |
 | Edge caching of public discovery responses | Active text forbids caching authenticated traffic and claims but is silent on public discovery reads ([overview](../architecture/overview.md#edge-caching-and-load-balancing)) | Phase 06 |
 | Mobile release toolchain and over-the-air updates | Active text: validate before selecting. The appendix suggested EAS Update. | Before the first store release: phase 07 at the latest, because phase 08 starts with release candidates |
-| ORM or query library, package manager, library versions | Not specified | Phase 00 |
+| ~~ORM or query library, package manager, library versions~~ | **Resolved in phase 00:** pnpm workspace and versions in [0002](0002-workspace-and-toolchain.md); Kysely over `pg` with SQL migrations in [0003](0003-database-access-and-migrations.md) | Phase 00 (done) |
 | Help-desk and status-page vendors | Budgeted as free plans; no vendor named | Phase 07 |
 
 ## Consequences

@@ -1,0 +1,9 @@
+# Secret scanning configuration (CI job "security"). Uses the default gitleaks rules.
+# Each allowlist entry names one reviewed false positive; do not allowlist whole folders.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Prose in docs/architecture/integrations.md ('invalid token cleanup, bounce/complaint alerts'), not a secret"
+regexTarget = "match"
+regexes = ['''token cleanup, bounce/complaint''']

@@ -1,0 +1,10 @@
+# Documentation is edited by hand and reviewed as prose; the formatter does not rewrite it.
+docs/
+*.md
+pnpm-lock.yaml
+**/dist/
+**/.next/
+**/out/
+**/.expo/
+**/next-env.d.ts
+db/**/*.sql

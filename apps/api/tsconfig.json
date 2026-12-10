@@ -1,0 +1,15 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist",
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  },
+  "include": ["src"],
+  "references": [
+    { "path": "../../packages/platform" },
+    { "path": "../../packages/contracts" },
+    { "path": "../../packages/db" }
+  ]
+}

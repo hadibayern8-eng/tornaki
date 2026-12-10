@@ -2,7 +2,7 @@
 
 > **Authority.** This is an implementation contract derived from the [business flow](../product/business-flow.md). Where the two differ, the business flow governs business behavior.
 
-Recommended tooling: TypeScript unit runner, real PostgreSQL integration tests, Playwright web journeys, React Native component tests, Maestro or equivalent mobile flows, k6 load scenarios. Choose exact versions in phase 00. Use synthetic shoppers, a second retailer and shops belonging to different brands on every integration run. Use a fake clock and deterministic provider adapters with the failure modes listed in [integrations](../architecture/integrations.md). Stub external delivery, not database constraints.
+Recommended tooling: TypeScript unit runner, real PostgreSQL integration tests, Playwright web journeys, React Native component tests, Maestro or equivalent mobile flows, k6 load scenarios. Choose exact versions in phase 00. The tools and versions chosen, and when each is adopted, are in [0004](../decisions/0004-testing-and-quality-tooling.md). Use synthetic shoppers, a second retailer and shops belonging to different brands on every integration run. Use a fake clock and deterministic provider adapters with the failure modes listed in [integrations](../architecture/integrations.md). Stub external delivery, not database constraints.
 
 Phase ownership of the scenarios added by the technical pattern review: QR-04 and DB-01 in phase 04 (DB-01 index checks extend to each phase's migrations), BILL-04 in phase 02, PRV-01 in phases 01 and 04, OPS-02 locally in phase 07 and again on each stage's infrastructure before that stage goes live. Real-provider behavior stays pending until observed in a sandbox or live check.
 

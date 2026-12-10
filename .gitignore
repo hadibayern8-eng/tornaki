@@ -24,7 +24,12 @@ build/
 out/
 coverage/
 .expo/
+*.tsbuildinfo
+next-env.d.ts
 *.log
+
+# Local development output (mailbox and similar)
+.local/
 
 # OS and editor files
 .DS_Store

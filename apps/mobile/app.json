@@ -1,0 +1,10 @@
+{
+  "expo": {
+    "name": "Tornaki",
+    "slug": "tornaki",
+    "version": "0.0.0",
+    "orientation": "portrait",
+    "platforms": ["ios", "android"],
+    "userInterfaceStyle": "light"
+  }
+}
