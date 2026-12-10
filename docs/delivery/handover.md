@@ -6,25 +6,24 @@ This is the one current handover. Replace the **Current state** section at each 
 
 | Item | Value |
 |---|---|
-| Active phase | **Implementation phase 00 · Local foundation and CI: implemented; verified locally; CI pending its first run.** Stopped at the phase 00 boundary. Phase 01 waits for the owner's explicit authorization. |
+| Active phase | **Implementation phase 00 · Local foundation and CI: implemented and verified, locally and in CI.** Stopped at the phase 00 boundary. Phase 01 waits for the owner's explicit authorization. |
 | Phase naming | *Phase 0* is documentation and planning (closed). *Implementation phase 00* is local foundation and CI. Phases 01 to 08 follow the roadmap. |
 | Branch and commits | `main`, tracking `origin/main` at `github.com/hadibayern8-eng/tornaki`. Phase 00 builds on `22a3653` (Phase 0 closure). The phase 00 commit SHA is in `git log`. |
 | Product baseline | [business-flow.md](../product/business-flow.md), revision (4). Unchanged. No business rule was added or changed in phase 00. |
 | Scope completed | Everything in the [phase 00 brief](phases/00-foundation.md):<br>• pnpm TypeScript workspace with shared lint, format and type configuration<br>• Next.js static web shell and Expo mobile shell<br>• NestJS API with database-aware readiness<br>• separate NestJS worker with a heartbeat<br>• Docker Compose with PostgreSQL 17<br>• repeatable SQL migrations and synthetic tenant fixtures<br>• fake clock, local email and guarded fake auth<br>• provisional color tokens<br>• `.env.example`<br>• GitHub Actions CI<br>• documented commands<br>Decisions: [0002](../decisions/0002-workspace-and-toolchain.md), [0003](../decisions/0003-database-access-and-migrations.md), [0004](../decisions/0004-testing-and-quality-tooling.md). |
-| Last verified milestone | Phase 00 acceptance criteria observed locally. Results and commands are in [status: phase 00 evidence](status.md#phase-00-evidence). |
+| Last verified milestone | Phase 00 acceptance criteria observed locally and in GitHub Actions [run 48619606374](https://github.com/hadibayern8-eng/tornaki/actions/runs/48619606374), with all five jobs green. Details are in [status: phase 00 evidence](status.md#phase-00-evidence). |
 | Demonstration | `pnpm install`, then `pnpm local:up`, then `curl http://127.0.0.1:3000/v1/health/ready`. To see the fake session: `curl -H "Authorization: Bearer fake-synthetic-owner-a" http://127.0.0.1:3000/v1/session`. All commands: [local development](../operations/local-development.md). |
 | Migrations | `0001_foundation` is applied in local and test databases only. It creates the tenancy skeleton, `jobs`, `outbox` and `worker_heartbeats` ([data and API](../architecture/data-api.md)). Forward-only: a rollback deploys compatible code over the newer schema ([0003](../decisions/0003-database-access-and-migrations.md)). Nothing is deployed anywhere. |
 | Fixtures and reset | Synthetic Retailers A and B: 3 brands, 4 shops. Reset with `pnpm local:reset`, or `pnpm db:reset` against the database in `DATABASE_URL` (local and test only). |
 | Environment variables | `APP_ENV`, `DATABASE_URL`, `PORT`, `DB_POOL_MAX`, `AUTH_MODE`, `WORKER_ID`, `HEARTBEAT_INTERVAL_MS`, `EMAIL_MODE`, `LOCAL_MAILBOX_DIR`, `MIGRATIONS_DIR`, `SEEDS_DIR`, `TEST_DATABASE_URL`, `POSTGRES_HOST_PORT`, `API_HOST_PORT`. Each is defined in [local development](../operations/local-development.md#environment-variables). |
 | Provider modes | Authentication: fake (local and test) or disabled. Email: local mailbox (local and test) or disabled. There are no real provider adapters, accounts or credentials, and no messages or charges are possible. |
 | Running services, credentials | Only the local Compose stack. Its password `tornaki_local_only` is a synthetic local value. No cloud resources exist. |
-| Next concrete task | 1. Confirm the first CI run on GitHub is green and record its link in [status](status.md#phase-00-evidence).<br>2. The owner answers decisions 2 and 3 below and authorizes phase 01.<br>3. Run `/tornaki-phase 01`. First file to open: [phases/01-identity.md](phases/01-identity.md). |
+| Next concrete task | 1. The owner answers decisions 2 and 3 below and authorizes phase 01.<br>2. Run `/tornaki-phase 01`. First file to open: [phases/01-identity.md](phases/01-identity.md). |
 
 ### Known issues and deferred checks
 
 | Item | Impact | Owner and retest |
 |---|---|---|
-| CI has not run yet | Phase 00's "real integration test in CI" criterion is pending until the first run is observed | Technical lead; check the run after the push |
 | `pnpm audit` reports 2 moderate advisories in `minimatch` through `expo > @expo/fingerprint` | Build-time tooling only; not in the API or worker images. CI fails only on high or critical. | Technical lead; recheck on the next Expo patch update |
 | Native iOS and Android builds and physical devices are not exercised | The mobile build check covers the JavaScript bundles only. The release toolchain is unresolved ([0001](../decisions/0001-technology-baseline.md#unresolved)). | Phase 07/08 |
 | Local PostgreSQL 17 may differ from the managed Launch engine | Possible version mismatch | Align the image in phase 07 when the database is provisioned ([0003](../decisions/0003-database-access-and-migrations.md)) |

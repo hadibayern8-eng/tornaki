@@ -26,7 +26,7 @@ An approved requirement can still be unimplemented. Never mark anything verified
 
 | Phase | Brief | Implemented | Verified | Evidence |
 |---|---|---|---|---|
-| 00 | [Local foundation and CI](phases/00-foundation.md) | Yes, on `main` | Locally, December 10, 2026. CI: pending first run. | [Phase 00 evidence](#phase-00-evidence) |
+| 00 | [Local foundation and CI](phases/00-foundation.md) | Yes, on `main` | Yes, December 10, 2026: locally and in CI (all five jobs green) | [Phase 00 evidence](#phase-00-evidence) |
 | 01 | [Identity, tenants and permissions](phases/01-identity.md) | Not started | — | — |
 | 02 | [Retailer signup, verification and subscription](phases/02-retail.md) | Not started | — | — |
 | 03 | [Programs, entitlements and loyalty ledger](phases/03-programs.md) | Not started | — | — |
@@ -50,9 +50,9 @@ These checks were observed on December 10, 2026, on Windows 10 with Docker Deskt
 | Lint, format and type checks | `pnpm lint`, `pnpm format:check`, `pnpm typecheck` | All pass |
 | Unit tests | `pnpm test` | 27 passed across 4 files |
 | Real PostgreSQL integration tests | `pnpm test:integration` against PostgreSQL 17 | 20 passed across 3 files |
-| Integration test in CI | GitHub Actions `CI`, job `integration` | **Pending:** first run follows the push |
+| Integration test in CI | GitHub Actions `CI` [run 48619606374](https://github.com/hadibayern8-eng/tornaki/actions/runs/48619606374) on commit `f59d3f3` | All five jobs succeeded. **PostgreSQL integration:** 20 passed against a `postgres:17-alpine` service; migrate run 1 `"applied":["0001_foundation"]`, run 2 `"applied":[]`. **Checks:** format, lint and typecheck passed; 27 unit tests passed. **Build:** web export and mobile bundles. **Compose boot:** api and worker healthy, readiness 200, worker healthcheck passed, second migrate applied nothing. **Security:** audit 0 high, gitleaks found no leaks. The earlier [run 48619277144](https://github.com/hadibayern8-eng/tornaki/actions/runs/48619277144) on `49c6d2c` passed four jobs and failed the secret scan: it flagged the documented synthetic fake-auth example. That exact pattern is now allowlisted in `.gitleaks.toml`. |
 | Fake authentication refused outside local and test | Unit and integration tests | Startup exits 1 with `AUTH_MODE=fake` under `APP_ENV=production` and `staging`, and with `APP_ENV` missing. A production API with auth disabled returns 401 for a fake token. |
-| Secret and dependency scanning | gitleaks 8.30.1 over Git-visible files; `pnpm audit --prod --audit-level high` | No leaks after one reviewed false positive was allowlisted. Audit: 2 moderate advisories, 0 high (see the handover's known issues). |
+| Secret and dependency scanning | gitleaks 8.30.1 over Git-visible files; `pnpm audit --prod --audit-level high` | No leaks after two reviewed false positives were allowlisted: one prose line, and the synthetic fake-auth example. Audit: 2 moderate advisories, 0 high (see the handover's known issues). |
 
 Not verified in phase 00 and still pending: native iOS and Android builds, physical devices, and any cloud or provider behavior.
 
