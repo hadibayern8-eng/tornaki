@@ -67,6 +67,8 @@ The owner's independent review of `c4e673c` raised four findings. Each was fixed
 
 Local re-run after the fixes: `pnpm local:reset` booted clean; integration 22 passed of 22; lint and type checks passed.
 
+CI on the corrections commit `29caa5e`: [run 48625858935](https://github.com/hadibayern8-eng/tornaki/actions/runs/48625858935) succeeded in all five jobs. Unit tests: 57 passed. Integration tests: 22 passed. The migration check passed in both the integration and Compose jobs. gitleaks found no leaks.
+
 The default local PostgreSQL host port moved from 55432 to 15432. Windows had reserved the range 55356–55455 for Hyper-V/WinNAT, so the Compose stack could not bind 55432.
 
 Not verified in phase 00 and still pending: native iOS and Android builds, physical devices, and any cloud or provider behavior.
