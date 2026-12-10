@@ -7,3 +7,8 @@ useDefault = true
 description = "Prose in docs/architecture/integrations.md ('invalid token cleanup, bounce/complaint alerts'), not a secret"
 regexTarget = "match"
 regexes = ['''token cleanup, bounce/complaint''']
+
+[[allowlists]]
+description = "Documented local fake-auth personas ('Bearer fake-synthetic-<persona>'), accepted only when APP_ENV is local or test"
+regexTarget = "match"
+regexes = ['''Bearer fake-synthetic-[a-z0-9-]+''']
