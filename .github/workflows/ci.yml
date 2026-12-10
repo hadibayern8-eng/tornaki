@@ -70,8 +70,10 @@ jobs:
         run: pnpm --filter "@tornaki/web..." run build
         env:
           NEXT_PUBLIC_API_BASE_URL: http://localhost:4100
+      # Browser only: the runner image already has Chrome's system libraries, and Playwright's
+      # --with-deps font packages are not in the Ubuntu 26.04 archive it now uses.
       - name: Install Chromium for Playwright
-        run: pnpm exec playwright install --with-deps chromium
+        run: pnpm exec playwright install chromium
       - name: English and Arabic sign-in journeys (Playwright)
         run: pnpm test:e2e
       - name: Keep the browser report and screenshots
@@ -137,10 +139,10 @@ jobs:
         with:
           fetch-depth: 0
       - uses: pnpm/action-setup@v6
+      # No pnpm cache here: this job installs nothing, so there is no store to save.
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
-          cache: pnpm
       - name: Production dependency audit (fails on high or critical)
         run: pnpm audit --prod --audit-level high
       - name: Secret scan of the full Git history
