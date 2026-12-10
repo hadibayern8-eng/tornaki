@@ -1,0 +1,93 @@
+# Data model and API contract
+
+> **Authority.** This is an implementation contract derived from the [business flow](../product/business-flow.md). Where the two differ, the business flow governs business behavior.
+
+Implementation names below are defaults. Define concrete columns, indexes, FK delete behavior and migration order in versioned SQL. Scope relationships with composite tenant keys wherever a record references another tenant-owned entity.
+
+| Aggregate and initial tables | Keys and invariants |
+|---|---|
+| users, linked_identities, verified_phones, sessions | Unique provider issuer/subject and one active identity per normalized verified number; revoke sessions, keep an internal UUID independent of Cognito subject |
+| retailers, brands, shops, role_assignments, invitations | Retailer-scoped brand and shop; unique active role assignment; invitation digest, accepted/revoked/expired state, server-checked shop scope |
+| verification_cases, evidence_objects, review_decisions | Brand or shop subject, reviewer and decision history; private object key; separate evidence and decision retention |
+| plans, plan_features, subscriptions, covered_periods, shop_addons, invoice_lines, credits, payment_events | Versioned prices, currency, service interval and actual paid amount per line; unique provider event and idempotent credit/refund allocations |
+| programs, program_versions, participating_shops, offer_inventory | Fixed rule snapshot and timezone, one brand, owner-confirmed extension history, nonnegative remaining stock and auditable branch allocations |
+| sales, qr_tokens, claims, receipt_references, redemptions | Shop and cashier, receipt, token digest, first scan/claim deadlines, sale status/version; unique consumed token, settled claim, and qualified once-per-number redemption scoped to offer |
+| ledger_entries, progress, rewards, collection_events | Immutable delta linked to sale/program/shopper; reversal references original; unique progress and completion per customer/program; one verified collection |
+| disputes, dispute_actions, outage_claims, audit_events | First-response and pickup deadlines, actor and reason, conflict review, receipt dedup across online and outage posting |
+| consents, devices, reminder_state, notification_deliveries, jobs, outbox | Brand/channel consent version, local limits, delivery idempotency, bounded retention and due-time indexes |
+
+### API families
+
+| Command or read | Authority and result |
+|---|---|
+| POST /v1/invitations, /invitations/{id}/accept | Owner or assigned manager chooses shop; authenticated invitee gains exactly that assignment |
+| POST /v1/programs/{id}/publish or /extend | Owner; validated dates, coverage, brand scope, version; duplicate submission returns published version |
+| POST /v1/shops/{id}/sales; POST /v1/sales/{id}/qr | Assigned cashier; server-generated transaction and expiring single-use token |
+| POST /v1/claims; GET /v1/sales/{id}/status?since=version | Claim binds verified actor under offer rules; status is scoped long poll, returns state/version or timeout |
+| POST /v1/sales/{id}/{park,confirm-paid,void,finish-without-offer} | Allowed actor/transition; repeat produces same outcome, conflicting transition gives 409 |
+| POST /v1/returns, /outage-claims, /rewards/{id}/collection-qr, /collection-claims, /disputes | Separate customer, cashier and manager policies per command; auditable ledger and immutable claim result |
+| POST /v1/subscription/quotes, /subscription/changes | Owner only; commit bound to quote version/expiry, settlement and idempotency |
+| POST /v1/webhooks/{provider} | Verify raw callback then persist once for processing; reconcile out-of-order events against provider truth |
+| GET /v1/discovery, /me/wallet, /me/history, /retailer/reports | Public or scoped projections; paginate, redact, exclude synthetic events from merchant metrics |
+
+Generate OpenAPI and a typed client. Include sanitized examples for success, expired token, quota reached, verification required, duplicate retry, denied scope and conflict. Keep raw tokens out of URLs used for telemetry; redact claim links at every logging boundary.
+
+## Checkout transactions
+
+Governing sections: business flow *Languages, frameworks, and deployment* (Database row: "Keep the purchase record, loyalty credit and attached offer redemption in one transaction"), *Customer signup and checkout*, *Promotional sale settlement*, and [checkout rules](../product/checkout-rules.md).
+
+Each row below is one database transaction. Each transaction also writes the audit event, the idempotency record for its operation ID (see the next section) and its outbox events. Network calls to WhatsApp, push, email, the gateway or accounting never run inside the transaction; the worker delivers them from the outbox. Serialize competing writers with a row lock or version check on the sale and offer rows, and rely on the unique constraints in the index table further down.
+
+| Command | Commits together |
+|---|---|
+| Create sale and issue QR | Sale with shop, cashier, earning inputs, optional receipt reference, status and version; token digest with its five-minute first-scan deadline. **Edit** invalidates the previous token in the same transaction that issues the new one. |
+| Ordinary claim | Consume the token once; claim bound to the authenticated customer; sale status and version; enrollment and progress row for each credited program; ledger entries for each program, with the sharing set or exclusive choice recorded on the purchase; reward when a threshold is met; outbox events for the cashier wake-up and reward-ready notice. |
+| Claim awaiting signup | Private pending claim with a deadline at the earlier of 24 hours from first scan or program end; sale marked scanned so the cashier returns to the tiles. No ledger entry until the signed-in customer completes the claim, which then commits as an ordinary claim. |
+| Capped or customer-specific offer approval | Everything in an ordinary claim, plus eligibility checks against locked rows (verified WhatsApp number, staff exclusion, once per number, cashier and shop limits), the redemption row, a stock decrement that keeps remaining stock nonnegative under the global ceiling and branch allocation, sale state **approved · awaiting payment**, and provisional credit. An anonymous scan writes none of this. |
+| Confirm paid, or a verified POS payment event | Sale settled after a version check; receipt reference and actor; provisional credit becomes usable; redemption settled. |
+| Void before settlement | Sale voided; provisional ledger entries reversed; slot released once (stock restored, redemption voided). |
+| Finish without offer | Discount eligibility closed; ordinary credit committed as in an ordinary claim. |
+| Park expiry of an unapproved attempt | Attempt closed. No slot consumed and no credit granted. An approved sale is never voided by this timer. |
+| Collection confirmation | Collection token consumed; one verified collection per reward. |
+| Return | Ledger reversals that reference the original entries; recomputed progress in each affected program; honor or pause effect on uncollected rewards; manager review case when a collected reward falls below its threshold. |
+
+## Idempotent retries and receipts
+
+Governing sections: business flow *Cashier checkout* ("Retry the original transaction using the same identifier. If confirmation was lost, recover its recorded result") and *Promotional sale settlement*. General rules are in the [coding contract](coding.md).
+
+- **Operation ID.** Every mutating checkout and billing command carries a client-generated operation ID in an `Idempotency-Key` header, scoped to the authenticated actor and the command. The server stores the key, a hash of the request, the resulting status and the response body in the same transaction as the effect.
+- **Same key and same payload.** Return the recorded response with the same status code: the same transaction ID, credited programs, progress and any reward. This is how a shopper whose phone lost signal after scanning gets the original receipt and exactly one credit.
+- **Same key while the first request is still running.** Return 409 with an in-progress code. The client waits and retries with the same key.
+- **Same key with a different payload.** Return a conflict and make no change.
+- **Rescan without the key.** A camera re-read or a fresh app session uses the token digest as the natural key. If the same customer already consumed the token, return that customer's recorded receipt. If another customer consumed it, or it expired, return the distinct already-processed or expired response without revealing who claimed it.
+- **Cashier after a lost acknowledgement.** The client shows **Pending** or **Settlement pending** and reads `GET /v1/sales/{id}/status`. It resends with the same operation ID only if the state has not advanced. When Confirm paid and Void race, the version check lets one win. The other receives 409 with the final state.
+- **Permanent guards.** The consumed token, claim, redemption and ledger uniqueness constraints keep enforcing one effect after the replay record expires. How long replay records are kept is an [open decision](../decisions/0001-technology-baseline.md#unresolved). It must cover at least the 24-hour claim window and shift-close reconciliation.
+- **Payment callbacks** follow [billing: payment callbacks, duplicates and timeouts](../product/billing.md#payment-callbacks-duplicates-and-timeouts).
+
+## Indexes and uniqueness for checkout
+
+The uniqueness constraints are required: the business flow names unique claim identifiers, single-use tokens and once-per-number redemption. The supporting indexes are expected from Launch. Define each one in the migration of the phase listed, and verify its query plan against seeded volume (test DB-01 in the [test strategy](../testing/test-strategy.md)). Table and column names are illustrative.
+
+| Query or invariant | Constraint or index | Phase |
+|---|---|---|
+| Find a QR token by digest at scan | Unique `qr_tokens(token_digest)` | 04 |
+| A purchase token is consumed once | Unique claim per token; unique settled claim per sale | 04 |
+| Replay a retried command | Unique `(actor_id, command, idempotency_key)` | 04 |
+| Long-poll status read | Primary key on `sales(id)` with a tenant-scoped composite key `(retailer_id, id)` | 04 |
+| Assignment check on every cashier operation | Partial unique `role_assignments(user_id, shop_id)` where active | 01 |
+| Tiles: active programs at the selected shop | `participating_shops(shop_id, program_id)`; program date window | 03 |
+| Customer progress within a program | Unique `progress(program_id, customer_id)`; unique `rewards(program_id, customer_id)` (one reward per named program) | 03 |
+| Earn once per sale and program; find entries for reversal | Unique `ledger_entries(sale_id, program_id, entry_kind)` for earning entries; index on `sale_id` | 03 |
+| Customer history | `ledger_entries(customer_id, created_at, id)` | 05 |
+| Capped offer once per verified number | Partial unique `redemptions(offer_id, verified_phone_id)` where approved or settled | 04 |
+| Offer stock | One `offer_inventory` row per offer and branch allocation, with a nonnegative check | 04 |
+| Retailer-filtered purchase history | `sales(retailer_id, shop_id, created_at, id)` for cursor pagination | 04 |
+| Shift-close reconciliation | Partial index on `sales(shop_id, created_at)` where awaiting payment or settlement pending | 04 |
+| Receipt deduplication across online purchases and outage claims | Partial unique on credited receipts: `(retailer_id, shop_id, business_date, till_id, receipt_reference)` where a receipt reference exists. Pending competing claims are allowed; only one can be credited. | 04 |
+| Claim, park and QR expiry sweeps | Partial index on the deadline where the record is still pending | 04 |
+| Collection confirmed once | Unique verified collection per `reward_id` | 05 |
+| Jobs due and unpublished outbox | Partial `jobs(run_at)` where queued; partial `outbox(id)` where unpublished | 00 |
+| Marketing delivery reservation | Unique `(campaign_id, customer_id, window_key)` | 06 |
+| Payment events | Unique `payment_events(provider, provider_event_id)` | 02 |
+
+**Nearby discovery.** The device monitors a shortlist of shops; the server checks eligibility. The discovery query needs a geographic search. A spatial index such as PostGIS GiST is a candidate only. Its availability on the Lightsail managed database (Launch), high-availability Lightsail (Growth) and RDS (Scale) is unverified. The fallback is a bounding-box B-tree on latitude and longitude with an exact distance check. Decide in phase 06 after testing against realistic shop density. See [open decisions](../decisions/0001-technology-baseline.md#unresolved).

@@ -1,0 +1,83 @@
+# Tornaki documentation index
+
+Tornaki is an international retail loyalty platform launching first in Lebanon. It has a public landing page, a retailer web portal, a customer and cashier mobile app for iOS and Android, and a backend on AWS.
+
+Start every task here. Then read the [current status](delivery/status.md), the [handover](delivery/handover.md), and the documents below that apply to the task.
+
+**Order of authority.** The [business flow](product/business-flow.md) governs business behavior. The contracts below govern implementation within it. A phase brief scopes one change. If a contract conflicts with the business flow, follow the business flow and fix the contract in the same change.
+
+## Product
+
+| Topic | Authoritative file | What belongs there |
+|---|---|---|
+| Business rules | [product/business-flow.md](product/business-flow.md) | The approved business flow: every product rule, price, plan feature, exception and open question; edit it only for an owner-approved change. |
+| Baseline provenance | [product/baseline.md](product/baseline.md) | Which business-flow revision is in force, its hash, and how to replace it. |
+| Subscriptions and billing | [product/billing.md](product/billing.md) | How plans, terms, proration, upgrades, freezes, refunds and accounting are implemented. |
+| Roles and permissions | [product/roles-permissions.md](product/roles-permissions.md) | The one matrix of what each actor may do and how each scope is verified. |
+| Checkout, rewards and returns | [product/checkout-rules.md](product/checkout-rules.md) | QR issuance, claims, capped offers, parking, settlement, voids, returns, collection, refusals and outage claims. |
+| Notifications and consent | [product/notifications.md](product/notifications.md) | Marketing consent, nearby and inactivity reminders, daily caps, quiet hours and delivery measurement. |
+
+## Architecture
+
+| Topic | Authoritative file | What belongs there |
+|---|---|---|
+| System design | [architecture/overview.md](architecture/overview.md) | Runtime boundaries, tenancy model, repository layout and the staged deployment topology. |
+| Data model and API | [architecture/data-api.md](architecture/data-api.md) | Core tables, keys and invariants, API command families, error responses and OpenAPI rules. |
+| Integrations | [architecture/integrations.md](architecture/integrations.md) | Each external provider, its local substitute and the evidence needed before going live. |
+| Coding conventions | [architecture/coding.md](architecture/coding.md) | Types, money and time handling, transactions, idempotency, migrations and pull-request contents. |
+
+## UX
+
+| Topic | Authoritative file | What belongs there |
+|---|---|---|
+| Screens and states | [ux/screens.md](ux/screens.md) | Required screens per role, interaction states, Arabic and English, and the handoff rules between them. |
+| Colors | [ux/colors.md](ux/colors.md) | The single source of truth for color tokens and their use on web and mobile; use it for the shared design tokens. |
+| Interaction patterns | [ux/ui-patterns.md](ux/ui-patterns.md) | Which UI patterns to use, where, and at what priority; product rules still come from the business flow. |
+
+## Security
+
+| Topic | Authoritative file | What belongs there |
+|---|---|---|
+| Security and privacy | [security/security-privacy.md](security/security-privacy.md) | Trust boundaries, identity, data handling, secrets, deletion, retention and tenant isolation controls. |
+
+## Testing
+
+| Topic | Authoritative file | What belongs there |
+|---|---|---|
+| Test strategy and acceptance | [testing/test-strategy.md](testing/test-strategy.md) | Test levels, named acceptance scenarios (AUTH-01, QR-01 and others), CI layers and load targets. |
+
+## Operations
+
+| Topic | Authoritative file | What belongs there |
+|---|---|---|
+| Deployment, monitoring and recovery | [operations/deployment-and-recovery.md](operations/deployment-and-recovery.md) | Environments per stage, release process, monitoring signals, the incident runbook order and recovery drills. |
+
+## Delivery
+
+| Topic | Authoritative file | What belongs there |
+|---|---|---|
+| Current status | [delivery/status.md](delivery/status.md) | What is approved, implemented and verified per phase, with evidence. |
+| Handover | [delivery/handover.md](delivery/handover.md) | The one current handover: active phase, last verified milestone, outstanding decisions, blockers and the next task. |
+| Phase briefs | [delivery/phases/](delivery/phases/00-foundation.md) | One brief per implementation phase (00 to 08) with entry conditions and acceptance. |
+| Release readiness | [delivery/release-readiness.md](delivery/release-readiness.md) | Paid-pilot evidence, owners and go/no-go decisions. |
+| Import report | [delivery/import-report.md](delivery/import-report.md) | Where each supplied source went, duplicates, conflicts and coverage gaps from the documentation import. |
+
+## Decisions
+
+| Topic | Authoritative file | What belongs there |
+|---|---|---|
+| Decision records | [decisions/README.md](decisions/README.md) | How to record a technical decision, and the index of records. |
+| Technology register | [decisions/0001-technology-baseline.md](decisions/0001-technology-baseline.md) | Each technology classified as approved for launch, stage-gated, deferred, optional or unresolved. |
+
+## Claude Code skills
+
+Project skills live in [`.claude/skills/`](../.claude/skills/). They contain procedures only and read the documents above for rules.
+
+| Skill | Use |
+|---|---|
+| `/tornaki-phase NN` | Implement one numbered phase end to end. |
+| `/tornaki-data-review` | Review migrations and API changes. |
+| `/tornaki-checkout-qa` | Exercise QR settlement, inventory and credit under retries. |
+| `/tornaki-security-review` | Review authorization, privacy and tenant isolation changes. |
+| `/tornaki-ux-review` | Walk a role's task in English and Arabic. |
+| `/tornaki-handover` | Close a session with reproducible evidence. |

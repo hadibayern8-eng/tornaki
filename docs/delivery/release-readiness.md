@@ -1,0 +1,15 @@
+# Paid-pilot readiness
+
+> **Authority.** This is an implementation contract derived from the [business flow](../product/business-flow.md). Where the two differ, the business flow governs business behavior.
+
+| Owner | Evidence to attach | Decision |
+|---|---|---|
+| Product and merchant pilot lead | Two-shop cashier rehearsal, settlement/void, receipt fallback, POS parking support and training | Enable parking per compatible shop |
+| Engineering and QA | Migration rehearsal, supported app versions, tests from [the test strategy](../testing/test-strategy.md), load and real-device results | Confirm stage capacity and rollback |
+| Security/operations | Tenant tests, access revocation, encrypted storage and TLS, restore timing, a received page and incident contact | Record residual risks and stage-specific availability |
+| Finance | Provider sandbox then authorized live evidence, FX/fees, invoices, tax and rejected-shop refunds | Enable automatic renewals only in qualified markets |
+| Verification/support | Reviewer checklist, moderation coverage, complaint and refusal handover rehearsal | Enable public discovery and merchant activation |
+| Privacy/product | Consent and export/deletion tests, required policies/representation and eligible storefronts | Enable each market only after local readiness |
+| Founder | Actual regional quotes, projected receipts, people and operational assumptions | Approve paid pilot and monitor real costs |
+
+Separate foreground discovery and opted-in campaigns from beta geofencing, wheel and passports. Enable pilots per market/tenant only after validation. Record the first pilot’s verification minutes, return visits, claim completion, failed checkouts, app-install conversion, paid renewal, CAC if available and support workload. Set a review date to compare actuals to the staged cost model.

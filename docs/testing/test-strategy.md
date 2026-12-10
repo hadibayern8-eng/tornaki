@@ -1,0 +1,32 @@
+# QA and acceptance
+
+> **Authority.** This is an implementation contract derived from the [business flow](../product/business-flow.md). Where the two differ, the business flow governs business behavior.
+
+Recommended tooling: TypeScript unit runner, real PostgreSQL integration tests, Playwright web journeys, React Native component tests, Maestro or equivalent mobile flows, k6 load scenarios. Choose exact versions in phase 00. Use synthetic shoppers, a second retailer and shops belonging to different brands on every integration run. Use a fake clock and deterministic provider adapters with the failure modes listed in [integrations](../architecture/integrations.md). Stub external delivery, not database constraints.
+
+Phase ownership of the scenarios added by the technical pattern review: QR-04 and DB-01 in phase 04 (DB-01 index checks extend to each phase's migrations), BILL-04 in phase 02, PRV-01 in phases 01 and 04, OPS-02 locally in phase 07 and again on each stage's infrastructure before that stage goes live. Real-provider behavior stays pending until observed in a sandbox or live check.
+
+| ID | Test through normal entry points | Pass condition |
+|---|---|---|
+| AUTH-01 | Remove a cashier’s assigned shop during a shift | Next write is denied; another authorized assignment still works |
+| BILL-01 | BRF buys six Basic locations and prepays annually | Monthly quote $35, annual quote $350 at provisional prices; one shared renewal |
+| BILL-02 | Extend then upgrade; replay settlement and reject an extended add-on | Unused credit allocated once per source line; refunds reconcile; Odoo event emitted once |
+| BILL-03 | Fail renewal, retry at 24h/72h, then manually pay | Freeze immediately; correct entitlements and new paid-through date; no extra retry |
+| QR-01 | Two phones race for last offer; duplicate claim after timeout | One valid allocation, one exhausted response, one debit; losing sale can proceed without discount |
+| QR-02 | Approve, lose confirm-paid acknowledgement, retry, concurrently void | Exactly one final state; held/consumed stock and usable credit reconcile |
+| QR-03 | Scan in browser before installation, complete late signup; edit or expire QR | Authorized pending purchase resumes once; an invalidated or late initial scan fails |
+| LED-01 | Earn across Dior A/B; buy at Guerlain; return one item | Shared Dior progress updates once; Guerlain isolated; original earning rule reversed |
+| OUT-01 | Submit outage receipt twice; original purchase before program expiry | One approved ordinary credit; seven-day deadline if reward issued after expiry |
+| RWD-01 | Expired collection QR, refusal near expiry, manager misses weekend response | Fresh QR under deadline; timed escalation and seven-day upheld collection |
+| MSG-01 | Two branches trigger the same program; user mutes before dispatch | Timers/caps enforced and muted marketing suppressed |
+| QR-04 | Shopper's phone loses the claim response and retries with the same operation ID; the camera re-reads the consumed QR; a second shopper scans the same QR | One credit; the retry returns the original receipt (same transaction ID, programs and progress); the second shopper gets already-processed with no claimant details |
+| BILL-04 | Fake gateway charges a renewal then times out; a duplicate success callback arrives under a new event ID; a refund event precedes its capture; the 24h retry falls due while the attempt is uncertain | No second charge; one term extension and one accounting event; out-of-order event reconciled by lookup; retry waits for resolution; finance case opened if still uncertain |
+| PRV-01 | Fake WhatsApp fails, times out and reports tier exhaustion during a capped campaign | Retry-later shown; no promotional slot consumed; already-verified shoppers redeem; ordinary claims and settlement without discount proceed; campaign enrollment paused; alert raised |
+| OPS-01 | Worker crashes after transaction commit but before provider response | Durable job survives restart; retries and reconciliation prevent duplicate effects |
+| OPS-02 | Deploy a release that fails readiness (Compose at Launch; ECS deployment circuit breaker at Scale), and separately take a provider offline | Previous image serves again on a compatible schema with no lost confirmed purchase; the provider outage triggers degraded behavior, not a rollback |
+| DB-01 | Run the hot-path checkout queries against seeded volume; race duplicate claims, redemptions and receipts | Each query uses its intended index (plan recorded as evidence); unique constraints reject every duplicate under concurrency |
+| UX-01 | Run shopper, cashier and retailer scenarios in Arabic and English | Correct direction, locale, error recovery and unchanged transaction meaning |
+
+Build CI in layers: lint/typecheck/unit → ephemeral PostgreSQL + migrations/integration → API contract and web journey → build artifacts. Include real-device release checks for scanner, background limits, permissions, deep links and push. Record device/OS, build ID and screenshots or redacted event evidence. Seed a synthetic account explicitly excluded from business reports.
+
+Baseline load exercise: 10 QR issues/second for 15 minutes and a 10,000-recipient campaign; include actual status polls, login spikes, backoff, task/DB pressure and p95 scan confirmation. Test twice forecast busy-hour peak and two-second target with no lost/duplicate confirmed purchases. From Growth remove one serving instance. Record observed figures; passing a toy local test does not establish production capacity.
