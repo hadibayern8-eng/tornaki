@@ -1,4 +1,4 @@
-# Local development
+﻿# Local development
 
 This is the authoritative list of local commands, environment variables and fakes. It covers implementation phase 00 (local foundation and CI). Toolchain choices are in [0002](../decisions/0002-workspace-and-toolchain.md), database access in [0003](../decisions/0003-database-access-and-migrations.md) and test tooling in [0004](../decisions/0004-testing-and-quality-tooling.md).
 
@@ -66,6 +66,14 @@ Run from the repository root.
 
 These commands read `APP_ENV` and `DATABASE_URL` from the environment. The local server has two databases: `tornaki` for the running stack and `tornaki_test`, which integration tests empty freely.
 
+**Safeguards on destructive and fixture commands.** `seed`, `reset` and the integration-test helper that empties the schema check their target first, using `assertDisposableDatabase` in `packages/db/src/maintenance.ts`. All three checks must pass before any SQL that writes runs:
+
+1. `APP_ENV` is `local` or `test`.
+2. The connection string explicitly names a local host: `localhost`, `127.0.0.1`, `::1`, or `postgres` (the Compose service). `host`, `hostaddr` and `service` overrides in the query string are refused. This check happens before connecting.
+3. The server reports `current_database()` as `tornaki` or `tornaki_test`. The test helper accepts only `tornaki_test`, so tests can never empty the database the running stack uses.
+
+A managed, remote or differently named database is refused even when `APP_ENV` is wrong. Migrations are not destructive and are not limited this way.
+
 **Synthetic fixtures** (`db/seeds/0001_synthetic_tenants.sql`, mirrored in `packages/db/src/fixtures.ts`):
 
 - Synthetic Retailer A, with brands Cedar Cup (two shops) and Olive Crumb (one shop)
@@ -90,15 +98,15 @@ All names are invented, and every retailer is marked `is_synthetic`.
 | `LOCAL_MAILBOX_DIR` | worker | folder | `.local/mailbox` |
 | `MIGRATIONS_DIR`, `SEEDS_DIR` | db CLI | folder | `db/migrations`, `db/seeds` (set to `/app/db/...` in the image) |
 | `TEST_DATABASE_URL` | integration tests | PostgreSQL URL that may be emptied | Required by `pnpm test:integration` |
-| `POSTGRES_HOST_PORT`, `API_HOST_PORT` | Compose | host ports | `55432`, `3000` |
+| `POSTGRES_HOST_PORT`, `API_HOST_PORT` | Compose | host ports | `15432`, `3000` |
 
-The PostgreSQL host port defaults to 55432, not 5432, to avoid clashing with a PostgreSQL already installed on the machine. Inside Compose, services reach the database at `postgres:5432`.
+The PostgreSQL host port defaults to 15432, not 5432, to avoid clashing with a PostgreSQL already installed on the machine. It sits below 49152 because Windows (Hyper-V/WinNAT) reserves blocks of the dynamic port range 49152–65535, and those blocks shift between restarts. Inside Compose, services reach the database at `postgres:5432`.
 
 ## Fakes and their guards
 
 | Fake | How to use | Guard |
 |---|---|---|
-| Fake authentication | `AUTH_MODE=fake`. Send `Authorization: Bearer fake-<persona>`, where the persona is `synthetic-owner-a`, `synthetic-cashier-a` or `synthetic-customer-1`. Personas carry no roles; roles arrive in phase 01. | Startup fails when `AUTH_MODE=fake` and `APP_ENV` is `staging` or `production`, or when `APP_ENV` is missing. The adapter also refuses to construct outside local and test. `disabled` never falls back to the fake. |
+| Fake authentication | `AUTH_MODE=fake`. Send exactly `Authorization: Bearer fake-<persona>`, where the persona is `synthetic-owner-a`, `synthetic-cashier-a` or `synthetic-customer-1`. Any other value, including object property names such as `constructor` or a header with extra text, is rejected. Personas carry no roles; roles arrive in phase 01. | Startup fails when `AUTH_MODE=fake` and `APP_ENV` is `staging` or `production`, or when `APP_ENV` is missing. The adapter also refuses to construct outside local and test. `disabled` never falls back to the fake. |
 | Local email | `EMAIL_MODE=local` writes each message as JSON in `LOCAL_MAILBOX_DIR` (in Compose, the `mailbox` volume). Tests use the in-memory mailbox. | Same rule: local and test only. `disabled` sends nothing. |
 | Fake clock | `FakeClock` from `@tornaki/platform`, injected wherever code reads time (for example the worker heartbeat) | Used by tests only; processes use `SystemClock` |
 
@@ -111,6 +119,6 @@ The worker has no HTTP port. `node dist/healthcheck.js` exits 0 when its last he
 
 ## Troubleshooting
 
-- **"ports are not available" on 55432 or 3000.** Something else holds the port. Set `POSTGRES_HOST_PORT` or `API_HOST_PORT` in your shell or in a `.env` file, and update `TEST_DATABASE_URL` to match.
+- **"ports are not available" on 15432 or 3000.** Something else holds the port. Set `POSTGRES_HOST_PORT` or `API_HOST_PORT` in your shell or in a `.env` file, and update `TEST_DATABASE_URL` to match.
 - **`TEST_DATABASE_URL is not set`.** Integration tests never skip silently. Run `pnpm local:up` and export `TEST_DATABASE_URL` from `.env.example`.
 - **Integration tests start a stale API.** They run the built `dist/` entry points, so run `pnpm build:server` first.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ConfigError } from '@tornaki/platform';
-import { DisabledAuthAdapter, FakeAuthAdapter, createAuthAdapter } from '../src/auth.js';
+import { DisabledAuthAdapter, FAKE_PERSONAS, FakeAuthAdapter, createAuthAdapter } from '../src/auth.js';
 import { loadApiConfig } from '../src/config.js';
 
 const base = { DATABASE_URL: 'postgres://synthetic@localhost/none' };
@@ -44,6 +44,45 @@ describe('authentication adapters', () => {
     expect(auth.authenticate('Bearer fake-unknown')).toBeNull();
     expect(auth.authenticate('Bearer real-looking-token')).toBeNull();
     expect(auth.authenticate(undefined)).toBeNull();
+  });
+
+  it.each([
+    'constructor',
+    'toString',
+    '__proto__',
+    'hasOwnProperty',
+    'valueOf',
+    'isPrototypeOf',
+    '__defineGetter__',
+  ])('fake adapter rejects the inherited object property name "%s"', (name) => {
+    const auth = new FakeAuthAdapter('test');
+    expect(auth.authenticate(`Bearer fake-${name}`)).toBeNull();
+  });
+
+  it.each([
+    'Bearer fake-',
+    'Bearer fake-synthetic-owner-a ',
+    ' Bearer fake-synthetic-owner-a',
+    'Bearer  fake-synthetic-owner-a',
+    'bearer fake-synthetic-owner-a',
+    'Bearer fake-SYNTHETIC-OWNER-A',
+    'Bearer fake-synthetic-owner-a extra',
+    'Bearer fake-synthetic-owner-a\n',
+    'Bearer fake-synthetic-owner-a,Bearer fake-synthetic-owner-a',
+    'Bearer fake-synthetic--owner-a',
+    'Bearer fake-synthetic-owner-b',
+    'Basic fake-synthetic-owner-a',
+    '',
+  ])('fake adapter rejects the malformed or unknown header %j', (header) => {
+    expect(new FakeAuthAdapter('test').authenticate(header)).toBeNull();
+  });
+
+  it('fake adapter accepts every registered persona and nothing else', () => {
+    const auth = new FakeAuthAdapter('local');
+    for (const [subject, displayName] of FAKE_PERSONAS) {
+      expect(auth.authenticate(`Bearer fake-${subject}`)).toEqual({ subject, displayName, authMode: 'fake' });
+    }
+    expect(FAKE_PERSONAS.size).toBe(3);
   });
 
   it('fake adapter cannot be constructed in production even if configuration is bypassed', () => {

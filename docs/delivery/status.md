@@ -54,6 +54,21 @@ These checks were observed on December 10, 2026, on Windows 10 with Docker Deskt
 | Fake authentication refused outside local and test | Unit and integration tests | Startup exits 1 with `AUTH_MODE=fake` under `APP_ENV=production` and `staging`, and with `APP_ENV` missing. A production API with auth disabled returns 401 for a fake token. |
 | Secret and dependency scanning | gitleaks 8.30.1 over Git-visible files; `pnpm audit --prod --audit-level high` | No leaks after two reviewed false positives were allowlisted: one prose line, and the synthetic fake-auth example. Audit: 2 moderate advisories, 0 high (see the handover's known issues). |
 
+### Independent review corrections · December 10, 2026
+
+The owner's independent review of `c4e673c` raised four findings. Each was fixed and re-verified before phase 00 closed.
+
+| Finding | Fix | Observed evidence |
+|---|---|---|
+| Fake-auth persona lookup on a plain object accepted inherited names. With the old code, `constructor`, `toString` and `__proto__` resolved to truthy values. | Personas are a `Map`. The header must match exactly `Bearer fake-<lower-case-id>` and name a registered persona. Environment guards and disabled mode are unchanged. | New tests cover 7 inherited names (including `constructor`, `toString` and `__proto__`), 13 malformed or unknown headers, and every registered persona. Run against the previous `auth.ts`, all 7 inherited-name tests **failed**. With the fix, `auth.test.ts` passed 32 of 32. |
+| Destructive reset and fixture loading relied only on `APP_ENV` | `assertDisposableDatabase` runs before any write. It requires `APP_ENV` local or test, an explicit loopback or Compose host with no `host`, `hostaddr` or `service` override (checked before connecting), and `current_database()` on an allowlist. `seed`, `reset` and the test helper use it; the test helper accepts only `tornaki_test`. | `guard.test.ts`: 9 tests (a managed RDS host, a private IP, a look-alike host, a socket with no host, host and service overrides, staging and production, no connection string), each rejected with **no query issued**. An integration test targeting the server's `postgres` database: reset, seed and the test helper were all rejected; the only SQL sent was `SELECT current_database()`, and a sentinel table survived. |
+| Migration CI assumed only `0001_foundation` | `scripts/ci/check-migration-runs.mjs` derives the expected list from `db/migrations`. It requires the first run on a clean database to apply all of them in order, and the second to apply none and report all as already applied. Used by the integration and Compose CI jobs. Checksums, transactions and the advisory lock are unchanged. | A new integration test with an extra temporary migration: a clean database applied both in order, a second run applied none, an incremental run applied only the new one, and the older release reported it as unknown. Local Compose: the check passed on real logs, and failed (exit 1) when given a second-run log as the first. |
+| Secret-scan exception broader than needed | The allowlist matches only `Bearer fake-synthetic-(owner-a\|cashier-a\|customer-1)` followed by a delimiter | Fixture scan: the documented personas passed; the persona plus a secret suffix, an unregistered `fake-synthetic-*` value and a JWT were all still flagged. Full history (6 commits): no leaks. |
+
+Local re-run after the fixes: `pnpm local:reset` booted clean; integration 22 passed of 22; lint and type checks passed.
+
+The default local PostgreSQL host port moved from 55432 to 15432. Windows had reserved the range 55356–55455 for Hyper-V/WinNAT, so the Compose stack could not bind 55432.
+
 Not verified in phase 00 and still pending: native iOS and Android builds, physical devices, and any cloud or provider behavior.
 
 ## External qualification

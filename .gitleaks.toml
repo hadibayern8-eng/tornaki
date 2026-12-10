@@ -9,6 +9,8 @@ regexTarget = "match"
 regexes = ['''token cleanup, bounce/complaint''']
 
 [[allowlists]]
-description = "Documented local fake-auth personas ('Bearer fake-synthetic-<persona>'), accepted only when APP_ENV is local or test"
+# Exactly the three personas registered in apps/api/src/auth.ts (FAKE_PERSONAS). The adapter
+# accepts them only when APP_ENV is local or test. Any other bearer value is still reported.
+description = "Documented local fake-auth personas, accepted only when APP_ENV is local or test"
 regexTarget = "match"
-regexes = ['''Bearer fake-synthetic-[a-z0-9-]+''']
+regexes = ['''Bearer fake-synthetic-(owner-a|cashier-a|customer-1)(["'`\s]|$)''']

@@ -59,13 +59,12 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm build:server
-      - name: Migrate twice (second run must apply nothing)
+      - name: Migrate a clean database twice (all shipped migrations once, then none)
         run: |
           set -o pipefail
-          pnpm db:migrate | tee first.json
-          pnpm db:migrate | tee second.json
-          grep -q '"applied":\["0001_foundation"\]' first.json
-          grep -q '"applied":\[\]' second.json
+          pnpm db:migrate | tee first.log
+          pnpm db:migrate | tee second.log
+          node scripts/ci/check-migration-runs.mjs db/migrations first.log second.log
       - run: pnpm test:integration
 
   build:
@@ -99,8 +98,12 @@ jobs:
         run: |
           docker compose exec -T worker node dist/healthcheck.js
           docker compose exec -T postgres psql -U tornaki -d tornaki -c "select worker_id, beats from worker_heartbeats"
-      - name: Migrations run a second time safely
-        run: set -o pipefail; docker compose run --rm migrate | tee second.log && grep -q '"applied":\[\]' second.log
+      - name: Migrations ran once on the clean volume and run a second time safely
+        run: |
+          set -o pipefail
+          docker compose logs --no-log-prefix migrate | tee first.log
+          docker compose run --rm migrate | tee second.log
+          node scripts/ci/check-migration-runs.mjs db/migrations first.log second.log
       - name: Logs on failure
         if: failure()
         run: docker compose logs

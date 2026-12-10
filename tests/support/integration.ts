@@ -1,7 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createServer } from 'node:net';
 import { fileURLToPath } from 'node:url';
-import { createPool, type DbPool } from '@tornaki/db';
+import { TEST_DATABASES, assertDisposableDatabase, createPool, type DbPool } from '@tornaki/db';
 
 export const repoPath = (relative: string) => fileURLToPath(new URL(`../../${relative}`, import.meta.url));
 export const MIGRATIONS_DIR = repoPath('db/migrations');
@@ -22,8 +22,9 @@ export function testPool(max = 4): DbPool {
   return createPool({ connectionString: testDatabaseUrl(), max, applicationName: 'tornaki-tests' });
 }
 
-/** Empty the public schema. Test databases only. */
+/** Empty the public schema. Only the local tornaki_test database is accepted. */
 export async function dropSchema(pool: DbPool): Promise<void> {
+  await assertDisposableDatabase(pool, 'test', 'empty a test database', TEST_DATABASES);
   await pool.query('DROP SCHEMA IF EXISTS public CASCADE');
   await pool.query('CREATE SCHEMA public');
 }

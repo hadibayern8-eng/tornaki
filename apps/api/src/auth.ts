@@ -13,14 +13,19 @@ export interface AuthAdapter {
   authenticate(authorizationHeader: string | undefined): Principal | null;
 }
 
-/** Synthetic personas only. They carry no roles: roles and assignments arrive in phase 01. */
-export const FAKE_PERSONAS: Readonly<Record<string, string>> = {
-  'synthetic-owner-a': 'Synthetic Owner A',
-  'synthetic-cashier-a': 'Synthetic Cashier A',
-  'synthetic-customer-1': 'Synthetic Customer 1',
-};
+/**
+ * Synthetic personas only. They carry no roles: roles and assignments arrive in phase 01.
+ * A Map, not an object literal, so that inherited names such as "constructor", "toString"
+ * or "__proto__" can never resolve to a persona.
+ */
+export const FAKE_PERSONAS: ReadonlyMap<string, string> = new Map([
+  ['synthetic-owner-a', 'Synthetic Owner A'],
+  ['synthetic-cashier-a', 'Synthetic Cashier A'],
+  ['synthetic-customer-1', 'Synthetic Customer 1'],
+]);
 
-const FAKE_TOKEN_PREFIX = 'Bearer fake-';
+/** The whole header must be exactly "Bearer fake-<persona>" with a lower-case persona ID. */
+const FAKE_TOKEN = /^Bearer fake-([a-z0-9]+(?:-[a-z0-9]+)*)$/;
 
 /**
  * Accepts "Authorization: Bearer fake-<persona>". Refuses to construct outside local and
@@ -36,10 +41,11 @@ export class FakeAuthAdapter implements AuthAdapter {
   }
 
   authenticate(header: string | undefined): Principal | null {
-    if (!header?.startsWith(FAKE_TOKEN_PREFIX)) return null;
-    const subject = header.slice(FAKE_TOKEN_PREFIX.length);
-    const displayName = FAKE_PERSONAS[subject];
-    return displayName ? { subject, displayName, authMode: 'fake' } : null;
+    if (typeof header !== 'string') return null;
+    const subject = FAKE_TOKEN.exec(header)?.[1];
+    if (subject === undefined || !FAKE_PERSONAS.has(subject)) return null;
+    const displayName = FAKE_PERSONAS.get(subject);
+    return typeof displayName === 'string' ? { subject, displayName, authMode: 'fake' } : null;
   }
 }
 
