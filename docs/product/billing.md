@@ -95,6 +95,23 @@ Each is enforced in PostgreSQL (constraint or unique index) or by one locked tra
 
 The 72 hours run from the renewal date (`paid_through`), both here and in the worker's freeze, so a late worker never lengthens the grace. Without a qualifying uncertain attempt there is no grace. An additional shop whose removal date has passed is not covered (`shopCovered`).
 
+## Renewal timing (revision R3, Phase 02 closure)
+
+`renewalTermStart` and `unavailableAfterRenewal` (pure, `packages/domain/src/billing/compensation.ts`) apply R3 rules 9 to 11 and R6 when a renewal invoice settles. The settlement uses the provider's capture time, never the time the confirmation arrived.
+
+| Payment | Term starts | Compensation |
+|---|---|---|
+| Any payment captured at or before the renewal date R | R | — |
+| The original automatic renewal attempt, captured within 72 hours of when the platform actually made it | R (a late worker is the platform's delay, not the retailer's) | For the time benefits were actually unavailable since R (below) |
+| The original attempt captured more than 72 hours after it was made | The capture (genuinely late) | None |
+| A retry, Pay now or bank transfer after R | The capture (late payment) | None |
+
+**Actual unavailable time** follows effective entitlement, not the stored status:
+- From R until the worker made the attempt. No qualifying attempt existed, so benefits had already lapsed.
+- From the end of the confirmation grace (R + 72 h), or from the attempt if no grace applied, until settlement restored benefits.
+
+Grace time is never counted. The intervals are added and rounded once (`compensationForIntervals`). The suggestion stores the span of the counted intervals in `unavailable_from` and `unavailable_until`. Its audit event lists each counted interval and the total milliseconds, because when a grace period separates two intervals the span includes time that is not counted. A result that rounds to zero, such as a worker that ran seconds after R, records nothing. A duplicate settlement, under any event ID, changes neither the term nor the compensation.
+
 ## Retry decisions (revision R8)
 
 Thresholds are fixed at the original renewal attempt time T0: retry 1 at T0 + 24 h, retry 2 at T0 + 72 h. Each `renewal_retries` row keeps its `threshold_at` and a durable status (`scheduled`, `done`, `skipped`, `exhausted`) with the reason. Decisions are taken in the transaction that resolves the earlier attempt, or that starts the retry, with the rows locked:
@@ -113,7 +130,9 @@ Thresholds are fixed at the original renewal attempt time T0: retry 1 at T0 + 24
 
 A retry never starts while any attempt for the invoice is open, nor before the earlier retry is decided, and it is claimed with a row lock, so concurrent workers and restarts cannot run it twice. Nothing is kept in worker memory between passes.
 
-## Invoice-line funding (revision R7)
+## Invoice-line funding (revisions R7 and R10)
+
+The proportional allocation below is approved as business-flow revision R10 (owner decision 13, December 11, 2026). Credit-first allocation was considered and not chosen.
 
 At settlement, `allocateFunding` (pure, `packages/domain/src/billing/funding.ts`) assigns every unit of value that paid the invoice to its charge lines, traced to *root* sources: a cash payment (attempt) or an account credit. The rows are stored in `invoice_line_funding`.
 
@@ -157,4 +176,4 @@ A capture whose amount or currency differs from the attempt is never applied: th
 | Quote validity | 30 minutes (technical default). |
 | Attempt lease | Two minutes (technical default). |
 | Renewal preview after an extension | Priced on the subscription's current term; only an upgrade changes the term length. |
-| Funding split | Proportional to the remaining line balances (largest remainder). Flagged in the [handover](../delivery/handover.md) as a choice the owner may revisit. |
+| Funding split | Proportional to the remaining line balances (largest remainder). Approved as revision R10 (owner decision 13); no longer a technical default. |

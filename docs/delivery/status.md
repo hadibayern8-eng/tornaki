@@ -96,6 +96,7 @@ All four were approved in full and are closed.
 | 10. Retries stay at 24 h and 72 h after the original attempt; at most two; none while uncertain; one overdue retry, then Pay now | Yes | Revision R8; [billing: retry decisions](../product/billing.md#retry-decisions-revision-r8) | Phase 02 corrections |
 | 11. The first term starts on the successful payment date (supersedes the approval-date rule) | Yes; **a policy change** | Revision R5; [business flow](../product/business-flow.md) | Phase 02 corrections |
 | 12. Extending while a shop removal is scheduled: the owner keeps the shop or confirms the removal | Yes | Revision R9; [billing: extension with a scheduled removal](../product/billing.md#extension-with-a-scheduled-shop-removal-revision-r9) | Phase 02 corrections |
+| 13. Mixed card and account-credit payments: proportional allocation over eligible line balances (largest remainder, exact), unused upgrade credit to its own shop first, sources traced through upgrades and refunds, refunds of the remaining eligible value only, dual approval for complex refunds; credit-first not chosen | Yes (December 11, 2026, Phase 02 closure) | Revision R10; [billing: invoice-line funding](../product/billing.md#invoice-line-funding-revisions-r7-and-r10); [0013](../decisions/0013-billing-corrections.md) | Already implemented in the Phase 02 corrections (`allocateFunding`); no code change |
 
 ## Phase 01 evidence
 
@@ -246,7 +247,7 @@ The review of `76bf013` and owner decisions 8 to 12. Observed on December 11, 20
 
 This is a corrective task requested by the owner, and it covers the landing page only. Design: [landing design: visual refinement](../landing/design.md#visual-refinement--december-11-2026). Typography: [0012](../decisions/0012-web-typography-and-spacing-tokens.md), section 3.
 
-The billing engine, decision 13, permissions, APIs, schema and business rules are unchanged. Phase 03 was not started.
+The billing engine, permissions, APIs, schema and business rules are unchanged by the landing refinement. Decision 13 was then closed in the [Phase 02 closure](#phase-02-closure--december-11-2026).
 
 | Item | State | Observed evidence |
 |---|---|---|
@@ -302,6 +303,40 @@ The commit recording this evidence is checked by its own CI run ([run 4886019486
 - **Data.** One finding, fixed and tested: the lazy funding computation could collide under concurrent rejections. Checked: composite tenant keys on `invoice_line_funding`; integer money end to end; the backfill on a populated database; balances; reruns; the old reader. Not tested: query plans at volume (DB-01, phase 04).
 - **Security.** No new finding. Checked: the propose route needs the operator capability and MFA (owner and approver refused); roles are rechecked in the transaction; `details` on a 409 carries only the owner's own slot IDs and dates; verification writes still recheck the owner in each transaction after the split; gateway errors are not logged.
 - **UX.** Chromium desktop and Pixel 7, English and Arabic: the R5 copy, the R9 choice and quote, the finance propose step. One fix: the R9 choice now has its own row, apart from the upgrade controls. Noted, not fixed: invoice references wrap on narrow screens. Pending: Safari, Firefox, iOS and Android hardware.
+
+### Phase 02 closure · December 11, 2026
+
+The owner accepted the landing refinement and authorized the move toward Phase 03. ChatGPT independently verified `baa440f`. This section closes Phase 02.
+
+**Independently confirmed CI.** Every run had all five jobs green.
+
+| Run | Commit | What it verified |
+|---|---|---|
+| [48836786087](https://github.com/hadibayern8-eng/tornaki/actions/runs/48836786087) | `372b800` | Billing-corrections evidence |
+| [48852738869](https://github.com/hadibayern8-eng/tornaki/actions/runs/48852738869) | `5b2920e` | Landing refinement |
+| [48860194867](https://github.com/hadibayern8-eng/tornaki/actions/runs/48860194867) | `baa440f` | Landing refinement evidence |
+| [48873516586](https://github.com/hadibayern8-eng/tornaki/actions/runs/48873516586) | `d03cf65` | Arabic hero photograph and curved underline (after the independent review, at the owner's request) |
+
+| Item | Resolution | Observed evidence |
+|---|---|---|
+| Decision 13 | Approved as revision R10. The implemented proportional allocation stays; no code change. | Recorded in the [business flow](../product/business-flow.md), [baseline](../product/baseline.md#approved-revisions), [billing](../product/billing.md#invoice-line-funding-revisions-r7-and-r10), [0013](../decisions/0013-billing-corrections.md) and the handover. Existing R7 tests cover the behavior: conservation to the unit, the mixed $10.01 credit and $89.99 card case, concurrent rejected shops and dual control. |
+| Renewal capture date | `renewalTermStart` replaces "any original renewal attempt is on time". `unavailableAfterRenewal` and `compensationForIntervals` compensate the time effective entitlement actually withheld benefits ([billing: renewal timing](../product/billing.md#renewal-timing-revision-r3-phase-02-closure)). No migration. | Domain: 16 new tests (`renewal-timing.test.ts`). PostgreSQL with a controlled clock: 5 new tests in `corrections.int.test.ts`; details below. **Shown failing on the old code:** with `settlement.ts` from `d03cf65`, both late-worker tests failed (the lapse was never compensated, and the window started at the stored freeze); the other three passed, as their rules did not change. |
+| Interrupted refund recovery | Recorded as a **production release blocker** for real payments. It must be built on the qualified provider's refund idempotency and lookup; not implemented speculatively. | [Release readiness: production release blockers](release-readiness.md#production-release-blockers) |
+| Landing closure | Page, typography, images and screenshots preserved; reference assets stay under `docs/landing/assets/`, and reference-only QR images are not in `apps/web/public`. The current Arabic hero (the photograph) is kept. A dedicated Arabic or neutral photograph is a future visual refinement. The rights review and the cross-browser and device checks stay in release readiness. | `apps/web/public/images/landing/` holds only the two QR-free WebP files |
+
+The five PostgreSQL scenarios in `corrections.int.test.ts`:
+- **On-time capture, confirmed at +30 h inside the grace:** the term starts at R; no compensation.
+- **Worker five days late:** effective entitlement was `lapsed` at +48 h without the worker. The term starts at R. The suggestion covers [R, +120 h), and a duplicate confirmation changes nothing.
+- **Worker ten hours late, uncertain until +90 h:** compensation covers [R, +10 h) and [+72 h, +90 h), 28 h in total, with the grace excluded. Two duplicate callbacks and a later cycle change nothing.
+- **Automatic retry after a decline:** the term starts at the retry's capture; no compensation.
+- **Manual renewal paid four days late:** the term starts at the payment; no compensation.
+
+**Commands (local):**
+- `pnpm build:server` built.
+- `vitest run --project integration packages/billing`: **39 passed** (34 before).
+- `vitest run --project unit packages/domain/test/renewal-timing.test.ts`: **16 passed**.
+
+The full local totals and the closure commit's CI are recorded in the handover.
 
 ### Deferred phase 02 items
 

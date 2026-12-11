@@ -15,16 +15,22 @@
 6. **Named two-person control.** System calculations are stored as `suggested`, never as proposals. A finance operator proposes (named, timestamped), and a different finance approver approves. The service checks both people and rechecks the role inside the transaction; migration 0005 adds named dual-control constraints for refunds, compensations and manual case resolutions. Compensation amounts are fixed by the R6 formula; the operator cannot change them.
 7. **Module boundaries** (finding 6): quotes move from `subscriptions.ts` to `quotes.ts`; retailer evidence and case submission move from `RetailService` to `VerificationService`; the web quote box and the finance console are separate components. `settlement.ts` keeps one settlement function with its helpers (one responsibility, one lock order). `landing.css` stays as it is: it holds one page's styles and the corrective task forbids a redesign.
 
+## Phase 02 closure amendment · December 11, 2026
+
+- **Decision 13 approved.** Point 2 above, the proportional, largest-remainder funding allocation, is now an approved business rule (revision R10), not a technical default.
+- **Renewal capture date.** The renewal branch of settlement no longer treats every original renewal attempt as on time. An attempt counts as on time only if it was captured by the renewal date, or within the 72-hour window counted from when the platform made it. Compensation covers the time effective entitlement actually withheld benefits, including a lapse caused by a late worker, and excludes the grace. See [billing: renewal timing](../product/billing.md#renewal-timing-revision-r3-phase-02-closure). No schema change.
+
 ## Alternatives considered
 
 - **Have the worker keep the status current and trust it.** A stopped or late worker would grant benefits past coverage. Reads must judge the clock themselves.
-- **Fix the funding split credit-first instead of proportionally.** Either is deterministic. The business flow says only that credit stays with its source shop; the proportional split is the neutral technical default, and is flagged in the handover for the owner.
+- **Fix the funding split credit-first instead of proportionally.** Either is deterministic. The proportional split was implemented as the neutral default, and the owner approved it on December 11, 2026 (owner decision 13, business-flow revision R10). Credit-first is not used.
 - **A separate lock table or advisory locks for attempts.** A lease column on the attempt row is visible in data, survives restarts and needs no new mechanism.
 - **Keep `pending_approval` with a null proposer for system refunds.** That is exactly the defect: one person could approve a system suggestion alone.
 
 ## Evidence
 
 - `packages/domain/test/corrections.test.ts`: formula, month-length, partial-day and coverage cases for compensation; funding conservation and tracing; every retry-decision row; effective-entitlement boundaries.
+- `packages/domain/test/renewal-timing.test.ts` and the closure block of `packages/billing/test/corrections.int.test.ts`: on-time, late-worker, genuinely late, retry, manual late payment and duplicate settlement under a controlled clock.
 - `packages/billing/test/corrections.int.test.ts` (PostgreSQL): R5 dates, R8 under concurrent and restarted workers, R9 choices and stale quotes, stale-status entitlement, gateway outcomes and crash recovery, R7 refunds by source, dual control including revoked roles and database constraints.
 - `packages/db/test/retail-schema.int.test.ts`: 0005 on a populated 0004 database (backfill, balances, rerun, old-release writes).
 - CI evidence is recorded in [status](../delivery/status.md).

@@ -1,11 +1,15 @@
 import { sql, type Selectable } from 'kysely';
 import type { PaymentAttemptsTable } from '@tornaki/db';
 import {
+  UNCERTAIN_PAYMENT_POLICY,
   addMonths,
-  compensationFor,
+  compensationForIntervals,
   intervalsOverlap,
   nextLookupAt,
+  renewalTermStart,
   retryDecisionsAfterFailure,
+  unavailableAfterRenewal,
+  type Interval,
 } from '@tornaki/domain';
 import { ensureInvoiceFunding } from './funding.js';
 import {
@@ -363,14 +367,20 @@ async function applyEffect(
     }
     case 'renewal': {
       if (!invoice.renewal_for) throw new Error('Renewal invoice without renewal date');
-      // Captured on the original renewal date (the original attempt, or paid before the
-      // deadline): the term starts on that date. A genuinely late payment starts on the
-      // successful payment date (business flow; revision R3, rules 9 and 10).
-      const onTime = attempt.purpose === 'renewal' || capturedAt.getTime() <= invoice.renewal_for.getTime();
-      const start = onTime ? invoice.renewal_for : capturedAt;
+      // Paid on time (by the renewal date, or the original attempt captured within its
+      // confirmation window counted from when the platform made it): the term keeps the original
+      // renewal date. A genuinely late payment starts a new term at its capture (business flow;
+      // revision R3, rules 9 to 11). A late worker or a late confirmation never moves the date.
+      const renewalFor = invoice.renewal_for;
+      const { onTime, start } = renewalTermStart({
+        purpose: attempt.purpose,
+        renewalFor,
+        capturedAt,
+        attemptCreatedAt: attempt.created_at,
+        graceMs: UNCERTAIN_PAYMENT_POLICY.graceMs,
+      });
       const end = addMonths(start, term);
       await shiftLines(trx, invoice.id, start, end);
-      const wasFrozen = sub.status === 'frozen' && sub.frozen_at !== null;
       await trx
         .updateTable('subscriptions')
         .set({
@@ -384,8 +394,18 @@ async function applyEffect(
         .where('id', '=', sub.id)
         .execute();
       await addCoveredPeriod(trx, sub, invoice, invoice.plan_id, term, start, end, 'renewal');
-      if (wasFrozen && attempt.purpose === 'renewal' && sub.frozen_at && now > sub.frozen_at) {
-        await recordCompensation(trx, deps, sub, invoice, attempt, sub.frozen_at, now);
+      // Revision R6: the original renewal was paid on time, so any time without benefits since
+      // the renewal date is compensable, whatever the stored status said. That includes a lapse
+      // while a late worker had not made the attempt, and the time after the grace ended.
+      if (attempt.purpose === 'renewal' && onTime) {
+        const unavailable = unavailableAfterRenewal({
+          renewalFor,
+          attemptCreatedAt: attempt.created_at,
+          graceApplies: attempt.grace_applies,
+          graceMs: UNCERTAIN_PAYMENT_POLICY.graceMs,
+          restoredAt: now,
+        });
+        if (unavailable.length > 0) await recordCompensation(trx, deps, sub, invoice, attempt, unavailable);
       }
       return;
     }
@@ -393,11 +413,13 @@ async function applyEffect(
 }
 
 /**
- * Benefits were frozen although the original renewal payment had succeeded (revision R6). The
- * credit is the net eligible charge × the unavailable time inside the paid service period ÷ that
- * period, exact time, rounded once half up. The system records a suggestion with every input; a
- * finance operator proposes it and a different approver grants it before any credit exists. The
- * same period is never compensated twice, and the shared renewal date is not moved.
+ * Benefits were unavailable although the original renewal payment had succeeded on time
+ * (revision R6). The credit is the net eligible charge × the unavailable time inside the paid
+ * service period ÷ that period, exact time, rounded once half up; several intervals are added
+ * before rounding. Nothing is recorded when the result rounds to zero (a worker that ran seconds
+ * after the renewal date). The system records a suggestion with every input; a finance operator
+ * proposes it and a different approver grants it before any credit exists. The same period is
+ * never compensated twice, and the shared renewal date is not moved.
  */
 async function recordCompensation(
   trx: Trx,
@@ -405,21 +427,14 @@ async function recordCompensation(
   sub: SubscriptionRow,
   invoice: InvoiceRow,
   attempt: AttemptRow,
-  from: Date,
-  until: Date,
+  unavailable: Interval[],
 ): Promise<void> {
   const now = deps.clock.now();
-  const serviceStart = invoice.renewal_for ?? from;
+  const serviceStart = invoice.renewal_for ?? (unavailable[0] as Interval).from;
   const serviceEnd = addMonths(serviceStart, invoice.term_months ?? sub.term_months);
   const net = Math.max(invoice.subtotal_minor - invoice.unused_credit_minor, 0);
-  const result = compensationFor({
-    netChargeMinor: net,
-    serviceStart,
-    serviceEnd,
-    unavailableFrom: from,
-    unavailableUntil: until,
-  });
-  if (result.overlapMs <= 0) return;
+  const result = compensationForIntervals({ netChargeMinor: net, serviceStart, serviceEnd, unavailable });
+  if (result.overlapMs <= 0 || result.amountMinor <= 0) return;
   const earlier = await trx
     .selectFrom('entitlement_compensations')
     .select(['id', 'unavailable_from', 'unavailable_until'])
@@ -428,7 +443,9 @@ async function recordCompensation(
     .execute();
   if (
     earlier.some((row) =>
-      intervalsOverlap({ from: row.unavailable_from, until: row.unavailable_until }, result),
+      result.intervals.some((interval) =>
+        intervalsOverlap({ from: row.unavailable_from, until: row.unavailable_until }, interval),
+      ),
     )
   ) {
     await audit(trx, now, 'billing.compensation_overlap_refused', sub.retailer_id, null, {
@@ -463,6 +480,11 @@ async function recordCompensation(
       invoiceId: invoice.id,
       unavailableFrom: result.from.toISOString(),
       unavailableUntil: result.until.toISOString(),
+      // ISO 8601 intervals, comma-separated: the parts that were counted (grace excluded).
+      unavailableIntervals: result.intervals
+        .map((interval) => `${interval.from.toISOString()}/${interval.until.toISOString()}`)
+        .join(','),
+      unavailableMs: result.overlapMs,
       netChargeMinor: net,
       suggestedMinor: result.amountMinor,
     });

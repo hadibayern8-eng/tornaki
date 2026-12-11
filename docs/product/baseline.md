@@ -30,8 +30,9 @@ The imported original keeps its provenance and hash above. Owner-approved change
 | R7 | December 11, 2026, project owner (owner decision 9) | **Subscription experience** | Clarifies the rejected-shop refund after an upgrade: refund by original funding source (cash to the original method, account credit restored as credit), minus value already returned; never above the remaining eligible value; dual control for upgrades or mixed funding. |
 | R8 | December 11, 2026, project owner (owner decision 10) | **Subscription experience** | Clarifies retries after a late failure confirmation: thresholds unchanged (24 h, 72 h), at most two, no bunching of overdue retries, only one overdue retry when both thresholds passed during uncertainty, no restart, no extra grace. |
 | R9 | December 11, 2026, project owner (owner decision 12) | **Subscription experience** | Clarifies a term extension with a scheduled shop removal: keep the shop (removal cancelled, extension covers it) or confirm the removal (extension for the remaining shops), shown before confirmation; never charge beyond a confirmed removal date. |
+| R10 | December 11, 2026, project owner (owner decision 13) | **Subscription experience** | Approves the implemented allocation of a mixed card and account-credit payment: in proportion to the eligible invoice-line balances, deterministic largest remainder, exact reconciliation to the original value; unused upgrade credit to its original shop first; original funding sources traced through upgrades and refunds; refunds of only the remaining eligible value to those sources; dual finance approval for complex refunds unchanged. Credit-first allocation was not chosen. |
 
-Revisions R6 to R9 clarify approved rules; R5 deliberately changes one.
+Revisions R6 to R10 clarify approved rules; R5 deliberately changes one.
 
 Owner decision 6 (December 11, 2026) approved the landing page's visual direction and hero copy. It does not change the business flow; it is recorded in [landing/design.md](../landing/design.md).
 
