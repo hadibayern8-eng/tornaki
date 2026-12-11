@@ -14,7 +14,7 @@ import {
   Store,
 } from '../ui/icons';
 import { Checklist, SubscriptionSummary } from '../ui/summaries';
-import { PhotoCrop, RewardPill, RewardTicket, StampCard, StampRow } from './motifs';
+import { PhotoCrop, RewardTicket, StampCard } from './motifs';
 import { Pricing } from './pricing';
 import { PublicSite } from './site-chrome';
 
@@ -24,13 +24,11 @@ import { PublicSite } from './site-chrome';
  * product previews, plans with the calculator and market notice, FAQ, final call to action,
  * footer. Statically rendered in both languages.
  *
- * Imagery (docs/landing/design.md, "Imagery and provenance"): the English hero uses the
- * QR-free generated café photograph with a visible "illustrative preview" caption. Its incidental
- * lettering is English, so the Arabic hero keeps the localized HTML phone and ticket over a
- * blurred crop of the same photograph until a neutral or Arabic asset exists.
+ * Imagery (docs/landing/design.md, "Imagery and provenance"): both languages show the QR-free
+ * generated café photograph with a visible, localized "generated illustrative preview" caption
+ * (owner's choice, December 11, 2026). Its incidental lettering is English; every meaningful word
+ * stays in localized HTML. The photograph is never mirrored.
  */
-const HERO_PHOTO: Partial<Record<Locale, true>> = { en: true };
-
 const HERO_IMAGE = {
   large: '/images/landing/hero-editorial.webp',
   small: '/images/landing/hero-editorial-mobile.webp',
@@ -42,95 +40,58 @@ const HERO_FONTS: Record<Locale, string[]> = {
   ar: ['/fonts/noto-naskh-arabic-arabic-700-normal.woff2', '/fonts/noto-sans-arabic-arabic-400-normal.woff2'],
 };
 
-/** The last words of the headline get the apricot underline of the concept. */
+/**
+ * The last two words of the headline get the concept's curved apricot brush stroke: a filled,
+ * tapered SVG shape in the Apricot token (currentColor), decorative only. The words stay
+ * together so the stroke never breaks across lines.
+ */
 function HeroTitle({ title }: { title: string }) {
   const words = title.split(' ');
   const tail = words.slice(-2).join(' ');
   return (
     <>
-      {words.slice(0, -2).join(' ')} <span className="underline">{tail}</span>
+      {words.slice(0, -2).join(' ')}{' '}
+      <span className="underline">
+        {tail}
+        <svg
+          className="brush"
+          viewBox="0 0 300 24"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+          focusable="false"
+        >
+          <path d="M3 13.5C52 8.6 120 6.4 186 7.1c41 .5 79 2.6 110 5.2 2.4.2 2.6 3.4.2 3.8-31.6 4.6-70.6 6.6-111 6.3-63-.5-127-2.1-181.6-5.2-3-.2-3.6-3.5-.6-3.7z" />
+        </svg>
+      </span>
     </>
   );
 }
 
 function HeroMedia({ locale }: { locale: Locale }) {
   const text = (key: MessageKey) => t(locale, key);
-  const ticket = (
-    <RewardTicket
-      id="hero-stamp"
-      className="hero-ticket"
-      label={text('landing.ticket.next')}
-      reward={text('landing.ticket.reward')}
-    />
-  );
-  if (HERO_PHOTO[locale]) {
-    return (
-      <figure className="hero-media">
-        <div className="hero-stage">
-          <div className="hero-frame">
-            <img
-              src={HERO_IMAGE.large}
-              srcSet={`${HERO_IMAGE.small} 720w, ${HERO_IMAGE.large} 1440w`}
-              sizes="(max-width: 56rem) calc(100vw - 2rem), 56vw"
-              width={1440}
-              height={1080}
-              alt={text('landing.hero.imageAlt')}
-              fetchPriority="high"
-              decoding="async"
-            />
-          </div>
-          {ticket}
-        </div>
-        <figcaption className="hero-caption">{text('landing.hero.imageCaption')}</figcaption>
-      </figure>
-    );
-  }
   return (
-    <figure className="hero-media composed">
+    <figure className="hero-media">
       <div className="hero-stage">
-        <div
-          className="hero-frame"
-          role="img"
-          aria-label={`${text('common.illustrative')}: ${text('landing.phone.card')}, ${text('landing.ticket.reward')}`}
-        >
+        <div className="hero-frame">
           <img
-            className="hero-backdrop"
-            src={HERO_IMAGE.small}
-            width={720}
-            height={540}
-            alt=""
+            src={HERO_IMAGE.large}
+            srcSet={`${HERO_IMAGE.small} 720w, ${HERO_IMAGE.large} 1440w`}
+            sizes="(max-width: 56rem) calc(100vw - 2rem), 56vw"
+            width={1440}
+            height={1080}
+            alt={text('landing.hero.imageAlt')}
             fetchPriority="high"
+            decoding="async"
           />
-          <div className="hero-phone" aria-hidden="true">
-            <div className="hero-phone-screen">
-              <span className="mini-wordmark" dir="ltr">
-                tornaki.
-              </span>
-              <PhotoCrop crop="latte" className="hero-phone-photo" />
-              <div className="hero-phone-shop">
-                <span className="shop-logo" dir="ltr">
-                  t.
-                </span>
-                <span>
-                  <strong dir="ltr">Cedar Cup</strong>
-                  <span className="small">{text('landing.sample.cafe')}</span>
-                </span>
-              </div>
-              <div className="hero-phone-progress">
-                <span>{text('landing.phone.card')}</span>
-                <span dir="ltr">3 / 5</span>
-              </div>
-              <StampRow earned={3} total={5} pressLast />
-              <RewardPill trailing={<ChevronEnd />}>
-                <strong>{text('landing.phone.reward')}</strong>
-                <span className="small">{text('landing.ticket.reward')}</span>
-              </RewardPill>
-            </div>
-          </div>
         </div>
-        {ticket}
+        <RewardTicket
+          id="hero-stamp"
+          className="hero-ticket"
+          label={text('landing.ticket.next')}
+          reward={text('landing.ticket.reward')}
+        />
       </div>
-      <figcaption className="hero-caption">{text('common.illustrative')}</figcaption>
+      <figcaption className="hero-caption">{text('landing.hero.imageCaption')}</figcaption>
     </figure>
   );
 }

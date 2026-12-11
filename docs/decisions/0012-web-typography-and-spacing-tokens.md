@@ -18,7 +18,12 @@
    | Eyebrows and ticket labels | IBM Plex Mono Medium | Noto Sans Arabic |
 
    - **Tokens.** `publicTypography` in `packages/tokens` adds `--font-public-display`, `--font-public-text`, `--font-public-mono`, `--size-public-display` and `--size-public-h2`. The `.public-site` wrapper (`PublicSite` in `apps/web/components/landing/site-chrome.tsx`) maps the shared `--font-*` names to them. Pages outside the wrapper keep section 2.
-   - **Arabic.** Each face declares the `unicode-range` of its script, so one stack serves both languages. The browser shapes Arabic with the Arabic face. Latin words inside Arabic text, such as Cedar Cup, use the Latin face. In right-to-left pages the label role uses the text stack, because Plex Mono's wide space would otherwise sit between Arabic words.
+   - **Arabic.** Each face declares the `unicode-range` of its script, so the browser shapes Arabic with the Arabic face. On right-to-left pages `.public-site` puts the Arabic faces first:
+     - display: Noto Naskh Arabic, then Libre Baskerville
+     - text and buttons: Noto Sans Arabic, then Inter
+     - labels: Noto Sans Arabic, then Inter
+
+     Plex Mono is not used for labels in Arabic, because its wide space would sit between Arabic words. Latin words inside Arabic text, such as Cedar Cup, fall through to the Latin faces. The Arabic hero headline uses the same display size as English, at line height 1.28.
    - **Loading.** WOFF2 files are served from `apps/web/public/fonts/` with `font-display: swap`. Each page preloads the two hero faces for its language. A face is fetched only when text in its range renders with it. The English page also fetches Noto Sans Arabic Bold, for the "العربية" language link.
    - **No third-party requests.** The build and the browser make no font request to another origin. `landing.spec.ts` asserts this.
 
@@ -50,6 +55,9 @@ Per page, the English landing loads about 83 KB of fonts, plus 50 KB for the Ara
 
 - `apps/web/e2e/landing.spec.ts`, English and Arabic, desktop and Pixel 7:
   - the self-hosted faces load and no request leaves the origin
+  - the font Chromium actually renders for each role, read through the DevTools protocol (`CSS.getPlatformFontsForNode`):
+    - English: headline and wordmark in Libre Baskerville; lead and button in Inter; eyebrow and ticket label in IBM Plex Mono
+    - Arabic: headline and feature headings in Noto Naskh Arabic; lead, button, eyebrow and ticket label in Noto Sans Arabic
   - the sign-in page does not use the public fonts
   - no horizontal overflow at 320 px
 - Screenshots: [docs/landing/screenshots/refinement](../landing/screenshots/refinement/).

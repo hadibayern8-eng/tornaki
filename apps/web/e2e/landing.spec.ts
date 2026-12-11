@@ -1,6 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 /**
  * Landing page (owner decision 6; phase 02 visual refinement): both languages, desktop and narrow
@@ -51,16 +51,21 @@ for (const locale of ['en', 'ar'] as const) {
     await expect
       .poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth))
       .toBeGreaterThan(0);
-    if (locale === 'en') {
-      await expect(image).toHaveAttribute('alt', /stamp card/);
-      await expect(hero.locator('figcaption')).toContainText('not a real shop');
-    } else {
-      // The photograph's lettering is English, so Arabic keeps the localized composition with
-      // the photograph only as a blurred, decorative backdrop.
-      await expect(image).toHaveAttribute('alt', '');
-      await expect(hero.locator('.hero-phone')).toContainText('بطاقة الأختام');
-      await expect(hero.getByRole('img')).toHaveAccessibleName(/معاينة توضيحية/);
-    }
+    // Both languages show the same photograph (owner's choice), with localized alt and caption.
+    await expect(image).toHaveAttribute('alt', locale === 'en' ? /stamp card/ : /بطاقة أختام/);
+    await expect(hero.locator('figcaption')).toContainText(
+      locale === 'en' ? 'not a real shop' : 'وليست متجرًا حقيقيًا',
+    );
+    // The concept's curved apricot brush stroke under the headline's last words.
+    const brush = page.locator('.hero h1 .underline svg.brush path');
+    await expect(brush).toHaveCount(1);
+    expect(await brush.getAttribute('d')).toMatch(/C/);
+    expect(await page.locator('.hero h1 .brush').evaluate((element) => getComputedStyle(element).fill)).toBe(
+      'rgb(255, 171, 120)',
+    );
+    await expect(page.locator('.hero h1 .underline')).toHaveText(
+      locale === 'en' ? 'back for.' : 'تستحق العودة.',
+    );
     // Feature cards: localized stamp card and reward ticket, decorative only.
     await expect(page.locator('.stamp-card-art')).toHaveAttribute('aria-hidden', 'true');
     await expect(page.locator('.stamp-card-art .stamp.earned')).toHaveCount(3);
@@ -82,10 +87,42 @@ for (const locale of ['en', 'ar'] as const) {
       ? ['Libre Baskerville', 'Inter']
       : ['Noto Naskh Arabic', 'Noto Sans Arabic'])
       expect(loaded).toContain(family);
-    const headingFont = await page.locator('h1').evaluate((element) => getComputedStyle(element).fontFamily);
-    expect(headingFont).toContain('Libre Baskerville');
+    // The font each role actually renders with (ADR 0012 table), not just the declared stack.
+    const roles =
+      locale === 'en'
+        ? {
+            '.hero h1': 'Libre Baskerville',
+            '.site-header .wordmark': 'Libre Baskerville',
+            '.hero .lead': 'Inter',
+            '.hero .button-primary': 'Inter',
+            '.hero .eyebrow': 'IBM Plex Mono',
+            '.hero-ticket .ticket-label': 'IBM Plex Mono',
+          }
+        : {
+            '.hero h1': 'Noto Naskh Arabic',
+            '.feature h2': 'Noto Naskh Arabic',
+            '.hero .lead': 'Noto Sans Arabic',
+            '.hero .button-primary': 'Noto Sans Arabic',
+            '.hero .eyebrow': 'Noto Sans Arabic',
+            '.hero-ticket .ticket-label': 'Noto Sans Arabic',
+          };
+    for (const [selector, family] of Object.entries(roles))
+      // Chromium may append the face's style, e.g. "IBM Plex Mono Medium".
+      expect(await renderedFont(page, selector), selector).toMatch(new RegExp(`^${family}`));
     expect(external).toEqual([]);
   });
+}
+
+/** The family that renders most glyphs of an element, as Chromium reports it. */
+async function renderedFont(page: Page, selector: string): Promise<string> {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('DOM.enable');
+  await cdp.send('CSS.enable');
+  const { root } = await cdp.send('DOM.getDocument', { depth: -1 });
+  const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector });
+  const { fonts } = await cdp.send('CSS.getPlatformFontsForNode', { nodeId });
+  await cdp.detach();
+  return [...fonts].sort((a, b) => b.glyphCount - a.glyphCount)[0]?.familyName ?? '';
 }
 
 test('the public typography does not reach the retailer dashboard', async ({ page }) => {

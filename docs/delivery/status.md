@@ -273,7 +273,25 @@ The other suites are unchanged by this task. CI runs them on the pushed commit.
 - Compose readiness on `0005_billing_corrections`.
 - Audit: 2 moderate, 0 high. gitleaks found no leaks.
 
-The commit recording this evidence is checked by its own CI run.
+The commit recording this evidence is checked by its own CI run ([run 48860194867](https://github.com/hadibayern8-eng/tornaki/actions/runs/48860194867) on `baa440f`, all five jobs green).
+
+**Follow-up: the Arabic hero and the curved underline.** The owner reviewed `baa440f`.
+
+- **Owner's decision (option A):** the Arabic page shows the same photograph, with its English phone lettering visible.
+- **Owner's request:** the underline becomes a curved stroke, like the concept.
+
+| Item | State | Observed evidence |
+|---|---|---|
+| Arabic hero shows the photograph; the localized composition is removed | Implemented; verified locally | `landing.spec.ts`: the image resolves in both languages, with the Arabic alt text (contains «بطاقة أختام») and the Arabic caption (contains «وليست متجرًا حقيقيًا»). The ticket over the image is localized. |
+| Arabic typography follows the ADR 0012 table, Arabic faces first | Implemented; verified locally | Diagnosis before the change: the rendered fonts were already correct. The issue was proportion: the headline was set at 90% size and line height 1.4. Now: same size as English, line height 1.28, two lines. The Arabic page no longer loads IBM Plex Mono. |
+| Rendered fonts per role, read from Chromium (`CSS.getPlatformFontsForNode`) | Verified locally | English: headline and wordmark Libre Baskerville; lead and button Inter; eyebrow and ticket label IBM Plex Mono. Arabic: headline and feature headings Noto Naskh Arabic; lead, button, eyebrow and ticket label Noto Sans Arabic. |
+| Curved, tapered apricot brush stroke under the last two words | Implemented; verified locally | The SVG path is present and curved, and its fill is `rgb(255, 171, 120)` (Apricot). It underlines exactly "back for." and «تستحق العودة.». Screenshots refreshed in [refinement/](../landing/screenshots/refinement/). |
+
+**Commands and results (local, Chromium):**
+- `pnpm format:check`, `pnpm lint` and `pnpm typecheck`: passed.
+- The web static export built.
+- `pnpm test:e2e apps/web/e2e/landing.spec.ts` with `CAPTURE_LANDING=1`: **19 passed, 1 skipped** (the capture step, desktop project only).
+- The first run failed in 2 cases, only because Chromium names the face "IBM Plex Mono Medium". The assertion now matches the family prefix.
 
 **Not verified:**
 - Safari, Firefox, iOS and Android rendering, including Arabic shaping on devices.

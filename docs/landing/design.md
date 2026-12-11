@@ -22,7 +22,7 @@ The implementation deliberately differs from it in three places, as the guardrai
 |---|---|---|
 | Counter table tent with a static QR "Scan to earn your stamp" | Not shown. A receipt and the cashier's one-time QR flow are described instead. | Purchases are recorded from a QR the cashier issues per purchase, not a static counter QR. |
 | "Collect digital stamps with every visit" | "Collect digital stamps on qualifying purchases" | Earning follows the program's earning rule, not visits. |
-| Merchant photography (café, hand, phone) | English: the QR-free generated café image from the owner's asset pack, captioned as a generated illustrative preview. Arabic: the localized HTML phone and ticket over a blurred crop of the same image. | The image is AI-generated, not a photograph of a merchant. Its phone lettering is English, so it does not carry Arabic content (see [Imagery and provenance](#imagery-and-provenance)). |
+| Merchant photography (café, hand, phone) | The QR-free generated café image from the owner's asset pack, in both languages, captioned in each language as a generated illustrative preview. | The image is AI-generated, not a photograph of a merchant. Its phone lettering is English; all meaningful text stays in localized HTML (see [Imagery and provenance](#imagery-and-provenance)). |
 | "Get started as a retailer" | "Get started" with a direction-aware arrow | The approved CTA copy is "Get started". |
 
 ## Approved copy
@@ -50,7 +50,7 @@ Use White on Brand and Ink on Apricot. Keep merchant photography in its original
 ## Sections as implemented
 
 1. White header: a large "tornaki." wordmark; How it works, Plans, For customers, FAQ; language switch; Sign in; Get started. Below 64rem the links move into a disclosure menu.
-2. Canvas hero, split about 44/56: the dashed eyebrow, the editorial headline with its apricot underline, the approved copy and a prominent "Get started" button. Beside it is the hero image (English) or the localized composition (Arabic). A perforated "Your next reward" ticket hangs off the image's bottom start corner, and the caption sits below.
+2. Canvas hero, split about 44/56: the dashed eyebrow, the editorial headline with the concept's curved apricot brush stroke under its last two words, the approved copy and a prominent "Get started" button. Beside it is the hero image, the same in both languages and never mirrored. A perforated "Your next reward" ticket hangs off the image's bottom start corner, and the caption sits below.
 3. Three feature cards (concept), each with live, localized HTML art:
    - **Discover:** a small "Nearby / All shops" list over a blurred café backdrop, with thumbnails cropped from the hero image. There are no ratings, distances or search results.
    - **Earn:** a scalloped paper stamp card, 3 of 5 stamps, labelled "Example program: 5 stamps, then a reward", over a plum card.
@@ -67,7 +67,8 @@ Use White on Brand and Ink on Apricot. Keep merchant photography in its original
 Typography ([0012](../decisions/0012-web-typography-and-spacing-tokens.md), section 3):
 - **Self-hosted OFL fonts, public website only:** Libre Baskerville Bold and Noto Naskh Arabic Bold for display, Inter and Noto Sans Arabic for text and buttons, IBM Plex Mono for eyebrows and ticket labels. In Arabic, labels use Noto Sans Arabic, without capitals or tracking.
 - **Scope:** the `.public-site` wrapper applies them. The dashboard and mobile app keep their system stacks.
-- **Headline:** `--size-public-display` is `clamp(2.5rem, 4.75vw, 4.375rem)`: about 68 px at 1440 px, 61 px at 1280 px and 40 px on a phone. Line height is 1.02, with tight tracking, so the English headline sets in three lines like the concept. Arabic uses 90% of that size at line height 1.4.
+- **Headline:** `--size-public-display` is `clamp(2.5rem, 4.75vw, 4.375rem)`: about 68 px at 1440 px, 61 px at 1280 px and 40 px on a phone. Line height is 1.02, with tight tracking, so the English headline sets in three lines like the concept. Arabic uses the same size in Noto Naskh Arabic Bold at line height 1.28, so «تستحق العودة.» sits on its own line under «اجعل كل زيارة», like "back for." in English.
+- **Underline:** a filled, tapered SVG brush stroke (`HeroTitle` in `landing.tsx`) in the Apricot token, curved like the concept, under the last two words, which stay together on one line. In Arabic it sits under «تستحق العودة.» and is mirrored so its heavier end follows the reading direction.
 
 Layout:
 - desktop content width up to 85rem (1360 px); the gutter is `clamp(1rem, 4vw, 2.5rem)`, so 16 px at 390 px
@@ -91,13 +92,13 @@ The owner supplied the [landing asset pack](assets/README.md) on December 11, 20
 
 | Asset | Use |
 |---|---|
-| `apps/web/public/images/landing/hero-editorial.webp` (1440 × 1080, 171 KB) and `hero-editorial-mobile.webp` (720 × 540, 69 KB) | **Public.** The QR-free Cedar Cup café scene. English hero: a responsive `srcset`, `fetchpriority="high"`, intrinsic size, localized alt text, and the visible caption "Illustrative preview: a generated image, not a real shop or a screenshot of the finished app". Arabic hero: the small variant, blurred, as a decorative backdrop (`alt=""`). Feature thumbnails: text-free crops of the small variant. |
+| `apps/web/public/images/landing/hero-editorial.webp` (1440 × 1080, 171 KB) and `hero-editorial-mobile.webp` (720 × 540, 69 KB) | **Public.** The QR-free Cedar Cup café scene. Hero, in both languages: a responsive `srcset`, `fetchpriority="high"`, intrinsic size, localized alt text, and a visible localized caption ("Illustrative preview: a generated image, not a real shop or a screenshot of the finished app"). The discovery card uses the small variant, blurred, as a decorative backdrop (`alt=""`). Feature thumbnails: text-free crops of the small variant. |
 | `assets/discover-nearby.png`, `earn-stamps.png`, `unlock-rewards.png` | Reference only. Recreated in HTML and CSS (`motifs.tsx`) without their invented rating, distance, search UI or baked English headings. |
 | `assets/hero-original-reference.png`, `preview-cashier-qr.png` | Reference only. They contain a static or generated QR and are **not published**. The existing non-functional, labelled cashier QR illustration stays. |
 | `assets/preview-subscription.png`, `preview-onboarding.png`, `preview-wallet.png` | Reference only. The product previews keep the live shared `SubscriptionSummary` and `Checklist` components. |
 | `assets/placement-guide-concept.png`, `prompt-sheet-concept.png` | Generated notes, not instructions. |
 
-**Why Arabic does not show the photograph.** The phone in the image reads "Your loyalty progress" and "Next reward / Free coffee", and a "Preview" pill sits in its corner, all in English. On the Arabic page this text would compete with the localized content. The README requires all meaningful Arabic content to stay in localized HTML, and photographs are never mirrored. The Arabic hero therefore keeps the translated HTML phone and ticket. The blurred photograph supplies the café atmosphere, and no lettering stays legible. `HERO_PHOTO` in `landing.tsx` switches Arabic to a photograph once a text-neutral or Arabic asset exists.
+**Arabic uses the same photograph (owner decision, December 11, 2026).** The phone in the image reads "Your loyalty progress" and "Next reward / Free coffee", and a "Preview" pill sits in its corner, all in English. The owner chose to show the same photograph in Arabic, with this lettering visible, rather than a localized composition. Every meaningful word stays in localized HTML: the headline, copy, caption, alt text and the reward ticket over the image. The photograph is never mirrored. An Arabic or text-neutral version of the scene would replace it if supplied.
 
 The source pack's usage terms must be reviewed before public release, as with any generated imagery.
 
@@ -107,10 +108,10 @@ The owner judged the first implementation functionally correct but visually shor
 
 | Area | Before | After |
 |---|---|---|
-| Hero | Illustrated receipt, phone and ticket on a tinted panel | Photographic hero (English) or localized composition over a blurred photograph (Arabic), about 44/56 split, ticket overhanging the image |
+| Hero | Illustrated receipt, phone and ticket on a tinted panel | Photographic hero in both languages, about 44/56 split, ticket overhanging the image |
 | Typography | System stacks (Iowan, Palatino, Georgia, system UI) | Self-hosted Libre Baskerville, Inter, IBM Plex Mono, Noto Naskh Arabic and Noto Sans Arabic ([0012](../decisions/0012-web-typography-and-spacing-tokens.md)) |
 | Wordmark | 26 px | Up to 44 px, Baskerville Bold, lowercase with a period |
-| Headline | Up to 76 px system serif, weight 600 | About 68 px at 1440 px, Baskerville Bold, line height 1.02, three lines; a stronger apricot underline |
+| Headline | Up to 76 px system serif, weight 600; straight underline | About 68 px at 1440 px: Baskerville Bold at line height 1.02 in three lines, or Naskh Bold at 1.28 in two lines; a curved, tapered apricot brush stroke |
 | Primary CTA | 44 px pill | 56 px, 10 px radius, with an arrow that mirrors in Arabic and a soft plum shadow |
 | Content width | 74rem | 85rem (1360 px) with a responsive gutter |
 | Feature cards | Small icon, text and a plain chip or pill | Larger icon tile and heading, live HTML art: blurred-photo discovery list, scalloped stamp card, perforated ticket |
@@ -124,7 +125,7 @@ Compare [the concept](landing-concept.png), which is 1536 px wide, with `en-desk
 **Now matching:**
 - the substantial plum wordmark
 - the dashed mono eyebrow
-- a three-line bold serif headline with an apricot underline under "back for."
+- a three-line bold serif headline with a curved apricot brush stroke under "back for."
 - a large plum CTA
 - a warm café photograph on the inline-end side, with the reward ticket overhanging its start corner
 
@@ -136,11 +137,11 @@ Compare [the concept](landing-concept.png), which is 1536 px wide, with `en-desk
 
 **Remaining differences, from assets:**
 - The image is 4:3, cropped to 3:2, so the phone sits more centrally than in the concept.
-- Arabic has no photograph of its own, so it uses the localized composition.
+- The photograph's phone lettering is English on the Arabic page too (owner decision).
 
 ### Remaining asset needs
 
-1. A text-neutral or Arabic-lettered version of the hero scene, so the Arabic page can show the photograph.
+1. Optional: a text-neutral or Arabic-lettered version of the hero scene for the Arabic page.
 2. Real merchant photography with usage rights before public launch, if the owner prefers it to generated imagery.
 
 ## Screenshots
@@ -154,7 +155,7 @@ Captured by `apps/web/e2e/landing.spec.ts` with `CAPTURE_LANDING=1` (Chromium, r
 ## Still pending
 
 - Review of the generated imagery's usage terms, or replacement with licensed merchant photography, before public launch.
-- A neutral or Arabic hero asset (see [Remaining asset needs](#remaining-asset-needs)).
+- Optional: a neutral or Arabic hero asset (see [Remaining asset needs](#remaining-asset-needs)).
 - Final legal pages.
 - Indexing by search engines: the page stays `noindex` until launch.
 - Safari, Firefox and device checks, including Arabic shaping on iOS and Android browsers.

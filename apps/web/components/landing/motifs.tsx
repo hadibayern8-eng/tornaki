@@ -149,7 +149,6 @@ export function StampCard({
  * position values select a region of hero-editorial-mobile.webp (720 × 540).
  */
 const CROPS = {
-  latte: { backgroundSize: '655% auto', backgroundPosition: '54.9% 24.4%' },
   pastry: { backgroundSize: '514% auto', backgroundPosition: '1.7% 27.5%' },
   cup: { backgroundSize: '514% auto', backgroundPosition: '1.7% 63.7%' },
 } satisfies Record<string, CSSProperties>;

@@ -237,13 +237,32 @@ html[dir='rtl'] .flip-rtl {
   margin-block-end: clamp(var(--space-5), 2.2vw, var(--space-6));
 }
 
-/* The concept's apricot stroke under the last words; wraps cleanly if the words do. */
+/* The concept's curved, tapered apricot brush stroke under the last words (HeroTitle). */
 .hero h1 .underline {
-  background: linear-gradient(var(--color-reward-earned-background), var(--color-reward-earned-background))
-    no-repeat 0 96% / 100% 0.11em;
-  padding-block-end: 0.06em;
-  box-decoration-break: clone;
-  -webkit-box-decoration-break: clone;
+  position: relative;
+  display: inline-block;
+  white-space: nowrap;
+}
+
+.hero h1 .brush {
+  position: absolute;
+  z-index: -1;
+  inset-inline: -0.04em -0.02em;
+  inset-block-end: -0.15em;
+  inline-size: calc(100% + 0.06em);
+  block-size: 0.28em;
+  max-inline-size: none;
+  overflow: visible;
+  fill: var(--color-reward-earned-background);
+}
+
+.hero h1 {
+  isolation: isolate;
+}
+
+/* The stroke's heavier end follows the reading direction. */
+html[dir='rtl'] .hero h1 .brush {
+  transform: scaleX(-1);
 }
 
 .hero .lead {
@@ -286,7 +305,7 @@ html[dir='rtl'] .flip-rtl {
   margin: 0;
 }
 
-/* Hero media: generated café photograph (English) or the localized composition (Arabic). */
+/* Hero media: the generated café photograph, in both languages; never mirrored. */
 .hero-media {
   position: relative;
   margin: 0;
@@ -343,13 +362,7 @@ html[dir='rtl'] .hero-ticket {
   rotate: 5deg;
 }
 
-/* Arabic composition: localized phone over a blurred crop of the same photograph. */
-.hero-media.composed .hero-frame {
-  display: grid;
-  place-items: center;
-}
-
-.hero-frame > img.hero-backdrop,
+/* Blurred photograph behind the discovery card art. */
 .visual-backdrop {
   position: absolute;
   inset: 0;
@@ -358,95 +371,6 @@ html[dir='rtl'] .hero-ticket {
   object-fit: cover;
   filter: blur(20px) saturate(1.1);
   transform: scale(1.2);
-}
-
-.hero-phone {
-  position: relative;
-  inline-size: clamp(13.5rem, 19vw, 17rem);
-  margin-inline-start: 22%;
-  padding: 0.5rem;
-  border-radius: 2.4rem;
-  background: var(--color-text-primary);
-  box-shadow: 0 40px 60px -24px rgb(37 31 36 / 60%);
-  rotate: -4deg;
-}
-
-.hero-phone-screen {
-  display: grid;
-  gap: 0.7rem;
-  padding: 1.1rem 0.9rem 1.2rem;
-  border-radius: 1.95rem;
-  background: var(--color-surface-public);
-}
-
-.hero-phone-screen .mini-wordmark {
-  justify-self: center;
-}
-
-.hero-phone-photo {
-  block-size: clamp(5rem, 7vw, 6.5rem);
-  border-radius: 14px;
-}
-
-.hero-phone-shop {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-}
-
-.hero-phone-shop > span:last-child {
-  display: grid;
-}
-
-.hero-phone-shop strong {
-  font-family: var(--font-display);
-  font-size: 1.125rem;
-  color: var(--color-text-primary);
-}
-
-.hero-phone-shop .small {
-  color: var(--color-text-muted);
-}
-
-.shop-logo {
-  display: grid;
-  place-items: center;
-  inline-size: 2.4rem;
-  block-size: 2.4rem;
-  flex: none;
-  border-radius: 10px;
-  background: var(--color-action-primary-background);
-  color: var(--color-action-primary-text);
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-size: 1.125rem;
-}
-
-.hero-phone-progress {
-  display: flex;
-  justify-content: space-between;
-  font-weight: 600;
-  font-size: var(--size-small);
-  padding-block-start: 0.6rem;
-  border-block-start: 1px solid var(--color-border-decorative);
-}
-
-.hero-phone-progress span:last-child {
-  color: var(--color-action-primary-background);
-}
-
-.hero-phone .stamp-row {
-  --stamp: 1.85rem;
-  justify-content: space-between;
-}
-
-.hero-phone .reward-pill {
-  inline-size: 100%;
-}
-
-.hero-phone .reward-pill > svg:last-child {
-  margin-inline-start: auto;
-  inline-size: 1rem;
 }
 
 @media (max-width: 56rem) {
@@ -465,21 +389,6 @@ html[dir='rtl'] .hero-ticket {
     padding-inline-start: 0;
     margin-block-start: 2.75rem;
   }
-  .hero-media.composed .hero-caption {
-    margin-block-start: var(--space-3);
-  }
-  .hero-media.composed .hero-frame {
-    aspect-ratio: auto;
-    padding: var(--space-5) var(--space-4) 5.5rem;
-  }
-  .hero-media.composed .hero-phone {
-    margin-inline-start: 0;
-  }
-  .hero-media.composed .hero-ticket {
-    inset-block-end: 2.25rem;
-    inset-inline-start: auto;
-    inset-inline-end: -0.25rem;
-  }
   .hero-ticket .round-stamp {
     --size: 3.25rem;
   }
@@ -489,39 +398,9 @@ html[dir='rtl'] .hero-ticket {
   .hero-ticket .reward-pill strong {
     font-size: 1.0625rem;
   }
-  .hero-phone {
-    inline-size: clamp(11.5rem, 46vw, 15rem);
-  }
 }
 
 @media (max-width: 30rem) {
-  .hero-phone {
-    inline-size: 12.5rem;
-    padding: 0.35rem;
-    border-radius: 1.7rem;
-  }
-  .hero-phone-screen {
-    gap: 0.45rem;
-    padding: 0.75rem 0.6rem 0.8rem;
-    border-radius: 1.4rem;
-    font-size: 0.8125rem;
-  }
-  .hero-phone-photo {
-    block-size: 3.5rem;
-  }
-  .hero-phone .stamp-row {
-    --stamp: 1.35rem;
-  }
-  .hero-phone .reward-pill {
-    padding: 0.4rem 0.6rem;
-  }
-  .hero-phone-shop strong {
-    font-size: 0.9375rem;
-  }
-  .shop-logo {
-    inline-size: 1.9rem;
-    block-size: 1.9rem;
-  }
   .button-hero {
     flex: 1 1 100%;
   }
@@ -1003,28 +882,33 @@ html[dir='rtl'] .hero-ticket {
   }
 }
 
-/* Arabic: labels use Noto Sans Arabic (ADR 0012); Naskh needs more leading; tracking and
-   capitals are Latin-only treatments. */
+/*
+ * Arabic (ADR 0012): Noto Naskh Arabic for display, Noto Sans Arabic for text, buttons, eyebrows
+ * and ticket labels, Arabic faces first. Latin words (brand and sample shop names) fall through
+ * to the Latin faces. Tracking and capitals are Latin-only treatments.
+ */
 html[dir='rtl'] .public-site {
-  /* Not Plex Mono: its wide space glyph would be used between Arabic words. */
-  --font-mono: var(--font-public-text);
+  --font-display: 'Noto Naskh Arabic', 'Libre Baskerville', Georgia, serif;
+  --font-text: 'Noto Sans Arabic', Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  /* Not Plex Mono: its wide space glyph would sit between Arabic words. */
+  --font-mono: 'Noto Sans Arabic', Inter, system-ui, sans-serif;
 }
 
-html[dir='rtl'] .public-site :is(h1, h2, h3, .section-title, .wordmark-ar) {
+html[dir='rtl'] .public-site :is(h1, h2, h3, .section-title) {
   letter-spacing: 0;
 }
 
+/* Same display size as English; Naskh needs a little more leading for its marks. */
 html[dir='rtl'] .hero h1 {
-  font-size: calc(var(--size-display) * 0.9);
-  line-height: 1.4;
+  line-height: 1.28;
 }
 
-html[dir='rtl'] .hero h1 .underline {
-  background-position: 0 100%;
+html[dir='rtl'] .hero h1 .brush {
+  inset-block-end: -0.1em;
 }
 
 html[dir='rtl'] .public-site :is(.section-title, .feature h2, .step h3, .tile h3, .plan-card h3, .final h2) {
-  line-height: 1.45;
+  line-height: 1.38;
 }
 
 html[dir='rtl'] .public-site :is(.eyebrow, .ticket-label, .stamp-card-title, .preview .label) {
