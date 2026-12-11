@@ -1,6 +1,6 @@
 # 0010 · Billing engine, payment gateway port and money arithmetic
 
-- **Status:** Accepted
+- **Status:** Accepted; points 3 and 7 superseded by [0013](0013-billing-corrections.md)
 - **Date:** December 11, 2026
 - **Decider:** Technical lead (implementation phase 02), within the owner's phase 02 authorization
 - **Context:** The business flow and [billing](../product/billing.md) require prepaid terms, shared renewal dates, proration, stacked extensions, upgrade credit, refunds, freezes, uncertain-payment handling (revision R3), idempotent callbacks and one accounting event per settlement. NetCommerce is the candidate gateway and is not qualified. Odoo is the accounting candidate. Both API (commands, finance approvals) and worker (renewals, lookups, callbacks, outbox) apply settlements.

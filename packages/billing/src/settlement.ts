@@ -1,6 +1,13 @@
 import { sql, type Selectable } from 'kysely';
 import type { PaymentAttemptsTable } from '@tornaki/db';
-import { RENEWAL_RETRY_OFFSETS_MS, addMonths, mulDivRoundHalfUp, nextLookupAt } from '@tornaki/domain';
+import {
+  addMonths,
+  compensationFor,
+  intervalsOverlap,
+  nextLookupAt,
+  retryDecisionsAfterFailure,
+} from '@tornaki/domain';
+import { ensureInvoiceFunding } from './funding.js';
 import {
   audit,
   bumpVersion,
@@ -111,6 +118,8 @@ export async function settleAttempt(
     .set({ status: 'paid', paid_at: now, paid_by_attempt_id: attempt.id })
     .where('id', '=', invoice.id)
     .execute();
+  // Revision R7: record how each charge line was funded, traced to its root sources.
+  await ensureInvoiceFunding(trx, invoice.id, now);
 
   if (attempt.store_method && payment.methodToken) {
     const method = await trx
@@ -233,12 +242,14 @@ async function applyEffect(
   const term = invoice.term_months ?? sub.term_months;
   switch (invoice.kind) {
     case 'initial': {
-      // The first paid term started on the approval date (business flow, BRF example).
-      const start = sub.term_started_at ?? invoice.service_start ?? capturedAt;
-      const end = invoice.service_end ?? addMonths(start, term);
+      // Revision R5: the first term starts on the verified successful payment date (the
+      // provider's capture time, even when its confirmation arrives later), never on approval.
+      const start = capturedAt;
+      const end = addMonths(start, term);
+      await shiftLines(trx, invoice.id, start, end);
       await trx
         .updateTable('subscriptions')
-        .set({ status: 'active', paid_through: end, updated_at: now })
+        .set({ status: 'active', term_started_at: start, paid_through: end, updated_at: now })
         .where('id', '=', sub.id)
         .execute();
       await trx
@@ -382,11 +393,11 @@ async function applyEffect(
 }
 
 /**
- * Benefits were frozen although the original renewal payment had succeeded (R3, rule 11). The
- * exact unavailable interval is recorded with a time-proportional suggestion; the credit is
- * granted only after a finance proposal and a different approver, because the compensation
- * arithmetic awaits the owner's confirmation (docs/product/billing.md). The shared renewal date
- * is not moved.
+ * Benefits were frozen although the original renewal payment had succeeded (revision R6). The
+ * credit is the net eligible charge × the unavailable time inside the paid service period ÷ that
+ * period, exact time, rounded once half up. The system records a suggestion with every input; a
+ * finance operator proposes it and a different approver grants it before any credit exists. The
+ * same period is never compensated twice, and the shared renewal date is not moved.
  */
 async function recordCompensation(
   trx: Trx,
@@ -398,15 +409,33 @@ async function recordCompensation(
   until: Date,
 ): Promise<void> {
   const now = deps.clock.now();
-  const termMs =
-    addMonths(invoice.renewal_for ?? from, invoice.term_months ?? sub.term_months).getTime() -
-    (invoice.renewal_for ?? from).getTime();
+  const serviceStart = invoice.renewal_for ?? from;
+  const serviceEnd = addMonths(serviceStart, invoice.term_months ?? sub.term_months);
   const net = Math.max(invoice.subtotal_minor - invoice.unused_credit_minor, 0);
-  const suggested = mulDivRoundHalfUp(
-    net,
-    BigInt(Math.min(until.getTime() - from.getTime(), termMs)),
-    BigInt(termMs),
-  );
+  const result = compensationFor({
+    netChargeMinor: net,
+    serviceStart,
+    serviceEnd,
+    unavailableFrom: from,
+    unavailableUntil: until,
+  });
+  if (result.overlapMs <= 0) return;
+  const earlier = await trx
+    .selectFrom('entitlement_compensations')
+    .select(['id', 'unavailable_from', 'unavailable_until'])
+    .where('subscription_id', '=', sub.id)
+    .where('status', '<>', 'declined')
+    .execute();
+  if (
+    earlier.some((row) =>
+      intervalsOverlap({ from: row.unavailable_from, until: row.unavailable_until }, result),
+    )
+  ) {
+    await audit(trx, now, 'billing.compensation_overlap_refused', sub.retailer_id, null, {
+      attemptId: attempt.id,
+    });
+    return;
+  }
   const row = await trx
     .insertInto('entitlement_compensations')
     .values({
@@ -414,11 +443,14 @@ async function recordCompensation(
       subscription_id: sub.id,
       attempt_id: attempt.id,
       invoice_id: invoice.id,
-      unavailable_from: from,
-      unavailable_until: until,
-      suggested_amount_minor: suggested,
+      unavailable_from: result.from,
+      unavailable_until: result.until,
+      suggested_amount_minor: result.amountMinor,
+      net_charge_minor: net,
+      service_start: serviceStart,
+      service_end: serviceEnd,
       currency: invoice.currency,
-      status: 'pending_rule_confirmation',
+      status: 'suggested',
       created_at: now,
     })
     .onConflict((conflict) => conflict.column('attempt_id').doNothing())
@@ -428,10 +460,92 @@ async function recordCompensation(
     await audit(trx, now, 'billing.compensation_recorded', sub.retailer_id, null, {
       compensationId: row.id,
       attemptId: attempt.id,
-      unavailableFrom: from.toISOString(),
-      unavailableUntil: until.toISOString(),
-      suggestedMinor: suggested,
+      invoiceId: invoice.id,
+      unavailableFrom: result.from.toISOString(),
+      unavailableUntil: result.until.toISOString(),
+      netChargeMinor: net,
+      suggestedMinor: result.amountMinor,
     });
+  }
+}
+
+/**
+ * Durable retry decisions after a definitive renewal failure (revision R8). Thresholds come from
+ * the original attempt; decisions are written in this transaction with the rows locked, so
+ * later worker passes, restarts and other workers follow them instead of re-deciding.
+ */
+async function decideRetries(
+  trx: Trx,
+  deps: BillingDeps,
+  invoiceId: string,
+  retailerId: string,
+  attempt: AttemptRow,
+): Promise<void> {
+  const now = deps.clock.now();
+  const original = await trx
+    .selectFrom('payment_attempts')
+    .select('created_at')
+    .where('invoice_id', '=', invoiceId)
+    .where('purpose', '=', 'renewal')
+    .orderBy('created_at')
+    .executeTakeFirst();
+  const failedRetryNumber = attempt.purpose === 'renewal_retry' ? ((attempt.retry_number ?? 1) as 1 | 2) : 0;
+  const decisions = retryDecisionsAfterFailure({
+    originalAttemptAt: original?.created_at ?? attempt.created_at,
+    failedAt: now,
+    failedRetryNumber,
+  });
+  for (const decision of decisions) {
+    if (decision.kind === 'schedule') {
+      await trx
+        .insertInto('renewal_retries')
+        .values({
+          retailer_id: retailerId,
+          invoice_id: invoiceId,
+          retry_number: decision.retryNumber,
+          due_at: decision.dueAt,
+          threshold_at: decision.thresholdAt,
+          status: 'scheduled',
+          decided_at: now,
+        })
+        .onConflict((conflict) => conflict.columns(['invoice_id', 'retry_number']).doNothing())
+        .execute();
+    } else if (decision.kind === 'skip') {
+      await trx
+        .insertInto('renewal_retries')
+        .values({
+          retailer_id: retailerId,
+          invoice_id: invoiceId,
+          retry_number: decision.retryNumber,
+          due_at: decision.thresholdAt,
+          threshold_at: decision.thresholdAt,
+          status: 'skipped',
+          decision_reason: decision.reason,
+          decided_at: now,
+        })
+        .onConflict((conflict) =>
+          conflict
+            .columns(['invoice_id', 'retry_number'])
+            .doUpdateSet({ status: 'skipped', decision_reason: decision.reason, decided_at: now })
+            .where('renewal_retries.status', '=', 'scheduled'),
+        )
+        .execute();
+    }
+  }
+  const remaining = await trx
+    .selectFrom('renewal_retries')
+    .select('id')
+    .where('invoice_id', '=', invoiceId)
+    .where('status', '=', 'scheduled')
+    .executeTakeFirst();
+  if (!remaining && failedRetryNumber > 0) {
+    await trx
+      .updateTable('renewal_retries')
+      .set({ status: 'exhausted', decision_reason: 'no_retry_left', decided_at: now })
+      .where('invoice_id', '=', invoiceId)
+      .where('retry_number', '=', failedRetryNumber as 1 | 2)
+      .execute();
+    await audit(trx, now, 'billing.retries_exhausted', retailerId, null, { invoiceId });
   }
 }
 
@@ -457,6 +571,8 @@ async function refundUnapplied(
       amount_minor: attempt.amount_minor,
       currency: attempt.currency,
       status: 'approved',
+      approval_basis: 'automatic_rule',
+      root_kind: 'cash',
       source_key: `duplicate:${attempt.id}`,
       reconciliation: JSON.stringify({
         why,
@@ -523,21 +639,12 @@ export async function failAttempt(
           .execute();
         await bumpVersion(trx, sub.id, now);
       }
-      if (sub.renewal_mode === 'automatic') {
-        for (const [index, offset] of RENEWAL_RETRY_OFFSETS_MS.entries()) {
-          await trx
-            .insertInto('renewal_retries')
-            .values({
-              retailer_id: sub.retailer_id,
-              invoice_id: invoice.id,
-              retry_number: (index + 1) as 1 | 2,
-              due_at: new Date(Math.max(attempt.created_at.getTime() + offset, now.getTime())),
-              status: 'scheduled',
-            })
-            .onConflict((conflict) => conflict.columns(['invoice_id', 'retry_number']).doNothing())
-            .execute();
-        }
-      }
+    }
+    if (
+      sub.renewal_mode === 'automatic' &&
+      (attempt.purpose === 'renewal' || attempt.purpose === 'renewal_retry')
+    ) {
+      await decideRetries(trx, deps, invoice.id, sub.retailer_id, attempt);
     }
     const next = await trx
       .selectFrom('renewal_retries')

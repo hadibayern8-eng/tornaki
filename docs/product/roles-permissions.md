@@ -56,6 +56,8 @@ Defined in `packages/domain/src/platform-permissions.ts` and [0009](../decisions
 |---|---|
 | Verification reviewer | Read the queue; claim a case; read evidence of a case assigned to them (clean files, audited); approve, request information, or reject with a reason |
 | Moderator | Read and decide public shop profiles; no evidence access |
-| Finance operator | Read reconciliation; propose resolutions, refunds, adjustments, bank-transfer matches and compensation amounts |
+| Finance operator | Read reconciliation; propose resolutions, refunds (including adopting a system-suggested refund), adjustments, bank-transfer matches and compensation (the amount is fixed by revision R6) |
 | Finance approver | Read reconciliation; approve or decline proposals made by someone else |
 | Platform administrator | Grant and revoke staff roles (never their own, never both finance roles to one person) |
+
+**Finance flow (review finding 4).** The system only *suggests* a refund or compensation; a suggestion is never a proposal. A named finance operator proposes, and a different finance approver approves or declines. Both roles are rechecked inside the transaction that acts, so a role revoked a moment earlier stops the action. The database refuses a dual-control record that is approved or granted without two different named people ([billing](billing.md#financial-invariants), invariant 13). A cash-only refund with no upgrade credit follows the approved rule automatically and needs neither.

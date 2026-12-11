@@ -338,6 +338,15 @@ describe('first approval → payment → activation', () => {
     view = await overview(owner, retailerId);
     expect(view.shops[0]?.lifecycle).toBe('active');
     expect(view.subscription?.status).toBe('awaiting_initial_payment');
+    // R5: approval makes the payment due; no term has started yet.
+    expect((view as unknown as { checklist: { paid: boolean } }).checklist.paid).toBe(false);
+    const due = await api<{ subscription: { termStartedAt: string | null; paidThrough: string | null } }>(
+      base,
+      'GET',
+      `/v1/retailers/${retailerId}/subscription`,
+      { token: owner },
+    );
+    expect(due.body.subscription).toMatchObject({ termStartedAt: null, paidThrough: null });
 
     const sub = await api<{ invoices: { id: string; kind: string; totalMinor: number; status: string }[] }>(
       base,
@@ -378,6 +387,17 @@ describe('first approval → payment → activation', () => {
     expect((await overview(owner, retailerId)).subscription?.status).toBe('awaiting_initial_payment');
     await settleCallbacks();
     expect((await overview(owner, retailerId)).subscription?.status).toBe('active');
+    const started = await db
+      .selectFrom('subscriptions')
+      .select(['term_started_at'])
+      .where('retailer_id', '=', retailerId)
+      .executeTakeFirstOrThrow();
+    const captured = await db
+      .selectFrom('payment_attempts')
+      .select('captured_at')
+      .where('id', '=', start.body.attemptId)
+      .executeTakeFirstOrThrow();
+    expect(started.term_started_at?.toISOString()).toBe(captured.captured_at?.toISOString());
   });
 
   it('accepts only signed callbacks and stores a redelivery once', async () => {
@@ -781,6 +801,129 @@ describe('platform staff and dual control', () => {
       "SELECT count(*)::int AS n FROM audit_events WHERE action = 'platform_staff.revoked'",
     );
     expect(audit.rows[0].n).toBe(1);
+  });
+});
+
+describe('finance dual control over the API (finding 4) and the extension choice (R9)', () => {
+  it('needs a named proposer for a system-suggested refund, then a different approver', async () => {
+    const attempt = await db
+      .selectFrom('payment_attempts')
+      .select(['id', 'invoice_id'])
+      .where('retailer_id', '=', retailerId)
+      .where('status', '=', 'succeeded')
+      .executeTakeFirstOrThrow();
+    const suggested = await db
+      .insertInto('refunds')
+      .values({
+        retailer_id: retailerId,
+        invoice_id: attempt.invoice_id,
+        attempt_id: attempt.id,
+        reason: 'adjustment',
+        destination: 'original_method',
+        amount_minor: 100,
+        currency: 'USD',
+        status: 'suggested',
+        approval_basis: 'dual_control',
+        root_kind: 'cash',
+        source_key: 'synthetic:api-suggested',
+        created_at: new Date(),
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    const operator = await as('synthetic-finance-operator');
+    const approver = await as('synthetic-finance-approver');
+    const path = (step: string) => `/v1/platform/finance/refunds/${suggested.id}/${step}`;
+    const queue = await api<{ refunds: { id: string; status: string }[] }>(
+      base,
+      'GET',
+      '/v1/platform/finance',
+      {
+        token: operator,
+      },
+    );
+    expect(queue.body.refunds.find((row) => row.id === suggested.id)?.status).toBe('suggested');
+    expect(code(await api(base, 'POST', path('approve'), { token: approver, body: { approve: true } }))).toBe(
+      'proposal_required',
+    );
+    // Retailer roles and the approver cannot propose.
+    expect(
+      (await api(base, 'POST', path('propose'), { token: await as('synthetic-owner-a'), body: {} })).status,
+    ).toBe(403);
+    expect((await api(base, 'POST', path('propose'), { token: approver, body: {} })).status).toBe(403);
+    expect(
+      (await api(base, 'POST', path('propose'), { token: operator, body: { note: 'Checked' } })).status,
+    ).toBe(204);
+    expect(
+      (await api(base, 'POST', path('approve'), { token: operator, body: { approve: true } })).status,
+    ).toBe(403);
+    expect(
+      (await api(base, 'POST', path('approve'), { token: approver, body: { approve: true } })).status,
+    ).toBe(204);
+    const row = await db
+      .selectFrom('refunds')
+      .selectAll()
+      .where('id', '=', suggested.id)
+      .executeTakeFirstOrThrow();
+    expect(row.proposed_by).toBe('00000000-0000-4000-8000-0000000d000c');
+    expect(row.approved_by).toBe('00000000-0000-4000-8000-0000000d000d');
+  });
+
+  it('asks for the removal choice with its facts before extending, and never decides it silently', async () => {
+    const owner = await as('synthetic-applicant-1');
+    const quote = await api<{ quoteId: string }>(
+      base,
+      'POST',
+      `/v1/retailers/${retailerId}/subscription/quotes`,
+      {
+        token: owner,
+        body: { kind: 'addon', count: 1 },
+      },
+    );
+    const change = await api<{ redirectUrl: string }>(
+      base,
+      'POST',
+      `/v1/retailers/${retailerId}/subscription/changes`,
+      {
+        token: owner,
+        headers: idem(),
+        body: { quoteId: quote.body.quoteId },
+      },
+    );
+    const reference = change.body.redirectUrl.split('/').at(-1) as string;
+    await api(base, 'POST', `/v1/fake-gateway/checkout/${reference}/complete`, { body: { outcome: 'pay' } });
+    await settleCallbacks();
+    const addon = await db
+      .selectFrom('subscription_slots')
+      .select('id')
+      .where('retailer_id', '=', retailerId)
+      .where('kind', '=', 'addon')
+      .where('status', '=', 'active')
+      .executeTakeFirstOrThrow();
+    expect(
+      (
+        await api(base, 'POST', `/v1/retailers/${retailerId}/subscription/slots/${addon.id}/remove`, {
+          token: owner,
+        })
+      ).status,
+    ).toBe(204);
+    const asked = await api<{ code: string; details: { scheduledRemovals: { slotId: string }[] } }>(
+      base,
+      'POST',
+      `/v1/retailers/${retailerId}/subscription/quotes`,
+      { token: owner, body: { kind: 'extension', term: 3 } },
+    );
+    expect(asked.status).toBe(409);
+    expect(asked.body.code).toBe('removal_choice_required');
+    expect(asked.body.details.scheduledRemovals.map((row) => row.slotId)).toEqual([addon.id]);
+    const confirmed = await api<{ coveredSlotIds: string[]; removalChoice: string }>(
+      base,
+      'POST',
+      `/v1/retailers/${retailerId}/subscription/quotes`,
+      { token: owner, body: { kind: 'extension', term: 3, keepScheduledRemovals: false } },
+    );
+    expect(confirmed.status).toBe(201);
+    expect(confirmed.body.removalChoice).toBe('confirm');
+    expect(confirmed.body.coveredSlotIds).not.toContain(addon.id);
   });
 });
 

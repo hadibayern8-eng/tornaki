@@ -2,7 +2,7 @@ import { HttpStatus } from '@nestjs/common';
 import type { Kysely } from 'kysely';
 import type { Database } from '@tornaki/db';
 import type { AssignmentListResponse, StaffContextResponse } from '@tornaki/contracts';
-import { entitlementsFor } from '@tornaki/domain';
+import { loadEffectiveEntitlement } from '@tornaki/billing';
 import type { Clock } from '@tornaki/platform';
 import { writeAudit } from '../audit.js';
 import type { Principal, SessionService } from '../auth/session.service.js';
@@ -201,12 +201,9 @@ export class StaffService {
   }
 
   async #operationalStatus(retailerId: string): Promise<StaffContextResponse['operationalStatus']> {
-    const sub = await this.db
-      .selectFrom('subscriptions')
-      .select('status')
-      .where('retailer_id', '=', retailerId)
-      .executeTakeFirst();
-    return entitlementsFor(sub?.status ?? 'none').operationalStatus;
+    // Time-aware: a stale stored status never shows cashiers "active" past coverage (finding 3).
+    const view = await loadEffectiveEntitlement(this.db, retailerId, this.clock.now());
+    return view.entitlements.operationalStatus;
   }
 
   async #context(access: ShopAccess, principal: Principal): Promise<StaffContextResponse> {

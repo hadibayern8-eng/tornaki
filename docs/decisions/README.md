@@ -36,3 +36,4 @@ To change an accepted decision, write a new record that supersedes it and update
 | [0010](0010-billing-engine-and-payment-gateway.md) | Billing engine, payment gateway port and money arithmetic | Accepted (phase 02); NetCommerce adapter pending qualification |
 | [0011](0011-verification-evidence-storage.md) | Verification evidence storage, uploads and scanning | Accepted (phase 02); S3 adapter and scanner pending |
 | [0012](0012-web-typography-and-spacing-tokens.md) | Web typography and spacing tokens; system font stacks | Accepted (phase 02) |
+| [0013](0013-billing-corrections.md) | Billing corrections: effective entitlement, invoice-line funding, durable retries, gateway outcomes, named dual control | Accepted (phase 02 review corrections); supersedes points 3 and 7 of 0010 |

@@ -10,7 +10,7 @@ import {
   type BillingDeps,
 } from './context.js';
 import { voidInvoice } from './invoices.js';
-import { chargeStoredAttempt, lookupAndApply } from './payments.js';
+import { chargeStoredAttempt, claimAttemptLease, lookupAndApply } from './payments.js';
 import { failAttempt, settleAttempt } from './settlement.js';
 import { automaticOffered, issueRenewalInvoice, renewalTotal } from './subscriptions.js';
 
@@ -24,6 +24,7 @@ export interface CycleReport {
   manualInvoicesIssued: number;
   changeInvoicesExpired: number;
   recovered: number;
+  shopsRemoved: number;
 }
 
 /**
@@ -42,6 +43,7 @@ export async function runBillingCycle(deps: BillingDeps, limit = 50): Promise<Cy
     graceExpired: await processGraceLimits(deps, limit),
     overdueAlerts: await processOverdueCases(deps, limit),
     changeInvoicesExpired: await expireChangeInvoices(deps, limit),
+    shopsRemoved: await removeScheduledShops(deps, limit),
   };
 }
 
@@ -98,11 +100,18 @@ export async function processDueRenewals(deps: BillingDeps, limit: number): Prom
           .where('id', '=', sub.id)
           .execute();
       }
+      // Removals take effect on their own recorded date (R9), at the latest this renewal date.
       await trx
         .updateTable('subscription_slots')
-        .set({ status: 'removed', ended_at: sub.paid_through })
+        .set((eb) => ({
+          status: 'removed',
+          ended_at: eb.fn.coalesce('removal_effective_at', eb.val(sub.paid_through)),
+        }))
         .where('subscription_id', '=', sub.id)
         .where('status', '=', 'removal_scheduled')
+        .where((eb) =>
+          eb.or([eb('removal_effective_at', 'is', null), eb('removal_effective_at', '<=', sub.paid_through)]),
+        )
         .execute();
       const fresh = (await lockSubscription(trx, sub.retailer_id)) ?? sub;
       let invoice = await trx
@@ -189,9 +198,12 @@ export async function processDueRenewals(deps: BillingDeps, limit: number): Prom
 }
 
 /**
- * Automatic retries 24 h and 72 h after the original failed charge, one at a time. A retry never
- * runs while another attempt for the invoice is open (R3, rule 12): it waits and runs once the
- * block lifts.
+ * Automatic retries (revision R8). Each retry row holds a durable decision written when the
+ * previous attempt failed (settlement.decideRetries): scheduled, skipped or exhausted. A retry
+ * never runs while another attempt for the invoice is open (R3, rule 12), nor before the earlier
+ * retry is decided; an overdue retry runs once, and its failure past the final threshold skips
+ * the remaining retry. The row lock and the one-open-attempt index make it safe across workers
+ * and restarts; nothing is remembered in memory between passes.
  */
 export async function processRetries(deps: BillingDeps, limit: number): Promise<number> {
   const now = deps.clock.now();
@@ -204,11 +216,7 @@ export async function processRetries(deps: BillingDeps, limit: number): Promise<
     .limit(limit)
     .execute();
   let run = 0;
-  // At most one retry per invoice per pass, so two overdue retries never run back to back.
-  const handled = new Set<string>();
   for (const retry of due) {
-    if (handled.has(retry.invoice_id)) continue;
-    handled.add(retry.invoice_id);
     const attemptId = await deps.db.transaction().execute(async (trx) => {
       const sub = await lockSubscription(trx, retry.retailer_id);
       const invoice = await trx
@@ -239,6 +247,7 @@ export async function processRetries(deps: BillingDeps, limit: number): Promise<
         .where('status', 'in', ['created', 'pending', 'uncertain'])
         .executeTakeFirst();
       if (blocking) return null;
+      // The earlier retry must have run and failed (or been skipped) first.
       const earlier = await trx
         .selectFrom('renewal_retries')
         .select('id')
@@ -247,6 +256,34 @@ export async function processRetries(deps: BillingDeps, limit: number): Promise<
         .where('status', '=', 'scheduled')
         .executeTakeFirst();
       if (earlier) return null;
+      const threshold = row.threshold_at ?? row.due_at;
+      if (row.retry_number === 2 && now.getTime() > threshold.getTime()) {
+        // Overdue final retry: allowed only if no other overdue retry ran after the threshold.
+        const lateFirst = await trx
+          .selectFrom('payment_attempts')
+          .select('id')
+          .where('invoice_id', '=', invoice.id)
+          .where('purpose', '=', 'renewal_retry')
+          .where('retry_number', '=', 1)
+          .where('created_at', '>=', threshold)
+          .executeTakeFirst();
+        if (lateFirst) {
+          await trx
+            .updateTable('renewal_retries')
+            .set({
+              status: 'skipped',
+              decision_reason: 'final_threshold_passed_while_retry_unresolved',
+              decided_at: now,
+            })
+            .where('id', '=', row.id)
+            .execute();
+          await audit(trx, now, 'billing.retry_skipped', sub.retailer_id, null, {
+            invoiceId: invoice.id,
+            retry: 2,
+          });
+          return null;
+        }
+      }
       const attempt = await trx
         .insertInto('payment_attempts')
         .values({
@@ -265,7 +302,7 @@ export async function processRetries(deps: BillingDeps, limit: number): Promise<
         .executeTakeFirstOrThrow();
       await trx
         .updateTable('renewal_retries')
-        .set({ status: 'done', attempt_id: attempt.id })
+        .set({ status: 'done', attempt_id: attempt.id, decided_at: now })
         .where('id', '=', row.id)
         .execute();
       await audit(trx, now, 'billing.renewal_retry', sub.retailer_id, null, {
@@ -296,14 +333,22 @@ export async function processLookups(deps: BillingDeps, limit: number): Promise<
   return due.length;
 }
 
-/** Attempts left 'created' by a crash between the database and the gateway. */
+/**
+ * Attempts left 'created' by a crash between the database and the gateway (finding 5). Only an
+ * attempt whose lease has lapsed is touched, and the recovering process claims the lease first,
+ * so two workers never act on the same attempt. A stored-method charge is resent with the same
+ * attempt ID (the provider's idempotency key); a hosted checkout is looked up, and closed as not
+ * settled only when the provider has no session for it.
+ */
 export async function recoverCreatedAttempts(deps: BillingDeps, limit: number): Promise<number> {
-  const cutoff = new Date(deps.clock.now().getTime() - 2 * 60 * 1000);
+  const now = deps.clock.now();
+  const cutoff = new Date(now.getTime() - 2 * 60 * 1000);
   const stuck = await deps.db
     .selectFrom('payment_attempts')
     .select(['id', 'channel'])
     .where('status', '=', 'created')
     .where('created_at', '<=', cutoff)
+    .where((eb) => eb.or([eb('lease_until', 'is', null), eb('lease_until', '<', now)]))
     .limit(limit)
     .execute();
   for (const attempt of stuck) {
@@ -312,7 +357,14 @@ export async function recoverCreatedAttempts(deps: BillingDeps, limit: number): 
       await chargeStoredAttempt(deps, attempt.id);
       continue;
     }
-    const result = await deps.gateway.lookup({ attemptId: attempt.id, providerReference: null });
+    if (attempt.channel !== 'hosted_checkout' || !(await claimAttemptLease(deps, attempt.id))) continue;
+    let result: Awaited<ReturnType<BillingDeps['gateway']['lookup']>>;
+    try {
+      result = await deps.gateway.lookup({ attemptId: attempt.id, providerReference: null });
+    } catch {
+      result = { status: 'error' };
+    }
+    if (result.status === 'error') continue;
     if (result.status === 'not_found' || result.status === 'not_settled') {
       await deps.db
         .transaction()
@@ -326,16 +378,21 @@ export async function recoverCreatedAttempts(deps: BillingDeps, limit: number): 
   return stuck.length;
 }
 
-/** Grace ends 72 hours after the renewal attempt became uncertain: benefits freeze (R3, rule 7). */
+/**
+ * Grace ends 72 hours after the renewal date the uncertain attempt was paying for: benefits
+ * freeze (R3, rule 7). The same anchor as the effective-entitlement policy (effective.ts), so
+ * reads and this sweep agree even if the attempt became uncertain late.
+ */
 export async function processGraceLimits(deps: BillingDeps, limit: number): Promise<number> {
   const now = deps.clock.now();
   const cutoff = new Date(now.getTime() - UNCERTAIN_PAYMENT_POLICY.graceMs);
   const expired = await deps.db
-    .selectFrom('payment_attempts')
-    .select(['id', 'retailer_id', 'invoice_id'])
-    .where('status', '=', 'uncertain')
-    .where('grace_applies', '=', true)
-    .where('uncertain_since', '<=', cutoff)
+    .selectFrom('payment_attempts as a')
+    .innerJoin('invoices as i', 'i.id', 'a.invoice_id')
+    .select(['a.id', 'a.retailer_id', 'a.invoice_id'])
+    .where('a.status', '=', 'uncertain')
+    .where('a.grace_applies', '=', true)
+    .where('i.renewal_for', '<=', cutoff)
     .limit(limit)
     .execute();
   let frozen = 0;
@@ -514,4 +571,37 @@ export async function expireChangeInvoices(deps: BillingDeps, limit: number): Pr
     .where('expires_at', '<=', now)
     .execute();
   return expired;
+}
+
+/**
+ * A confirmed shop removal takes effect on its recorded date (R9), also when an extension has
+ * moved the paid-through date beyond it. The shop is never charged past that date.
+ */
+export async function removeScheduledShops(deps: BillingDeps, limit: number): Promise<number> {
+  const now = deps.clock.now();
+  const due = await deps.db
+    .selectFrom('subscription_slots')
+    .select(['id', 'retailer_id', 'removal_effective_at'])
+    .where('status', '=', 'removal_scheduled')
+    .where('removal_effective_at', '<=', now)
+    .limit(limit)
+    .execute();
+  let removed = 0;
+  for (const slot of due) {
+    await deps.db.transaction().execute(async (trx) => {
+      const sub = await lockSubscription(trx, slot.retailer_id);
+      if (!sub) return;
+      const done = await trx
+        .updateTable('subscription_slots')
+        .set({ status: 'removed', ended_at: slot.removal_effective_at })
+        .where('id', '=', slot.id)
+        .where('status', '=', 'removal_scheduled')
+        .executeTakeFirst();
+      if (Number(done.numUpdatedRows) !== 1) return;
+      await bumpVersion(trx, sub.id, now);
+      await audit(trx, now, 'billing.shop_removed', slot.retailer_id, null, { slotId: slot.id });
+      removed += 1;
+    });
+  }
+  return removed;
 }

@@ -406,6 +406,8 @@ export interface SubscriptionSlotsTable {
   subscribed_at: OptNull<Date>;
   ended_at: OptNull<Date>;
   created_at: Timestamp;
+  // 0005
+  removal_effective_at: OptNull<Date>;
 }
 
 export interface QuotesTable {
@@ -523,6 +525,8 @@ export interface PaymentAttemptsTable {
   captured_at: OptNull<Date>;
   resolved_at: OptNull<Date>;
   failure_code: OptNull<string>;
+  // 0005
+  lease_until: OptNull<Date>;
 }
 
 export interface PaymentLookupsTable {
@@ -591,7 +595,14 @@ export interface ReconciliationCasesTable {
 }
 
 export type RefundStatus =
-  'pending_approval' | 'approved' | 'submitted' | 'uncertain' | 'succeeded' | 'failed' | 'rejected';
+  | 'suggested'
+  | 'pending_approval'
+  | 'approved'
+  | 'submitted'
+  | 'uncertain'
+  | 'succeeded'
+  | 'failed'
+  | 'rejected';
 
 export interface RefundsTable {
   id: Generated<string>;
@@ -610,6 +621,11 @@ export interface RefundsTable {
   approved_by: OptNull<string>;
   provider_refund_reference: OptNull<string>;
   failure_code: OptNull<string>;
+  // 0005
+  approval_basis: OptNull<'automatic_rule' | 'dual_control'>;
+  proposed_at: OptNull<Date>;
+  root_kind: OptNull<'cash' | 'account_credit'>;
+  credit_id: OptNull<string>;
   created_at: Timestamp;
   approved_at: OptNull<Date>;
   submitted_at: OptNull<Date>;
@@ -627,13 +643,18 @@ export interface EntitlementCompensationsTable {
   suggested_amount_minor: number;
   amount_minor: OptNull<number>;
   currency: string;
-  status: 'pending_rule_confirmation' | 'proposed' | 'granted' | 'declined';
+  status: 'suggested' | 'pending_rule_confirmation' | 'proposed' | 'granted' | 'declined';
   proposed_by: OptNull<string>;
   approved_by: OptNull<string>;
   credit_id: OptNull<string>;
   note: OptNull<string>;
   created_at: Timestamp;
   decided_at: OptNull<Date>;
+  // 0005
+  net_charge_minor: OptNull<number>;
+  service_start: OptNull<Date>;
+  service_end: OptNull<Date>;
+  proposed_at: OptNull<Date>;
 }
 
 export interface RenewalRetriesTable {
@@ -642,8 +663,12 @@ export interface RenewalRetriesTable {
   invoice_id: string;
   retry_number: 1 | 2;
   due_at: Timestamp;
-  status: 'scheduled' | 'done' | 'cancelled';
+  status: 'scheduled' | 'done' | 'cancelled' | 'skipped' | 'exhausted';
   attempt_id: OptNull<string>;
+  // 0005
+  threshold_at: OptNull<Date>;
+  decision_reason: OptNull<string>;
+  decided_at: OptNull<Date>;
 }
 
 export interface RenewalRemindersTable {
@@ -692,7 +717,23 @@ export interface IdempotencyRecordsTable {
   created_at: Timestamp;
 }
 
+// 0005_billing_corrections
+
+export interface InvoiceLineFundingTable {
+  id: Generated<string>;
+  retailer_id: string;
+  invoice_id: string;
+  line_id: string;
+  root_kind: 'cash' | 'account_credit';
+  attempt_id: OptNull<string>;
+  credit_id: OptNull<string>;
+  via_line_id: OptNull<string>;
+  amount_minor: number;
+  created_at: Timestamp;
+}
+
 export interface Database {
+  invoice_line_funding: InvoiceLineFundingTable;
   schema_migrations: SchemaMigrationsTable;
   markets: MarketsTable;
   platform_staff_assignments: PlatformStaffAssignmentsTable;

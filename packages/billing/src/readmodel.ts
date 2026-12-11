@@ -1,6 +1,7 @@
 import { sql } from 'kysely';
-import { CURRENT_CATALOG, entitlementsFor, fullTermQuote, termPrices, type PlanCode } from '@tornaki/domain';
+import { CURRENT_CATALOG, fullTermQuote, termPrices, type PlanCode } from '@tornaki/domain';
 import { termOf, type BillingDeps, type Db } from './context.js';
+import { loadEffectiveEntitlement } from './effective.js';
 import { automaticOffered } from './subscriptions.js';
 
 const iso = (value: Date | null | undefined) => (value ? value.toISOString() : null);
@@ -62,6 +63,7 @@ export async function subscriptionView(deps: BillingDeps, retailerId: string) {
       'sl.status',
       'sl.subscribed_at',
       'sl.ended_at',
+      'sl.removal_effective_at',
       'sh.id as shop_id',
       'sh.name as shop_name',
       'sh.lifecycle_status',
@@ -146,17 +148,18 @@ export async function subscriptionView(deps: BillingDeps, retailerId: string) {
     .execute();
   const retries = await db
     .selectFrom('renewal_retries')
-    .select(['retry_number', 'due_at', 'status'])
+    .select(['retry_number', 'due_at', 'status', 'decision_reason'])
     .where('retailer_id', '=', retailerId)
-    .where('status', '=', 'scheduled')
+    .where('status', 'in', ['scheduled', 'skipped', 'exhausted'])
     .orderBy('due_at')
     .execute();
+  // Judged against the clock, not the stored status alone (finding 3).
+  const effective = await loadEffectiveEntitlement(db, retailerId, deps.clock.now());
 
   const activeAddons = slots.filter((slot) => slot.kind === 'addon' && slot.status === 'active').length;
   const renewalPlan = (sub.scheduled_plan ?? sub.plan) as PlanCode;
   const renewalPrices = termPrices(renewalPlan, termOf(sub.term_months));
   const pending = attempts.some((attempt) => attempt.status === 'uncertain');
-  const entitlements = entitlementsFor(sub.status);
   return {
     subscription: {
       id: sub.id,
@@ -174,6 +177,8 @@ export async function subscriptionView(deps: BillingDeps, retailerId: string) {
       currency: sub.currency,
       paymentMethod: sub.method_label,
       version: sub.version,
+      effectiveState: effective.state,
+      benefitsUntil: iso(effective.benefitsUntil),
       renewal: sub.cancel_at_period_end
         ? null
         : {
@@ -181,12 +186,18 @@ export async function subscriptionView(deps: BillingDeps, retailerId: string) {
             plan: renewalPlan,
             totalMinor: renewalPrices.baseMinor + activeAddons * renewalPrices.addonMinor,
           },
-      entitlements,
+      entitlements: effective.entitlements,
       banners: {
-        paymentPendingConfirmation: pending || sub.status === 'renewal_pending_confirmation',
-        frozen: sub.status === 'frozen',
+        paymentPendingConfirmation: pending || effective.state === 'grace',
+        frozen: effective.state === 'frozen' || effective.state === 'lapsed',
+        // R8: no automatic retry is left; only Pay now settles the renewal.
+        payNowOnly:
+          (effective.state === 'frozen' || effective.state === 'lapsed') &&
+          !retries.some((retry) => retry.status === 'scheduled'),
       },
-      nextRetries: retries.map((retry) => ({ retry: retry.retry_number, dueAt: iso(retry.due_at) })),
+      nextRetries: retries
+        .filter((retry) => retry.status === 'scheduled')
+        .map((retry) => ({ retry: retry.retry_number, dueAt: iso(retry.due_at) })),
     },
     shops: slots.map((slot) => ({
       slotId: slot.id,
@@ -194,6 +205,7 @@ export async function subscriptionView(deps: BillingDeps, retailerId: string) {
       status: slot.status,
       subscribedAt: iso(slot.subscribed_at),
       endedAt: iso(slot.ended_at),
+      removalEffectiveAt: iso(slot.removal_effective_at),
       shop: slot.shop_id
         ? { id: slot.shop_id, name: slot.shop_name, lifecycle: slot.lifecycle_status }
         : null,
@@ -330,10 +342,13 @@ export async function financeQueue(db: Db) {
       'f.status',
       'f.reconciliation',
       'f.proposed_by',
+      'f.proposed_at',
+      'f.approval_basis',
+      'f.root_kind',
       'f.created_at',
       'r.legal_name as retailer_name',
     ])
-    .where('f.status', 'in', ['pending_approval', 'submitted', 'uncertain', 'failed'])
+    .where('f.status', 'in', ['suggested', 'pending_approval', 'submitted', 'uncertain', 'failed'])
     .orderBy('f.created_at', 'desc')
     .execute();
   const transfers = await db
@@ -363,11 +378,15 @@ export async function financeQueue(db: Db) {
       'k.suggested_amount_minor',
       'k.amount_minor',
       'k.currency',
+      'k.net_charge_minor',
+      'k.service_start',
+      'k.service_end',
       'k.proposed_by',
+      'k.proposed_at',
       'k.note',
       'r.legal_name as retailer_name',
     ])
-    .where('k.status', 'in', ['pending_rule_confirmation', 'proposed'])
+    .where('k.status', 'in', ['suggested', 'pending_rule_confirmation', 'proposed'])
     .execute();
   return {
     cases: cases.map((row) => ({
@@ -382,12 +401,19 @@ export async function financeQueue(db: Db) {
         .filter((lookup) => lookup.attempt_id === row.attempt_id)
         .map((lookup) => ({ at: iso(lookup.looked_up_at), outcome: lookup.outcome })),
     })),
-    refunds: refunds.map((row) => ({ ...row, created_at: iso(row.created_at) })),
+    refunds: refunds.map((row) => ({
+      ...row,
+      created_at: iso(row.created_at),
+      proposed_at: iso(row.proposed_at),
+    })),
     bankTransfers: transfers.map((row) => ({ ...row, created_at: iso(row.created_at) })),
     compensations: compensations.map((row) => ({
       ...row,
       unavailable_from: iso(row.unavailable_from),
       unavailable_until: iso(row.unavailable_until),
+      service_start: iso(row.service_start),
+      service_end: iso(row.service_end),
+      proposed_at: iso(row.proposed_at),
     })),
   };
 }

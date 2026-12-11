@@ -12,8 +12,9 @@ import { CurrentPrincipal, Public } from '../auth/guard.js';
 import type { Principal } from '../auth/session.service.js';
 import { invalidRequest, requireUuid } from '../errors.js';
 import { parseBody } from '../http.js';
-import { RETAIL_SERVICE } from '../tokens.js';
+import { RETAIL_SERVICE, VERIFICATION_SERVICE } from '../tokens.js';
 import type { RetailService } from './retail.service.js';
+import type { VerificationService } from './verification.service.js';
 
 /** Public catalog and market eligibility, shown before signup and before any document request. */
 @Controller('v1')
@@ -48,7 +49,10 @@ export class CatalogController {
 
 @Controller('v1')
 export class RetailController {
-  constructor(@Inject(RETAIL_SERVICE) private readonly retail: RetailService) {}
+  constructor(
+    @Inject(RETAIL_SERVICE) private readonly retail: RetailService,
+    @Inject(VERIFICATION_SERVICE) private readonly verification: VerificationService,
+  ) {}
 
   @Post('retailers')
   register(@CurrentPrincipal() principal: Principal, @Body() body: unknown) {
@@ -120,7 +124,7 @@ export class RetailController {
     @Param('caseId') caseId: string,
     @Body() body: unknown,
   ) {
-    return this.retail.uploadEvidence(
+    return this.verification.uploadEvidence(
       principal,
       requireUuid(retailerId),
       requireUuid(caseId),
@@ -135,7 +139,7 @@ export class RetailController {
     @Param('retailerId') retailerId: string,
     @Param('caseId') caseId: string,
   ) {
-    return this.retail.submit(principal, requireUuid(retailerId), requireUuid(caseId));
+    return this.verification.submit(principal, requireUuid(retailerId), requireUuid(caseId));
   }
 
   @Post('retailers/:retailerId/cases/:caseId/reopen')
@@ -144,7 +148,7 @@ export class RetailController {
     @Param('retailerId') retailerId: string,
     @Param('caseId') caseId: string,
   ) {
-    return this.retail.reopen(principal, requireUuid(retailerId), requireUuid(caseId));
+    return this.verification.reopen(principal, requireUuid(retailerId), requireUuid(caseId));
   }
 
   /** Owner-only with MFA; blocked while frozen. Programs arrive in phase 03. */

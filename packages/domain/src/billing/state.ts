@@ -84,6 +84,60 @@ export const UNCERTAIN_PAYMENT_POLICY = {
 /** Failed automatic renewal retries, 24 h and 72 h after the original failed charge. */
 export const RENEWAL_RETRY_OFFSETS_MS = [24 * HOUR_MS, 72 * HOUR_MS] as const;
 
+export type RetryDecision =
+  | { kind: 'schedule'; retryNumber: 1 | 2; dueAt: Date; thresholdAt: Date }
+  | {
+      kind: 'skip';
+      retryNumber: 2;
+      thresholdAt: Date;
+      reason: 'thresholds_passed_while_uncertain' | 'final_threshold_passed_while_retry_unresolved';
+    }
+  | { kind: 'exhausted'; reason: 'last_retry_failed' };
+
+/**
+ * Retry decisions after a definitive failure (business-flow revision R8; docs/product/billing.md,
+ * "Retry decisions"). Thresholds stay at 24 h and 72 h after the original attempt; an overdue
+ * retry may run once; two overdue retries never run back to back; at most two retries.
+ */
+export function retryDecisionsAfterFailure(input: {
+  originalAttemptAt: Date;
+  failedAt: Date;
+  /** 0 for the original renewal attempt, 1 or 2 for a retry. */
+  failedRetryNumber: 0 | 1 | 2;
+}): RetryDecision[] {
+  const t0 = input.originalAttemptAt.getTime();
+  const failed = input.failedAt.getTime();
+  const first = new Date(t0 + (RENEWAL_RETRY_OFFSETS_MS[0] ?? 0));
+  const final = new Date(t0 + (RENEWAL_RETRY_OFFSETS_MS[1] ?? 0));
+  if (input.failedRetryNumber === 0) {
+    const retry1: RetryDecision = {
+      kind: 'schedule',
+      retryNumber: 1,
+      dueAt: new Date(Math.max(first.getTime(), failed)),
+      thresholdAt: first,
+    };
+    if (failed >= final.getTime()) {
+      return [
+        retry1,
+        { kind: 'skip', retryNumber: 2, thresholdAt: final, reason: 'thresholds_passed_while_uncertain' },
+      ];
+    }
+    return [retry1, { kind: 'schedule', retryNumber: 2, dueAt: final, thresholdAt: final }];
+  }
+  if (input.failedRetryNumber === 1 && failed >= final.getTime()) {
+    return [
+      {
+        kind: 'skip',
+        retryNumber: 2,
+        thresholdAt: final,
+        reason: 'final_threshold_passed_while_retry_unresolved',
+      },
+    ];
+  }
+  if (input.failedRetryNumber === 2) return [{ kind: 'exhausted', reason: 'last_retry_failed' }];
+  return [];
+}
+
 /** Renewal reminder lead time by term: 3, 7 and 14 days before renewal. */
 export function reminderLeadMs(term: 1 | 3 | 12): number {
   return (term === 1 ? 3 : term === 3 ? 7 : 14) * DAY_MS;

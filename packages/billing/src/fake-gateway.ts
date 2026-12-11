@@ -4,6 +4,7 @@ import { join, resolve } from 'node:path';
 import { ConfigError, fakesAllowed, type AppEnv, type Clock } from '@tornaki/platform';
 import type {
   ChargeOutcome,
+  CheckoutOutcome,
   LookupResult,
   PaymentGateway,
   RefundOutcome,
@@ -20,7 +21,9 @@ import type {
  * no card data: references and method tokens are random synthetic strings.
  */
 
-export type ChargeScenario = 'succeed' | 'decline' | 'timeout_before' | 'timeout_after';
+export type ChargeScenario = 'succeed' | 'decline' | 'timeout_before' | 'timeout_after' | 'throw_after';
+/** Hosted-checkout creation scenarios (review finding 5). */
+export type CheckoutScenario = 'create' | 'reject' | 'unavailable' | 'timeout_after_create' | 'throw';
 export type RefundScenario = 'succeed' | 'fail' | 'timeout';
 export type LookupScenario = 'normal' | 'error';
 
@@ -55,6 +58,7 @@ export class FakePaymentGateway implements PaymentGateway {
   readonly #chargeQueue: ChargeScenario[] = [];
   readonly #refundQueue: RefundScenario[] = [];
   readonly #lookupQueue: LookupScenario[] = [];
+  readonly #checkoutQueue: CheckoutScenario[] = [];
   /** Counts provider-side actions, so tests can prove no second charge happened. */
   readonly calls = { charge: 0, checkout: 0, lookup: 0, refund: 0 };
 
@@ -86,6 +90,11 @@ export class FakePaymentGateway implements PaymentGateway {
     this.#lookupQueue.push(...scenarios);
   }
 
+  /** Script the next hosted-checkout creations (FIFO). Default: create. */
+  queueCheckouts(...scenarios: CheckoutScenario[]): void {
+    this.#checkoutQueue.push(...scenarios);
+  }
+
   async createHostedCheckout(input: {
     attemptId: string;
     invoiceReference: string;
@@ -93,7 +102,7 @@ export class FakePaymentGateway implements PaymentGateway {
     currency: string;
     storeMethod: boolean;
     returnUrl: string;
-  }): Promise<{ status: 'created'; providerReference: string; redirectUrl: string }> {
+  }): Promise<CheckoutOutcome> {
     // Idempotent per attempt: the same attempt always gets the same session.
     const existing = this.#forAttempt(input.attemptId);
     if (existing) {
@@ -103,6 +112,9 @@ export class FakePaymentGateway implements PaymentGateway {
         redirectUrl: this.#pageUrl(existing.reference),
       };
     }
+    const scenario = this.#checkoutQueue.shift() ?? 'create';
+    if (scenario === 'reject') return { status: 'rejected', code: 'fake_rejected' };
+    if (scenario === 'unavailable') return { status: 'unavailable' };
     this.calls.checkout += 1;
     const charge: StoredCharge = {
       reference: `fake_cs_${randomUUID().replaceAll('-', '')}`,
@@ -118,6 +130,9 @@ export class FakePaymentGateway implements PaymentGateway {
       refunds: [],
     };
     this.#save(charge);
+    // The session exists at the provider, but the caller never hears so.
+    if (scenario === 'timeout_after_create') return { status: 'uncertain', providerReference: null };
+    if (scenario === 'throw') throw new Error('fake gateway: connection reset after send');
     return {
       status: 'created',
       providerReference: charge.reference,
@@ -154,6 +169,7 @@ export class FakePaymentGateway implements PaymentGateway {
     };
     this.#save(charge);
     if (scenario === 'timeout_after') return { status: 'uncertain', providerReference: null };
+    if (scenario === 'throw_after') throw new Error('fake gateway: socket closed after charge');
     return this.#outcomeOf(charge);
   }
 
@@ -358,6 +374,8 @@ export class FakePaymentGateway implements PaymentGateway {
         status: 'succeeded',
         providerReference: charge.reference,
         capturedAt: new Date(charge.capturedAt ?? charge.createdAt),
+        amountMinor: charge.amountMinor,
+        currency: charge.currency,
         methodToken: charge.methodToken,
       };
     }

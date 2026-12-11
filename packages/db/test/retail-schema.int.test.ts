@@ -39,7 +39,10 @@ describe('0004_retail_billing on a populated 0003 database', () => {
               (SELECT count(*)::int FROM role_assignments) AS assignments, (SELECT count(*)::int FROM users) AS users,
               (SELECT count(*)::int FROM outbox) AS outbox`,
     );
-    expect((await migrate(pool, MIGRATIONS_DIR)).applied).toEqual(['0004_retail_billing']);
+    expect((await migrate(pool, MIGRATIONS_DIR)).applied).toEqual([
+      '0004_retail_billing',
+      '0005_billing_corrections',
+    ]);
     const after = await pool.query(
       `SELECT (SELECT count(*)::int FROM retailers) AS retailers, (SELECT count(*)::int FROM shops) AS shops,
               (SELECT count(*)::int FROM role_assignments) AS assignments, (SELECT count(*)::int FROM users) AS users,
@@ -56,6 +59,128 @@ describe('0004_retail_billing on a populated 0003 database', () => {
     expect((await pool.query('SELECT count(*)::int AS n FROM platform_staff_assignments')).rows[0]).toEqual({
       n: 6,
     });
+  });
+});
+
+describe('0005_billing_corrections on a populated 0004 database', () => {
+  it('backfills legacy rows, preserves every balance, reruns as a no-op and still accepts old-release writes', async () => {
+    await dropSchema(pool);
+    const dir = await mkdtemp(join(tmpdir(), 'tornaki-0004-'));
+    for (const name of [
+      '0001_foundation.sql',
+      '0002_identity.sql',
+      '0003_auth_hardening.sql',
+      '0004_retail_billing.sql',
+    ]) {
+      await copyFile(join(MIGRATIONS_DIR, name), join(dir, name));
+    }
+    await migrate(pool, dir);
+    await seed(pool, SEEDS_DIR, 'test');
+    await pool.query("UPDATE retailers SET country_code = 'LB' WHERE id = $1", [A]);
+    // Rows exactly as the committed phase 02 release (b49efe2) writes them.
+    const q = async (text: string, values: unknown[] = []) => (await pool.query(text, values)).rows[0];
+    const subscription = (
+      await q(
+        `INSERT INTO subscriptions (retailer_id, plan_id, term_months, renewal_mode, status, term_started_at, paid_through, frozen_at, freeze_reason, created_at, updated_at)
+         VALUES ($1, '00000000-0000-4000-8000-000000000101', 12, 'automatic', 'frozen', '2027-01-01', '2028-01-01', '2028-01-01', 'renewal_failed', now(), now()) RETURNING id`,
+        [A],
+      )
+    ).id;
+    const invoice = (
+      await q(
+        `INSERT INTO invoices (retailer_id, subscription_id, reference, kind, status, currency, plan_id, term_months,
+                               subtotal_minor, total_minor, renewal_for, due_at, created_at)
+         VALUES ($1, $2, 'TK-2027-000010', 'renewal', 'open', 'USD', '00000000-0000-4000-8000-000000000101', 12, 10000, 10000, '2028-01-01', '2028-01-01', now())
+         RETURNING id`,
+        [A, subscription],
+      )
+    ).id;
+    const attempt = (
+      await q(
+        `INSERT INTO payment_attempts (retailer_id, invoice_id, channel, purpose, status, amount_minor, currency, provider, created_at, resolved_at)
+         VALUES ($1, $2, 'stored_method', 'renewal', 'failed', 10000, 'USD', 'fake', '2028-01-01', '2028-01-01') RETURNING id`,
+        [A, invoice],
+      )
+    ).id;
+    const slot = (
+      await q(
+        `INSERT INTO subscription_slots (retailer_id, subscription_id, kind, status, subscribed_at, created_at)
+         VALUES ($1, $2, 'addon', 'removal_scheduled', '2027-02-01', '2027-02-01') RETURNING id`,
+        [A, subscription],
+      )
+    ).id;
+    const refund = (status: string, key: string, proposer: string | null) =>
+      q(
+        `INSERT INTO refunds (retailer_id, invoice_id, attempt_id, reason, destination, amount_minor, currency, status, source_key, proposed_by, created_at)
+         VALUES ($1, $2, $3, 'adjustment', 'original_method', 700, 'USD', $4, $5, $6, now()) RETURNING id`,
+        [A, invoice, attempt, status, key, proposer],
+      );
+    const systemRefund = (await refund('pending_approval', 'legacy:system', null)).id;
+    const namedRefund = (await refund('pending_approval', 'legacy:named', OPERATOR)).id;
+    const autoRefund = (await refund('succeeded', 'legacy:auto', null)).id;
+    const compensation = (
+      await q(
+        `INSERT INTO entitlement_compensations (retailer_id, subscription_id, attempt_id, invoice_id, unavailable_from, unavailable_until,
+                                                suggested_amount_minor, currency, status, created_at)
+         VALUES ($1, $2, $3, $4, '2028-01-04', '2028-01-05', 27, 'USD', 'pending_rule_confirmation', now()) RETURNING id`,
+        [A, subscription, attempt, invoice],
+      )
+    ).id;
+    await pool.query(
+      `INSERT INTO renewal_retries (retailer_id, invoice_id, retry_number, due_at, status)
+       VALUES ($1, $2, 1, '2028-01-02', 'scheduled'), ($1, $2, 2, '2028-01-04', 'scheduled')`,
+      [A, invoice],
+    );
+    const balances = `SELECT (SELECT coalesce(sum(amount_minor), 0)::int FROM refunds) AS refunds,
+                             (SELECT coalesce(sum(remaining_minor), 0)::int FROM account_credits) AS credits,
+                             (SELECT coalesce(sum(total_minor), 0)::int FROM invoices) AS invoiced,
+                             (SELECT coalesce(sum(suggested_amount_minor), 0)::int FROM entitlement_compensations) AS compensation,
+                             (SELECT count(*)::int FROM renewal_retries) AS retries`;
+    const before = (await pool.query(balances)).rows;
+
+    expect((await migrate(pool, MIGRATIONS_DIR)).applied).toEqual(['0005_billing_corrections']);
+    expect((await pool.query(balances)).rows).toEqual(before);
+    const refunds = await pool.query('SELECT id, status, approval_basis FROM refunds');
+    const byId = new Map(refunds.rows.map((row) => [row.id, row]));
+    // A system-made "proposal" was never a proposal: it becomes a suggestion awaiting a named proposer.
+    expect(byId.get(systemRefund)).toMatchObject({ status: 'suggested', approval_basis: 'dual_control' });
+    expect(byId.get(namedRefund)).toMatchObject({
+      status: 'pending_approval',
+      approval_basis: 'dual_control',
+    });
+    expect(byId.get(autoRefund)).toMatchObject({ status: 'succeeded', approval_basis: 'automatic_rule' });
+    expect(
+      (await q('SELECT status FROM entitlement_compensations WHERE id = $1', [compensation])).status,
+    ).toBe('suggested');
+    const retries = await pool.query(
+      'SELECT retry_number, threshold_at = due_at AS same, status FROM renewal_retries ORDER BY retry_number',
+    );
+    expect(retries.rows).toEqual([
+      { retry_number: 1, same: true, status: 'scheduled' },
+      { retry_number: 2, same: true, status: 'scheduled' },
+    ]);
+    expect(
+      (
+        await q(
+          'SELECT removal_effective_at = $2::timestamptz AS same FROM subscription_slots WHERE id = $1',
+          [slot, '2028-01-01'],
+        )
+      ).same,
+    ).toBe(true);
+
+    // Rerun: nothing to apply, nothing changed.
+    expect((await migrate(pool, MIGRATIONS_DIR)).applied).toEqual([]);
+    expect((await pool.query(balances)).rows).toEqual(before);
+    // Previous-release writes still succeed (rollback window): no approval_basis, no proposer.
+    await refund('pending_approval', 'legacy:after-upgrade', null);
+    // An old release could still mark an initial term started at approval; the relaxed check allows it.
+    await pool.query(
+      `UPDATE subscriptions SET status = 'awaiting_initial_payment', term_started_at = now(), paid_through = NULL,
+              frozen_at = NULL, freeze_reason = NULL WHERE id = $1`,
+      [subscription],
+    );
+    // The phase 02 release's required version stays applied.
+    expect(await appliedVersions(pool)).toContain('0004_retail_billing');
   });
 });
 

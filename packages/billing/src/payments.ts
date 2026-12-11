@@ -79,6 +79,8 @@ export async function payInvoice(
           store_method: needsMethod && deps.gateway.supportsStoredMethodRenewal,
           created_by: input.actorUserId,
           created_at: now,
+          // This request holds the lease while it asks the provider; recovery waits it out.
+          lease_until: new Date(now.getTime() + ATTEMPT_LEASE_MS),
         })
         .returningAll()
         .executeTakeFirstOrThrow();
@@ -107,19 +109,78 @@ export async function payInvoice(
     return { attemptId: prepared.attempt.id, status: 'succeeded', redirectUrl: null };
 
   const attempt = prepared.attempt;
-  const session = await deps.gateway.createHostedCheckout({
-    attemptId: attempt.id,
-    invoiceReference: prepared.reference,
-    amountMinor: attempt.amount_minor,
-    currency: attempt.currency,
-    storeMethod: attempt.store_method,
-    returnUrl: deps.settings.returnUrl(input.retailerId, input.invoiceId),
-  });
+  const session = await createCheckoutFor(
+    deps,
+    attempt,
+    prepared.reference,
+    input.retailerId,
+    input.invoiceId,
+  );
   if (session.status !== 'created') {
+    if (session.status === 'uncertain') {
+      throw conflict(
+        'payment_confirmation_pending',
+        'We could not confirm whether the payment page opened. We are checking with the payment provider; do not pay again.',
+      );
+    }
+    throw new BillingError('payment_unavailable', 503, 'Payments are not available right now');
+  }
+  return { attemptId: attempt.id, status: 'pending', redirectUrl: session.redirectUrl };
+}
+
+/** How long one process may talk to the provider about an attempt before another may take over. */
+export const ATTEMPT_LEASE_MS = 2 * 60 * 1000;
+
+/**
+ * Ask the provider for a hosted checkout and record the explicit outcome (review finding 5).
+ * Only a definitive rejection or a not-initiated answer closes the attempt as not settled. A
+ * timeout, an unexpected answer or a thrown error leaves the attempt uncertain: the session may
+ * exist, so lookups follow and nothing new may start. Also used by crash recovery, which holds
+ * the attempt's lease first.
+ */
+export async function createCheckoutFor(
+  deps: BillingDeps,
+  attempt: AttemptRow,
+  invoiceReference: string,
+  retailerId: string,
+  invoiceId: string,
+): Promise<
+  { status: 'created'; redirectUrl: string } | { status: 'rejected' | 'unavailable' | 'uncertain' }
+> {
+  let session: Awaited<ReturnType<BillingDeps['gateway']['createHostedCheckout']>>;
+  try {
+    session = await deps.gateway.createHostedCheckout({
+      attemptId: attempt.id,
+      invoiceReference,
+      amountMinor: attempt.amount_minor,
+      currency: attempt.currency,
+      storeMethod: attempt.store_method,
+      returnUrl: deps.settings.returnUrl(retailerId, invoiceId),
+    });
+  } catch {
+    session = { status: 'uncertain', providerReference: null };
+  }
+  if (session.status === 'rejected' || session.status === 'unavailable') {
+    const code = session.status === 'rejected' ? session.code : 'gateway_unavailable_not_initiated';
     await deps.db
       .transaction()
-      .execute((trx) => failAttempt(trx, deps, attempt.id, 'gateway_unavailable', 'checkout', 'not_settled'));
-    throw new BillingError('payment_unavailable', 503, 'Payments are not available right now');
+      .execute((trx) => failAttempt(trx, deps, attempt.id, code, 'checkout', 'not_settled'));
+    return { status: session.status };
+  }
+  if (session.status !== 'created') {
+    const reference = session.status === 'uncertain' ? session.providerReference : null;
+    await deps.db.transaction().execute(async (trx) => {
+      if (reference) {
+        await trx
+          .updateTable('payment_attempts')
+          .set({ provider_reference: reference })
+          .where('id', '=', attempt.id)
+          .where('provider_reference', 'is', null)
+          .execute();
+      }
+      await markUncertain(trx, deps, attempt.id, 'checkout_uncertain');
+    });
+    return { status: 'uncertain' };
   }
   await deps.db
     .updateTable('payment_attempts')
@@ -128,11 +189,29 @@ export async function payInvoice(
       provider_reference: session.providerReference,
       redirect_url: session.redirectUrl,
       next_lookup_at: nextLookupAt(attempt.created_at, 0),
+      lease_until: null,
     })
     .where('id', '=', attempt.id)
     .where('status', '=', 'created')
     .execute();
-  return { attemptId: attempt.id, status: 'pending', redirectUrl: session.redirectUrl };
+  return { status: 'created', redirectUrl: session.redirectUrl };
+}
+
+/**
+ * Claim an attempt still in 'created' for one provider call. The conditional update is the
+ * cross-process guard: two workers (or a worker and a restarted copy) never both call the
+ * provider for the same attempt while a lease is live.
+ */
+export async function claimAttemptLease(deps: BillingDeps, attemptId: string): Promise<boolean> {
+  const now = deps.clock.now();
+  const claimed = await deps.db
+    .updateTable('payment_attempts')
+    .set({ lease_until: new Date(now.getTime() + ATTEMPT_LEASE_MS) })
+    .where('id', '=', attemptId)
+    .where('status', '=', 'created')
+    .where((eb) => eb.or([eb('lease_until', 'is', null), eb('lease_until', '<', now)]))
+    .executeTakeFirst();
+  return Number(claimed.numUpdatedRows) === 1;
 }
 
 /**
@@ -190,13 +269,21 @@ export async function chargeStoredAttempt(deps: BillingDeps, attemptId: string):
       .execute((trx) => failAttempt(trx, deps, attemptId, 'no_payment_method', 'renewal'));
     return 'failed';
   }
-  const outcome = await deps.gateway.chargeStoredMethod({
-    attemptId,
-    invoiceReference: attempt.reference,
-    methodToken: attempt.provider_token,
-    amountMinor: attempt.amount_minor,
-    currency: attempt.currency,
-  });
+  // Another process holds this attempt: it alone may call the provider (finding 5).
+  if (!(await claimAttemptLease(deps, attemptId))) return 'leased';
+  let outcome: Awaited<ReturnType<BillingDeps['gateway']['chargeStoredMethod']>>;
+  try {
+    outcome = await deps.gateway.chargeStoredMethod({
+      attemptId,
+      invoiceReference: attempt.reference,
+      methodToken: attempt.provider_token,
+      amountMinor: attempt.amount_minor,
+      currency: attempt.currency,
+    });
+  } catch {
+    // An exception after sending is never a failure: the charge may have happened.
+    outcome = { status: 'uncertain', providerReference: null };
+  }
   return deps.db.transaction().execute(async (trx) => {
     if (outcome.providerReference) {
       await trx
@@ -205,6 +292,19 @@ export async function chargeStoredAttempt(deps: BillingDeps, attemptId: string):
         .where('id', '=', attemptId)
         .where('provider_reference', 'is', null)
         .execute();
+    }
+    if (
+      outcome.status === 'succeeded' &&
+      (outcome.amountMinor !== attempt.amount_minor || outcome.currency !== attempt.currency)
+    ) {
+      const row = await trx
+        .selectFrom('payment_attempts')
+        .selectAll()
+        .where('id', '=', attemptId)
+        .executeTakeFirstOrThrow();
+      await markUncertain(trx, deps, attemptId, 'charge_amount_mismatch');
+      await openCase(trx, deps, row, 'amount_mismatch');
+      return 'amount_mismatch';
     }
     if (outcome.status === 'succeeded') {
       await settleAttempt(trx, deps, attemptId, { capturedAt: outcome.capturedAt }, 'charge');
@@ -232,7 +332,13 @@ export async function lookupAndApply(deps: BillingDeps, attemptId: string): Prom
     .executeTakeFirst();
   if (!attempt || !OPEN.includes(attempt.status as (typeof OPEN)[number]))
     return attempt?.status ?? 'missing';
-  const result = await deps.gateway.lookup({ attemptId, providerReference: attempt.provider_reference });
+  let result: Awaited<ReturnType<BillingDeps['gateway']['lookup']>>;
+  try {
+    result = await deps.gateway.lookup({ attemptId, providerReference: attempt.provider_reference });
+  } catch {
+    // A lookup that throws tells us nothing: keep the attempt open and try again on schedule.
+    result = { status: 'error' };
+  }
   const now = deps.clock.now();
   return deps.db.transaction().execute(async (trx) => {
     await trx

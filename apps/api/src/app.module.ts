@@ -36,6 +36,7 @@ import { PlatformStaffService } from './platform/platform-staff.service.js';
 import { ReviewService } from './platform/review.service.js';
 import { CatalogController, RetailController } from './retail/retail.controller.js';
 import { RetailService } from './retail/retail.service.js';
+import { VerificationService } from './retail/verification.service.js';
 import { AuthController, SessionController } from './auth/auth.controller.js';
 import { SessionGuard } from './auth/guard.js';
 import { createIdentityProvider, type IdentityProvider } from './auth/identity-provider.js';
@@ -74,6 +75,7 @@ import {
   RATE_LIMITER,
   RECOVERY_ADAPTER,
   RETAIL_SERVICE,
+  VERIFICATION_SERVICE,
   REVIEW_SERVICE,
   SESSION_SERVICE,
   STAFF_SERVICE,
@@ -256,18 +258,20 @@ export class AppModule {
             authz: AuthorizationService,
             sessions: SessionService,
             limiter: PostgresRateLimiter,
+          ) => new RetailService(db, clock, authz, sessions, limiter),
+          inject: [DB, CLOCK, AUTHORIZATION_SERVICE, SESSION_SERVICE, RATE_LIMITER],
+        },
+        {
+          provide: VERIFICATION_SERVICE,
+          useFactory: (
+            db: AnyDb,
+            clock: Clock,
+            retail: RetailService,
+            limiter: PostgresRateLimiter,
             store: EvidenceStore,
             scanner: MalwareScanner,
-          ) => new RetailService(db, clock, authz, sessions, limiter, store, scanner),
-          inject: [
-            DB,
-            CLOCK,
-            AUTHORIZATION_SERVICE,
-            SESSION_SERVICE,
-            RATE_LIMITER,
-            EVIDENCE_STORE,
-            MALWARE_SCANNER,
-          ],
+          ) => new VerificationService(db, clock, retail, limiter, store, scanner),
+          inject: [DB, CLOCK, RETAIL_SERVICE, RATE_LIMITER, EVIDENCE_STORE, MALWARE_SCANNER],
         },
         {
           provide: REVIEW_SERVICE,

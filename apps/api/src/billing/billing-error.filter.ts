@@ -14,6 +14,10 @@ export class BillingErrorFilter implements ExceptionFilter {
       .switchToHttp()
       .getResponse<JsonResponse>()
       .status(error.status)
-      .json({ code: error.code, message: error.message });
+      .json({
+        code: error.code,
+        message: error.message,
+        ...(error.details ? { details: error.details } : {}),
+      });
   }
 }

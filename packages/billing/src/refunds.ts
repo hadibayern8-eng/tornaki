@@ -1,18 +1,38 @@
 import { sql } from 'kysely';
+import { rejectedShopRefund, type RootAmount, type RootRow } from '@tornaki/domain';
 import { audit, conflict, enqueue, notFound, notify, type BillingDeps, type Trx } from './context.js';
+import { ensureInvoiceFunding } from './funding.js';
 import type { Guard } from './subscriptions.js';
 
 /**
- * Final rejection of a shop on a paid add-on (business flow: "cancels that shop's add-on and
- * refunds all fees paid for that add-on, including the prorated first charge", across every
- * affected period including extension charges, prior refunds and credits; "never pay the same
- * value twice"). Runs inside the reviewer's decision transaction.
- *
- * Net refundable = the slot's paid charges − unused credit already returned from those lines −
- * earlier refunds. Cash goes back to the original payments, latest first, up to the cash each
- * one paid; any remainder (value that was settled with noncash credit) returns as account
- * credit. A plain cash case follows the approved rule automatically; a case involving credit
- * waits for a finance approver (docs/product/billing.md, interpretations awaiting confirmation).
+ * Refunds (business flow: rejected-shop refunds, duplicate payments; revision R7: funding
+ * sources; review finding 4: named two-person control). A rule-driven cash refund with no upgrade
+ * and a single kind of funding is released automatically; anything involving an upgrade
+ * credit or account credit is only a *suggestion* until a named finance operator proposes it and
+ * a different approver approves it. The database refuses the shortcut too (migration 0005).
+ */
+
+const rowFrom = (row: {
+  line_id: string;
+  root_kind: 'cash' | 'account_credit';
+  attempt_id: string | null;
+  credit_id: string | null;
+  via_line_id: string | null;
+  amount_minor: number;
+}): RootRow => ({
+  lineId: row.line_id,
+  rootKind: row.root_kind,
+  attemptId: row.attempt_id,
+  creditId: row.credit_id,
+  viaLineId: row.via_line_id,
+  amountMinor: row.amount_minor,
+});
+
+/**
+ * Final rejection of a shop on a paid add-on. Every paid line of the slot is traced to its root
+ * funding; value already moved out through upgrade credit and earlier refunds is deducted; cash is
+ * refunded to its original payment (capped at what remains refundable on it) and account credit
+ * is restored as credit. Runs inside the reviewer's decision transaction.
  */
 export async function refundRejectedSlot(
   trx: Trx,
@@ -35,109 +55,135 @@ export async function refundRejectedSlot(
   }
   if (slot.status === 'rejected_refunded') return { refundIds: [], netMinor: 0, needsApproval: false };
 
-  const { rows: charges } = await sql<{
-    line_id: string;
-    invoice_id: string;
-    amount_minor: number;
-    paid_by_attempt_id: string;
-    invoice_total: number;
-    invoice_subtotal: number;
-    unused_credit_minor: number;
-    account_credit_minor: number;
-    currency: string;
-    paid_at: Date;
-  }>`
-    SELECT l.id AS line_id, i.id AS invoice_id, l.amount_minor, i.paid_by_attempt_id, i.total_minor AS invoice_total,
-           i.subtotal_minor AS invoice_subtotal, i.unused_credit_minor, i.account_credit_minor, i.currency, i.paid_at
-    FROM invoice_lines l JOIN invoices i ON i.id = l.invoice_id
-    WHERE l.slot_id = ${slotId} AND l.kind = 'addon' AND l.active AND i.status = 'paid'
-    ORDER BY i.paid_at DESC, i.id`.execute(trx);
-  const chargedMinor = charges.reduce((sum, row) => sum + row.amount_minor, 0);
-  const { rows: creditRows } = await sql<{ total: string | null }>`
-    SELECT sum(c.amount_minor)::text AS total
-    FROM invoice_lines c JOIN invoices i ON i.id = c.invoice_id
-    WHERE c.kind = 'unused_credit' AND c.active AND i.status = 'paid'
-      AND c.source_line_id IN (SELECT id FROM invoice_lines WHERE slot_id = ${slotId} AND kind = 'addon')`.execute(
-    trx,
-  );
-  const creditsReturnedMinor = Number(creditRows[0]?.total ?? 0);
+  const slotLines = await trx
+    .selectFrom('invoice_lines as l')
+    .innerJoin('invoices as i', 'i.id', 'l.invoice_id')
+    .select(['l.id', 'l.invoice_id', 'l.amount_minor', 'i.currency'])
+    .where('l.slot_id', '=', slotId)
+    .where('l.kind', '=', 'addon')
+    .where('l.active', '=', true)
+    .where('i.status', '=', 'paid')
+    .orderBy('l.id')
+    .execute();
+  for (const invoiceId of [...new Set(slotLines.map((line) => line.invoice_id))]) {
+    await ensureInvoiceFunding(trx, invoiceId, now);
+  }
+  const lineIds = slotLines.map((line) => line.id);
+  // Lines funded through one of this slot's lines: make sure their funding is recorded too.
+  if (lineIds.length > 0) {
+    const credited = await trx
+      .selectFrom('invoice_lines as c')
+      .innerJoin('invoices as i', 'i.id', 'c.invoice_id')
+      .select('c.invoice_id')
+      .where('c.source_line_id', 'in', lineIds)
+      .where('c.active', '=', true)
+      .where('i.status', '=', 'paid')
+      .execute();
+    for (const invoiceId of [...new Set(credited.map((row) => row.invoice_id))]) {
+      await ensureInvoiceFunding(trx, invoiceId, now);
+    }
+  }
+  const select = ['line_id', 'root_kind', 'attempt_id', 'credit_id', 'via_line_id', 'amount_minor'] as const;
+  const slotLineRows =
+    lineIds.length > 0
+      ? (
+          await trx
+            .selectFrom('invoice_line_funding')
+            .select(select)
+            .where('line_id', 'in', lineIds)
+            .execute()
+        ).map(rowFrom)
+      : [];
+  const rowsViaSlotLines =
+    lineIds.length > 0
+      ? (
+          await trx
+            .selectFrom('invoice_line_funding')
+            .select(select)
+            .where('via_line_id', 'in', lineIds)
+            .execute()
+        ).map(rowFrom)
+      : [];
   const prior = await trx
     .selectFrom('refunds')
-    .select((eb) => eb.fn.coalesce(eb.fn.sum<number>('amount_minor'), sql<number>`0`).as('total'))
+    .select(['root_kind', 'attempt_id', 'credit_id', 'amount_minor', 'destination'])
     .where('slot_id', '=', slotId)
     .where('status', 'not in', ['rejected', 'failed'])
-    .executeTakeFirstOrThrow();
-  const priorRefundsMinor = Number(prior.total);
-  const netMinor = Math.max(chargedMinor - creditsReturnedMinor - priorRefundsMinor, 0);
-  const creditInvolved =
-    creditsReturnedMinor > 0 ||
-    charges.some((row) => row.unused_credit_minor > 0 || row.account_credit_minor > 0);
-  const needsApproval = creditInvolved;
-  const currency = charges[0]?.currency ?? 'USD';
+    .execute();
+  const priorRefunds: RootAmount[] = prior.map((row) => ({
+    rootKind: row.root_kind ?? (row.destination === 'account_credit' ? 'account_credit' : 'cash'),
+    attemptId: row.attempt_id,
+    creditId: row.credit_id,
+    amountMinor: row.amount_minor,
+  }));
+  const roots = rejectedShopRefund({ slotLineRows, rowsViaSlotLines, priorRefunds });
 
+  // Cap each cash root at what remains refundable on its payment (locked, in a fixed order).
+  const capped: RootAmount[] = [];
+  for (const root of roots) {
+    if (root.rootKind !== 'cash' || !root.attemptId) {
+      capped.push(root);
+      continue;
+    }
+    const attempt = await trx
+      .selectFrom('payment_attempts')
+      .select('amount_minor')
+      .where('id', '=', root.attemptId)
+      .forUpdate()
+      .executeTakeFirstOrThrow();
+    const refunded = await trx
+      .selectFrom('refunds')
+      .select((eb) => eb.fn.coalesce(eb.fn.sum<number>('amount_minor'), sql<number>`0`).as('total'))
+      .where('attempt_id', '=', root.attemptId)
+      .where('status', 'not in', ['rejected', 'failed'])
+      .executeTakeFirstOrThrow();
+    const amount = Math.min(root.amountMinor, attempt.amount_minor - Number(refunded.total));
+    if (amount > 0) capped.push({ ...root, amountMinor: amount });
+  }
+
+  const netMinor = capped.reduce((sum, root) => sum + root.amountMinor, 0);
+  const kinds = new Set(capped.map((root) => root.rootKind));
+  const throughUpgrade = slotLineRows.some((row) => row.viaLineId !== null) || rowsViaSlotLines.length > 0;
+  const needsApproval = throughUpgrade || kinds.has('account_credit') || kinds.size > 1;
+  const currency = slotLines[0]?.currency ?? 'USD';
   await trx
     .updateTable('subscription_slots')
     .set({ status: 'rejected_refunded', ended_at: now })
     .where('id', '=', slot.id)
     .execute();
 
-  const allocations: { attemptId: string | null; amountMinor: number; destination: string }[] = [];
-  let remaining = netMinor;
-  for (const row of charges) {
-    if (remaining <= 0) break;
-    const refundedOnAttempt = await trx
-      .selectFrom('refunds')
-      .select((eb) => eb.fn.coalesce(eb.fn.sum<number>('amount_minor'), sql<number>`0`).as('total'))
-      .where('attempt_id', '=', row.paid_by_attempt_id)
-      .where('status', 'not in', ['rejected', 'failed'])
-      .executeTakeFirstOrThrow();
-    const attempt = await trx
-      .selectFrom('payment_attempts')
-      .select(['amount_minor', 'channel'])
-      .where('id', '=', row.paid_by_attempt_id)
-      .executeTakeFirstOrThrow();
-    if (attempt.channel === 'zero_amount') continue;
-    const cashLeft = attempt.amount_minor - Number(refundedOnAttempt.total);
-    const amount = Math.min(remaining, row.amount_minor, cashLeft);
-    if (amount <= 0) continue;
-    allocations.push({
-      attemptId: row.paid_by_attempt_id,
-      amountMinor: amount,
-      destination: 'original_method',
-    });
-    remaining -= amount;
-  }
-  if (remaining > 0)
-    allocations.push({ attemptId: null, amountMinor: remaining, destination: 'account_credit' });
-
   const reconciliation = {
-    chargedMinor,
-    creditsReturnedMinor,
-    priorRefundsMinor,
+    lines: slotLines.map((line) => ({ lineId: line.id, amountMinor: line.amount_minor })),
+    fundingMinor: slotLineRows.reduce((sum, row) => sum + row.amountMinor, 0),
+    returnedThroughUpgradeMinor: rowsViaSlotLines.reduce((sum, row) => sum + row.amountMinor, 0),
+    priorRefundsMinor: priorRefunds.reduce((sum, row) => sum + row.amountMinor, 0),
     netMinor,
-    allocations,
+    roots: capped,
   };
   const refundIds: string[] = [];
-  for (const allocation of allocations) {
+  for (const root of capped) {
+    const key = root.rootKind === 'cash' ? `cash:${root.attemptId}` : `credit:${root.creditId}`;
     const refund = await trx
       .insertInto('refunds')
       .values({
         retailer_id: slot.retailer_id,
-        attempt_id: allocation.attemptId,
+        attempt_id: root.rootKind === 'cash' ? root.attemptId : null,
+        credit_id: root.rootKind === 'account_credit' ? root.creditId : null,
+        root_kind: root.rootKind,
         slot_id: slot.id,
         reason: 'shop_rejected',
-        destination: allocation.destination as 'original_method' | 'account_credit',
-        amount_minor: allocation.amountMinor,
+        destination: root.rootKind === 'cash' ? 'original_method' : 'account_credit',
+        amount_minor: root.amountMinor,
         currency,
-        status: needsApproval ? 'pending_approval' : 'approved',
-        source_key: `shop_rejected:${slot.id}:${allocation.attemptId ?? 'credit'}`,
+        status: needsApproval ? 'suggested' : 'approved',
+        approval_basis: needsApproval ? 'dual_control' : 'automatic_rule',
+        source_key: `shop_rejected:${slot.id}:${key}`,
         reconciliation: JSON.stringify(reconciliation),
-        proposed_by: null,
         created_at: now,
         approved_at: needsApproval ? null : now,
       })
       .onConflict((conflict) => conflict.column('source_key').doNothing())
-      .returning(['id', 'destination'])
+      .returning('id')
       .executeTakeFirst();
     if (!refund) continue;
     refundIds.push(refund.id);
@@ -146,14 +192,13 @@ export async function refundRejectedSlot(
   await audit(trx, now, 'billing.shop_refund_computed', slot.retailer_id, actorUserId, {
     slotId: slot.id,
     netMinor,
-    chargedMinor,
-    creditsReturnedMinor,
-    priorRefundsMinor,
+    returnedThroughUpgradeMinor: reconciliation.returnedThroughUpgradeMinor,
+    priorRefundsMinor: reconciliation.priorRefundsMinor,
     needsApproval,
   });
   if (needsApproval && refundIds.length > 0) {
     await notify(trx, now, slot.retailer_id, 'refund_pending_approval', { netMinor, currency });
-    await enqueue(trx, 'alert.billing', { kind: 'refund_awaiting_approval', slotId: slot.id });
+    await enqueue(trx, 'alert.billing', { kind: 'refund_awaiting_proposal', slotId: slot.id });
   }
   return { refundIds, netMinor, needsApproval };
 }
@@ -192,7 +237,37 @@ export async function releaseApprovedRefund(trx: Trx, deps: BillingDeps, refundI
   await completeRefund(trx, deps, refundId, null);
 }
 
-/** Finance approver releases a refund waiting for approval (never their own proposal). */
+/** A finance operator adopts a system-suggested refund as their own named proposal. */
+export async function proposeRefund(
+  deps: BillingDeps,
+  input: { guard?: Guard; proposerUserId: string; refundId: string; note?: string },
+): Promise<void> {
+  const now = deps.clock.now();
+  await deps.db.transaction().execute(async (trx) => {
+    await input.guard?.(trx);
+    const refund = await trx
+      .selectFrom('refunds')
+      .selectAll()
+      .where('id', '=', input.refundId)
+      .forUpdate()
+      .executeTakeFirst();
+    if (!refund) throw notFound('refund_not_found', 'No such refund');
+    if (refund.status !== 'suggested')
+      throw conflict('refund_not_suggested', 'This refund is not awaiting a proposal');
+    await trx
+      .updateTable('refunds')
+      .set({ status: 'pending_approval', proposed_by: input.proposerUserId, proposed_at: now })
+      .where('id', '=', refund.id)
+      .execute();
+    await audit(trx, now, 'billing.refund_proposed', refund.retailer_id, input.proposerUserId, {
+      refundId: refund.id,
+      amountMinor: refund.amount_minor,
+      note: input.note?.slice(0, 200) ?? null,
+    });
+  });
+}
+
+/** A different finance approver approves or rejects a named proposal. */
 export async function approveRefund(
   deps: BillingDeps,
   input: { guard?: Guard; approverUserId: string; refundId: string; approve: boolean },
@@ -207,8 +282,11 @@ export async function approveRefund(
       .forUpdate()
       .executeTakeFirst();
     if (!refund) throw notFound('refund_not_found', 'No such refund');
-    if (refund.status !== 'pending_approval')
+    if (refund.status === 'suggested')
+      throw conflict('proposal_required', 'A finance operator must propose this refund first');
+    if (refund.status !== 'pending_approval' || !refund.proposed_by) {
       throw conflict('refund_not_pending', 'This refund is not awaiting approval');
+    }
     if (refund.proposed_by === input.approverUserId) {
       throw conflict('self_approval_forbidden', 'A different finance approver must approve this refund');
     }
@@ -230,6 +308,7 @@ export async function approveRefund(
       {
         refundId: refund.id,
         amountMinor: refund.amount_minor,
+        proposedBy: refund.proposed_by,
       },
     );
     if (input.approve) await releaseApprovedRefund(trx, deps, refund.id);
@@ -277,15 +356,18 @@ export async function proposeAdjustment(
       .values({
         retailer_id: attempt.retailer_id,
         invoice_id: attempt.invoice_id,
-        attempt_id: input.destination === 'original_method' ? attempt.id : null,
+        attempt_id: attempt.id,
+        root_kind: 'cash',
         reason: 'adjustment',
         destination: input.destination,
         amount_minor: input.amountMinor,
         currency: attempt.currency,
         status: 'pending_approval',
+        approval_basis: 'dual_control',
         source_key: `adjustment:${attempt.id}:${now.getTime()}`,
         reconciliation: JSON.stringify({ note: input.note.slice(0, 500), attemptId: attempt.id }),
         proposed_by: input.proposerUserId,
+        proposed_at: now,
         created_at: now,
       })
       .returning('id')
@@ -298,43 +380,51 @@ export async function proposeAdjustment(
   });
 }
 
-/** Worker: send an approved refund to the gateway (idempotent by refund ID) and record the result. */
+/**
+ * Worker: send an approved refund to the gateway, idempotent by refund ID. The row is claimed
+ * first (approved or uncertain → submitted), so two workers never send it at once. A thrown error
+ * or timeout leaves it uncertain: the outbox retries with the same refund ID.
+ */
 export async function submitRefund(deps: BillingDeps, refundId: string): Promise<string> {
-  const refund = await deps.db
-    .selectFrom('refunds as r')
-    .leftJoin('payment_attempts as a', 'a.id', 'r.attempt_id')
-    .select([
-      'r.id',
-      'r.status',
-      'r.amount_minor',
-      'r.currency',
-      'r.destination',
-      'a.provider_reference',
-      'r.retailer_id',
-    ])
-    .where('r.id', '=', refundId)
-    .executeTakeFirst();
-  if (
-    !refund ||
-    !['approved', 'submitted', 'uncertain'].includes(refund.status) ||
-    refund.destination !== 'original_method'
-  ) {
-    return refund?.status ?? 'missing';
-  }
-  if (!refund.provider_reference) return 'no_provider_reference';
-  const now = deps.clock.now();
-  await deps.db
+  const claimed = await deps.db
     .updateTable('refunds')
-    .set({ status: 'submitted', submitted_at: now })
+    .set({ status: 'submitted', submitted_at: deps.clock.now() })
     .where('id', '=', refundId)
-    .where('status', '=', 'approved')
-    .execute();
-  const outcome = await deps.gateway.refund({
-    refundId,
-    providerReference: refund.provider_reference,
-    amountMinor: refund.amount_minor,
-    currency: refund.currency,
-  });
+    .where('destination', '=', 'original_method')
+    .where('status', 'in', ['approved', 'uncertain'])
+    .returning(['id', 'amount_minor', 'currency', 'attempt_id', 'retailer_id'])
+    .executeTakeFirst();
+  if (!claimed) {
+    const current = await deps.db
+      .selectFrom('refunds')
+      .select('status')
+      .where('id', '=', refundId)
+      .executeTakeFirst();
+    return current?.status ?? 'missing';
+  }
+  const attempt = claimed.attempt_id
+    ? await deps.db
+        .selectFrom('payment_attempts')
+        .select('provider_reference')
+        .where('id', '=', claimed.attempt_id)
+        .executeTakeFirst()
+    : undefined;
+  if (!attempt?.provider_reference) {
+    await deps.db.updateTable('refunds').set({ status: 'approved' }).where('id', '=', refundId).execute();
+    return 'no_provider_reference';
+  }
+  let outcome: Awaited<ReturnType<BillingDeps['gateway']['refund']>>;
+  try {
+    outcome = await deps.gateway.refund({
+      refundId,
+      providerReference: attempt.provider_reference,
+      amountMinor: claimed.amount_minor,
+      currency: claimed.currency,
+    });
+  } catch {
+    outcome = { status: 'uncertain' };
+  }
+  const now = deps.clock.now();
   return deps.db.transaction().execute(async (trx) => {
     if (outcome.status === 'succeeded') {
       await completeRefund(trx, deps, refundId, outcome.providerRefundReference);
@@ -345,15 +435,21 @@ export async function submitRefund(deps: BillingDeps, refundId: string): Promise
         .updateTable('refunds')
         .set({ status: 'failed', failure_code: outcome.code, resolved_at: now })
         .where('id', '=', refundId)
+        .where('status', '=', 'submitted')
         .execute();
-      await audit(trx, now, 'billing.refund_failed', refund.retailer_id, null, {
+      await audit(trx, now, 'billing.refund_failed', claimed.retailer_id, null, {
         refundId,
         code: outcome.code,
       });
       await enqueue(trx, 'alert.billing', { kind: 'refund_failed', refundId });
       return 'failed';
     }
-    await trx.updateTable('refunds').set({ status: 'uncertain' }).where('id', '=', refundId).execute();
+    await trx
+      .updateTable('refunds')
+      .set({ status: 'uncertain' })
+      .where('id', '=', refundId)
+      .where('status', '=', 'submitted')
+      .execute();
     return 'uncertain';
   });
 }

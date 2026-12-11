@@ -8,3 +8,6 @@ export * from './billing/entitlements.js';
 export * from './billing/money.js';
 export * from './billing/pricing.js';
 export * from './billing/state.js';
+export * from './billing/compensation.js';
+export * from './billing/effective.js';
+export * from './billing/funding.js';

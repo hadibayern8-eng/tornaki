@@ -30,7 +30,8 @@ Real Cognito, WhatsApp and MFA factors are not yet verified.
 **Controls added in phase 02** ([0009](../decisions/0009-platform-staff-and-privileged-access.md), [0010](../decisions/0010-billing-engine-and-payment-gateway.md), [0011](../decisions/0011-verification-evidence-storage.md)):
 
 - **Platform staff** have their own roles, never derived from retailer roles. Every capability needs MFA. Document review, moderation and finance are separated, conflicts of interest are refused, and denials are audited.
-- **Dual control** for manual payment resolutions, refunds, adjustments, bank-transfer matches and compensation grants: enforced by role, by the service and by database checks.
+- **Dual control** for manual payment resolutions, refunds, adjustments, bank-transfer matches and compensation grants: enforced by role, by the service and by database checks. A system suggestion never counts as the proposal; a named proposer and a different named approver are both required, and their roles are rechecked inside the transaction (migration 0005, [0013](../decisions/0013-billing-corrections.md)).
+- **Payment outcomes.** Timeouts, unexpected answers and exceptions from the gateway are recorded as uncertain, never as failures, so a retry can never charge twice. Gateway errors are not logged with their payloads; attempts record only the outcome code.
 - **Verification evidence:**
   - Stored privately under opaque keys with no filenames.
   - The type is sniffed from the file, and files are limited to 5 MB.

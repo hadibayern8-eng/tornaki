@@ -6,6 +6,7 @@ import { SubscriptionSummary, formatDate, money } from '../ui/summaries';
 import { newIdempotencyKey, useDashboard } from './context';
 import { NoRetailer } from './overview';
 import { ErrorNote, useAction } from './shell';
+import { QuoteBox, type Quote } from './subscription-quote';
 
 interface View {
   subscription: {
@@ -19,10 +20,16 @@ interface View {
     currency: string;
     paymentMethod: string | null;
     renewal: { at: string | null; plan: string; totalMinor: number } | null;
-    banners: { paymentPendingConfirmation: boolean; frozen: boolean };
+    banners: { paymentPendingConfirmation: boolean; frozen: boolean; payNowOnly?: boolean };
     nextRetries: { retry: number; dueAt: string | null }[];
   } | null;
-  shops: { slotId: string; kind: string; status: string; shop: { name: string } | null }[];
+  shops: {
+    slotId: string;
+    kind: string;
+    status: string;
+    removalEffectiveAt: string | null;
+    shop: { name: string } | null;
+  }[];
   invoices: {
     id: string;
     reference: string;
@@ -54,22 +61,6 @@ interface View {
   accountCreditMinor: number;
   automaticRenewalOffered: boolean;
   market: { tax_confirmed: boolean | null } | null;
-}
-
-interface Quote {
-  quoteId: string;
-  expiresAt: string;
-  currency: string;
-  newPaidThrough: string;
-  renewalTotalMinor: number;
-  totals: {
-    subtotalMinor: number;
-    unusedCreditMinor: number;
-    accountCreditMinor: number;
-    taxMinor: number;
-    totalMinor: number;
-    excessCreditMinor: number;
-  };
 }
 
 const PLANS = ['basic', 'growth', 'platinum'] as const;
@@ -132,6 +123,7 @@ export function Subscription() {
   const sub = view?.subscription ?? null;
   const currency = sub?.currency ?? 'USD';
   const fmt = (minor: number) => money(locale, minor, currency);
+  const removals = (view?.shops ?? []).filter((slot) => slot.status === 'removal_scheduled');
 
   const post = (path: string, body?: unknown) =>
     action.run(async () => {
@@ -220,6 +212,9 @@ export function Subscription() {
       )}
       {sub?.banners.frozen && !sub.banners.paymentPendingConfirmation && (
         <p className="alert alert-error">{text('dash.banner.frozen')}</p>
+      )}
+      {sub?.banners.payNowOnly && !sub.banners.paymentPendingConfirmation && (
+        <p className="alert alert-info">{text('dash.banner.retriesExhausted')}</p>
       )}
 
       {view && !sub && (
@@ -314,7 +309,11 @@ export function Subscription() {
                       <td>
                         {slot.shop?.name ?? <span className="muted">{text('sub.slot.unassigned')}</span>}
                       </td>
-                      <td>{text(`sub.slot.status.${slot.status}` as MessageKey)}</td>
+                      <td>
+                        {slot.status === 'removal_scheduled' && slot.removalEffectiveAt
+                          ? text('sub.slot.removalOn', { date: formatDate(locale, slot.removalEffectiveAt) })
+                          : text(`sub.slot.status.${slot.status}` as MessageKey)}
+                      </td>
                       <td>
                         {slot.kind === 'addon' && slot.status === 'active' && (
                           <button
@@ -371,14 +370,55 @@ export function Subscription() {
               </div>
               <div className="toolbar">
                 {select('extend', termOptions([3, 12]), 'sub.term')}
-                <button
-                  type="button"
-                  className="button button-secondary"
-                  disabled={action.busy}
-                  onClick={() => void requestQuote({ kind: 'extension', term: choice.extend })}
-                >
-                  {text('sub.extend')}
-                </button>
+                {removals.length === 0 ? (
+                  <button
+                    type="button"
+                    className="button button-secondary"
+                    disabled={action.busy}
+                    onClick={() => void requestQuote({ kind: 'extension', term: choice.extend })}
+                  >
+                    {text('sub.extend')}
+                  </button>
+                ) : (
+                  // R9: the owner decides; nothing is reversed silently.
+                  <div className="stack" style={{ flexBasis: '100%', marginBlockEnd: 'var(--space-4)' }}>
+                    <p className="small">
+                      {text('sub.extend.removalNote', {
+                        date: formatDate(locale, removals[0]?.removalEffectiveAt ?? sub.paidThrough),
+                      })}
+                    </p>
+                    <div className="row">
+                      <button
+                        type="button"
+                        className="button button-secondary"
+                        disabled={action.busy}
+                        onClick={() =>
+                          void requestQuote({
+                            kind: 'extension',
+                            term: choice.extend,
+                            keepScheduledRemovals: true,
+                          })
+                        }
+                      >
+                        {text('sub.extend.keep')}
+                      </button>
+                      <button
+                        type="button"
+                        className="button button-secondary"
+                        disabled={action.busy}
+                        onClick={() =>
+                          void requestQuote({
+                            kind: 'extension',
+                            term: choice.extend,
+                            keepScheduledRemovals: false,
+                          })
+                        }
+                      >
+                        {text('sub.extend.confirm')}
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
               {sub.plan !== 'platinum' && (
                 <div className="toolbar">
@@ -474,59 +514,14 @@ export function Subscription() {
           )}
 
           {quote && (
-            <section className="quote-box" aria-labelledby="quote-title" aria-live="polite">
-              <h2 id="quote-title" style={{ marginBlockStart: 0 }}>
-                {text('sub.quote')}
-              </h2>
-              <dl className="facts">
-                <dt>{text('sub.quote.charges')}</dt>
-                <dd className="ltr">{fmt(quote.totals.subtotalMinor)}</dd>
-                {quote.totals.unusedCreditMinor > 0 && (
-                  <>
-                    <dt>{text('sub.quote.credit')}</dt>
-                    <dd className="ltr">−{fmt(quote.totals.unusedCreditMinor)}</dd>
-                  </>
-                )}
-                {quote.totals.accountCreditMinor > 0 && (
-                  <>
-                    <dt>{text('sub.quote.accountCredit')}</dt>
-                    <dd className="ltr">−{fmt(quote.totals.accountCreditMinor)}</dd>
-                  </>
-                )}
-                <dt>{text('sub.quote.tax')}</dt>
-                <dd>
-                  {view.market?.tax_confirmed ? fmt(quote.totals.taxMinor) : text('sub.quote.taxUnconfirmed')}
-                </dd>
-                <dt>{text('sub.quote.newDate')}</dt>
-                <dd>{formatDate(locale, quote.newPaidThrough)}</dd>
-                <dt>{text('sub.quote.renewalTotal')}</dt>
-                <dd className="ltr">{fmt(quote.renewalTotalMinor)}</dd>
-              </dl>
-              <p className="total" style={{ marginBlock: 'var(--space-4) var(--space-2)' }}>
-                {text('sub.quote.due')}: <span className="ltr">{fmt(quote.totals.totalMinor)}</span>
-              </p>
-              {quote.totals.excessCreditMinor > 0 && (
-                <p className="small">
-                  {text('sub.quote.excess', { amount: fmt(quote.totals.excessCreditMinor) })}
-                </p>
-              )}
-              <p className="small muted">
-                {text('sub.quote.expires', { time: new Date(quote.expiresAt).toLocaleTimeString(locale) })}
-              </p>
-              <div className="row">
-                <button
-                  type="button"
-                  className="button button-primary"
-                  disabled={action.busy}
-                  onClick={() => void commit()}
-                >
-                  {text('sub.payAndConfirm', { amount: fmt(quote.totals.totalMinor) })}
-                </button>
-                <button type="button" className="button button-secondary" onClick={() => setQuote(null)}>
-                  {text('common.cancel')}
-                </button>
-              </div>
-            </section>
+            <QuoteBox
+              quote={quote}
+              taxConfirmed={view.market?.tax_confirmed === true}
+              busy={action.busy}
+              fmt={fmt}
+              onCommit={() => void commit()}
+              onCancel={() => setQuote(null)}
+            />
           )}
 
           <section aria-labelledby="invoices-title">

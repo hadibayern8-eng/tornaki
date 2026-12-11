@@ -1,6 +1,7 @@
 import {
   audit,
   conflict,
+  enqueue,
   lockSubscription,
   marketFor,
   notFound,
@@ -291,10 +292,20 @@ export async function approveBankTransfer(
   });
 }
 
-/** Finance operator sets the compensation amount for a wrongly frozen period (R3, rule 11). */
+/**
+ * A finance operator proposes the compensation for a wrongly frozen period (revision R6). The
+ * amount is the one the approved formula produced and recorded; the operator adopts it as a named
+ * proposal (an amount that differs from the formula is refused, not silently accepted).
+ */
 export async function proposeCompensation(
   deps: BillingDeps,
-  input: { guard?: Guard; proposerUserId: string; compensationId: string; amountMinor: number; note: string },
+  input: {
+    guard?: Guard;
+    proposerUserId: string;
+    compensationId: string;
+    amountMinor?: number;
+    note: string;
+  },
 ): Promise<void> {
   const now = deps.clock.now();
   await deps.db.transaction().execute(async (trx) => {
@@ -306,24 +317,27 @@ export async function proposeCompensation(
       .forUpdate()
       .executeTakeFirst();
     if (!row) throw notFound('compensation_not_found', 'No such compensation');
-    if (row.status !== 'pending_rule_confirmation' && row.status !== 'proposed') {
-      throw conflict('compensation_decided', 'This compensation was already decided');
+    if (row.status !== 'suggested' && row.status !== 'pending_rule_confirmation') {
+      throw conflict('compensation_not_suggested', 'This compensation is not awaiting a proposal');
     }
-    if (!Number.isSafeInteger(input.amountMinor) || input.amountMinor < 0)
-      throw conflict('invalid_amount', 'Enter a non-negative amount');
+    const amount = row.suggested_amount_minor;
+    if (input.amountMinor !== undefined && input.amountMinor !== amount) {
+      throw conflict('amount_differs_from_formula', 'The approved formula sets this amount');
+    }
     await trx
       .updateTable('entitlement_compensations')
       .set({
         status: 'proposed',
-        amount_minor: input.amountMinor,
+        amount_minor: amount,
         proposed_by: input.proposerUserId,
+        proposed_at: now,
         note: input.note,
       })
       .where('id', '=', row.id)
       .execute();
     await audit(trx, now, 'billing.compensation_proposed', row.retailer_id, input.proposerUserId, {
       compensationId: row.id,
-      amountMinor: input.amountMinor,
+      amountMinor: amount,
     });
   });
 }
@@ -342,7 +356,10 @@ export async function approveCompensation(
       .forUpdate()
       .executeTakeFirst();
     if (!row) throw notFound('compensation_not_found', 'No such compensation');
-    if (row.status !== 'proposed' || row.amount_minor === null)
+    if (row.status === 'suggested' || row.status === 'pending_rule_confirmation') {
+      throw conflict('proposal_required', 'A finance operator must propose this compensation first');
+    }
+    if (row.status !== 'proposed' || row.amount_minor === null || !row.proposed_by)
       throw conflict('compensation_not_proposed', 'No compensation awaits approval');
     if (row.proposed_by === input.approverUserId) {
       throw conflict(
@@ -379,6 +396,27 @@ export async function approveCompensation(
         .returning('id')
         .executeTakeFirst();
       creditId = credit?.id ?? null;
+      // Accounting sees issued noncash credit once (revision R6: accounting consistency).
+      const event = await trx
+        .insertInto('accounting_events')
+        .values({
+          retailer_id: row.retailer_id,
+          kind: 'credit_issued',
+          source_id: row.id,
+          amount_minor: row.amount_minor,
+          currency: row.currency,
+          payload: JSON.stringify({
+            reason: 'compensation',
+            invoiceId: row.invoice_id,
+            attemptId: row.attempt_id,
+          }),
+          status: 'pending',
+          created_at: now,
+        })
+        .onConflict((conflict) => conflict.columns(['kind', 'source_id']).doNothing())
+        .returning('id')
+        .executeTakeFirst();
+      if (event) await enqueue(trx, 'accounting.post', { accountingEventId: event.id });
     }
     await trx
       .updateTable('entitlement_compensations')

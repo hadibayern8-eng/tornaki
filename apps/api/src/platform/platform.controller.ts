@@ -8,6 +8,7 @@ import {
   proposeAdjustment,
   proposeBankTransfer,
   proposeCompensation,
+  proposeRefund,
   proposeResolution,
   type BillingDeps,
 } from '@tornaki/billing';
@@ -18,6 +19,7 @@ import {
   proposeAdjustmentRequest,
   proposeBankTransferRequest,
   proposeCompensationRequest,
+  proposeRefundRequest,
   proposeResolutionRequest,
   revokeAssignmentRequest,
   reviewDecisionRequest,
@@ -164,6 +166,23 @@ export class PlatformController {
       approverUserId: principal.userId,
       caseId: requireUuid(caseId),
       approve: input.approve,
+    });
+  }
+
+  /** A system-suggested refund needs a named finance proposer before anyone may approve it. */
+  @Post('finance/refunds/:refundId/propose')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async proposeRefund(
+    @CurrentPrincipal() principal: Principal,
+    @Param('refundId') refundId: string,
+    @Body() body: unknown,
+  ) {
+    const input = parseBody(proposeRefundRequest, body);
+    await proposeRefund(this.billing, {
+      guard: this.#guard(principal, 'finance.refund.propose'),
+      proposerUserId: principal.userId,
+      refundId: requireUuid(refundId),
+      note: input.note,
     });
   }
 

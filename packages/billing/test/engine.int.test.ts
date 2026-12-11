@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { createDb, type Database } from '@tornaki/db';
-import { HOUR_MS, addMonths, entitlementsFor } from '@tornaki/domain';
+import { HOUR_MS, addMonths, compensationFor, entitlementsFor } from '@tornaki/domain';
 import { FakeClock, InMemoryMailbox } from '@tornaki/platform';
 import type { Kysely } from 'kysely';
 import {
@@ -26,6 +26,7 @@ import {
   processWebhookEvents,
   proposeBankTransfer,
   proposeCompensation,
+  proposeRefund,
   proposeResolution,
   receiveWebhook,
   refundRejectedSlot,
@@ -311,21 +312,71 @@ describe('BILL-02: extend then upgrade; replay settlement; reject an extended ad
     ).toHaveLength(0);
 
     // The extended add-on's shop is finally rejected: reconcile cash, credit and earlier refunds.
+    // R7: the shop's value now sits in its upgraded Growth line. That line was funded partly by
+    // unused credit from the earlier add-on and extension lines (their original payments) and
+    // partly by the upgrade payment, so each part goes back to its own original payment.
+    const upgradedLine = await db
+      .selectFrom('invoice_lines')
+      .select(['amount_minor'])
+      .where('invoice_id', '=', upgradeInvoice)
+      .where('slot_id', '=', slot.id)
+      .where('kind', '=', 'addon')
+      .executeTakeFirstOrThrow();
     const result = await db.transaction().execute((trx) => refundRejectedSlot(trx, deps, slot.id, null));
-    expect(result.needsApproval).toBe(true);
+    expect(result.needsApproval).toBe(true); // through an upgrade: dual control
+    expect(result.netMinor).toBe(upgradedLine.amount_minor);
     const refunds = await db.selectFrom('refunds').selectAll().where('slot_id', '=', slot.id).execute();
-    const total = refunds.reduce((sum, refund) => sum + refund.amount_minor, 0);
-    expect(total).toBe(result.netMinor);
-    const reconciliation = refunds[0]?.reconciliation as {
-      chargedMinor: number;
-      creditsReturnedMinor: number;
-      netMinor: number;
-    };
-    expect(reconciliation.chargedMinor - reconciliation.creditsReturnedMinor).toBe(reconciliation.netMinor);
-    // Never pay the same value twice: the net is below everything charged for the slot.
-    expect(reconciliation.netMinor).toBeLessThan(reconciliation.chargedMinor);
-    // A refund involving credit waits for a finance approver; the proposer is the system.
+    expect(refunds.reduce((sum, refund) => sum + refund.amount_minor, 0)).toBe(result.netMinor);
+    const attempts = await db
+      .selectFrom('payment_attempts as a')
+      .innerJoin('invoices as i', 'i.id', 'a.invoice_id')
+      .select(['a.id', 'a.amount_minor', 'i.kind'])
+      .where('a.retailer_id', '=', id)
+      .where('a.status', '=', 'succeeded')
+      .execute();
+    const byKind = (kind: string) =>
+      refunds.find((r) => r.attempt_id === attempts.find((a) => a.kind === kind)?.id);
+    expect(byKind('addon')?.amount_minor).toBe(2_500); // the prorated add-on payment, in full
+    expect(byKind('extension')?.amount_minor).toBe(1_500); // the extension add-on share
+    expect(byKind('upgrade')?.amount_minor).toBe(upgradedLine.amount_minor - 4_000);
+    expect(byKind('initial')).toBeUndefined(); // the base plan's payment is untouched
+    for (const refund of refunds) {
+      expect(refund.root_kind).toBe('cash');
+      expect(refund.destination).toBe('original_method');
+      expect(refund.status).toBe('suggested');
+      const attempt = attempts.find((a) => a.id === refund.attempt_id);
+      expect(refund.amount_minor).toBeLessThanOrEqual(attempt?.amount_minor ?? 0);
+    }
+    // Funding rows conserve every unit of every paid invoice.
+    const funding = await db
+      .selectFrom('invoice_line_funding as f')
+      .innerJoin('invoices as i', 'i.id', 'f.invoice_id')
+      .select(['f.invoice_id', 'i.subtotal_minor', 'i.tax_minor', 'i.excess_credit_minor', 'f.amount_minor'])
+      .where('f.retailer_id', '=', id)
+      .execute();
+    for (const invoiceId of new Set(funding.map((row) => row.invoice_id))) {
+      const rows = funding.filter((row) => row.invoice_id === invoiceId);
+      expect(rows.reduce((sum, row) => sum + row.amount_minor, 0)).toBe(
+        (rows[0]?.subtotal_minor ?? 0) + (rows[0]?.tax_minor ?? 0),
+      );
+    }
+    // Finding 4: a system suggestion is not a proposal. A named proposer, then a different approver.
+    const first = refunds[0]?.id as string;
+    await expect(
+      approveRefund(deps, { approverUserId: APPROVER, refundId: first, approve: true }),
+    ).rejects.toMatchObject({ code: 'proposal_required' });
     for (const refund of refunds)
+      await proposeRefund(deps, { proposerUserId: OPERATOR, refundId: refund.id });
+    await expect(
+      approveRefund(deps, { approverUserId: OPERATOR, refundId: first, approve: true }),
+    ).rejects.toMatchObject({ code: 'self_approval_forbidden' });
+    // Two approvers racing: exactly one approval applies.
+    const race = await Promise.allSettled([
+      approveRefund(deps, { approverUserId: APPROVER, refundId: first, approve: true }),
+      approveRefund(deps, { approverUserId: APPROVER, refundId: first, approve: true }),
+    ]);
+    expect(race.filter((outcome) => outcome.status === 'fulfilled').length).toBeGreaterThanOrEqual(1);
+    for (const refund of refunds.slice(1))
       await approveRefund(deps, { approverUserId: APPROVER, refundId: refund.id, approve: true });
     await dispatchOutbox(deps, sinks());
     await dispatchOutbox(deps, sinks());
@@ -566,17 +617,33 @@ describe('BILL-04 and revision R3: uncertain automatic renewal', () => {
     ).toBe('failed');
     const retries = await db
       .selectFrom('renewal_retries')
-      .select(['retry_number', 'due_at'])
+      .select(['retry_number', 'status', 'decision_reason'])
       .where('invoice_id', '=', invoice.id)
       .orderBy('retry_number')
       .execute();
-    // Both anchored retry times have passed; they run one at a time, never more than two.
-    expect(retries).toHaveLength(2);
+    // R8: both thresholds passed while uncertain, so one overdue retry runs and the other is
+    // skipped, durably, with its reason.
+    expect(retries).toEqual([
+      { retry_number: 1, status: 'scheduled', decision_reason: null },
+      { retry_number: 2, status: 'skipped', decision_reason: 'thresholds_passed_while_uncertain' },
+    ]);
     gateway.queueCharges('decline', 'succeed');
     await runBillingCycle(deps);
     expect(gateway.calls.charge).toBe(1);
     await runBillingCycle(deps);
-    expect(gateway.calls.charge).toBe(2);
+    clock.advance(5 * DAY);
+    await runBillingCycle(deps);
+    expect(gateway.calls.charge).toBe(1); // no second automatic retry, ever
+    const exhausted = await db
+      .selectFrom('renewal_retries')
+      .select(['retry_number', 'status'])
+      .where('invoice_id', '=', invoice.id)
+      .orderBy('retry_number')
+      .execute();
+    expect(exhausted.map((row) => row.status)).toEqual(['exhausted', 'skipped']);
+    expect((await subscriptionView(deps, id)).subscription?.banners.payNowOnly).toBe(true);
+    // Pay now is what remains.
+    await payByCard(id, invoice.id);
     const after = await sub(id);
     expect(after.status).toBe('active');
     expect(after.paid_through?.toISOString()).toBe(addMonths(clock.now(), 1).toISOString()); // late payment date
@@ -624,10 +691,45 @@ describe('BILL-04 and revision R3: uncertain automatic renewal', () => {
       .selectAll()
       .where('retailer_id', '=', id)
       .executeTakeFirstOrThrow();
-    expect(compensation.status).toBe('pending_rule_confirmation');
+    expect(compensation.status).toBe('suggested');
     expect(compensation.unavailable_from.getTime()).toBe(renewalAt.getTime() + 72 * HOUR_MS);
     expect(compensation.unavailable_until.getTime()).toBe(renewalAt.getTime() + 80 * HOUR_MS);
-    expect(compensation.suggested_amount_minor).toBeGreaterThan(0);
+    // R6: net charge × unavailable time ÷ paid period, rounded once. $10 for the month from the
+    // renewal date, 8 hours lost.
+    const periodEnd = addMonths(renewalAt, 1);
+    expect(compensation.net_charge_minor).toBe(1_000);
+    expect(compensation.service_start?.getTime()).toBe(renewalAt.getTime());
+    expect(compensation.service_end?.getTime()).toBe(periodEnd.getTime());
+    expect(compensation.suggested_amount_minor).toBe(
+      compensationFor({
+        netChargeMinor: 1_000,
+        serviceStart: renewalAt,
+        serviceEnd: periodEnd,
+        unavailableFrom: new Date(renewalAt.getTime() + 72 * HOUR_MS),
+        unavailableUntil: new Date(renewalAt.getTime() + 80 * HOUR_MS),
+      }).amountMinor,
+    );
+    // A duplicate confirmation never creates a second compensation.
+    await callback(
+      gateway.chargeForAttempt(attempt.id)?.reference as string,
+      'payment.succeeded',
+      'dup-late',
+    );
+    expect(
+      await db.selectFrom('entitlement_compensations').select('id').where('retailer_id', '=', id).execute(),
+    ).toHaveLength(1);
+    // A system suggestion is not a proposal; the amount is the formula's, not the operator's.
+    await expect(
+      approveCompensation(deps, { approverUserId: APPROVER, compensationId: compensation.id, approve: true }),
+    ).rejects.toMatchObject({ code: 'proposal_required' });
+    await expect(
+      proposeCompensation(deps, {
+        proposerUserId: OPERATOR,
+        compensationId: compensation.id,
+        amountMinor: compensation.suggested_amount_minor + 1,
+        note: 'Synthetic check',
+      }),
+    ).rejects.toMatchObject({ code: 'amount_differs_from_formula' });
     // No credit until a finance operator proposes and a different approver grants it.
     expect(
       await db.selectFrom('account_credits').select('id').where('retailer_id', '=', id).executeTakeFirst(),
@@ -635,7 +737,6 @@ describe('BILL-04 and revision R3: uncertain automatic renewal', () => {
     await proposeCompensation(deps, {
       proposerUserId: OPERATOR,
       compensationId: compensation.id,
-      amountMinor: compensation.suggested_amount_minor,
       note: 'Synthetic check',
     });
     await expect(
@@ -654,6 +755,23 @@ describe('BILL-04 and revision R3: uncertain automatic renewal', () => {
       .where('retailer_id', '=', id)
       .executeTakeFirstOrThrow();
     expect(credit.amount_minor).toBe(compensation.suggested_amount_minor);
+    // A repeated approval grants nothing more.
+    await approveCompensation(deps, {
+      approverUserId: APPROVER,
+      compensationId: compensation.id,
+      approve: true,
+    }).catch(() => undefined);
+    expect(
+      await db.selectFrom('account_credits').select('id').where('retailer_id', '=', id).execute(),
+    ).toHaveLength(1);
+    expect(
+      await db
+        .selectFrom('accounting_events')
+        .select('id')
+        .where('kind', '=', 'credit_issued')
+        .where('source_id', '=', compensation.id)
+        .execute(),
+    ).toHaveLength(1);
   });
 
   it('protects a hosted checkout that returns without confirmation, and refunds a duplicate capture to its original method', async () => {

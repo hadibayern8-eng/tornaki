@@ -137,7 +137,7 @@ export const retailEn = {
   'landing.faq.title': 'Questions',
   'landing.faq.q1': 'When does billing start?',
   'landing.faq.a1':
-    'Your first paid term starts on the day your first shop is approved. Nothing is charged before that.',
+    'Payment is due once your first shop is approved, and your first paid term starts on the day that payment is confirmed. Nothing is charged before approval.',
   'landing.faq.q2': 'Which documents do you ask for?',
   'landing.faq.a2':
     'In Lebanon: your commercial registration or an accepted equivalent, proof that you may represent the business, the representative’s ID, your tax certificate where applicable, and for each shop a document linking you to it. The exact list is being validated with local legal advisers.',
@@ -204,9 +204,10 @@ export const retailEn = {
   'dash.checklist.business': 'Submit business documents',
   'dash.checklist.brand': 'Add a brand',
   'dash.checklist.shop': 'Add your first shop and submit its evidence',
-  'dash.checklist.approved': 'First shop approved: billing starts',
+  'dash.checklist.approved': 'First shop approved: payment is due',
   'dash.checklist.paid': 'Pay the first term to activate',
-  'dash.checklist.note': 'Billing starts on the day your first shop is approved.',
+  'dash.checklist.note':
+    'Your first term starts on the day your payment is confirmed, not on the approval date.',
   'dash.legalPending': 'Document requirements are provisional and subject to local legal validation.',
   // Verification
   'ver.status.draft': 'Not submitted',
@@ -267,7 +268,8 @@ export const retailEn = {
   // Subscription
   'sub.title': 'Subscription',
   'sub.choose': 'Choose a plan',
-  'sub.chooseText': 'Nothing is charged now. Your first term starts when your first shop is approved.',
+  'sub.chooseText':
+    'Nothing is charged now. Payment is due when your first shop is approved, and your first term starts on the day it is confirmed.',
   'sub.renewal.automatic': 'Charge me automatically',
   'sub.renewal.manual': 'Remind me to pay',
   'sub.renewal.unavailable': 'Automatic renewal is not offered yet.',
@@ -299,6 +301,17 @@ export const retailEn = {
   'sub.slot.status.rejected_refunded': 'Rejected and refunded',
   'sub.remove': 'Remove at next renewal',
   'sub.keepShop': 'Keep this shop',
+  'sub.slot.removalOn': 'Leaves on {date}',
+  'sub.extend.removalNote':
+    'A shop is scheduled to leave on {date}. Choose whether to keep it before extending the term.',
+  'sub.extend.keep': 'Keep the shop and extend',
+  'sub.extend.confirm': 'Confirm removal and extend the other shops',
+  'sub.quote.extensionStart': 'Extension starts',
+  'sub.quote.coveredShops': 'Additional shops included',
+  'sub.quote.removalKept': 'The scheduled removal will be cancelled',
+  'sub.quote.removalConfirmed': 'Leaves on {date}: not included',
+  'sub.refund.suggested': 'Refund being reviewed',
+  'dash.banner.retriesExhausted': 'No automatic retry is left. Use Pay now to restore benefits.',
   'sub.actions': 'Change your subscription',
   'sub.addShop': 'Add a shop',
   'sub.extend': 'Extend the term',
@@ -438,6 +451,11 @@ export const retailEn = {
   'error.invitation_not_found': 'This invitation is not valid.',
   'error.already_assigned': 'You already have a role at this shop.',
   'error.invalid_request': 'Check the highlighted information and try again.',
+  'error.removal_choice_required': 'A shop is scheduled to leave. Choose whether to keep it first.',
+  'error.proposal_required': 'A finance proposer must propose this before it can be approved.',
+  'error.amount_differs_from_formula': 'The amount must match the compensation formula.',
+  'admin.refund.suggested': 'Suggested by the system: a finance proposer must review it first',
+  'admin.refund.basis': 'Funding',
 } as const;
 
 export type RetailKey = keyof typeof retailEn;
@@ -567,7 +585,8 @@ export const retailAr: Record<RetailKey, string> = {
   'plan.platinum.f5': 'تقارير: العملاء الجدد والعروض المستخدمة لكل حملة',
   'landing.faq.title': 'أسئلة',
   'landing.faq.q1': 'متى تبدأ الفوترة؟',
-  'landing.faq.a1': 'تبدأ مدتك المدفوعة الأولى يوم الموافقة على متجرك الأول. لا يُحتسب أي مبلغ قبل ذلك.',
+  'landing.faq.a1':
+    'يصبح الدفع مستحقًا بعد الموافقة على متجرك الأول، وتبدأ مدتك المدفوعة الأولى يوم تأكيد الدفع. لا يُحتسب أي مبلغ قبل الموافقة.',
   'landing.faq.q2': 'ما المستندات التي تطلبونها؟',
   'landing.faq.a2':
     'في لبنان: السجل التجاري أو ما يعادله من المستندات المقبولة، وما يثبت صلاحيتك لتمثيل النشاط التجاري، وهوية الممثل المفوَّض، وشهادة التسجيل الضريبي حيث ينطبق ذلك، ولكل متجر مستند يربطك به. القائمة النهائية قيد التحقق مع مستشارين قانونيين محليين.',
@@ -630,9 +649,9 @@ export const retailAr: Record<RetailKey, string> = {
   'dash.checklist.business': 'أرسل مستندات النشاط التجاري',
   'dash.checklist.brand': 'أضف علامة تجارية',
   'dash.checklist.shop': 'أضف متجرك الأول وأرسل مستنداته',
-  'dash.checklist.approved': 'الموافقة على المتجر الأول: تبدأ الفوترة',
+  'dash.checklist.approved': 'الموافقة على المتجر الأول: الدفع مستحق',
   'dash.checklist.paid': 'ادفع المدة الأولى للتفعيل',
-  'dash.checklist.note': 'تبدأ الفوترة يوم الموافقة على متجرك الأول.',
+  'dash.checklist.note': 'تبدأ مدتك الأولى يوم تأكيد الدفع، لا يوم الموافقة.',
   'dash.legalPending': 'متطلبات المستندات مؤقتة وتخضع للتحقق القانوني المحلي.',
   'ver.status.draft': 'لم يُرسَل',
   'ver.status.pending_review': 'قيد المراجعة',
@@ -690,7 +709,8 @@ export const retailAr: Record<RetailKey, string> = {
   'shops.planNeeded': 'اختر باقة من صفحة الاشتراك قبل إضافة متجرك الأول.',
   'sub.title': 'الاشتراك',
   'sub.choose': 'اختر باقة',
-  'sub.chooseText': 'لا يُحتسب أي مبلغ الآن. تبدأ مدتك الأولى عند الموافقة على متجرك الأول.',
+  'sub.chooseText':
+    'لا يُحتسب أي مبلغ الآن. يصبح الدفع مستحقًا عند الموافقة على متجرك الأول، وتبدأ مدتك الأولى يوم تأكيده.',
   'sub.renewal.automatic': 'اخصم المبلغ تلقائيًا',
   'sub.renewal.manual': 'ذكّرني بالدفع',
   'sub.renewal.unavailable': 'التجديد التلقائي غير متاح بعد.',
@@ -722,6 +742,16 @@ export const retailAr: Record<RetailKey, string> = {
   'sub.slot.status.rejected_refunded': 'رُفض واستُردّت رسومه',
   'sub.remove': 'أزِله عند التجديد التالي',
   'sub.keepShop': 'احتفظ بهذا المتجر',
+  'sub.slot.removalOn': 'يُزال في {date}',
+  'sub.extend.removalNote': 'هناك متجر مجدول لإزالته في {date}. اختر هل تحتفظ به قبل تمديد المدة.',
+  'sub.extend.keep': 'احتفظ بالمتجر ومدّد',
+  'sub.extend.confirm': 'أكّد الإزالة ومدّد بقية المتاجر',
+  'sub.quote.extensionStart': 'يبدأ التمديد',
+  'sub.quote.coveredShops': 'المتاجر الإضافية المشمولة',
+  'sub.quote.removalKept': 'ستُلغى الإزالة المجدولة',
+  'sub.quote.removalConfirmed': 'يُزال في {date}: غير مشمول',
+  'sub.refund.suggested': 'الاسترداد قيد المراجعة',
+  'dash.banner.retriesExhausted': 'لم تبقَ محاولة تلقائية. استخدم «ادفع الآن» لاستعادة المزايا.',
   'sub.actions': 'غيّر اشتراكك',
   'sub.addShop': 'أضف متجرًا',
   'sub.extend': 'مدّد المدة',
@@ -858,4 +888,9 @@ export const retailAr: Record<RetailKey, string> = {
   'error.invitation_not_found': 'هذه الدعوة غير صالحة.',
   'error.already_assigned': 'لديك دور في هذا المتجر بالفعل.',
   'error.invalid_request': 'تحقّق من المعلومات وأعد المحاولة.',
+  'error.removal_choice_required': 'هناك متجر مجدول لإزالته. اختر أولًا هل تحتفظ به.',
+  'error.proposal_required': 'يجب أن يقترح مسؤول مالي هذا قبل الموافقة عليه.',
+  'error.amount_differs_from_formula': 'يجب أن يطابق المبلغ معادلة التعويض.',
+  'admin.refund.suggested': 'اقتراح من النظام: يجب أن يراجعه مسؤول مالي أولًا',
+  'admin.refund.basis': 'مصدر التمويل',
 };

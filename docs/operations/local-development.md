@@ -185,10 +185,12 @@ With `pnpm local:up` running, start the web app: `pnpm --filter @tornaki/web dev
    - Upload three PDFs to the business case and submit it.
    - Add a brand and submit its case.
    - Add a shop, upload its link document and submit it.
-4. In another browser profile, open `http://localhost:3001/ar/admin/` and sign in as **Synthetic Reviewer**. Open, claim and approve each case. The first approval of the shop, brand and business together starts the first term.
-5. Back as the owner, choose **Pay** under Subscription. On the synthetic hosted page, choose **Pay (synthetic)**. The return page asks the API to confirm with the provider, and the subscription becomes Active. The worker also processes the callback, posts the accounting event to the `accounting` volume and emails the notice to the `mailbox` volume.
+4. In another browser profile, open `http://localhost:3001/ar/admin/` and sign in as **Synthetic Reviewer**. Open, claim and approve each case. Once the shop, brand and business are all approved, the initial invoice is due; no term has started yet (revision R5).
+5. Back as the owner, choose **Pay** under Subscription. On the synthetic hosted page, choose **Pay (synthetic)**. The return page asks the API to confirm with the provider, and the subscription becomes Active. The first term starts at the confirmed payment time. The worker also processes the callback, posts the accounting event to the `accounting` volume and emails the notice to the `mailbox` volume.
 
 Synthetic gateway state lives in the `gateway` volume, and evidence in the `evidence` volume. `pnpm local:reset` clears everything.
+
+An existing local database at `0004_retail_billing` upgrades to `0005_billing_corrections` with `pnpm db:migrate` (or on the next `pnpm local:up`); the API refuses readiness until it has. Tests script the fake gateway with `queueCharges` (`succeed`, `decline`, `timeout_before`, `timeout_after`, `throw_after`), `queueCheckouts` (`create`, `reject`, `unavailable`, `timeout_after_create`, `throw`), `queueLookups` and `queueRefunds`.
 
 ## Health endpoints
 

@@ -1,24 +1,16 @@
-import { sql } from 'kysely';
 import {
   CURRENT_CATALOG,
   addMonths,
-  addonProration,
-  invoiceTotals,
   isDowngrade,
-  isUpgrade,
-  purchaseBlockedReason,
   termPrices,
-  unusedCredits,
   type PlanCode,
   type TermMonths,
 } from '@tornaki/domain';
 import {
-  BillingError,
   audit,
   bumpVersion,
   conflict,
   hasOpenAttempt,
-  hasUncertainAttempt,
   lockSubscription,
   marketFor,
   notFound,
@@ -37,7 +29,8 @@ export type Guard = (trx: Trx) => Promise<void>;
 
 /**
  * Choose plan, term and renewal mode before the first shop is approved (business flow, Choose a
- * plan). Nothing is charged: the first term starts at the first shop approval. Creates the
+ * plan). Nothing is charged yet: the first term starts when the initial payment is confirmed
+ * (revision R5). Creates the
  * subscription and its included shop slot on first use.
  */
 export async function selectPlan(
@@ -114,9 +107,10 @@ export function automaticOffered(deps: BillingDeps): boolean {
 }
 
 /**
- * The first shop passed verification: the first paid term begins now (business flow: billing
- * begins on the approval date) and its invoice is due. Called inside the reviewer's decision
- * transaction, so approval and billing start commit together.
+ * The first shop passed verification: the initial invoice is now due. No term starts yet: the
+ * first term begins on the date the payment is confirmed (revision R5), when settlement moves
+ * the invoice's service period to the capture time. The dates here are a preview only. Called
+ * inside the reviewer's decision transaction, so approval and the invoice commit together.
  */
 export async function startFirstTerm(
   trx: Trx,
@@ -132,11 +126,11 @@ export async function startFirstTerm(
   const prices = termPrices(plan.code, term);
   await trx
     .updateTable('subscriptions')
-    .set({ status: 'awaiting_initial_payment', term_started_at: now, updated_at: now })
+    .set({ status: 'awaiting_initial_payment', updated_at: now })
     .where('id', '=', sub.id)
     .execute();
   const invoice = await createInvoice(trx, now, {
-    subscription: { ...sub, status: 'awaiting_initial_payment', term_started_at: now },
+    subscription: { ...sub, status: 'awaiting_initial_payment' },
     kind: 'initial',
     plan,
     termMonths: term,
@@ -147,426 +141,8 @@ export async function startFirstTerm(
     applyAccountCredit: true,
   });
   await bumpVersion(trx, sub.id, now);
-  await audit(trx, now, 'billing.first_term_started', retailerId, null, { invoiceId: invoice.id, term });
+  await audit(trx, now, 'billing.initial_invoice_due', retailerId, null, { invoiceId: invoice.id, term });
   return invoice.id;
-}
-
-export type QuoteKind = 'addon' | 'extension' | 'upgrade';
-
-export interface QuoteRequest {
-  actorUserId: string;
-  retailerId: string;
-  kind: QuoteKind;
-  /** Extension: 3 or 12. Upgrade: the fresh term (1, 3 or 12). */
-  term?: TermMonths;
-  plan?: PlanCode;
-  count?: number;
-  guard?: Guard;
-}
-
-export interface QuoteLine {
-  kind: 'base' | 'addon' | 'unused_credit';
-  slotId: string | null;
-  plan: PlanCode;
-  start: string;
-  end: string;
-  amountMinor: number;
-  sourceLineId: string | null;
-  /** For new add-on slots: their position in this purchase. */
-  newSlot?: number;
-}
-
-export interface QuotePayload {
-  kind: QuoteKind;
-  plan: PlanCode;
-  term: TermMonths | null;
-  count: number;
-  lines: QuoteLine[];
-  totals: ReturnType<typeof invoiceTotals>;
-  currentPaidThrough: string;
-  newPaidThrough: string;
-  renewalTotalMinor: number;
-}
-
-async function liveSlots(trx: Trx, subscriptionId: string) {
-  return trx
-    .selectFrom('subscription_slots')
-    .selectAll()
-    .where('subscription_id', '=', subscriptionId)
-    .where('status', 'in', ['active', 'removal_scheduled'])
-    .orderBy('created_at')
-    .execute();
-}
-
-/** Lines still prepaid (base and add-on lines of paid invoices not already credited). */
-async function prepaidLines(trx: Trx, subscriptionId: string) {
-  const { rows } = await sql<{
-    id: string;
-    kind: 'base' | 'addon';
-    slot_id: string | null;
-    service_start: Date;
-    service_end: Date;
-    amount_minor: number;
-  }>`
-    SELECT l.id, l.kind, l.slot_id, l.service_start, l.service_end, l.amount_minor
-    FROM invoice_lines l JOIN invoices i ON i.id = l.invoice_id
-    WHERE i.subscription_id = ${subscriptionId} AND i.status = 'paid' AND l.active
-      AND l.kind IN ('base', 'addon')
-      AND NOT EXISTS (SELECT 1 FROM invoice_lines c WHERE c.source_line_id = l.id AND c.active)
-      AND (l.slot_id IS NULL OR EXISTS (
-        SELECT 1 FROM subscription_slots s WHERE s.id = l.slot_id AND s.status IN ('active', 'removal_scheduled')))
-    ORDER BY l.service_start, l.id`.execute(trx);
-  return rows;
-}
-
-async function livePeriods(trx: Trx, subscriptionId: string) {
-  const rows = await trx
-    .selectFrom('covered_periods as p')
-    .innerJoin('plans as pl', 'pl.id', 'p.plan_id')
-    .select(['p.starts_at', 'p.ends_at', 'p.term_months', 'pl.code'])
-    .where('p.subscription_id', '=', subscriptionId)
-    .where('p.superseded_at', 'is', null)
-    .orderBy('p.starts_at')
-    .execute();
-  return rows.map((row) => ({
-    start: row.starts_at,
-    end: row.ends_at,
-    term: termOf(row.term_months),
-    plan: row.code,
-  }));
-}
-
-/** The next renewal bill across every shop that will still be subscribed then. */
-export async function renewalTotal(trx: Trx, sub: SubscriptionRow): Promise<number> {
-  const plan = await planById(trx, sub.scheduled_plan_id ?? sub.plan_id);
-  const slots = await liveSlots(trx, sub.id);
-  const addons = slots.filter((slot) => slot.kind === 'addon' && slot.status === 'active').length;
-  const prices = termPrices(plan.code, termOf(sub.term_months));
-  return prices.baseMinor + addons * prices.addonMinor;
-}
-
-function blocked(reason: string | null): void {
-  if (!reason) return;
-  const messages: Record<string, string> = {
-    payment_confirmation_pending: 'A payment is awaiting confirmation. Purchases wait until it resolves.',
-    subscription_frozen: 'Benefits are frozen. Pay the open renewal first.',
-    subscription_inactive: 'The subscription is not active yet.',
-  };
-  throw conflict(reason, messages[reason] ?? 'Not allowed now');
-}
-
-/**
- * Build a server-side quote (docs/product/billing.md, invariant 10). The quote binds to the
- * subscription version and expires; prices, credits and dates are never taken from the client.
- */
-export async function createQuote(deps: BillingDeps, input: QuoteRequest) {
-  const now = deps.clock.now();
-  return deps.db.transaction().execute(async (trx) => {
-    await input.guard?.(trx);
-    const sub = await requireSubscription(trx, input.retailerId);
-    blocked(purchaseBlockedReason(sub.status, input.kind, await hasUncertainAttempt(trx, input.retailerId)));
-    if (!sub.paid_through) throw conflict('subscription_inactive', 'The subscription is not active yet.');
-    const current = await planById(trx, sub.plan_id);
-    const lines: QuoteLine[] = [];
-    let plan: PlanCode = current.code;
-    let term: TermMonths | null = null;
-    let count = 1;
-    let newPaidThrough = sub.paid_through;
-    const slots = await liveSlots(trx, sub.id);
-
-    if (input.kind === 'addon') {
-      count = input.count ?? 1;
-      if (!Number.isInteger(count) || count < 1 || count > 50)
-        throw new BillingError('invalid_request', 400, 'Add 1 to 50 shops');
-      const periods = await livePeriods(trx, sub.id);
-      const prorated = addonProration(periods, now);
-      for (let index = 0; index < count; index += 1) {
-        for (const line of prorated) {
-          lines.push({
-            kind: 'addon',
-            slotId: null,
-            plan: current.code,
-            start: line.start.toISOString(),
-            end: line.end.toISOString(),
-            amountMinor: line.amountMinor,
-            sourceLineId: null,
-            newSlot: index,
-          });
-        }
-      }
-    } else if (input.kind === 'extension') {
-      if (input.term !== 3 && input.term !== 12)
-        throw new BillingError('invalid_request', 400, 'Extend by 3 or 12 months');
-      const pendingRemoval = slots.some((slot) => slot.status === 'removal_scheduled');
-      if (sub.cancel_at_period_end || sub.scheduled_plan_id || pendingRemoval) {
-        throw conflict(
-          'pending_change_must_be_resolved',
-          'Keep or confirm the scheduled change before extending the term',
-        );
-      }
-      term = input.term;
-      const start = sub.paid_through;
-      const end = addMonths(start, term);
-      const prices = termPrices(current.code, term);
-      lines.push({
-        kind: 'base',
-        slotId: null,
-        plan: current.code,
-        start: start.toISOString(),
-        end: end.toISOString(),
-        amountMinor: prices.baseMinor,
-        sourceLineId: null,
-      });
-      for (const slot of slots.filter((candidate) => candidate.kind === 'addon')) {
-        lines.push({
-          kind: 'addon',
-          slotId: slot.id,
-          plan: current.code,
-          start: start.toISOString(),
-          end: end.toISOString(),
-          amountMinor: prices.addonMinor,
-          sourceLineId: null,
-        });
-      }
-      newPaidThrough = end;
-    } else {
-      if (!input.plan || !input.term)
-        throw new BillingError('invalid_request', 400, 'Choose the higher plan and a term');
-      if (!isUpgrade(current.code, input.plan))
-        throw conflict('not_an_upgrade', 'Choose a higher plan, or schedule a downgrade');
-      plan = input.plan;
-      term = input.term;
-      const end = addMonths(now, term);
-      const prices = termPrices(plan, term);
-      lines.push({
-        kind: 'base',
-        slotId: null,
-        plan,
-        start: now.toISOString(),
-        end: end.toISOString(),
-        amountMinor: prices.baseMinor,
-        sourceLineId: null,
-      });
-      for (const slot of slots.filter((candidate) => candidate.kind === 'addon')) {
-        lines.push({
-          kind: 'addon',
-          slotId: slot.id,
-          plan,
-          start: now.toISOString(),
-          end: end.toISOString(),
-          amountMinor: prices.addonMinor,
-          sourceLineId: null,
-        });
-      }
-      const prepaid = await prepaidLines(trx, sub.id);
-      const credits = unusedCredits(
-        prepaid.map((line) => ({
-          id: line.id,
-          start: line.service_start,
-          end: line.service_end,
-          amountMinor: line.amount_minor,
-        })),
-        now,
-      );
-      for (const credit of credits) {
-        const source = prepaid.find((line) => line.id === credit.sourceLineId);
-        lines.push({
-          kind: 'unused_credit',
-          slotId: source?.slot_id ?? null,
-          plan: current.code,
-          start: credit.start.toISOString(),
-          end: credit.end.toISOString(),
-          amountMinor: credit.amountMinor,
-          sourceLineId: credit.sourceLineId,
-        });
-      }
-      newPaidThrough = end;
-    }
-
-    const charges = lines
-      .filter((line) => line.kind !== 'unused_credit')
-      .reduce((sum, line) => sum + line.amountMinor, 0);
-    const unused = lines
-      .filter((line) => line.kind === 'unused_credit')
-      .reduce((sum, line) => sum + line.amountMinor, 0);
-    const market = await marketFor(trx, input.retailerId);
-    const available = await trx
-      .selectFrom('account_credits')
-      .select((eb) => eb.fn.coalesce(eb.fn.sum<number>('remaining_minor'), sql<number>`0`).as('total'))
-      .where('retailer_id', '=', input.retailerId)
-      .executeTakeFirstOrThrow();
-    const totals = invoiceTotals({
-      chargesMinor: charges,
-      unusedCreditMinor: unused,
-      accountCreditAvailableMinor: Number(available.total),
-      taxRateBps: market?.tax_rate_bps ?? 0,
-    });
-    const futureSub = {
-      ...sub,
-      plan_id: (await planByCode(trx, plan, CURRENT_CATALOG.version)).id,
-      term_months: term ?? sub.term_months,
-    };
-    const addonsAfter =
-      slots.filter((slot) => slot.kind === 'addon' && slot.status === 'active').length +
-      (input.kind === 'addon' ? count : 0);
-    const renewal = termPrices(plan, termOf(futureSub.term_months));
-    const payload: QuotePayload = {
-      kind: input.kind,
-      plan,
-      term,
-      count,
-      lines,
-      totals,
-      currentPaidThrough: sub.paid_through.toISOString(),
-      newPaidThrough: newPaidThrough.toISOString(),
-      renewalTotalMinor: renewal.baseMinor + addonsAfter * renewal.addonMinor,
-    };
-    const quote = await trx
-      .insertInto('quotes')
-      .values({
-        retailer_id: input.retailerId,
-        subscription_id: sub.id,
-        kind: input.kind,
-        status: 'open',
-        payload: JSON.stringify(payload),
-        total_minor: totals.totalMinor,
-        currency: current.currency,
-        catalog_version: CURRENT_CATALOG.version,
-        subscription_version: sub.version,
-        created_by: input.actorUserId,
-        created_at: now,
-        expires_at: new Date(now.getTime() + deps.settings.quoteTtlMs),
-      })
-      .returning(['id', 'expires_at'])
-      .executeTakeFirstOrThrow();
-    return { quoteId: quote.id, expiresAt: quote.expires_at, currency: current.currency, ...payload };
-  });
-}
-
-/**
- * Commit a quote: create its invoice (and pending add-on slots). Payment is then started with
- * payInvoice; the change itself applies only on confirmed settlement. Refused when the quote has
- * expired or the subscription changed since it was computed.
- */
-export async function commitQuote(
-  deps: BillingDeps,
-  input: { actorUserId: string; retailerId: string; quoteId: string; guard?: Guard },
-): Promise<{ invoiceId: string }> {
-  const now = deps.clock.now();
-  return deps.db.transaction().execute(async (trx) => {
-    await input.guard?.(trx);
-    const sub = await requireSubscription(trx, input.retailerId);
-    const quote = await trx
-      .selectFrom('quotes')
-      .selectAll()
-      .where('id', '=', input.quoteId)
-      .where('retailer_id', '=', input.retailerId)
-      .forUpdate()
-      .executeTakeFirst();
-    if (!quote) throw notFound('quote_not_found', 'No such quote');
-    if (quote.status === 'committed') {
-      const existing = await trx
-        .selectFrom('invoices')
-        .select('id')
-        .where('quote_id', '=', quote.id)
-        .executeTakeFirstOrThrow();
-      return { invoiceId: existing.id };
-    }
-    if (quote.status === 'expired' || quote.expires_at.getTime() <= now.getTime()) {
-      await trx
-        .updateTable('quotes')
-        .set({ status: 'expired' })
-        .where('id', '=', quote.id)
-        .where('status', '=', 'open')
-        .execute();
-      throw conflict('quote_expired', 'This quote has expired. Request a new one.');
-    }
-    if (quote.subscription_version !== sub.version) {
-      throw conflict('quote_stale', 'The subscription changed since this quote. Request a new one.');
-    }
-    blocked(purchaseBlockedReason(sub.status, quote.kind, await hasUncertainAttempt(trx, input.retailerId)));
-    const payload = quote.payload as QuotePayload;
-
-    // At most one open change invoice: replace an unpaid one that has no payment in flight.
-    const openChange = await trx
-      .selectFrom('invoices')
-      .select('id')
-      .where('subscription_id', '=', sub.id)
-      .where('status', '=', 'open')
-      .where('kind', 'in', ['addon', 'extension', 'upgrade'])
-      .executeTakeFirst();
-    if (openChange) {
-      const inFlight = await trx
-        .selectFrom('payment_attempts')
-        .select('id')
-        .where('invoice_id', '=', openChange.id)
-        .where('status', 'in', ['created', 'pending', 'uncertain'])
-        .executeTakeFirst();
-      if (inFlight)
-        throw conflict('payment_confirmation_pending', 'A payment for another change is still in progress.');
-      await voidInvoice(trx, now, openChange.id, 'replaced');
-    }
-
-    const plan = await planByCode(trx, payload.plan, quote.catalog_version);
-    const newSlots: string[] = [];
-    for (let index = 0; index < (quote.kind === 'addon' ? payload.count : 0); index += 1) {
-      const slot = await trx
-        .insertInto('subscription_slots')
-        .values({
-          retailer_id: input.retailerId,
-          subscription_id: sub.id,
-          kind: 'addon',
-          status: 'pending_payment',
-          created_at: now,
-        })
-        .returning('id')
-        .executeTakeFirstOrThrow();
-      newSlots.push(slot.id);
-    }
-    const lines: NewLine[] = payload.lines.map((line) => ({
-      kind: line.kind,
-      slotId: line.newSlot !== undefined ? (newSlots[line.newSlot] ?? null) : line.slotId,
-      planId: line.kind === 'unused_credit' ? sub.plan_id : plan.id,
-      start: new Date(line.start),
-      end: new Date(line.end),
-      amountMinor: line.amountMinor,
-      sourceLineId: line.sourceLineId,
-    }));
-    let invoice;
-    try {
-      invoice = await createInvoice(trx, now, {
-        subscription: sub,
-        kind: quote.kind,
-        plan,
-        termMonths: payload.term,
-        lines,
-        quoteId: quote.id,
-        baseSubscriptionVersion: sub.version,
-        serviceStart: new Date(lines[0]?.start ?? now),
-        serviceEnd: new Date(payload.newPaidThrough),
-        dueAt: now,
-        applyAccountCredit: true,
-      });
-    } catch (error) {
-      if ((error as { code?: string; constraint?: string }).constraint === 'invoice_lines_credit_once_key') {
-        throw conflict('quote_stale', 'Credit for these lines was already used. Request a new quote.');
-      }
-      throw error;
-    }
-    if (invoice.total_minor !== quote.total_minor)
-      throw conflict('quote_stale', 'Prices changed. Request a new quote.');
-    await trx
-      .updateTable('quotes')
-      .set({ status: 'committed', committed_at: now })
-      .where('id', '=', quote.id)
-      .execute();
-    await audit(trx, now, 'billing.quote_committed', input.retailerId, input.actorUserId, {
-      quoteId: quote.id,
-      invoiceId: invoice.id,
-      kind: quote.kind,
-    });
-    return { invoiceId: invoice.id };
-  });
 }
 
 async function ownerChange(
@@ -587,6 +163,8 @@ async function ownerChange(
       throw conflict('subscription_inactive', 'The subscription is not active.');
     }
     const details = await change(trx, sub, now);
+    // Every scheduled change makes earlier quotes stale (R9: no quote may silently undo it).
+    await bumpVersion(trx, sub.id, now);
     await refreshOpenRenewalInvoice(trx, deps, sub.retailer_id);
     await audit(trx, now, action, input.retailerId, input.actorUserId, details);
   });
@@ -681,12 +259,15 @@ export async function scheduleSlotRemoval(
       const from = input.keep ? 'removal_scheduled' : 'active';
       if (slot.status !== from)
         throw conflict('slot_state_changed', 'This shop is not in a state that allows this change');
+      // The removal date is fixed when it is scheduled: the current renewal date (R9). A later
+      // extension never moves it, so a confirmed removal is never charged beyond it.
+      const removalAt = input.keep ? null : sub.paid_through;
       await trx
         .updateTable('subscription_slots')
-        .set({ status: input.keep ? 'active' : 'removal_scheduled' })
+        .set({ status: input.keep ? 'active' : 'removal_scheduled', removal_effective_at: removalAt })
         .where('id', '=', slot.id)
         .execute();
-      return { slotId: slot.id };
+      return { slotId: slot.id, removalEffectiveAt: removalAt?.toISOString() ?? null };
     },
   );
 }
@@ -724,6 +305,24 @@ export async function setRenewalMode(
   });
 }
 
+export async function liveSlots(trx: Trx, subscriptionId: string) {
+  return trx
+    .selectFrom('subscription_slots')
+    .selectAll()
+    .where('subscription_id', '=', subscriptionId)
+    .where('status', 'in', ['active', 'removal_scheduled'])
+    .orderBy('created_at')
+    .execute();
+}
+
+/** The next renewal bill across every shop that will still be subscribed then. */
+export async function renewalTotal(trx: Trx, sub: SubscriptionRow): Promise<number> {
+  const plan = await planById(trx, sub.scheduled_plan_id ?? sub.plan_id);
+  const slots = await liveSlots(trx, sub.id);
+  const addons = slots.filter((slot) => slot.kind === 'addon' && slot.status === 'active').length;
+  const prices = termPrices(plan.code, termOf(sub.term_months));
+  return prices.baseMinor + addons * prices.addonMinor;
+}
 /**
  * Keep an open manual renewal invoice in step with scheduled changes: void and reissue it when
  * nothing is being paid against it; a cancellation simply voids it.

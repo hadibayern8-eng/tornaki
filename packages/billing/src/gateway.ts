@@ -14,10 +14,28 @@ export type ChargeOutcome =
       status: 'succeeded';
       providerReference: string;
       capturedAt: Date;
+      /** What the provider says it captured; checked against the attempt before settling. */
+      amountMinor: number;
+      currency: string;
       methodToken?: string;
       methodLabel?: string;
     }
   | { status: 'declined'; providerReference: string | null; code: string }
+  | { status: 'uncertain'; providerReference: string | null };
+
+/**
+ * Hosted-checkout creation (review finding 5). Only `rejected` and `unavailable` are definitive:
+ * - created: the provider made the session.
+ * - rejected: the provider refused this request; no session exists.
+ * - unavailable: nothing was sent (no provider configured, circuit open, connection refused
+ *   before the request left). No provider operation can have started.
+ * - uncertain: no answer, an unexpected answer or an error after sending; the session may exist.
+ *   A thrown error is treated the same way by callers.
+ */
+export type CheckoutOutcome =
+  | { status: 'created'; providerReference: string; redirectUrl: string }
+  | { status: 'rejected'; code: string }
+  | { status: 'unavailable' }
   | { status: 'uncertain'; providerReference: string | null };
 
 export type LookupResult =
@@ -69,9 +87,7 @@ export interface PaymentGateway {
     currency: string;
     storeMethod: boolean;
     returnUrl: string;
-  }): Promise<
-    { status: 'created'; providerReference: string; redirectUrl: string } | { status: 'unavailable' }
-  >;
+  }): Promise<CheckoutOutcome>;
   chargeStoredMethod(input: {
     attemptId: string;
     invoiceReference: string;
@@ -95,6 +111,7 @@ export class DisabledPaymentGateway implements PaymentGateway {
   readonly provider = 'disabled';
   readonly mode = 'disabled' as const;
   readonly supportsStoredMethodRenewal = false;
+  /** Nothing is ever sent: definitively not initiated. */
   async createHostedCheckout(): Promise<{ status: 'unavailable' }> {
     return { status: 'unavailable' };
   }

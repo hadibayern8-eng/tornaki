@@ -6,6 +6,13 @@ Recommended tooling: TypeScript unit runner, real PostgreSQL integration tests, 
 
 Phase 02 runs BILL-01 to BILL-04 in `packages/billing/test/engine.int.test.ts` (real PostgreSQL, fake clock, fake gateway). It covers the revision R3 boundaries (lookups up to 24 h, escalation at 24 h, freeze at 72 h, original-date term, compensation with dual approval) in the same file. Its API-level acceptance is in `apps/api/test/retail.int.test.ts`, and its English and Arabic web journeys in `apps/web/e2e/landing.spec.ts` and `retail.spec.ts`. Results: [status](../delivery/status.md#phase-02-evidence).
 
+The phase 02 review corrections (revisions R5 to R9, findings 3 to 5; [0013](../decisions/0013-billing-corrections.md)) add:
+
+- `packages/domain/test/corrections.test.ts`: the R6 compensation formula (the $60, 30-day, 2-day example gives $4; month lengths; partial days; time outside coverage; overlap detection), R7 funding (all cash, all credit, mixed, several shops, after an upgrade, exact conservation), every R8 retry decision, effective-entitlement boundaries and R5 dates.
+- `packages/billing/test/corrections.int.test.ts` (PostgreSQL): R5 delayed payment, late confirmation, duplicate callbacks, month end and annual terms; R8 with three concurrent workers and a restarted worker, an uncertain retry, and manual payment; R9 keep, confirm, stale quotes and concurrent commits; a stale stored status after coverage and after 72 hours without the worker; gateway rejection, not-initiated, timeout after create, exceptions, and crash recovery under a lease across workers; R7 refunds by source with concurrent rejections, failed and uncertain refunds and duplicate callbacks; dual control with missing proposers, self-approval, revoked roles, concurrent approvals and database checks.
+- `packages/db/test/retail-schema.int.test.ts`: migration 0005 over a populated 0004 database (backfill, balances, rerun, previous-release writes).
+- BILL-02 now checks that the rejected shop's value returns to each original payment, and BILL-04 that both thresholds passing during uncertainty leave one overdue retry and then Pay now.
+
 Phase ownership of the scenarios added by the technical pattern review: QR-04 and DB-01 in phase 04 (DB-01 index checks extend to each phase's migrations), BILL-04 in phase 02, PRV-01 in phases 01 and 04, OPS-02 locally in phase 07 and again on each stage's infrastructure before that stage goes live. Real-provider behavior stays pending until observed in a sandbox or live check.
 
 | ID | Test through normal entry points | Pass condition |

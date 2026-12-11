@@ -289,6 +289,8 @@ export const quoteRequest = z.object({
   term: termMonths.optional(),
   plan: planCode.optional(),
   count: z.number().int().min(1).max(50).optional(),
+  /** Extension with a scheduled shop removal (R9): keep the shops, or confirm the removal. */
+  keepScheduledRemovals: z.boolean().optional(),
 });
 
 export const commitChangeRequest = z.object({ quoteId: z.uuid() });
@@ -326,10 +328,13 @@ export const proposeBankTransferRequest = z.object({
   valueDate: z.iso.date(),
 });
 
+/** The amount is fixed by the R6 formula; if sent, it must equal it. */
 export const proposeCompensationRequest = z.object({
-  amountMinor: z.number().int().min(0),
+  amountMinor: z.number().int().min(0).optional(),
   note: text(1000),
 });
+
+export const proposeRefundRequest = z.object({ note: text(1000).optional() });
 
 export const grantPlatformRoleRequest = z.object({
   userId: z.uuid(),

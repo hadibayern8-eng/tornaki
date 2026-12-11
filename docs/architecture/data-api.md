@@ -55,7 +55,18 @@ Migration `0004_retail_billing` (phase 02) adds, additively. New columns on exis
 - **Notifications and idempotency.** `retailer_notices`, `notification_deliveries`, and `idempotency_records`.
 - **Outbox.** `outbox` gains `next_attempt_at`, `last_error` and `dead_at`.
 
-Every reference to a tenant-owned row is a composite `(retailer_id, …)` foreign key. Readiness now requires `0004_retail_billing`.
+Every reference to a tenant-owned row is a composite `(retailer_id, …)` foreign key.
+
+Migration `0005_billing_corrections` (phase 02 review corrections; [billing](../product/billing.md), [0013](../decisions/0013-billing-corrections.md)) is forward-only and leaves 0001 to 0004 untouched:
+
+- **`invoice_line_funding`.** How each charge line of a settled invoice was funded: root kind (cash or account credit), the attempt or credit, the line an upgrade credit came through (`via_line_id`) and a positive amount. Composite tenant keys; one row per line, root and path. Rows for invoices settled before 0005 are computed the first time a refund needs them.
+- **`refunds`.** `approval_basis` (`automatic_rule` or `dual_control`), `proposed_at`, `root_kind`, `credit_id`, and the `suggested` status. `refunds_named_dual_control_check` refuses a dual-control refund past `suggested` without a named proposer, or approved without a different approver.
+- **`entitlement_compensations`.** `net_charge_minor`, `service_start`, `service_end`, `proposed_at` and the `suggested` status, with a named dual-control check. `reconciliation_cases` gains the same check for manual resolutions.
+- **`renewal_retries`.** `threshold_at`, `decision_reason`, `decided_at`, and the `skipped` and `exhausted` statuses (revision R8).
+- **`subscriptions`.** The term-start check now allows `awaiting_initial_payment` without a term (revision R5).
+- **`subscription_slots.removal_effective_at`** (revision R9) and **`payment_attempts.lease_until`** (one process per attempt).
+
+Backfill, in the same transaction: a `pending_approval` refund without a proposer becomes `suggested` (a system calculation was never a proposal); refunds with a proposer become `dual_control`, the rest `automatic_rule`; open compensations become `suggested`; `threshold_at` = `due_at`; a scheduled removal gets the current paid-through date. No amount, balance or row count changes. The new checks only bind rows whose new columns are set, so the phase 02 release (`b49efe2`) can still write during a rollback window; see [status](../delivery/status.md) for its limits. Readiness now requires `0005_billing_corrections`.
 
 Programs and the ledger arrive with their phases. Scope relationships with composite tenant keys wherever a record references another tenant-owned entity.
 
@@ -120,9 +131,9 @@ Phase 02, implemented. Request schemas are in `packages/contracts`. Owner writes
 | `POST /v1/retailers/{id}/cases/{caseId}/evidence` | Owner, MFA; 60 per hour; 8 MB body | Errors: `evidence_type_mismatch`, `evidence_type_unsupported`, `evidence_invalid` (422); `evidence_too_large` (413); `case_locked`, `requirement_unknown`. Returns the scan status. |
 | `POST /v1/retailers/{id}/cases/{caseId}/submit`, `/reopen` | Owner, MFA | Errors: `evidence_missing`, `shop_location_missing` (422); `case_not_reopenable` |
 | `POST /v1/retailers/{id}/programs/{programId}/publish` | Owner, MFA | `subscription_frozen` or `subscription_inactive` (409); otherwise `program_not_found` until phase 03 |
-| `GET /v1/retailers/{id}/subscription` | Owner (no MFA) | Plan, term, shops, paid-through, renewal, banners, invoices, payments, refunds, credit, comparison |
-| `POST …/subscription/plan`, `/quotes`, `/downgrade`, `/keep-plan`, `/cancel`, `/keep`, `/renewal-mode`, `/slots/{slotId}/{remove,keep}` | Owner, MFA | Errors: `quote_expired`, `quote_stale`, `payment_confirmation_pending`, `subscription_frozen`, `pending_change_must_be_resolved`, `automatic_renewal_unavailable`, `payment_method_required`, `not_an_upgrade` |
-| `POST …/subscription/changes` `{quoteId}`; `POST …/invoices/{invoiceId}/pay` | Owner, MFA; `Idempotency-Key` required | Commit and start hosted checkout. A replay returns the recorded response; the same key with another body gives `idempotency_key_reused` |
+| `GET /v1/retailers/{id}/subscription` | Owner (no MFA) | Plan, term, shops (with `removalEffectiveAt`), paid-through, `effectiveState` and `benefitsUntil`, entitlements, renewal, banners (`paymentPendingConfirmation`, `frozen`, `payNowOnly`), invoices, payments, refunds, credit, comparison |
+| `POST …/subscription/plan`, `/quotes`, `/downgrade`, `/keep-plan`, `/cancel`, `/keep`, `/renewal-mode`, `/slots/{slotId}/{remove,keep}` | Owner, MFA | Errors: `quote_expired`, `quote_stale`, `payment_confirmation_pending`, `subscription_frozen`, `pending_change_must_be_resolved`, `automatic_renewal_unavailable`, `payment_method_required`, `not_an_upgrade`. An extension quote while a shop removal is scheduled needs `keepScheduledRemovals`; without it: `removal_choice_required` (409) with `details: {scheduledRemovals, extensionStart}`. Extension quotes return `extensionStart`, `coveredSlotIds`, `scheduledRemovals` and `removalChoice` (revision R9). |
+| `POST …/subscription/changes` `{quoteId}`; `POST …/invoices/{invoiceId}/pay` | Owner, MFA; `Idempotency-Key` required | Commit and start hosted checkout. A replay returns the recorded response; the same key with another body gives `idempotency_key_reused`. The provider rejecting or never receiving the request gives `payment_unavailable` (503) and the owner may retry; an ambiguous answer gives `payment_confirmation_pending` (409) and nothing new may start until it is resolved. |
 | `POST …/invoices/{invoiceId}/checkout-return` | Owner | The browser returned: the attempt becomes uncertain and the provider is looked up. Nothing is activated by the redirect. |
 | `POST /v1/webhooks/{provider}` | Public, signature over the raw body | 200 `{received, duplicate}`; 400 for an invalid signature. Stored only; the worker applies it. |
 | `GET`, `POST /v1/fake-gateway/checkout/{reference}[/complete]` | Public, fake gateway only (404 otherwise) | Synthetic hosted page |
@@ -130,10 +141,10 @@ Phase 02, implemented. Request schemas are in `packages/contracts`. Owner writes
 | `POST /v1/shops/{shopId}/assignments/{id}/revoke` `{reason}` | Same-shop manager, or owner with MFA (revision R4) | Cashiers only: `revocation_not_permitted` (403); `assignment_not_found` (404) |
 | `GET /v1/platform/me`; `/verification/cases[/{id}]`; `POST …/claim`, `/release`, `/decision`; `GET …/evidence/{evidenceId}` | Platform staff with the capability, MFA | `conflict_of_interest`, `case_assigned`, `case_not_assigned`, `reason_required`. Evidence is an attachment for the assigned reviewer only. |
 | `GET /v1/platform/moderation/shops`; `POST …/{shopId}/decision` | Moderator, MFA | |
-| `GET /v1/platform/finance`; `POST …/cases/{id}/{propose,approve}`, `…/refunds/{id}/approve`, `…/adjustments`, `…/bank-transfers[/{id}/approve]`, `…/compensations/{id}/{propose,approve}` | Finance roles, MFA | `self_approval_forbidden`, `bank_transfer_term_unsupported`, `amount_mismatch` |
+| `GET /v1/platform/finance`; `POST …/cases/{id}/{propose,approve}`, `…/refunds/{id}/{propose,approve}`, `…/adjustments`, `…/bank-transfers[/{id}/approve]`, `…/compensations/{id}/{propose,approve}` | Finance operator proposes, a different finance approver approves; MFA; roles rechecked inside the transaction | `proposal_required` (a system suggestion must be proposed by a named operator first), `self_approval_forbidden`, `amount_differs_from_formula` (compensation amounts are fixed by revision R6), `bank_transfer_term_unsupported`, `amount_mismatch` |
 | `GET`, `POST /v1/platform/staff`; `POST …/staff/{id}/revoke` | Platform administrator, MFA | `self_grant_forbidden`, `dual_control_conflict`, `role_already_granted` |
 
-`staff-context` and `shift` responses gain `operationalStatus` (active, payment pending, frozen or inactive), as revision R3 asks for cashiers.
+`staff-context` and `shift` responses gain `operationalStatus` (active, payment pending, frozen or inactive), as revision R3 asks for cashiers. It comes from the time-aware effective entitlement, never from the stored status alone.
 
 Generate OpenAPI and a typed client. Include sanitized examples for success, expired token, quota reached, verification required, duplicate retry, denied scope and conflict. Keep raw tokens out of URLs used for telemetry; redact claim links at every logging boundary.
 

@@ -47,6 +47,8 @@ test('owner onboarding, Arabic review and confirmed payment', async ({ browser }
 
   // Plan first: nothing is charged before the first approval.
   await expect(owner.getByText('Nothing is charged now.')).toBeVisible();
+  // Revision R5: the first term starts on the day the payment is confirmed, not at approval.
+  await expect(owner.getByText('your first term starts on the day it is confirmed')).toBeVisible();
   await owner.locator('#choice-plan').selectOption('basic');
   await owner.locator('#choice-term').selectOption('12');
   await withMfa(owner, () => owner.getByRole('button', { name: 'Save' }).click());
@@ -108,4 +110,26 @@ test('owner onboarding, Arabic review and confirmed payment', async ({ browser }
   await owner.waitForURL('**/en/dashboard/subscription/**returned=1**');
   await expect(owner.getByText('Active', { exact: true }).first()).toBeVisible();
   await expect(owner.getByText('Paid', { exact: true }).first()).toBeVisible();
+
+  // Revision R9: an additional shop scheduled to leave makes the owner choose before extending.
+  await withMfa(owner, () => owner.getByRole('button', { name: 'Add a shop' }).click());
+  await owner.getByRole('button', { name: /^Pay / }).click();
+  await owner.waitForURL('**/v1/fake-gateway/checkout/**');
+  await owner.getByRole('button', { name: 'Pay (synthetic)' }).click();
+  await owner.waitForURL('**/en/dashboard/subscription/**returned=1**');
+  await owner.getByRole('button', { name: 'Remove at next renewal' }).click();
+  await expect(owner.getByText(/^Leaves on /)).toBeVisible();
+  await expect(owner.getByText(/A shop is scheduled to leave on/)).toBeVisible();
+  await owner.getByRole('button', { name: 'Confirm removal and extend the other shops' }).click();
+  const quote = owner.getByRole('region', { name: 'Quote' });
+  await expect(quote.getByText('Extension starts')).toBeVisible();
+  await expect(quote.getByText(/: not included$/)).toBeVisible();
+
+  // The same choice in Arabic, right to left.
+  await owner.goto('/ar/dashboard/subscription/');
+  await expect(owner.locator('html')).toHaveAttribute('dir', 'rtl');
+  await expect(owner.getByText(/هناك متجر مجدول لإزالته في/)).toBeVisible();
+  await expect(owner.getByRole('button', { name: 'أكّد الإزالة ومدّد بقية المتاجر' })).toBeVisible();
+  await expect(owner.getByRole('button', { name: 'احتفظ بالمتجر ومدّد' })).toBeVisible();
+  await owner.screenshot({ path: info.outputPath('r9-extension-choice-ar.png'), fullPage: true });
 });
