@@ -27,7 +27,7 @@ An approved requirement can still be unimplemented. Never mark anything verified
 | Phase | Brief | Implemented | Verified | Evidence |
 |---|---|---|---|---|
 | 00 | [Local foundation and CI](phases/00-foundation.md) | Yes, on `main` | Yes, December 10, 2026: locally and in CI (all five jobs green) | [Phase 00 evidence](#phase-00-evidence) |
-| 01 | [Identity, tenants and permissions](phases/01-identity.md) | Yes, on `main`, including the December 11 independent-review corrections | Yes, December 10, 2026, with fake providers: locally and in CI (all five jobs green). Review corrections: verified locally on December 11; CI result in [their section](#independent-technical-review-corrections--december-11-2026). Real Cognito, WhatsApp, MFA factor and devices: pending. | [Phase 01 evidence](#phase-01-evidence) |
+| 01 | [Identity, tenants and permissions](phases/01-identity.md) | Yes, on `main`, including the December 11 independent-review corrections | Yes, December 10, 2026, with fake providers: locally and in CI (all five jobs green). Review corrections: verified on December 11, locally and in CI ([run 48738835714](https://github.com/hadibayern8-eng/tornaki/actions/runs/48738835714), all five jobs green). Real Cognito, WhatsApp, MFA factor and devices: pending. | [Phase 01 evidence](#phase-01-evidence) |
 | 02 | [Retailer signup, verification and subscription](phases/02-retail.md) | Not started | — | — |
 | 03 | [Programs, entitlements and loyalty ledger](phases/03-programs.md) | Not started | — | — |
 | 04 | [Checkout, web claim and settlement](phases/04-checkout.md) | Not started | — | — |
@@ -145,7 +145,7 @@ An independent review of `4293215` (all five CI jobs green) raised the findings 
 - `pnpm lint` and `pnpm typecheck` passed.
 - gitleaks 8.30.1 found no leaks in the 36 changed files.
 
-**CI.** Pending at the time of writing; the run on the pushed commit is recorded in the [handover](handover.md).
+**CI.** GitHub Actions `CI` [run 48738835714](https://github.com/hadibayern8-eng/tornaki/actions/runs/48738835714) on `d383991`: all five jobs succeeded. Unit 165 passed; integration 112 passed; Playwright 18 passed; migration check passed in the integration and Compose jobs (3 migrations once, then none); Compose readiness `required 0003_auth_hardening`; audit 2 moderate, 0 high; gitleaks found no leaks in the full history. The commit recording this evidence is checked by its own CI run.
 
 **Not changed.**
 - Product rules and the approved cashier permissions.
