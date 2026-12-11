@@ -1,7 +1,7 @@
 # 0008 · Abuse rate limits for sign-in and verification sends
 
 - **Status:** Accepted for sign-in, verification sends, code attempts and MFA attempts. Claim and redemption limits remain open until phase 04.
-- **Date:** December 10, 2026
+- **Date:** December 10, 2026; MFA daily cap added December 11, 2026 (phase 01 independent review)
 - **Decider:** Technical lead (implementation phase 01), within the owner's phase 01 authorization
 - **Context:** The business flow requires rate limits on "sign-in, verification sends and claim attempts" (*Production reliability and security*), with WAF as the first layer and PostgreSQL-backed shared limits at Launch and Growth, moving to Valkey at Scale (answer 12 of the 17 review questions). [Rate limits](../architecture/overview.md#rate-limits) keeps abuse limits separate from marketing caps and campaign redemption limits. The values were left open in [0001](0001-technology-baseline.md#unresolved). Launch answer 4 sizes WhatsApp conservatively at 250 unique recipients a day and asks to "throttle resends and preserve headroom for login".
 
@@ -23,7 +23,7 @@ Fixed-window counters in `rate_limit_counters`, incremented with one atomic upse
 | Code check (`…/verify`) | Per challenge (on the row itself) | 5 attempts, then the challenge is locked |
 |  | Per number, across challenges | 15 per hour |
 |  | Per client address | 30 per 10 minutes |
-| MFA and backup-code check | Per user | 5 per 15 minutes |
+| MFA and backup-code check (`POST /v1/auth/mfa/verify` and `/v1/auth/mfa/recovery`, one shared budget) | Per user | 5 per 15 minutes, and 20 per day (daily cap added December 11, 2026) |
 
 **Client address.** `TRUST_PROXY_HOPS` sets how many proxies (CloudFront, the load balancer) are trusted for `X-Forwarded-For`. It is 0 when the API is reached directly. A wrong value would let clients choose their own address, so it is set per stage in the deployment configuration.
 
@@ -32,6 +32,7 @@ Fixed-window counters in `rate_limit_counters`, incremented with one atomic upse
 - The per-address limit stops one client cycling numbers.
 - 30 sign-in attempts per 10 minutes is far above a person's need, even on a shared shop network or mobile NAT.
 - Five attempts on a six-digit code gives a guessing chance of 5 in 1,000,000 per challenge. The per-number cap stops rotating challenges to get more guesses.
+- MFA (phase 01 independent review): 5 per 15 minutes alone allows 480 guesses a day, about 14,400 over a 30-day session, which is 1.4% of a six-digit space. The daily cap of 20 brings that to 600, or 0.06%. Verification and recovery share the budget, so switching endpoints buys nothing. Both routes need a signed-in session, so the per-user key is the right one; an address key would add nothing against an attacker who already holds a session. Backup codes are single-use in PostgreSQL ([0005](0005-identity-sessions-and-phone-verification.md), section 8).
 
 All values are pilot defaults, to be tuned from measured traffic. The edge layer (WAF rate rules) is configured in phase 07 and is not part of this record.
 
@@ -48,6 +49,7 @@ All values are pilot defaults, to be tuned from measured traffic. The edge layer
   - a second send to one number within a minute gets 429
   - code attempts count down and lock
 - `apps/api/test/services.int.test.ts`: windows reset on the fake clock.
+- `apps/api/test/review-corrections.int.test.ts`: the MFA budget allows 20 spread attempts a day and 5 in a burst.
 - `apps/worker/test/housekeeping.int.test.ts`: counter cleanup.
 
 Results: [status](../delivery/status.md#phase-01-evidence).

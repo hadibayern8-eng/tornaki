@@ -5,7 +5,7 @@ import type { AssignmentListResponse, StaffContextResponse } from '@tornaki/cont
 import type { Clock } from '@tornaki/platform';
 import { writeAudit } from '../audit.js';
 import type { Principal, SessionService } from '../auth/session.service.js';
-import { ApiError, forbidden } from '../errors.js';
+import { ApiError, forbidden, unauthenticated } from '../errors.js';
 import type { AuthorizationService, ShopAccess } from './authorization.service.js';
 
 /**
@@ -21,18 +21,25 @@ export class StaffService {
     private readonly sessions: SessionService,
   ) {}
 
-  /** Select the shop at the start of a shift (business flow, Cashier checkout). */
+  /**
+   * Select the shop at the start of a shift (business flow, Cashier checkout). One
+   * transaction: the assignment is locked, then the session, then the shop is recorded, so
+   * a revocation or sign-out racing this request either wins (403 or 401) or waits for it.
+   */
   async startShift(principal: Principal, shopId: string): Promise<StaffContextResponse> {
-    const access = await this.authz.requireShop(principal, shopId, 'shift.start');
-    await this.sessions.setActiveShop(principal.sessionId, access.retailer.id, access.shop.id);
-    await writeAudit(this.db, this.clock, {
-      action: 'shift.started',
-      actorUserId: principal.userId,
-      retailerId: access.retailer.id,
-      shopId: access.shop.id,
-      details: { sessionId: principal.sessionId },
+    return this.db.transaction().execute(async (trx) => {
+      const access = await this.authz.requireShop(principal, shopId, 'shift.start', trx);
+      if (!(await this.sessions.lockActive(trx, principal.sessionId))) throw unauthenticated();
+      await this.sessions.setActiveShop(principal.sessionId, access.retailer.id, access.shop.id, trx);
+      await writeAudit(trx, this.clock, {
+        action: 'shift.started',
+        actorUserId: principal.userId,
+        retailerId: access.retailer.id,
+        shopId: access.shop.id,
+        details: { sessionId: principal.sessionId },
+      });
+      return this.#context(access, principal);
     });
-    return this.#context(access, principal);
   }
 
   async staffContext(principal: Principal, shopId: string): Promise<StaffContextResponse> {
@@ -61,8 +68,11 @@ export class StaffService {
     assignmentId: string,
     reason: string,
   ): Promise<{ id: string; status: 'revoked'; revokedAt: string }> {
-    const retailer = await this.authz.requireRetailer(principal, retailerId, 'assignment.revoke');
+    // Owner-only, with MFA (owner decision 7 on shop-manager revocation is still open).
+    // Authorization is checked inside the transaction, with the owner assignment and then
+    // the acting session locked, so the decision holds until the revocation commits.
     return this.db.transaction().execute(async (trx) => {
+      const retailer = await this.authz.requireRetailer(principal, retailerId, 'assignment.revoke', trx);
       const assignment = await trx
         .selectFrom('role_assignments')
         .select(['id', 'user_id', 'role', 'shop_id', 'status', 'revoked_at'])
@@ -84,6 +94,7 @@ export class StaffService {
           'The owner role changes only through the ownership transfer procedure',
         );
       }
+      if (!(await this.sessions.lockActive(trx, principal.sessionId))) throw unauthenticated();
       if (assignment.status === 'revoked' && assignment.revoked_at) {
         return {
           id: assignment.id,

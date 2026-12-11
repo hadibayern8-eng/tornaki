@@ -18,6 +18,11 @@ export const SESSION_POLICY = {
   recentAuthMs: 10 * 60 * 1000,
   /** An MFA verification counts for owner actions for this long, then must be repeated. */
   mfaFreshMs: 12 * 60 * 60 * 1000,
+  /**
+   * Refreshes allowed in one session. Bounds the retired-token rows a session can create:
+   * one refresh every 15 minutes for 30 days is 2,880, so this leaves room for page reloads.
+   */
+  maxRefreshes: 10_000,
 } as const;
 
 export type ClientKind = 'web' | 'mobile';
@@ -40,6 +45,12 @@ export interface IssuedSession {
   csrfToken: string | null;
   accessExpiresAt: Date;
   expiresAt: Date;
+}
+
+export interface RefreshedSession {
+  issued: IssuedSession;
+  clientKind: ClientKind;
+  user: { id: string; displayName: string | null };
 }
 
 export type AuthenticateResult =
@@ -166,10 +177,19 @@ export class SessionService {
   }
 
   /**
-   * Rotate the refresh token and issue a new access token. A refresh token that was
-   * already rotated away is a replay: the whole session is revoked.
+   * Rotate the refresh token and issue a new access token (and, for web, a new CSRF token).
+   *
+   * Every refresh token a session rotates away is kept as a digest in retired_refresh_tokens
+   * until the session's absolute expiry. Presenting any of them again, however old, is a
+   * replay: the whole session is revoked and audited. There is no grace period: a second
+   * refresh with the same token, even a legitimate concurrent one, is treated the same way.
+   * Clients refresh single-flight instead (docs/decisions/0005, section 5).
+   *
+   * Concurrency: the current row is locked FOR UPDATE. Two refreshes with one token
+   * serialize; the second re-reads the row after the first commits, no longer matches the
+   * rotated digest, finds the token retired and revokes the session.
    */
-  async refresh(refreshToken: string): Promise<IssuedSession | null> {
+  async refresh(refreshToken: string): Promise<RefreshedSession | null> {
     if (!isTokenShaped(refreshToken, 'refresh')) return null;
     const now = this.clock.now();
     const oldDigest = digest(refreshToken);
@@ -180,7 +200,15 @@ export class SessionService {
       const current = await trx
         .selectFrom('sessions')
         .innerJoin('users', 'users.id', 'sessions.user_id')
-        .select(['sessions.id', 'sessions.client_kind', 'sessions.expires_at', 'users.status'])
+        .select([
+          'sessions.id',
+          'sessions.client_kind',
+          'sessions.expires_at',
+          'sessions.refresh_count',
+          'users.id as user_id',
+          'users.display_name',
+          'users.status',
+        ])
         .where('sessions.refresh_token_digest', '=', oldDigest)
         .where('sessions.revoked_at', 'is', null)
         .where('sessions.idle_expires_at', '>', now)
@@ -188,23 +216,11 @@ export class SessionService {
         .forUpdate()
         .executeTakeFirst();
 
-      if (!current || current.status !== 'active') {
-        const replayed = await trx
-          .updateTable('sessions')
-          .set({ revoked_at: now, revoke_reason: 'refresh_reuse' })
-          .where('previous_refresh_digest', '=', oldDigest)
-          .where('revoked_at', 'is', null)
-          .returning(['id', 'user_id'])
-          .executeTakeFirst();
-        if (replayed) {
-          await writeAudit(trx, this.clock, {
-            action: 'session.refresh_reuse',
-            subjectUserId: replayed.user_id,
-            details: { sessionId: replayed.id },
-          });
-        }
+      if (!current) {
+        await this.#revokeOnReuse(trx, oldDigest, now);
         return null;
       }
+      if (current.status !== 'active' || current.refresh_count >= SESSION_POLICY.maxRefreshes) return null;
 
       const csrfToken = current.client_kind === 'web' ? newToken(CSRF_PREFIX) : null;
       const accessExpiresAt = new Date(
@@ -216,6 +232,7 @@ export class SessionService {
           access_token_digest: digest(accessToken),
           access_expires_at: accessExpiresAt,
           refresh_token_digest: digest(nextRefresh),
+          // Still written so that the earlier release keeps detecting immediate reuse after a rollback.
           previous_refresh_digest: oldDigest,
           csrf_token_digest: csrfToken ? digest(csrfToken) : null,
           refresh_count: eb('refresh_count', '+', 1),
@@ -225,15 +242,88 @@ export class SessionService {
         }))
         .where('id', '=', current.id)
         .execute();
+      await trx
+        .insertInto('retired_refresh_tokens')
+        .values({
+          token_digest: oldDigest,
+          session_id: current.id,
+          retired_at: now,
+          expires_at: current.expires_at,
+        })
+        .execute();
       return {
-        sessionId: current.id,
-        accessToken,
-        refreshToken: nextRefresh,
-        csrfToken,
-        accessExpiresAt,
-        expiresAt: current.expires_at,
+        issued: {
+          sessionId: current.id,
+          accessToken,
+          refreshToken: nextRefresh,
+          csrfToken,
+          accessExpiresAt,
+          expiresAt: current.expires_at,
+        },
+        clientKind: current.client_kind,
+        user: { id: current.user_id, displayName: current.display_name },
       };
     });
+  }
+
+  /** A refresh token that is not current: if it was ever rotated away, revoke its session. */
+  async #revokeOnReuse(trx: Transaction<Database>, tokenDigest: string, now: Date): Promise<void> {
+    const retired = await trx
+      .selectFrom('retired_refresh_tokens')
+      .select(['session_id', 'retired_at'])
+      .where('token_digest', '=', tokenDigest)
+      .executeTakeFirst();
+    // Sessions rotated only by the earlier release (before 0003) remember just one digest.
+    const sessionId =
+      retired?.session_id ??
+      (
+        await trx
+          .selectFrom('sessions')
+          .select('id')
+          .where('previous_refresh_digest', '=', tokenDigest)
+          .executeTakeFirst()
+      )?.id;
+    if (!sessionId) return;
+    const replayed = await trx
+      .updateTable('sessions')
+      .set({ revoked_at: now, revoke_reason: 'refresh_reuse' })
+      .where('id', '=', sessionId)
+      .where('revoked_at', 'is', null)
+      // An expired session can no longer be used; it is left as it ended.
+      .where('expires_at', '>', now)
+      .returning(['id', 'user_id'])
+      .executeTakeFirst();
+    if (replayed) {
+      await writeAudit(trx, this.clock, {
+        action: 'session.refresh_reuse',
+        subjectUserId: replayed.user_id,
+        details: {
+          sessionId: replayed.id,
+          retiredSeconds: retired ? Math.round((now.getTime() - retired.retired_at.getTime()) / 1000) : null,
+        },
+      });
+    }
+  }
+
+  /**
+   * Inside a protected write's transaction: lock the acting session (and its user) FOR SHARE
+   * and confirm it is still usable. A concurrent sign-out, revoke-all, unlink or user
+   * disable either commits first, and this returns false, or waits until the write commits.
+   * Callers take this lock after any lock a session revoker also takes first (see staff and
+   * identity services), so the two cannot deadlock.
+   */
+  async lockActive(trx: Transaction<Database>, sessionId: string): Promise<boolean> {
+    const row = await trx
+      .selectFrom('sessions')
+      .innerJoin('users', 'users.id', 'sessions.user_id')
+      .select('sessions.id')
+      .where('sessions.id', '=', sessionId)
+      .where('sessions.revoked_at', 'is', null)
+      .where('sessions.expires_at', '>', this.clock.now())
+      .where('users.status', '=', 'active')
+      .forShare()
+      .executeTakeFirst();
+    return row !== undefined;
   }
 
   async revoke(sessionId: string, actorUserId: string, reason: SessionRevokeReason): Promise<void> {
@@ -291,8 +381,13 @@ export class SessionService {
       .execute();
   }
 
-  async setActiveShop(sessionId: string, retailerId: string, shopId: string): Promise<void> {
-    await this.db
+  async setActiveShop(
+    sessionId: string,
+    retailerId: string,
+    shopId: string,
+    trx: Kysely<Database> | Transaction<Database> = this.db,
+  ): Promise<void> {
+    await trx
       .updateTable('sessions')
       .set({ active_retailer_id: retailerId, active_shop_id: shopId })
       .where('id', '=', sessionId)

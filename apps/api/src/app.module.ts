@@ -88,8 +88,11 @@ export class AppModule {
         },
         {
           provide: MFA_ADAPTER,
-          useFactory: () =>
-            config.MFA_MODE === 'fake' ? new FakeMfaAdapter(config.APP_ENV) : new DisabledMfaAdapter(),
+          useFactory: (db: AnyDb, clock: Clock) =>
+            config.MFA_MODE === 'fake'
+              ? new FakeMfaAdapter(config.APP_ENV, db, clock)
+              : new DisabledMfaAdapter(),
+          inject: [DB, CLOCK],
         },
         {
           provide: RECOVERY_ADAPTER,
@@ -127,7 +130,14 @@ export class AppModule {
               config.WHATSAPP_MODE === 'fake'
                 ? new FakeVerificationSender(clock, config.APP_ENV, config.LOCAL_CODE_SINK_DIR)
                 : new DisabledVerificationSender();
-            return new PhoneVerificationService(db, clock, sender, limiter, identities);
+            return new PhoneVerificationService(
+              db,
+              clock,
+              sender,
+              limiter,
+              identities,
+              config.VERIFICATION_CODE_KEYS,
+            );
           },
           inject: [DB, CLOCK, RATE_LIMITER, IDENTITY_SERVICE],
         },

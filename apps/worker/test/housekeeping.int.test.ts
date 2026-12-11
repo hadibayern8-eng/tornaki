@@ -55,18 +55,48 @@ describe('identity housekeeping', () => {
     await insertSession('b', at(-40 * DAY), at(5 * DAY), at(-31 * DAY));
     await insertSession('c', at(-1 * DAY), at(29 * DAY), null);
     await insertSession('d', at(-2 * DAY), at(28 * DAY), at(-1 * DAY));
+    // Retired refresh-token digests (0003): kept only while their session can still be refreshed.
+    await pool.query(
+      `INSERT INTO retired_refresh_tokens (token_digest, session_id, retired_at, expires_at)
+       SELECT repeat(t.digest_char, 64), s.id, t.retired_at, t.expires_at
+       FROM (VALUES ('1', 'a', $1::timestamptz, $2::timestamptz),
+                    ('2', 'b', $1, $3),
+                    ('3', 'c', $4, $5),
+                    ('4', 'c', $1, $6),
+                    ('5', 'd', $4, $7)) AS t (digest_char, session_char, retired_at, expires_at)
+       JOIN sessions s ON left(s.access_token_digest, 1) = t.session_char`,
+      [at(-38 * DAY), at(-35 * DAY), at(5 * DAY), at(-1 * DAY), at(29 * DAY), at(-60_000), at(28 * DAY)],
+    );
 
     expect(await runHousekeeping(db, clock)).toEqual({
       rateLimitCounters: 1,
       phoneChallenges: 1,
       sessions: 2,
+      // a and the second row of c are past expiry; b and d belong to revoked sessions.
+      retiredRefreshTokens: 4,
     });
     const { rows } = await pool.query('SELECT left(access_token_digest, 1) AS d FROM sessions ORDER BY 1');
     expect(rows).toEqual([{ d: 'c' }, { d: 'd' }]);
+    const retired = await pool.query('SELECT left(token_digest, 1) AS d FROM retired_refresh_tokens');
+    expect(retired.rows).toEqual([{ d: '3' }]);
     expect(await runHousekeeping(db, clock)).toEqual({
       rateLimitCounters: 0,
       phoneChallenges: 0,
       sessions: 0,
+      retiredRefreshTokens: 0,
     });
+  });
+
+  it('deleting a session deletes its retired refresh-token digests', async () => {
+    await insertSession('e', new Date('2026-12-01T00:00:00Z'), new Date('2026-12-31T00:00:00Z'), null);
+    await pool.query(
+      `INSERT INTO retired_refresh_tokens (token_digest, session_id, retired_at, expires_at)
+       SELECT repeat('9', 64), id, created_at, expires_at FROM sessions WHERE left(access_token_digest, 1) = 'e'`,
+    );
+    await pool.query("DELETE FROM sessions WHERE left(access_token_digest, 1) = 'e'");
+    expect(
+      (await pool.query("SELECT 1 FROM retired_refresh_tokens WHERE token_digest = repeat('9', 64)"))
+        .rowCount,
+    ).toBe(0);
   });
 });

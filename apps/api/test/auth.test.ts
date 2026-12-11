@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { FAKE_IDENTITY_ISSUER, SYNTHETIC_PERSONAS } from '@tornaki/db';
+import type { Kysely } from 'kysely';
+import { FAKE_IDENTITY_ISSUER, SYNTHETIC_PERSONAS, type Database } from '@tornaki/db';
 import { ConfigError, FakeClock } from '@tornaki/platform';
 import { loadApiConfig } from '../src/config.js';
 import {
@@ -48,6 +49,7 @@ describe('API configuration', () => {
       APP_ENV: appEnv,
       AUTH_MODE: 'fake',
       WHATSAPP_MODE: 'fake',
+      VERIFICATION_CODE_KEYS: 'test-1:synthetic-test-only-verification-code-key-1',
       MFA_MODE: 'fake',
     });
     expect(config.AUTH_MODE).toBe('fake');
@@ -221,20 +223,21 @@ describe('provider selection never falls back to the fake', () => {
 });
 
 describe('MFA and recovery adapter contracts', () => {
+  // No database is reached here: these paths never query. Persistent single use is covered on
+  // PostgreSQL in review-corrections.int.test.ts.
+  const noDb = {} as Kysely<Database>;
+
   it('fake MFA accepts only its synthetic code and refuses to run outside local and test', async () => {
-    const mfa = new FakeMfaAdapter('test');
+    const mfa = new FakeMfaAdapter('test', noDb, clock);
     expect(await mfa.verify('user-1', FAKE_MFA_CODE)).toBe('verified');
     expect(await mfa.verify('user-1', '123456')).toBe('invalid');
-    expect(() => new FakeMfaAdapter('production')).toThrow(ConfigError);
+    expect(() => new FakeMfaAdapter('production', noDb, clock)).toThrow(ConfigError);
   });
 
-  it('backup codes work once each', async () => {
-    const mfa = new FakeMfaAdapter('test');
-    const [code] = FAKE_BACKUP_CODES;
-    expect(await mfa.redeemBackupCode('user-1', code ?? '')).toBe('verified');
-    expect(await mfa.redeemBackupCode('user-1', code ?? '')).toBe('invalid');
-    expect(await mfa.redeemBackupCode('user-2', code ?? '')).toBe('verified');
+  it('rejects an unknown backup code without touching the database', async () => {
+    const mfa = new FakeMfaAdapter('test', noDb, clock);
     expect(await mfa.redeemBackupCode('user-1', 'guess')).toBe('invalid');
+    expect(FAKE_BACKUP_CODES.length).toBeGreaterThan(0);
   });
 
   it('disabled MFA is unavailable, so MFA-bound actions stay denied', async () => {

@@ -49,6 +49,7 @@ export default defineConfig({
         WHATSAPP_MODE: 'fake',
         MFA_MODE: 'fake',
         LOCAL_CODE_SINK_DIR: CODE_SINK_DIR,
+        VERIFICATION_CODE_KEYS: 'test-1:synthetic-test-only-verification-code-key-1',
         CORS_ORIGINS: `http://localhost:${WEB_PORT}`,
       },
     },

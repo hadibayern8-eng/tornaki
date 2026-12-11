@@ -1,4 +1,4 @@
-import { createHash, randomInt, timingSafeEqual } from 'node:crypto';
+import { randomInt } from 'node:crypto';
 import type { Kysely } from 'kysely';
 import type { Database } from '@tornaki/db';
 import { maskPhone, normalizePhone, toAsciiDigits } from '@tornaki/domain';
@@ -12,6 +12,7 @@ import {
 import { writeAudit } from '../audit.js';
 import { isUniqueViolation } from '../errors.js';
 import { CODE_ATTEMPTS_PER_CHALLENGE, LIMITS, type PostgresRateLimiter } from '../rate-limit.js';
+import type { VerificationCodeKeyring } from './code-keys.js';
 import { lockPhone, lockUserPhone, type IdentityService } from './identity.service.js';
 
 /** Phone challenge policy (docs/decisions/0005-identity-sessions-and-phone-verification.md). */
@@ -43,13 +44,13 @@ export type ConfirmOutcome =
   | { ok: false; code: 'rate_limited'; retryAfterSeconds: number }
   | { ok: false; code: 'phone_in_use' | 'phone_is_sign_in_identity' };
 
-function codeDigest(challengeId: string, code: string): string {
-  return createHash('sha256').update(`${challengeId}:${code}`).digest('hex');
-}
-
 /**
  * WhatsApp code challenges for phone sign-in (local fake provider only) and for verifying a
  * number on a signed-in account. Network calls run outside database transactions.
+ *
+ * Codes are stored only as HMAC-SHA-256 digests under a server-side key (code-keys.ts), with
+ * the key ID beside them. Without keys the service fails closed: it sends nothing and
+ * confirms nothing. Codes and keys are never logged or audited.
  */
 export class PhoneVerificationService {
   readonly #breaker: CircuitBreaker;
@@ -60,6 +61,7 @@ export class PhoneVerificationService {
     private readonly sender: VerificationCodeSender,
     private readonly limiter: PostgresRateLimiter,
     private readonly identities: IdentityService,
+    private readonly keys: VerificationCodeKeyring | null,
   ) {
     this.#breaker = new CircuitBreaker({ name: 'whatsapp', clock, failureThreshold: 5, openMs: 30_000 });
   }
@@ -75,6 +77,16 @@ export class PhoneVerificationService {
     const normalized = normalizePhone(input.phone, input.country);
     if (!normalized.ok) return { ok: false, code: 'invalid_phone' };
     const e164 = normalized.e164;
+    // No key, no challenge: configuration requires keys whenever codes can be sent, and
+    // this keeps a misassembled service closed too.
+    const keys = this.keys;
+    if (!keys) {
+      return {
+        ok: false,
+        code: 'verification_unavailable',
+        retryAfterSeconds: CHALLENGE_POLICY.unavailableRetrySeconds,
+      };
+    }
 
     if (input.purpose === 'verify' && input.userId) {
       const own = await this.db
@@ -119,9 +131,10 @@ export class PhoneVerificationService {
         })
         .returning('id')
         .executeTakeFirstOrThrow();
+      const signed = keys.sign(row.id, code);
       await trx
         .updateTable('phone_challenges')
-        .set({ code_digest: codeDigest(row.id, code) })
+        .set({ code_digest: signed.digest, code_key_id: signed.keyId })
         .where('id', '=', row.id)
         .execute();
       return row.id;
@@ -173,6 +186,8 @@ export class PhoneVerificationService {
     challengeId: string;
     code: string;
     userId: string | null;
+    /** The acting session for "verify"; it must still be active when the number is recorded. */
+    sessionId: string | null;
     ip: string;
   }): Promise<ConfirmOutcome> {
     const code = toAsciiDigits(input.code).replace(/\s/g, '');
@@ -205,15 +220,18 @@ export class PhoneVerificationService {
           return { ok: false, code: 'challenge_expired' };
         }
         if (challenge.attempts >= challenge.max_attempts) return { ok: false, code: 'challenge_locked' };
+        // Fail closed: a challenge signed by a key that has since been removed, or written
+        // before keyed digests (no key ID), can never be confirmed. The user asks for a new code.
+        const keyId = challenge.code_key_id;
+        if (!this.keys || !this.keys.canVerify(keyId)) return { ok: false, code: 'challenge_expired' };
 
         await trx
           .updateTable('phone_challenges')
           .set({ attempts: challenge.attempts + 1 })
           .where('id', '=', challenge.id)
           .execute();
-        const expected = Buffer.from(challenge.code_digest, 'hex');
-        const actual = Buffer.from(codeDigest(challenge.id, /^\d{6}$/.test(code) ? code : 'invalid'), 'hex');
-        if (!timingSafeEqual(expected, actual)) {
+        const submitted = /^\d{6}$/.test(code) ? code : 'invalid';
+        if (!this.keys.matches(keyId, challenge.id, submitted, challenge.code_digest)) {
           const attemptsRemaining = challenge.max_attempts - challenge.attempts - 1;
           return attemptsRemaining > 0
             ? { ok: false, code: 'invalid_code', attemptsRemaining }
@@ -233,6 +251,9 @@ export class PhoneVerificationService {
         // Always user lock first, then number lock, so two transactions cannot deadlock.
         await lockUserPhone(trx, userId);
         await lockPhone(trx, challenge.e164);
+        // The session last: a sign-out or revoke-all racing this request wins or waits.
+        if (!input.sessionId) throw new Error('verify confirmation needs the acting session');
+        await this.identities.requireActiveSession(trx, input.sessionId);
         const holder = await trx
           .selectFrom('verified_phones')
           .select('user_id')

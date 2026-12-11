@@ -1,5 +1,5 @@
 import { HttpStatus } from '@nestjs/common';
-import { sql, type Kysely } from 'kysely';
+import { sql, type Kysely, type Transaction } from 'kysely';
 import type { Database } from '@tornaki/db';
 import {
   retailerGrants,
@@ -20,6 +20,8 @@ export interface ShopAccess {
   grants: Grant<ShopCapability>[];
 }
 
+type Db = Kysely<Database> | Transaction<Database>;
+
 export const mfaRequired = () =>
   new ApiError(HttpStatus.FORBIDDEN, 'mfa_required', 'This action needs a session verified with MFA');
 
@@ -28,13 +30,36 @@ export const mfaRequired = () =>
  * reads the actor's active assignments from PostgreSQL at the time of the request. Retailer
  * and shop IDs from the path are only lookup keys: access follows from the assignments,
  * never from client-supplied roles, claims or tenant IDs. Deny by default.
+ *
+ * Protected writes pass their transaction: the actor's active assignments are then locked
+ * FOR SHARE before they are read, so a concurrent revocation (which locks the assignment
+ * FOR UPDATE) either commits first and the write is denied, or waits until the write has
+ * committed. A write can never commit on an assignment revoked while it ran.
  */
 export class AuthorizationService {
   constructor(private readonly db: Kysely<Database>) {}
 
+  /** Lock the actor's active assignments that can grant anything at this shop. */
+  async #lockForShop(trx: Transaction<Database>, userId: string, shopId: string): Promise<void> {
+    await sql`
+      SELECT a.id FROM role_assignments a
+      JOIN shops s ON s.retailer_id = a.retailer_id
+      WHERE s.id = ${shopId} AND a.user_id = ${userId} AND a.status = 'active'
+        AND (a.role = 'owner' OR a.shop_id = s.id)
+      FOR SHARE OF a`.execute(trx);
+  }
+
+  /** Lock the actor's active owner assignment at this retailer. */
+  async #lockOwner(trx: Transaction<Database>, userId: string, retailerId: string): Promise<void> {
+    await sql`
+      SELECT id FROM role_assignments
+      WHERE user_id = ${userId} AND retailer_id = ${retailerId} AND role = 'owner' AND status = 'active'
+      FOR SHARE`.execute(trx);
+  }
+
   /** The actor's roles at a shop. Null when the shop does not exist. */
-  async shopAccess(userId: string, shopId: string): Promise<ShopAccess | null> {
-    const row = await this.db
+  async shopAccess(userId: string, shopId: string, db: Db = this.db): Promise<ShopAccess | null> {
+    const row = await db
       .selectFrom('shops as s')
       .innerJoin('retailers as r', 'r.id', 's.retailer_id')
       .select([
@@ -63,22 +88,36 @@ export class AuthorizationService {
     };
   }
 
-  /** Require one capability at one shop. Same 403 whether the shop is foreign or absent. */
-  async requireShop(principal: Principal, shopId: string, capability: ShopCapability): Promise<ShopAccess> {
-    const access = await this.shopAccess(principal.userId, shopId);
+  /**
+   * Require one capability at one shop. Same 403 whether the shop is foreign or absent.
+   * With a transaction, the actor's assignments stay locked until it ends.
+   */
+  async requireShop(
+    principal: Principal,
+    shopId: string,
+    capability: ShopCapability,
+    trx?: Transaction<Database>,
+  ): Promise<ShopAccess> {
+    if (trx) await this.#lockForShop(trx, principal.userId, shopId);
+    const access = await this.shopAccess(principal.userId, shopId, trx ?? this.db);
     const grant = access?.grants.find((candidate) => candidate.capability === capability);
     if (!access || !grant) throw forbidden();
     if (grant.viaOwner && !principal.mfaVerified) throw mfaRequired();
     return access;
   }
 
-  /** Require one retailer-wide capability. Only an active owner holds these, always with MFA. */
+  /**
+   * Require one retailer-wide capability. Only an active owner holds these, always with MFA.
+   * With a transaction, the owner assignment stays locked until it ends.
+   */
   async requireRetailer(
     principal: Principal,
     retailerId: string,
     capability: RetailerCapability,
+    trx?: Transaction<Database>,
   ): Promise<{ id: string; name: string }> {
-    const row = await this.db
+    if (trx) await this.#lockOwner(trx, principal.userId, retailerId);
+    const row = await (trx ?? this.db)
       .selectFrom('retailers as r')
       .select([
         'r.id',

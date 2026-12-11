@@ -1,6 +1,6 @@
 # Delivery status
 
-Last updated: December 10, 2026. Product baseline: [business flow, revision (4)](../product/business-flow.md).
+Last updated: December 11, 2026. Product baseline: [business flow, revision (4)](../product/business-flow.md).
 
 This file tracks three things separately:
 
@@ -27,7 +27,7 @@ An approved requirement can still be unimplemented. Never mark anything verified
 | Phase | Brief | Implemented | Verified | Evidence |
 |---|---|---|---|---|
 | 00 | [Local foundation and CI](phases/00-foundation.md) | Yes, on `main` | Yes, December 10, 2026: locally and in CI (all five jobs green) | [Phase 00 evidence](#phase-00-evidence) |
-| 01 | [Identity, tenants and permissions](phases/01-identity.md) | Yes, on `main` | Yes, December 10, 2026, with fake providers: locally and in CI (all five jobs green). Real Cognito, WhatsApp, MFA factor and devices: pending. | [Phase 01 evidence](#phase-01-evidence) |
+| 01 | [Identity, tenants and permissions](phases/01-identity.md) | Yes, on `main`, including the December 11 independent-review corrections | Yes, December 10, 2026, with fake providers: locally and in CI (all five jobs green). Review corrections: verified locally on December 11; CI result in [their section](#independent-technical-review-corrections--december-11-2026). Real Cognito, WhatsApp, MFA factor and devices: pending. | [Phase 01 evidence](#phase-01-evidence) |
 | 02 | [Retailer signup, verification and subscription](phases/02-retail.md) | Not started | — | — |
 | 03 | [Programs, entitlements and loyalty ledger](phases/03-programs.md) | Not started | — | — |
 | 04 | [Checkout, web claim and settlement](phases/04-checkout.md) | Not started | — | — |
@@ -110,14 +110,61 @@ Observed on December 10, 2026, on Windows 10 with Docker Desktop, Node 24.16, pn
 
 **Reviews run in phase 01 scope.**
 
-- **Security** (`/tornaki-security-review`). Finding: an MFA verification stayed valid for the whole 30-day session, including across refreshes. Fixed: owner actions now need an MFA verification less than 12 hours old ([0005](../decisions/0005-identity-sessions-and-phone-verification.md)); a fake-clock test covers it. Accepted residual risks:
-  - Code digests are unpeppered SHA-256. Codes live 10 minutes and five attempts, and reading the digests needs database access.
-  - Two simultaneous refreshes from one client are treated as a replay and end the session, so clients must refresh one at a time.
-  - After a page reload the web screen does not restore the CSRF token until it refreshes.
+- **Security** (`/tornaki-security-review`). Finding: an MFA verification stayed valid for the whole 30-day session, including across refreshes. Fixed: owner actions now need an MFA verification less than 12 hours old ([0005](../decisions/0005-identity-sessions-and-phone-verification.md)); a fake-clock test covers it. Residual risks accepted on December 10, all three **resolved on December 11** by the [independent review corrections](#independent-technical-review-corrections--december-11-2026):
+  - ~~Code digests are unpeppered SHA-256.~~ Now HMAC-SHA-256 under a server-side key.
+  - ~~Two simultaneous refreshes from one client end the session.~~ The server rule is unchanged (still strict); the clients now refresh single-flight, across tabs too.
+  - ~~After a page reload the web screen does not restore the CSRF token.~~ Now restored.
 - **Data** (`/tornaki-data-review`). The migration is additive, with no backfill, money or outbox in this phase. Empty, populated and old-reader paths were exercised as above. Not tested: query plans at seeded volume (DB-01, owned by phase 04). `audit_events.shop_id` has no composite foreign key, by design for an append-only record.
 - **UX** (`/tornaki-ux-review`). The web screens were checked in Chromium at desktop and Pixel 7 sizes in English and Arabic. One finding was fixed: the resend countdown could show 61 s when the device clock lags; it is capped at 60. Pending: the mobile screen has not been run on a simulator or a device (type check and bundle build only), and Safari and Firefox were not tested.
 
 Not verified and still pending: a real Cognito pool, hosted or browser and mobile handoff, the WhatsApp custom challenge, real WhatsApp delivery, the real owner MFA factor, physical devices, and any cloud behavior.
+
+### Independent technical review corrections · December 11, 2026
+
+An independent review of `4293215` (all five CI jobs green) raised the findings below. They were corrected within phase 01; phase 02 was not started. Observed on December 11, 2026, on Windows 10 with Docker Desktop, Node 24.16, pnpm 10.34.9 and PostgreSQL 17, local fakes only.
+
+| Finding | Resolution | Observed evidence |
+|---|---|---|
+| 1. Verification codes stored as unkeyed SHA-256 digests | HMAC-SHA-256 under `VERIFICATION_CODE_KEYS` with the key ID on each challenge (`0003`). No default key; required unless WhatsApp is disabled; synthetic keys refused outside local and test; errors and the parsed configuration never contain the secret; constant-time comparison. Rotation and outstanding challenges: [0005](../decisions/0005-identity-sessions-and-phone-verification.md), section 7. | `code-keys.test.ts` (18 tests): signing, wrong code, wrong key, tampered digest, not equal to the old unkeyed digest, missing, malformed, duplicate, short and synthetic-in-production keys, no secret in JSON, `String` or `inspect`. `review-corrections.int.test.ts`: the stored digest is keyed (`key-a`) and is not the unkeyed digest; after rotation an outstanding code still confirms and new ones use the new key; with the old key removed the challenge answers `challenge_expired` without counting an attempt; a pre-0003 challenge never confirms; no keys means no challenge and no send; expiry, 5-attempt lock and single use unchanged. Compose: challenge signed with `local-1`, confirmed and consumed. |
+| 2. Only the immediately previous refresh token was recognized | `retired_refresh_tokens` keeps the digest of every rotated-away token until the session's absolute expiry; presenting any of them revokes the session (audited with its age). Strict: no grace period. At most 10,000 refreshes per session bound the rows. The worker deletes rows after expiry or revocation; deleting a session cascades. `previous_refresh_digest` is still written and checked for sessions rotated before 0003. | Integration: immediate replay, a replay four rotations old (the old design missed it), the first token after 25 daily refreshes, five concurrent refreshes with one token (exactly one succeeds, then the session is revoked), ten serial refreshes stay alive, revoked and expired sessions unchanged by replays, the refresh cap, digests only, the pre-0003 fallback. Housekeeping: 4 of 5 retired rows deleted (2 expired, 2 revoked), cascade on session delete. Compose: two serial refreshes 200, a replay two rotations old 401 and the session `refresh_reuse` with 2 retired rows. |
+| 3. Clients could end their own session by refreshing concurrently; the web lost its CSRF token on reload | Web (`apps/web/lib/session-client.ts`): single flight per tab, one Web Lock across tabs, results shared on a `BroadcastChannel` (CSRF token and display name only), CSRF restored after reload from an open tab or by refreshing, one coordinated retry on `csrf_rejected` or `session_expired`, and lost-response handling that probes `GET /v1/session` before retrying. Mobile (`apps/mobile/src/refresh.ts`): single flight, tokens saved before callers continue, the same lost-response handling. HttpOnly cookies, Origin and CSRF checks unchanged; nothing in `localStorage` or `sessionStorage`. The server stays strict. | Unit: `session-client.test.ts` (10) and `refresh.test.ts` (7) against scripted strict servers, including controls showing the same calls without the lock or single flight end the session. Browser (`session.spec.ts`, Chromium desktop and Pixel 7, 10 runs): reload restores the session and sign-out works; three tabs reloading at once stay signed in, and sign-out in one tab reaches the others; a refresh aborted before the API is retried and the session continues; a response lost after the API rotated ends that session, and the test database recorded exactly one `session.refresh_reuse` per run (2 in total); no `tk*_` token in script-readable storage. The multi-tab runs recorded no reuse. |
+| 4. Fake backup codes were spent only in process memory | `mfa_backup_code_redemptions` (digests, primary key per user and code). Real MFA still not selected; `MFA_MODE=disabled` still denies owner actions. MFA limits reviewed: verification and recovery share one per-user budget; a daily cap of 20 was added to the 5 per 15 minutes ([0008](../decisions/0008-abuse-rate-limits.md)). | Integration: spent across two adapter instances (restart); 8 concurrent redemptions across two instances: exactly 1 succeeds; per-user independence; digests only. The budget allowed exactly 20 spread attempts a day and 5 in a burst. The existing API test still spends a backup code once. |
+| 5. Authorization read separately from protected writes | Starting a shift, revoking an assignment, linking and unlinking identities, confirming a number and releasing it now lock the actor's assignments `FOR SHARE` and the acting session inside the write's transaction, with a fixed lock order ([0006](../decisions/0006-tenant-isolation.md), point 5). Assignment revocation stays owner-only with MFA (owner decision 7 open); no new manager permissions; cashier permissions unchanged. | Integration, with the racing change held open in another connection: a shift start waits, then gets 403 once the revocation commits, with no selected shop and no `shift.started` audit, while the other shop still works; a revocation waits for an in-progress shift start, then clears the selected shop; a shift start, an owner revocation and an identity link each get 401 once a sign-out or sign-out-everywhere commits; two concurrent unlinks finish with one success and one 401, no deadlock. |
+
+**Negative control.** With the earlier behavior put back temporarily (only the previous digest checked; shift start and identity link without the in-transaction locks), 4 of the new integration tests failed: the replay four rotations old, the first token after 25 days, the shift-start race and the link race. The code was then restored.
+
+**Migration and compatibility.**
+- `0003_auth_hardening` applied over a populated 0002 database: no 0002 row changed (the old challenge got a null key ID, the old session kept its previous digest) and seeds ran again.
+- On the existing local Compose volume, migrate applied only `0003_auth_hardening`; a second run applied none.
+- Old-reader check: the API built from `4293215` in a temporary worktree, against `tornaki_test` at 0003, reported readiness 200 (`required 0002_identity`, `applied 0003_auth_hardening`), and signed in, refreshed and refused an immediate replay (401).
+
+**Totals.**
+- Unit: 165 passed in 13 files (was 130).
+- Integration: 112 passed in 8 files (was 83).
+- Browser: 18 passed (was 8).
+- `pnpm lint` and `pnpm typecheck` passed.
+- gitleaks 8.30.1 found no leaks in the 36 changed files.
+
+**CI.** Pending at the time of writing; the run on the pushed commit is recorded in the [handover](handover.md).
+
+**Not changed.**
+- Product rules and the approved cashier permissions.
+- Phase 02 scope.
+- Architecture, dependencies (none added) and cloud resources (none).
+
+### Deferred phase 01 requirements
+
+Tracked so that none of them is taken as implemented or verified. Each stays pending until the named phase delivers it with evidence.
+
+| Requirement | State | Prerequisite for, or delivered in |
+|---|---|---|
+| Platform staff roles: verification reviewer, support, finance and other platform permissions | Not implemented. Not modeled in `role_assignments`; no platform console. | Prerequisite for the phase 02 operations that need them (verification review first) |
+| OpenAPI document and generated clients | Not implemented. Clients use the zod schemas in `packages/contracts`. | Before the first external client ([data and API](../architecture/data-api.md#api-families)) |
+| Merging two existing accounts, with redemption reconciliation | Not implemented. Linking an identity owned by another account is refused (`identity_linked_to_another_account`). | Phase 04 (redemptions), then merging |
+| Cognito client integration (hosted and mobile handoff, WhatsApp custom challenge) and real-provider qualification | API side built and tested with local keys only. Not observed against a real pool. | Cognito proof of concept ([release readiness](release-readiness.md)) |
+| Real WhatsApp delivery | Not built. Only the local code sink exists. | WhatsApp business verification and templates ([external qualification](#external-qualification)) |
+| Owner MFA factor | Not selected. Adapter contract and local fake only; `MFA_MODE=disabled` denies owner actions. | Cognito proof of concept and MFA pricing |
+| Native mobile builds and physical-device tests | Not run. Type check, bundle build and unit tests of the refresh logic only. | Phase 04 (component tests), phases 07 and 08 (devices) |
 
 ## External qualification
 

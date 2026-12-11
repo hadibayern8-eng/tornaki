@@ -4,9 +4,10 @@ import { FakeClock, FakeVerificationSender } from '@tornaki/platform';
 import { FakeIdentityProvider } from '../src/auth/identity-provider.js';
 import { SESSION_POLICY, SessionService, type Principal } from '../src/auth/session.service.js';
 import { IdentityService } from '../src/identity/identity.service.js';
+import { VerificationCodeKeyring } from '../src/identity/code-keys.js';
 import { CHALLENGE_POLICY, PhoneVerificationService } from '../src/identity/phone.service.js';
 import { PostgresRateLimiter } from '../src/rate-limit.js';
-import { resetTestDatabase, testPool } from '../../../tests/support/integration.js';
+import { TEST_CODE_KEYS, resetTestDatabase, testPool } from '../../../tests/support/integration.js';
 
 /**
  * The identity services in-process against real PostgreSQL, with a fake clock so that
@@ -20,6 +21,7 @@ let identities: IdentityService;
 let phones: PhoneVerificationService;
 let sender: FakeVerificationSender;
 let provider: FakeIdentityProvider;
+let keys: VerificationCodeKeyring;
 
 beforeEach(async () => {
   await resetTestDatabase(pool);
@@ -27,20 +29,40 @@ beforeEach(async () => {
   sessions = new SessionService(db, clock, 'fake');
   identities = new IdentityService(db, clock, sessions);
   sender = new FakeVerificationSender(clock, 'test');
-  phones = new PhoneVerificationService(db, clock, sender, new PostgresRateLimiter(db, clock), identities);
+  keys = VerificationCodeKeyring.parse(TEST_CODE_KEYS, 'test');
+  phones = new PhoneVerificationService(
+    db,
+    clock,
+    sender,
+    new PostgresRateLimiter(db, clock),
+    identities,
+    keys,
+  );
   provider = new FakeIdentityProvider('test', clock);
+  sessionByUser.clear();
 });
 
 afterAll(async () => {
   await pool.end();
 });
 
-async function signIn(persona: string) {
+/** The latest session signed in per user, used as the acting session for "verify" confirmations. */
+const sessionByUser = new Map<string, string>();
+
+async function signIn(persona: string, client: 'mobile' | 'web' = 'mobile') {
   const verified = await provider.verify(['fake', persona].join('-'));
   if (!verified.ok) throw new Error(persona);
-  const outcome = await identities.signIn(verified.identity, 'mobile');
+  const outcome = await identities.signIn(verified.identity, client);
   if (!outcome.ok) throw new Error(outcome.code);
+  sessionByUser.set(outcome.userId, outcome.session.sessionId);
   return outcome;
+}
+
+function confirmAs(input: Omit<Parameters<PhoneVerificationService['confirm']>[0], 'sessionId'>) {
+  return phones.confirm({
+    ...input,
+    sessionId: input.userId ? (sessionByUser.get(input.userId) ?? null) : null,
+  });
 }
 
 async function principalOf(accessToken: string): Promise<Principal> {
@@ -58,7 +80,7 @@ describe('session lifetimes', () => {
     expect(await sessions.authenticate(session.accessToken)).toEqual({ ok: false, code: 'session_expired' });
     const refreshed = await sessions.refresh(session.refreshToken);
     expect(refreshed).not.toBeNull();
-    expect((await sessions.authenticate(refreshed?.accessToken ?? '')).ok).toBe(true);
+    expect((await sessions.authenticate(refreshed?.issued.accessToken ?? '')).ok).toBe(true);
   });
 
   it('ends a session idle for seven days, and every session after 30 days', async () => {
@@ -72,7 +94,7 @@ describe('session lifetimes', () => {
       clock.advance(24 * 60 * 60 * 1000);
       const next = await sessions.refresh(refresh);
       expect(next, `day ${day + 1}`).not.toBeNull();
-      refresh = next?.refreshToken ?? '';
+      refresh = next?.issued.refreshToken ?? '';
     }
     clock.advance(24 * 60 * 60 * 1000);
     expect(await sessions.refresh(refresh)).toBeNull();
@@ -87,8 +109,8 @@ describe('session lifetimes', () => {
     for (let hour = 0; hour < 12; hour += 1) {
       clock.advance(60 * 60 * 1000);
       const next = await sessions.refresh(refresh);
-      refresh = next?.refreshToken ?? '';
-      access = next?.accessToken ?? '';
+      refresh = next?.issued.refreshToken ?? '';
+      access = next?.issued.accessToken ?? '';
     }
     expect((await principalOf(access)).mfaVerified).toBe(false);
     await sessions.markMfaVerified(session.sessionId);
@@ -109,7 +131,9 @@ describe('proof of control when linking', () => {
     const spare = await provider.verify('fake-synthetic-spare-apple');
     if (!spare.ok) throw new Error('spare');
     clock.advance(SESSION_POLICY.recentAuthMs + 1);
-    const principal = await principalOf((await sessions.refresh(session.refreshToken))?.accessToken ?? '');
+    const principal = await principalOf(
+      (await sessions.refresh(session.refreshToken))?.issued.accessToken ?? '',
+    );
     const fresh = await provider.verify('fake-synthetic-spare-apple');
     if (!fresh.ok) throw new Error('spare');
     expect(await identities.link(principal, fresh.identity)).toEqual({
@@ -142,7 +166,7 @@ describe('phone challenges', () => {
     clock.advance(CHALLENGE_POLICY.codeTtlMs);
     const code = sender.delivered.at(-1)?.code ?? '';
     expect(
-      await phones.confirm({
+      await confirmAs({
         purpose: 'verify',
         challengeId: started.challengeId,
         code,
@@ -176,7 +200,7 @@ describe('phone challenges', () => {
     if (!first.ok || !second.ok) throw new Error('start');
     expect(sender.delivered.at(-1)?.locale).toBe('ar');
     expect(
-      await phones.confirm({
+      await confirmAs({
         purpose: 'verify',
         challengeId: first.challengeId,
         code: firstCode,
@@ -208,14 +232,14 @@ describe('phone challenges', () => {
     const codeB = sender.delivered.at(-1)?.code ?? '';
     if (!a.ok || !b.ok) throw new Error('start');
     const results = await Promise.all([
-      phones.confirm({
+      confirmAs({
         purpose: 'verify',
         challengeId: a.challengeId,
         code: codeA,
         userId: one.userId,
         ip: '192.0.2.1',
       }),
-      phones.confirm({
+      confirmAs({
         purpose: 'verify',
         challengeId: b.challengeId,
         code: codeB,
@@ -241,7 +265,7 @@ describe('phone challenges', () => {
       ip: '192.0.2.1',
     });
     if (!started.ok) throw new Error('start');
-    const done = await phones.confirm({
+    const done = await confirmAs({
       purpose: 'verify',
       challengeId: started.challengeId,
       code: sender.delivered.at(-1)?.code ?? '',

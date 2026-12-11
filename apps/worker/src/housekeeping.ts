@@ -20,6 +20,7 @@ export interface HousekeepingResult {
   rateLimitCounters: number;
   phoneChallenges: number;
   sessions: number;
+  retiredRefreshTokens: number;
 }
 
 export async function runHousekeeping(db: Kysely<Database>, clock: Clock): Promise<HousekeepingResult> {
@@ -32,6 +33,18 @@ export async function runHousekeeping(db: Kysely<Database>, clock: Clock): Promi
     .deleteFrom('phone_challenges')
     .where('created_at', '<', new Date(now - RETENTION.phoneChallengesMs))
     .executeTakeFirst();
+  // A retired refresh-token digest matters only while its session could still be refreshed:
+  // past the session's absolute expiry (or once the session is revoked) a replay can do
+  // nothing. Deleting a session also deletes its rows (foreign key cascade).
+  const retired = await db
+    .deleteFrom('retired_refresh_tokens')
+    .where((eb) =>
+      eb.or([
+        eb('expires_at', '<', new Date(now)),
+        eb('session_id', 'in', eb.selectFrom('sessions').select('id').where('revoked_at', 'is not', null)),
+      ]),
+    )
+    .executeTakeFirst();
   const sessionCutoff = new Date(now - RETENTION.endedSessionsMs);
   const sessions = await db
     .deleteFrom('sessions')
@@ -41,5 +54,6 @@ export async function runHousekeeping(db: Kysely<Database>, clock: Clock): Promi
     rateLimitCounters: Number(counters.numDeletedRows),
     phoneChallenges: Number(challenges.numDeletedRows),
     sessions: Number(sessions.numDeletedRows),
+    retiredRefreshTokens: Number(retired.numDeletedRows),
   };
 }

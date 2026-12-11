@@ -14,12 +14,15 @@ Use least-privilege workload credentials, HTTPS on each production hop, encrypti
 
 - **Deny by default.** A global session guard admits only health checks and the sign-in routes without a session.
 - **Server-side scope.** Staff scope is read from active assignments in PostgreSQL on every request. Owner capabilities need an MFA-verified session.
-- **Sessions.** Platform sessions are revocable. Tokens are stored as digests: a 15-minute access token, a rotating refresh token whose replay revokes the session, a 7-day idle limit and a 30-day absolute limit.
-- **Web.** HttpOnly, `Secure`, `SameSite=Strict` cookies, a session-bound CSRF token, an origin allowlist and JSON-only bodies.
-- **Mobile.** Tokens are kept in OS-protected storage.
+- **Sessions.** Platform sessions are revocable. Tokens are stored as digests: a 15-minute access token, a rotating refresh token, a 7-day idle limit and a 30-day absolute limit. Every rotated-away refresh token is remembered (as a digest) for the session's lifetime, and presenting any of them revokes the session.
+- **Web.** HttpOnly, `Secure`, `SameSite=Strict` cookies, a session-bound CSRF token kept in page memory only, an origin allowlist and JSON-only bodies. Tabs coordinate refreshes with a Web Lock and share the CSRF token over a `BroadcastChannel`; nothing goes to `localStorage` or `sessionStorage`.
+- **Mobile.** Tokens are kept in OS-protected storage. Refreshes are single-flight.
+- **Verification codes.** Stored only as HMAC-SHA-256 digests under a server-side key (`VERIFICATION_CODE_KEYS`), compared in constant time. The key lives in the secrets manager outside local and test; synthetic keys are refused there. Missing keys stop startup. Rotation and outstanding-code behavior: [0005](../decisions/0005-identity-sessions-and-phone-verification.md), section 7.
+- **Protected writes** recheck the actor's assignment and session inside their own transaction, so a concurrent revocation or sign-out cannot be outrun ([0006](../decisions/0006-tenant-isolation.md), point 5).
+- **MFA.** Backup codes are single-use in PostgreSQL. Verification and recovery share one per-user budget of 5 per 15 minutes and 20 per day. Without a configured factor, owner actions are denied.
 - **Phone numbers.** Normalized to E.164 and unique among active identities in the database. Reassignment is refused and audited. A phone sign-in never opens another account's verified number.
 - **Linking.** Needs a recent sign-in plus a fresh credential for the new identity. Accounts are never merged by email.
-- **Audit records** hold masked numbers only: no tokens, codes or provider payloads.
+- **Audit records** hold masked numbers only: no tokens, codes, keys or provider payloads.
 - **No fallback.** Fake providers are refused outside local and test, and a missing or invalid real provider configuration stops startup.
 
 Real Cognito, WhatsApp and MFA factors are not yet verified.

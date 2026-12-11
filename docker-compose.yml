@@ -42,6 +42,8 @@ services:
       # Local fakes only: WhatsApp codes go to the codes volume; MFA accepts the synthetic code.
       WHATSAPP_MODE: fake
       LOCAL_CODE_SINK_DIR: /home/node/codes
+      # Synthetic code-digest key, local only (refused outside local and test). Format: <id>:<secret>.
+      VERIFICATION_CODE_KEYS: local-1:synthetic-local-only-verification-code-key
       MFA_MODE: fake
       # The web sign-in screen served by the Next.js development server.
       CORS_ORIGINS: http://localhost:3001

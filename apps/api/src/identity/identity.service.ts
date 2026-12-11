@@ -12,7 +12,7 @@ import {
   type Principal,
   type SessionService,
 } from '../auth/session.service.js';
-import { isUniqueViolation } from '../errors.js';
+import { isUniqueViolation, unauthenticated } from '../errors.js';
 
 export type SignInOutcome =
   | {
@@ -257,6 +257,9 @@ export class IdentityService {
           await lockUserPhone(trx, principal.userId);
           await lockPhone(trx, identity.verifiedPhone);
         }
+        // A sign-out, revoke-all, unlink of this session's identity or user disable that
+        // commits first stops the link; one that starts later waits for it.
+        await this.requireActiveSession(trx, principal.sessionId);
         const existing = await this.#activeIdentity(trx, identity.issuer, identity.subject);
         if (existing && existing.user_id === principal.userId) {
           return {
@@ -354,6 +357,9 @@ export class IdentityService {
         .where('unlinked_at', 'is', null)
         .forUpdate()
         .execute();
+      // After the identity rows: two concurrent unlinks serialize on them first, so neither
+      // holds its session lock while waiting for the other (no deadlock).
+      await this.requireActiveSession(trx, principal.sessionId);
       const target = identities.find((row) => row.id === identityId);
       if (!target) return { ok: false, code: 'not_found' };
       if (identities.length < 2) return { ok: false, code: 'last_identity' };
@@ -391,6 +397,7 @@ export class IdentityService {
       const phone = await this.#activePhone(trx, principal.userId);
       if (!phone) return { ok: true, released: false };
       await lockPhone(trx, phone.e164);
+      await this.requireActiveSession(trx, principal.sessionId);
       if (await this.#hasPhoneIdentity(trx, principal.userId, phone.e164)) {
         return { ok: false, code: 'phone_is_sign_in_identity' };
       }
@@ -534,6 +541,11 @@ export class IdentityService {
         verified_at: this.clock.now(),
       })
       .execute();
+  }
+
+  /** Lock the acting session inside a protected write; see SessionService.lockActive. */
+  async requireActiveSession(trx: Transaction<Database>, sessionId: string): Promise<void> {
+    if (!(await this.sessions.lockActive(trx, sessionId))) throw unauthenticated();
   }
 
   /** Exposed for the phone service, which shares the phone-identity rule. */

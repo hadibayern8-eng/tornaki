@@ -1,5 +1,7 @@
-import { randomUUID, timingSafeEqual } from 'node:crypto';
-import { ConfigError, fakesAllowed, type AppEnv } from '@tornaki/platform';
+import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
+import type { Kysely } from 'kysely';
+import type { Database } from '@tornaki/db';
+import { ConfigError, fakesAllowed, type AppEnv, type Clock } from '@tornaki/platform';
 
 /**
  * MFA and account-recovery adapter contracts (phase 01: contracts and local fakes only).
@@ -38,7 +40,7 @@ export interface AccountRecoveryAdapter {
 
 /** The fake's one valid second-factor code. Local and test only. */
 export const FAKE_MFA_CODE = '000000';
-/** Synthetic backup codes. Each works once per user per process. */
+/** Synthetic backup codes. Each works once per user, recorded in PostgreSQL. */
 export const FAKE_BACKUP_CODES: readonly string[] = ['synthetic-backup-1', 'synthetic-backup-2'];
 
 function same(a: string, b: string): boolean {
@@ -47,11 +49,24 @@ function same(a: string, b: string): boolean {
   return left.length === right.length && timingSafeEqual(left, right);
 }
 
+/** Digest under which a spent backup code is recorded. The code itself is never stored. */
+export function backupCodeDigest(code: string): string {
+  return createHash('sha256').update(`tornaki/backup-code/v1:${code}`).digest('hex');
+}
+
+/**
+ * Local and test MFA. Spent backup codes are recorded in mfa_backup_code_redemptions, so a
+ * code works once per user across API processes and restarts. Of two concurrent redemptions
+ * of one code, the primary key lets exactly one insert succeed.
+ */
 export class FakeMfaAdapter implements MfaAdapter {
   readonly mode = 'fake' as const;
-  readonly #spent = new Set<string>();
 
-  constructor(appEnv: AppEnv) {
+  constructor(
+    appEnv: AppEnv,
+    private readonly db: Kysely<Database>,
+    private readonly clock: Clock,
+  ) {
     if (!fakesAllowed(appEnv)) throw new ConfigError(`FakeMfaAdapter cannot run when APP_ENV=${appEnv}`);
   }
 
@@ -62,10 +77,13 @@ export class FakeMfaAdapter implements MfaAdapter {
   async redeemBackupCode(userId: string, code: string): Promise<MfaResult> {
     if (typeof code !== 'string' || !FAKE_BACKUP_CODES.some((candidate) => same(candidate, code)))
       return 'invalid';
-    const key = `${userId}:${code}`;
-    if (this.#spent.has(key)) return 'invalid';
-    this.#spent.add(key);
-    return 'verified';
+    const spent = await this.db
+      .insertInto('mfa_backup_code_redemptions')
+      .values({ user_id: userId, code_digest: backupCodeDigest(code), redeemed_at: this.clock.now() })
+      .onConflict((conflict) => conflict.columns(['user_id', 'code_digest']).doNothing())
+      .returning('user_id')
+      .executeTakeFirst();
+    return spent ? 'verified' : 'invalid';
   }
 }
 

@@ -166,6 +166,7 @@ export class MeController {
       challengeId: requireUuid(challengeId),
       code: input.code,
       userId: principal.userId,
+      sessionId: principal.sessionId,
       ip: clientIp(request),
     });
     if (!outcome.ok) throw phoneConfirmError(outcome);

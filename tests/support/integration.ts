@@ -13,6 +13,8 @@ import {
 } from '@tornaki/db';
 
 export const repoPath = (relative: string) => fileURLToPath(new URL(`../../${relative}`, import.meta.url));
+/** Synthetic verification-code keys for tests only (refused outside local and test). */
+export const TEST_CODE_KEYS = 'test-1:synthetic-test-only-verification-code-key-1';
 export const MIGRATIONS_DIR = repoPath('db/migrations');
 export const SEEDS_DIR = repoPath('db/seeds');
 

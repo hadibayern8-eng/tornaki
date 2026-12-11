@@ -1,7 +1,7 @@
 # 0005 · Identity, sessions and phone verification
 
 - **Status:** Accepted
-- **Date:** December 10, 2026
+- **Date:** December 10, 2026. Amended December 11, 2026 by the phase 01 independent-review corrections: keyed code digests (section 7), durable refresh-token replay detection (section 4), client refresh coordination (section 5), persistent backup codes (section 8). Migration `0003_auth_hardening`.
 - **Decider:** Technical lead (implementation phase 01), within the owner's phase 01 authorization
 - **Context:** The business flow approves Amazon Cognito Lite for shopper accounts, subject to a proof of concept. Its requirements:
   - Sign-in with Google, Apple, Facebook or a mobile number (*Customer signup and checkout*, step 1).
@@ -42,7 +42,8 @@
 | Rule | Value |
 |---|---|
 | Access token lifetime | 15 minutes; every request reads the session row |
-| Refresh | Rotates the refresh token. Presenting a refresh token that was already rotated away revokes the whole session (`session.refresh_reuse`). |
+| Refresh | Rotates the refresh token (and, for web, the CSRF token). Every rotated-away token is kept as a digest in `retired_refresh_tokens` until the session's absolute expiry. Presenting **any** of them again, however old, revokes the whole session (`session.refresh_reuse`, audited with the token's age). There is no grace period: a second concurrent refresh with the same token is a replay too. Clients refresh single-flight instead (section 5). A replay against an already revoked or expired session changes nothing. |
+| Refreshes per session | At most 10,000. One every 15 minutes for 30 days is 2,880; the cap bounds retired-token rows per session. At the cap the refresh is refused and the user signs in again. |
 | Idle limit | 7 days without a refresh |
 | Absolute limit | 30 days |
 | Recent authentication for linking or unlinking identities and releasing a number | Within 10 minutes |
@@ -57,7 +58,18 @@ These lifetimes are technical defaults, not business rules. Change them by super
   - `__Host-tornaki_access`: `HttpOnly`, path `/`.
   - `__Secure-tornaki_refresh`: `HttpOnly`, path `/v1/auth/sessions`, so it is sent only to the refresh and sign-in routes.
 
-  The CSRF token comes in the response body and stays in page memory. Cookie-authenticated unsafe requests need `X-CSRF-Token` matching the session's digest and an `Origin` in `CORS_ORIGINS`.
+  The CSRF token comes in the response body and stays in page memory, never in `localStorage` or `sessionStorage`. Cookie-authenticated unsafe requests need `X-CSRF-Token` matching the session's digest and an `Origin` in `CORS_ORIGINS`.
+- **Refresh coordination** (both clients). Because the server allows no second use of a refresh token, the clients make sure they never send one by accident:
+  - *Single flight.* Every caller in one app or tab shares one refresh until it settles (`apps/mobile/src/refresh.ts`, `apps/web/lib/session-client.ts`). Mobile writes the new tokens to secure storage before any caller continues.
+  - *Several browser tabs* share the same cookies. Web refreshes run under one Web Lock (`tornaki-session-refresh`). Each result is shared on a `BroadcastChannel` (`tornaki-session`) with the CSRF token and display name only, never a session token. A tab that waited for the lock and received another tab's result meanwhile uses it instead of refreshing.
+  - *Page reload.* The HttpOnly cookies survive but the CSRF token does not. The reloaded tab first asks the open tabs for it (150 ms). Otherwise it refreshes, which returns a new CSRF token, and shares it.
+  - *Stale CSRF or expired access token.* An authenticated call that gets `csrf_rejected` (another tab rotated) or `session_expired` makes one coordinated refresh and one retry.
+  - *Lost refresh response* (network error or 5xx). The client cannot tell whether the server rotated. It asks `GET /v1/session` with the credentials it holds:
+    - If they still work, or only the access token expired, no rotation reached the server, and one retry is safe.
+    - If they are no longer recognized, a rotation happened whose response never arrived. The session cannot continue on this device or browser. The client sends the old refresh token once on purpose, so the server revokes the orphaned session, including the tokens nobody received, and then signs out.
+    - If even that probe fails, the client keeps its state and tries later.
+
+  Browsers without the Web Locks API fall back to single flight per tab. Two such tabs refreshing at the same moment can end the session, which is the safe failure.
 - **Every client.** Requests with a body must be `application/json`, so a browser cannot send one cross-origin without a CORS preflight. Responses carry `Cache-Control: no-store`.
 
 **6. Phone numbers.**
@@ -69,8 +81,18 @@ These lifetimes are technical defaults, not business rules. Change them by super
 - An account cannot release or replace the number it signs in with until it links another method.
 
 **7. WhatsApp challenges.**
-- Six-digit codes, stored as SHA-256 digests bound to the challenge ID.
-- Valid for 10 minutes. A new send supersedes the previous code. Five attempts per challenge.
+- Six-digit codes. An unkeyed digest of a six-digit code can be reversed by trying all million values, so codes are stored as **HMAC-SHA-256** digests under a server-side key, bound to the challenge ID (`apps/api/src/identity/code-keys.ts`). `phone_challenges.code_key_id` records which key signed each challenge. The key is never stored in the database, in Git or in logs.
+- **`VERIFICATION_CODE_KEYS`**: comma-separated `<key id>:<secret>` entries. Key IDs are lower-case, up to 32 characters; secrets are at least 32 characters. The first entry signs new challenges; later entries only confirm challenges they signed. Fails closed:
+  - The setting is required whenever `WHATSAPP_MODE` is not `disabled`. A missing or invalid value stops the process at startup.
+  - Secrets starting `synthetic-` are refused outside local and test. Only synthetic keys appear in Compose, `.env.example` and tests.
+  - Errors name the problem, never the secret. The parsed configuration keeps only a keyring object that does not serialize or print its secrets.
+  - A service built without keys sends nothing and confirms nothing.
+- **Rotation.**
+  1. Deploy with the new key first and the old one second (`new-id:<new>,old-id:<old>`). New challenges use the new key; outstanding ones still confirm with the old key.
+  2. After at least the 10-minute code lifetime, deploy without the old key.
+  3. A challenge whose key has been removed, or one written before keyed digests (no key ID), answers `challenge_expired` without counting an attempt. The user requests a new code. Removing a key early therefore costs only re-sends, never a wrong acceptance.
+  4. On suspected key exposure, skip step 1's overlap: deploy the new key alone, and outstanding codes simply expire.
+- Valid for 10 minutes. A new send supersedes the previous code. Five attempts per challenge. Comparison is constant-time.
 - Sending happens outside any database transaction.
 - In `fake` mode the local code sink delivers only to the fictional block +1 202 555 0100–0199.
 - Provider outcomes:
@@ -85,6 +107,8 @@ These lifetimes are technical defaults, not business rules. Change them by super
 - `MfaAdapter`: verify a factor, redeem a single-use backup code.
 - `AccountRecoveryAdapter`: open an assisted-recovery case, which changes nothing by itself.
 - `MFA_MODE=fake` (local and test only) accepts the synthetic code. `disabled`, the default, makes every MFA-bound action unavailable, so owner actions are denied rather than allowed without MFA.
+- The fake records spent backup codes in PostgreSQL (`mfa_backup_code_redemptions`, digests only). Its primary key keeps a code single-use across API processes, restarts and concurrent attempts: exactly one of several simultaneous redemptions succeeds. A real adapter that keeps backup codes in the platform must give the same guarantee.
+- Verification and recovery share one per-user budget ([0008](0008-abuse-rate-limits.md)).
 - Which real factor backs owner MFA is not decided; it is part of the Cognito proof of concept and administrative MFA pricing.
 
 ## Alternatives considered
@@ -100,13 +124,16 @@ These lifetimes are technical defaults, not business rules. Change them by super
 - Unit:
   - `apps/api/test/jwt.test.ts`: Cognito tokens, keys, breaker.
   - `apps/api/test/auth.test.ts`: configuration, fakes, MFA contracts.
+  - `apps/api/test/code-keys.test.ts`: keyed digests, key configuration, no secret in output.
+  - `apps/web/test/session-client.test.ts` and `apps/mobile/test/refresh.test.ts`: single flight, tabs, lost responses.
   - `packages/domain/test/phone.test.ts`: normalization.
 - Integration on PostgreSQL:
   - `apps/api/test/identity.int.test.ts`
   - `apps/api/test/services.int.test.ts`
+  - `apps/api/test/review-corrections.int.test.ts`: replay, rotation, backup codes, revocation races.
   - `apps/api/test/api.int.test.ts`
   - `packages/db/test/identity-schema.int.test.ts`
-- Browser: `apps/web/e2e/sign-in.spec.ts`.
+- Browser: `apps/web/e2e/sign-in.spec.ts` and `apps/web/e2e/session.spec.ts`.
 
 Results are in [status](../delivery/status.md#phase-01-evidence). The real Cognito pool, hosted sign-in, custom-challenge functions and WhatsApp delivery are **not** verified; they stay pending until the proof of concept is observed.
 
@@ -114,5 +141,7 @@ Results are in [status](../delivery/status.md#phase-01-evidence). The real Cogni
 
 - The fake bearer of phase 00 (`Authorization: Bearer fake-<persona>`) is now a sign-in credential, not a session. The documented demonstration changed accordingly.
 - New environment variables: `AUTH_MODE=cognito`, `COGNITO_*`, `WHATSAPP_MODE`, `LOCAL_CODE_SINK_DIR`, `MFA_MODE`, `CORS_ORIGINS` and `TRUST_PROXY_HOPS` for the API, and `HOUSEKEEPING_INTERVAL_MS` for the worker ([local development](../operations/local-development.md#environment-variables)).
-- The worker deletes expired working records: rate-limit counters a day after their window, phone challenges after a day, and sessions 30 days after they end.
+- The worker deletes expired working records: rate-limit counters a day after their window, phone challenges after a day, and sessions 30 days after they end. Retired refresh-token digests go once their session's absolute expiry has passed or the session is revoked, and with the session when it is deleted.
+- Added by the December 11 corrections: `VERIFICATION_CODE_KEYS` (API), migration `0003_auth_hardening` (`retired_refresh_tokens`, `phone_challenges.code_key_id`, `mfa_backup_code_redemptions`). Readiness requires `0003_auth_hardening`.
+- Before a non-local deployment, a real `VERIFICATION_CODE_KEYS` value must be provisioned in the secrets manager ([release readiness](../delivery/release-readiness.md)).
 - Before enabling Cognito anywhere, the proof of concept must show browser and mobile handoff, the WhatsApp custom challenge (calling the platform's send limits), the owner MFA factor and quotas ([release readiness](../delivery/release-readiness.md)).

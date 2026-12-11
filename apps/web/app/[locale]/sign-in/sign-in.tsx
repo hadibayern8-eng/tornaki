@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   CATALOGS,
   direction,
@@ -10,6 +10,7 @@ import {
   type Locale,
   type MessageKey,
 } from '@tornaki/i18n';
+import { browserSessionClient, type SessionClient, type SessionState } from '../../../lib/session-client';
 
 /**
  * A message with one left-to-right value (a phone number) in its own <bdi dir="ltr">, so
@@ -32,7 +33,8 @@ function WithLtr({ template, name, value }: { template: string; name: string; va
  * Sign-in screen for the web (retailer dashboard and web claim). The methods are the four of
  * the business flow: Google, Apple, Facebook and a mobile number verified by WhatsApp.
  * The API decides everything; this screen only shows its outcomes. The session lives in
- * HttpOnly cookies; the CSRF token is kept in memory only.
+ * HttpOnly cookies; the CSRF token is kept in memory only, and restored after a reload by
+ * the session client (lib/session-client.ts), which also coordinates refreshes across tabs.
  */
 type Method = 'google' | 'apple' | 'facebook';
 type Persona = { id: string; displayName: string; method: string; hasAccount: boolean };
@@ -63,21 +65,19 @@ export function SignIn({ locale, apiBase }: { locale: Locale; apiBase: string })
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [csrf, setCsrf] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  const session = useRef<SessionClient | null>(null);
   const text = (key: MessageKey, params?: Record<string, string | number>) => t(locale, key, params);
 
   const call = useCallback(
-    async <T,>(method: string, path: string, body?: unknown, csrfToken?: string | null): Promise<T> => {
+    // Unauthenticated calls (configuration and sign-in). Authenticated ones go through the session client.
+    async <T,>(method: string, path: string, body?: unknown): Promise<T> => {
       let response: Response;
       try {
         response = await fetch(`${apiBase}${path}`, {
           method,
           credentials: 'include',
-          headers: {
-            ...(body === undefined ? {} : { 'content-type': 'application/json' }),
-            ...(csrfToken ? { 'x-csrf-token': csrfToken } : {}),
-          },
+          headers: body === undefined ? {} : { 'content-type': 'application/json' },
           body: body === undefined ? undefined : JSON.stringify(body),
         });
       } catch {
@@ -101,17 +101,35 @@ export function SignIn({ locale, apiBase }: { locale: Locale; apiBase: string })
   };
 
   useEffect(() => {
-    call<AuthConfig>('GET', '/v1/auth/config')
-      .then((loaded) => {
-        setConfig(loaded);
-        setStep({ kind: 'start' });
-      })
-      .catch((failure: unknown) => {
-        showError(failure);
-        setStep({ kind: 'start' });
+    const client = browserSessionClient(apiBase);
+    // Another tab signing in or out moves this one along with it.
+    const unsubscribe = client.subscribe((state: SessionState | null) => {
+      setStep((current) => {
+        if (!state) return current.kind === 'done' ? { kind: 'start' } : current;
+        return current.kind === 'start' || current.kind === 'done'
+          ? { kind: 'done', name: state.user.displayName }
+          : current;
       });
-    // Loads once per page view; `call` is stable for a given API base.
-  }, [call]);
+    });
+    session.current = client;
+    let active = true;
+    void (async () => {
+      try {
+        setConfig(await call<AuthConfig>('GET', '/v1/auth/config'));
+      } catch (failure) {
+        showError(failure);
+      }
+      // A reload keeps the HttpOnly cookies but loses the in-memory CSRF token: restore it.
+      const restored = await client.restore().catch(() => null);
+      if (!active) return;
+      setStep(restored ? { kind: 'done', name: restored.user.displayName } : { kind: 'start' });
+    })();
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+    // Runs once per page view; `call` is stable for a given API base.
+  }, [apiBase, call]);
 
   useEffect(() => {
     if (step.kind !== 'code') return;
@@ -132,7 +150,7 @@ export function SignIn({ locale, apiBase }: { locale: Locale; apiBase: string })
   }
 
   async function finishSignIn(issued: { csrfToken?: string; user: { displayName: string | null } }) {
-    setCsrf(issued.csrfToken ?? null);
+    if (issued.csrfToken) session.current?.adopt({ csrf: issued.csrfToken, user: issued.user });
     setNotice(null);
     setCode('');
     setStep({ kind: 'done', name: issued.user.displayName });
@@ -188,8 +206,7 @@ export function SignIn({ locale, apiBase }: { locale: Locale; apiBase: string })
 
   const signOut = () =>
     run(async () => {
-      await call('DELETE', '/v1/session', undefined, csrf);
-      setCsrf(null);
+      await session.current?.signOut();
       setStep({ kind: 'start' });
     });
 

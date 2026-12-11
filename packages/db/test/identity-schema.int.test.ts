@@ -74,6 +74,87 @@ describe('0002_identity on a populated phase 00 database', () => {
   });
 });
 
+describe('0003_auth_hardening on a populated 0002 database', () => {
+  it('applies forward over phase 01 data without rewriting it', async () => {
+    await dropSchema(pool);
+    const dir = await mkdtemp(join(tmpdir(), 'tornaki-0002-'));
+    for (const name of ['0001_foundation.sql', '0002_identity.sql']) {
+      await copyFile(join(MIGRATIONS_DIR, name), join(dir, name));
+    }
+    await migrate(pool, dir);
+    await seed(pool, SEEDS_DIR, 'test');
+    // Rows as the earlier release wrote them: an unkeyed challenge and a rotated session.
+    await pool.query(
+      `INSERT INTO phone_challenges (purpose, e164, code_digest, max_attempts, created_at, expires_at)
+       VALUES ('sign_in', '+12025550101', repeat('a', 64), 5, now(), now() + interval '10 minutes')`,
+    );
+    await pool.query(
+      `INSERT INTO sessions (user_id, client_kind, access_token_digest, access_expires_at, refresh_token_digest,
+         previous_refresh_digest, created_at, authenticated_at, idle_expires_at, expires_at)
+       VALUES ($1, 'mobile', repeat('b', 64), now(), repeat('c', 64), repeat('d', 64), now(), now(),
+         now() + interval '7 days', now() + interval '30 days')`,
+      [customer1],
+    );
+
+    expect((await migrate(pool, MIGRATIONS_DIR)).applied).toEqual(['0003_auth_hardening']);
+    const { rows } = await pool.query(
+      `SELECT (SELECT code_key_id FROM phone_challenges) AS key_id,
+              (SELECT previous_refresh_digest FROM sessions) AS previous,
+              (SELECT count(*)::int FROM retired_refresh_tokens) AS retired,
+              (SELECT count(*)::int FROM mfa_backup_code_redemptions) AS spent`,
+    );
+    expect(rows[0]).toEqual({ key_id: null, previous: 'd'.repeat(64), retired: 0, spent: 0 });
+    // The phase 01 release's required version is still applied, so it keeps serving after a rollback.
+    expect(await appliedVersions(pool)).toContain('0002_identity');
+    await seed(pool, SEEDS_DIR, 'test');
+  });
+
+  it('enforces the new tables’ constraints', async () => {
+    const { rows } = await pool.query<{ id: string }>(
+      `INSERT INTO sessions (user_id, client_kind, access_token_digest, access_expires_at, refresh_token_digest,
+         created_at, authenticated_at, idle_expires_at, expires_at)
+       VALUES ($1, 'mobile', repeat('e', 64), now(), repeat('f', 64), now(), now(),
+         now() + interval '7 days', now() + interval '30 days') RETURNING id`,
+      [customer1],
+    );
+    const sessionId = rows[0]?.id;
+    const insertRetired =
+      'INSERT INTO retired_refresh_tokens (token_digest, session_id, retired_at, expires_at) VALUES ($1, $2, $3, $4)';
+    await pool.query(insertRetired, [
+      '1'.repeat(64),
+      sessionId,
+      '2026-12-11T00:00:00Z',
+      '2027-01-10T00:00:00Z',
+    ]);
+    await rejects(
+      insertRetired,
+      ['1'.repeat(64), sessionId, '2026-12-11T00:00:00Z', '2027-01-10T00:00:00Z'],
+      'retired_refresh_tokens_pkey',
+    );
+    await rejects(
+      insertRetired,
+      ['2'.repeat(64), sessionId, '2026-12-11T00:00:00Z', '2026-12-10T00:00:00Z'],
+      'retired_refresh_tokens_window_check',
+    );
+    await expect(
+      pool.query(insertRetired, ['short', sessionId, '2026-12-11T00:00:00Z', '2027-01-10T00:00:00Z']),
+    ).rejects.toMatchObject({ code: '23514' });
+
+    const insertSpent =
+      'INSERT INTO mfa_backup_code_redemptions (user_id, code_digest, redeemed_at) VALUES ($1, $2, now())';
+    await pool.query(insertSpent, [customer1, '3'.repeat(64)]);
+    await rejects(insertSpent, [customer1, '3'.repeat(64)], 'mfa_backup_code_redemptions_pkey');
+    await pool.query(insertSpent, [customer2, '3'.repeat(64)]);
+
+    await expect(
+      pool.query(
+        `INSERT INTO phone_challenges (purpose, e164, code_digest, code_key_id, max_attempts, created_at, expires_at)
+         VALUES ('sign_in', '+12025550101', repeat('a', 64), 'Not Valid!', 5, now(), now() + interval '1 minute')`,
+      ),
+    ).rejects.toMatchObject({ code: '23514' });
+  });
+});
+
 describe('synthetic identity fixtures', () => {
   it('match SYNTHETIC_PERSONAS and SYNTHETIC_PHONES exactly', async () => {
     const { rows: identities } = await pool.query<{ subject: string; user_id: string; method: string }>(

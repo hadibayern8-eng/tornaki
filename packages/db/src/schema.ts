@@ -117,6 +117,8 @@ export interface PhoneChallengesTable {
   expires_at: Timestamp;
   consumed_at: Timestamp | null;
   superseded_at: Timestamp | null;
+  /** 0003: the key behind code_digest; null for challenges that can never be confirmed. */
+  code_key_id: ColumnType<string | null, string | null | undefined, string | null>;
 }
 
 export type SessionRevokeReason =
@@ -176,6 +178,21 @@ export interface RateLimitCountersTable {
   hits: number;
 }
 
+// 0003_auth_hardening
+
+export interface RetiredRefreshTokensTable {
+  token_digest: string;
+  session_id: string;
+  retired_at: Timestamp;
+  expires_at: Timestamp;
+}
+
+export interface MfaBackupCodeRedemptionsTable {
+  user_id: string;
+  code_digest: string;
+  redeemed_at: Timestamp;
+}
+
 export interface Database {
   schema_migrations: SchemaMigrationsTable;
   retailers: RetailersTable;
@@ -192,4 +209,6 @@ export interface Database {
   role_assignments: RoleAssignmentsTable;
   audit_events: AuditEventsTable;
   rate_limit_counters: RateLimitCountersTable;
+  retired_refresh_tokens: RetiredRefreshTokensTable;
+  mfa_backup_code_redemptions: MfaBackupCodeRedemptionsTable;
 }

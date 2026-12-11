@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { appEnvSchema, fakesAllowed, intFromEnv, parseEnv } from '@tornaki/platform';
+import { CODE_KEY_PROBLEM_TEXT, VerificationCodeKeyring, codeKeyProblems } from './identity/code-keys.js';
 
 /**
  * AUTH_MODE selects the identity provider that verifies sign-in credentials:
@@ -41,6 +42,9 @@ export const apiConfigSchema = z
     // WhatsApp authentication codes: fake (local code sink, synthetic numbers only) or disabled.
     WHATSAPP_MODE: z.enum(['fake', 'disabled']).default('disabled'),
     LOCAL_CODE_SINK_DIR: z.string().min(1).default('.local/codes'),
+    // Keys for keyed verification-code digests (identity/code-keys.ts). Required whenever
+    // codes can be sent; no default exists, so a missing key stops the process.
+    VERIFICATION_CODE_KEYS: z.string().optional(),
     // MFA and recovery adapter: fake (local and test) or disabled. Disabled denies every
     // action that needs MFA, such as the owner's privileged actions.
     MFA_MODE: z.enum(['fake', 'disabled']).default('disabled'),
@@ -57,6 +61,24 @@ export const apiConfigSchema = z
           code: 'custom',
           path: [key],
           message: `${key === 'AUTH_MODE' ? 'fake authentication' : `fake ${key}`} is not allowed when APP_ENV=${config.APP_ENV}`,
+        });
+      }
+    }
+    if (config.VERIFICATION_CODE_KEYS === undefined || config.VERIFICATION_CODE_KEYS.trim() === '') {
+      if (config.WHATSAPP_MODE !== 'disabled') {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['VERIFICATION_CODE_KEYS'],
+          message: `required when WHATSAPP_MODE=${config.WHATSAPP_MODE}`,
+        });
+      }
+    } else {
+      // Problems are described without echoing any secret material.
+      for (const problem of codeKeyProblems(config.VERIFICATION_CODE_KEYS, config.APP_ENV)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['VERIFICATION_CODE_KEYS'],
+          message: CODE_KEY_PROBLEM_TEXT[problem],
         });
       }
     }
@@ -117,7 +139,16 @@ export const apiConfigSchema = z
         });
       }
     }
-  });
+  })
+  // The raw key string does not stay in the configuration object: only the keyring, which
+  // never serializes or prints its secrets.
+  .transform((config) => ({
+    ...config,
+    VERIFICATION_CODE_KEYS:
+      config.VERIFICATION_CODE_KEYS && config.VERIFICATION_CODE_KEYS.trim() !== ''
+        ? VerificationCodeKeyring.parse(config.VERIFICATION_CODE_KEYS, config.APP_ENV)
+        : null,
+  }));
 
 export type ApiConfig = z.infer<typeof apiConfigSchema>;
 

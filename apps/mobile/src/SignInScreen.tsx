@@ -10,6 +10,7 @@ import {
   type MessageKey,
 } from '@tornaki/i18n';
 import { roles } from '@tornaki/tokens';
+import { createSessionRefresher, type Http } from './refresh';
 import { clearSession, loadSession, saveSession, type StoredSession } from './session';
 
 /**
@@ -34,6 +35,29 @@ type Issued = {
   refreshToken: string;
   user: { displayName: string | null };
 };
+
+const http: Http = async (method, path, { body, token }) => {
+  const response = await fetch(`${API_BASE}${path}`, {
+    method,
+    headers: {
+      ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  return {
+    status: response.status,
+    body: response.status === 204 ? {} : await response.json().catch(() => ({})),
+  };
+};
+
+/** The app's one refresher: every screen shares its single flight. */
+const refresher = createSessionRefresher({
+  http,
+  load: () => loadSession().catch(() => null),
+  save: saveSession,
+  clear: clearSession,
+});
 type ApiError = { code?: string; retryAfterSeconds?: number; attemptsRemaining?: number };
 
 type Step =
@@ -115,17 +139,11 @@ export function SignInScreen() {
     } catch (failure) {
       if ((failure as ApiError).code === 'network') return { kind: 'done', session: stored };
     }
-    try {
-      const issued = await call<Issued>('POST', '/v1/auth/sessions/refresh', {
-        refreshToken: stored.refreshToken,
-      });
-      const session = { ...stored, accessToken: issued.accessToken, refreshToken: issued.refreshToken };
-      await saveSession(session);
-      return { kind: 'done', session };
-    } catch {
-      await clearSession();
-      return null;
-    }
+    // Single flight, with lost-response handling (src/refresh.ts).
+    const outcome = await refresher.refresh();
+    if (outcome.kind === 'ok') return { kind: 'done', session: outcome.session };
+    if (outcome.kind === 'unavailable') return { kind: 'done', session: stored };
+    return null;
   }
 
   async function run(action: () => Promise<void>) {

@@ -22,7 +22,15 @@ Migration `0002_identity` (phase 01) adds, additively:
 - `role_assignments`: owner retailer-wide, manager and cashier per shop, with a composite shop key. One active role per user and shop, and one active owner per retailer.
 - `audit_events` and `rate_limit_counters`.
 
-Decisions: [0005](../decisions/0005-identity-sessions-and-phone-verification.md), [0006](../decisions/0006-tenant-isolation.md), [0008](../decisions/0008-abuse-rate-limits.md). Readiness now requires `0002_identity`.
+Migration `0003_auth_hardening` (phase 01 independent-review corrections) adds, additively, without rewriting any 0002 table:
+
+- `retired_refresh_tokens`: the digest of every refresh token a session has rotated away (primary key), its session (cascade on delete), when it was retired, and the session's absolute expiry. Any of them presented again revokes the session. Deleted by the worker after that expiry or once the session is revoked.
+- `phone_challenges.code_key_id`: which server-side key signed `code_digest` (now HMAC-SHA-256). Null for challenges written before keyed digests, which can never be confirmed.
+- `mfa_backup_code_redemptions`: spent backup codes as digests, with the primary key `(user_id, code_digest)` making each code single-use under concurrency.
+
+`sessions.previous_refresh_digest` is still written, so the earlier release keeps detecting immediate reuse after a rollback.
+
+Decisions: [0005](../decisions/0005-identity-sessions-and-phone-verification.md), [0006](../decisions/0006-tenant-isolation.md), [0008](../decisions/0008-abuse-rate-limits.md). Readiness now requires `0003_auth_hardening`.
 
 Invitations, verification, billing and the ledger arrive with their phases. Scope relationships with composite tenant keys wherever a record references another tenant-owned entity.
 
@@ -61,7 +69,7 @@ Phase 01, implemented. Wire schemas are in `packages/contracts`. Every route nee
 | `GET /v1/auth/config` | Public | Provider mode, offered methods, whether this API runs phone sign-in |
 | `GET /v1/auth/fake/personas` | Public, `AUTH_MODE=fake` only (404 otherwise) | Registered synthetic personas |
 | `POST /v1/auth/sessions` `{credential, client}` | Public; rate-limited | 201 session (mobile: tokens in the body; web: HttpOnly cookies and a CSRF token). Errors: `invalid_credential`, `unsupported_sign_in_method` (401); `account_disabled` (403); `origin_not_allowed` (403); `phone_in_use`, `identity_conflict` (409); `rate_limited` (429); `identity_provider_unavailable` (503) |
-| `POST /v1/auth/sessions/refresh` | Public; refresh token in the body (mobile) or cookie (web) | 200 rotated tokens. A replayed refresh token revokes the session. |
+| `POST /v1/auth/sessions/refresh` | Public; refresh token in the body (mobile) or cookie (web) | 200 rotated tokens (web: new cookies and a new CSRF token in the body). Presenting any refresh token the session already rotated away, including a concurrent duplicate, revokes the session and answers 401. Clients refresh single-flight ([0005](../decisions/0005-identity-sessions-and-phone-verification.md), section 5). Web pages also call it after a reload to restore the CSRF token. |
 | `POST /v1/auth/phone/challenges`, `…/{id}/verify` | Public; phone sign-in through the local fake only (404 with Cognito); rate-limited | 201 challenge (`delivery` is `sent` or `uncertain`); verify returns 200 with a session. Errors: `invalid_phone` (400); `whatsapp_unreachable` (422); `verification_unavailable` (503); `invalid_code` (400); `challenge_expired`, `challenge_locked` (410); `phone_in_use` (409); `rate_limited` (429) |
 | `GET /v1/session`; `DELETE /v1/session` | Signed in | Current session; sign out (204) |
 | `POST /v1/auth/mfa/verify`, `/v1/auth/mfa/recovery` | Signed in; rate-limited | Marks the session MFA-verified. Errors: `invalid_mfa_code` (400); `mfa_unavailable` (503) |

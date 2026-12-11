@@ -228,20 +228,16 @@ export class AuthController {
     const fromCookie = input.refreshToken === undefined;
     if (fromCookie) this.#requireAllowedOrigin(request);
     const token = input.refreshToken ?? parseCookies(request).get(REFRESH_COOKIE);
-    const issued = token ? await this.sessions.refresh(token) : null;
-    if (!issued) {
+    const refreshed = token ? await this.sessions.refresh(token) : null;
+    if (!refreshed) {
       if (fromCookie) clearSessionCookies(response);
       throw unauthenticated();
     }
-    const clientKind: ClientKind = issued.csrfToken ? 'web' : 'mobile';
-    if (clientKind === 'web') setSessionCookies(response, issued, this.clock.now());
-    const user = await this.db
-      .selectFrom('sessions')
-      .innerJoin('users', 'users.id', 'sessions.user_id')
-      .select(['users.id', 'users.display_name'])
-      .where('sessions.id', '=', issued.sessionId)
-      .executeTakeFirstOrThrow();
-    return sessionBody(issued, { id: user.id, displayName: user.display_name }, clientKind, false);
+    // A web session's tokens travel only in cookies, a mobile session's only in the body,
+    // whichever way the refresh token arrived.
+    if (refreshed.clientKind === 'web') setSessionCookies(response, refreshed.issued, this.clock.now());
+    // Nothing runs after the rotation commits that could fail and lose the new tokens.
+    return sessionBody(refreshed.issued, refreshed.user, refreshed.clientKind, false);
   }
 
   /** Phone sign-in through the local fake provider. With Cognito, its own challenge is used. */
@@ -285,6 +281,7 @@ export class AuthController {
       challengeId: id,
       code: input.code,
       userId: null,
+      sessionId: null,
       ip: clientIp(request),
     });
     if (!outcome.ok) throw phoneConfirmError(outcome);

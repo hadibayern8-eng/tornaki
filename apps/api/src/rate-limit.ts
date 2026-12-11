@@ -41,8 +41,14 @@ export const LIMITS = {
     { bucket: `code:phone:${keyOf(input.e164)}:1h`, limit: 15, windowSeconds: HOUR },
     { bucket: `code:ip:${keyOf(input.ip)}:10m`, limit: 30, windowSeconds: 10 * MINUTE },
   ],
+  /**
+   * MFA verification and backup-code recovery share these per-user buckets, so switching
+   * endpoints never buys extra guesses. The daily cap bounds slow guessing: 5 per 15
+   * minutes alone would allow 480 attempts a day (phase 01 review correction, ADR 0008).
+   */
   mfaAttempt: (userId: string): RateRule[] => [
     { bucket: `mfa:user:${userId}`, limit: 5, windowSeconds: 15 * MINUTE },
+    { bucket: `mfa:user:${userId}:1d`, limit: 20, windowSeconds: DAY },
   ],
 } as const;
 

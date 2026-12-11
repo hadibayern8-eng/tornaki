@@ -1,4 +1,7 @@
 import * as SecureStore from 'expo-secure-store';
+import type { StoredSession } from './refresh';
+
+export type { StoredSession } from './refresh';
 
 /**
  * Session tokens on the device. They are stored only in the operating system's protected
@@ -6,13 +9,6 @@ import * as SecureStore from 'expo-secure-store';
  * (docs/security/security-privacy.md: "Mobile secrets belong in OS-protected storage").
  */
 const KEY = 'tornaki.session.v1';
-
-export interface StoredSession {
-  sessionId: string;
-  accessToken: string;
-  refreshToken: string;
-  displayName: string | null;
-}
 
 export async function saveSession(session: StoredSession): Promise<void> {
   await SecureStore.setItemAsync(KEY, JSON.stringify(session), {
