@@ -28,7 +28,7 @@ An approved requirement can still be unimplemented. Never mark anything verified
 |---|---|---|---|---|
 | 00 | [Local foundation and CI](phases/00-foundation.md) | Yes, on `main` | Yes, December 10, 2026: locally and in CI (all five jobs green) | [Phase 00 evidence](#phase-00-evidence) |
 | 01 | [Identity, tenants and permissions](phases/01-identity.md) | Yes, on `main`, including the December 11 independent-review corrections | Yes, December 10, 2026, with fake providers: locally and in CI (all five jobs green). Review corrections: verified on December 11, locally and in CI ([run 48738835714](https://github.com/hadibayern8-eng/tornaki/actions/runs/48738835714), all five jobs green). Real Cognito, WhatsApp, MFA factor and devices: pending. | [Phase 01 evidence](#phase-01-evidence) |
-| 02 | [Retailer signup, verification and subscription](phases/02-retail.md) | Yes, on `main` (`b49efe2`), with the December 11 independent-review corrections and owner decisions 8 to 12 | Yes, December 11, 2026, with fake providers: locally and in CI ([run 48784622866](https://github.com/hadibayern8-eng/tornaki/actions/runs/48784622866), all five jobs green). Review corrections: verified on December 11, locally and in CI ([run 48835989252](https://github.com/hadibayern8-eng/tornaki/actions/runs/48835989252) on `b17e6ad`, all five jobs green; [evidence](#independent-review-corrections--december-11-2026-phase-02)). NetCommerce, Odoo, S3, malware scanner, legal validation and devices: pending. | [Phase 02 evidence](#phase-02-evidence) |
+| 02 | [Retailer signup, verification and subscription](phases/02-retail.md) | Yes, on `main` (`b49efe2`), with the December 11 independent-review corrections and owner decisions 8 to 12 | Yes, December 11, 2026, with fake providers: locally and in CI ([run 48784622866](https://github.com/hadibayern8-eng/tornaki/actions/runs/48784622866), all five jobs green). Review corrections: verified on December 11, locally and in CI ([run 48835989252](https://github.com/hadibayern8-eng/tornaki/actions/runs/48835989252) on `b17e6ad`, all five jobs green; [evidence](#independent-review-corrections--december-11-2026-phase-02)). Landing visual refinement: verified locally and in CI ([run 48852738869](https://github.com/hadibayern8-eng/tornaki/actions/runs/48852738869) on `5b2920e`, all five jobs green; [evidence](#landing-visual-refinement--december-11-2026-phase-02)). NetCommerce, Odoo, S3, malware scanner, legal validation and devices: pending. | [Phase 02 evidence](#phase-02-evidence) |
 | 03 | [Programs, entitlements and loyalty ledger](phases/03-programs.md) | Not started | — | — |
 | 04 | [Checkout, web claim and settlement](phases/04-checkout.md) | Not started | — | — |
 | 05 | [Returns, rewards, complaints and wallet](phases/05-rewards.md) | Not started | — | — |
@@ -265,6 +265,15 @@ The billing engine, decision 13, permissions, APIs, schema and business rules ar
 - `pnpm test:e2e apps/web/e2e/landing.spec.ts` with `CAPTURE_LANDING=1`: **19 passed, 1 skipped**. The skip is the capture step, which runs in the desktop project only.
 
 The other suites are unchanged by this task. CI runs them on the pushed commit.
+
+**CI.** GitHub Actions `CI` [run 48852738869](https://github.com/hadibayern8-eng/tornaki/actions/runs/48852738869) on `5b2920e`: all five jobs succeeded on the first run.
+- Unit 211 passed; integration 173 passed.
+- Playwright 38 passed, 2 skipped. The skips are the screenshot capture step, once per project, because CI does not set `CAPTURE_LANDING`. The earlier total was 30; the 4 new landing tests run in both projects.
+- The migration check applied 0001 to 0005 once, then none.
+- Compose readiness on `0005_billing_corrections`.
+- Audit: 2 moderate, 0 high. gitleaks found no leaks.
+
+The commit recording this evidence is checked by its own CI run.
 
 **Not verified:**
 - Safari, Firefox, iOS and Android rendering, including Arabic shaping on devices.
