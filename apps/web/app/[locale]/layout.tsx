@@ -5,6 +5,7 @@ import { cssVariables } from '@tornaki/tokens';
 import { notFound } from 'next/navigation';
 import './base.css';
 import './sign-in/sign-in.css';
+import '../../components/landing/fonts.css';
 import '../../components/landing/landing.css';
 import '../../components/dashboard/dashboard.css';
 

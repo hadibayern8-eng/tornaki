@@ -119,11 +119,27 @@ export const typography = {
   'radius.large': '20px',
 } as const;
 
+/**
+ * Public website typography (owner-approved landing refinement, docs/decisions/0012). Self-hosted
+ * OFL fonts served from apps/web/public/fonts; each Latin and Arabic face covers only its own
+ * script through unicode-range, so one stack serves both languages and the browser picks the
+ * Arabic face for Arabic glyphs. Applied only under the public site's `.public-site` wrapper; the
+ * dashboard and the mobile app keep `typography` above.
+ */
+export const publicTypography = {
+  'font.public.display': "'Libre Baskerville', 'Noto Naskh Arabic', Georgia, serif",
+  'font.public.text': "Inter, 'Noto Sans Arabic', system-ui, -apple-system, 'Segoe UI', sans-serif",
+  'font.public.mono': "'IBM Plex Mono', 'Noto Sans Arabic', ui-monospace, Menlo, Consolas, monospace",
+  'size.public.display': 'clamp(2.5rem, 4.75vw, 4.375rem)',
+  'size.public.h2': 'clamp(2rem, 1.35rem + 2.1vw, 3.25rem)',
+} as const;
+
 /** CSS custom properties for the web, e.g. --color-action-primary-background, --space-4, --font-display. */
 export function cssVariables(): string {
   return [
     ...Object.entries(roles).map(([role, hex]) => `--color-${role.replaceAll('.', '-')}: ${hex};`),
     ...Object.entries(spacing).map(([step, value]) => `--space-${step}: ${value};`),
     ...Object.entries(typography).map(([role, value]) => `--${role.replaceAll('.', '-')}: ${value};`),
+    ...Object.entries(publicTypography).map(([role, value]) => `--${role.replaceAll('.', '-')}: ${value};`),
   ].join('\n');
 }

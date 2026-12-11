@@ -1,8 +1,33 @@
 /*
- * Landing page: modern retail editorial (docs/landing/design.md, approved December 11, 2026).
- * Canvas page, white header and cards, plum display type, apricot reward treatment, tactile
- * stamp, receipt and ticket motifs as decoration only. Logical properties for RTL.
+ * Landing page: modern retail editorial (docs/landing/design.md, approved December 11, 2026;
+ * visual refinement in phase 02). Canvas page, white header and cards, plum display type,
+ * apricot reward treatment, tactile stamp, ticket and stamp-card motifs as decoration only.
+ * Logical properties for RTL: layout mirrors, photographs and QR codes never do.
  */
+
+/* Public website scope: self-hosted typography (docs/decisions/0012) applies only here. */
+.public-site {
+  --font-display: var(--font-public-display);
+  --font-text: var(--font-public-text);
+  --font-mono: var(--font-public-mono);
+  --size-display: var(--size-public-display);
+  --size-h2: var(--size-public-h2);
+  --gutter: clamp(1rem, 4vw, 2.5rem);
+  --paper: radial-gradient(rgb(37 31 36 / 5%) 0.5px, transparent 0.9px) 0 0 / 5px 5px;
+  font-family: var(--font-text);
+  font-optical-sizing: auto;
+  -webkit-font-smoothing: antialiased;
+}
+
+.public-site .container {
+  inline-size: min(100% - 2 * var(--gutter), 85rem);
+}
+
+html[dir='rtl'] .flip-rtl {
+  transform: scaleX(-1);
+}
+
+/* Header */
 .site-header {
   position: sticky;
   inset-block-start: 0;
@@ -16,28 +41,53 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-4);
-  min-block-size: 4.25rem;
+  min-block-size: clamp(4rem, 3rem + 2.2vw, 5.25rem);
 }
 
 .wordmark {
   font-family: var(--font-display);
   font-size: 1.625rem;
   font-weight: 700;
+  line-height: 1;
   color: var(--color-action-primary-background);
   text-decoration: none;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.035em;
+}
+
+.site-header .wordmark {
+  font-size: clamp(1.75rem, 1rem + 1.9vw, 2.75rem);
+}
+
+/* The concept's lowercase "tornaki." mark (docs/landing/landing-concept.png). */
+.site-header .wordmark,
+.site-footer .wordmark {
+  text-transform: lowercase;
+}
+
+.site-header .wordmark::after,
+.site-footer .wordmark::after {
+  content: '.';
 }
 
 .site-nav {
   display: flex;
+  flex: 1;
   align-items: center;
+  justify-content: space-between;
   gap: var(--space-5);
+  margin-inline-start: clamp(var(--space-5), 5vw, var(--space-9));
+}
+
+.site-nav .links {
+  display: flex;
+  gap: clamp(var(--space-4), 2.6vw, var(--space-7));
 }
 
 .site-nav a.nav-link {
   color: var(--color-text-primary);
   text-decoration: none;
   font-weight: 500;
+  font-size: 1.0625rem;
   padding-block: var(--space-2);
   border-block-end: 2px solid transparent;
 }
@@ -49,11 +99,20 @@
 .site-nav .actions {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-4);
+}
+
+.site-nav .actions .button-small {
+  min-block-size: 44px;
+  padding-inline: var(--space-5);
+  font-size: 1rem;
+  border-radius: 10px;
 }
 
 .lang-link {
   font-weight: 600;
+  padding-inline-end: var(--space-4);
+  border-inline-end: 1px solid var(--color-border-decorative);
 }
 
 .mobile-menu {
@@ -82,7 +141,7 @@
   inset-block-start: 100%;
   background: var(--color-surface-card);
   border-block-end: 1px solid var(--color-border-decorative);
-  padding: var(--space-4) var(--space-5) var(--space-5);
+  padding: var(--space-4) var(--gutter) var(--space-5);
   display: grid;
   gap: var(--space-3);
 }
@@ -96,7 +155,11 @@
   align-items: center;
 }
 
-@media (max-width: 56rem) {
+.mobile-menu .panel .lang-link {
+  border: none;
+}
+
+@media (max-width: 64rem) {
   .site-nav {
     display: none;
   }
@@ -117,6 +180,7 @@
 .eyebrow {
   font-family: var(--font-mono);
   font-size: var(--size-label);
+  font-weight: 500;
   text-transform: uppercase;
   letter-spacing: 0.12em;
   color: var(--color-text-muted);
@@ -127,8 +191,9 @@
   font-family: var(--font-display);
   font-size: var(--size-h2);
   color: var(--color-action-primary-background);
-  font-weight: 600;
-  letter-spacing: -0.015em;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.12;
   max-inline-size: 22ch;
 }
 
@@ -138,136 +203,334 @@
   max-inline-size: 38rem;
 }
 
-/* Hero */
+/* Hero: about 42/58 copy and image on wide screens; stacked below 56rem. */
 .hero {
-  padding-block: var(--space-8) var(--space-9);
-  overflow: hidden;
+  padding-block: clamp(var(--space-6), 4vw, var(--space-8)) clamp(var(--space-8), 6vw, 5.5rem);
+  overflow: clip;
 }
 
 .hero-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
-  gap: var(--space-8);
+  grid-template-columns: minmax(0, 44fr) minmax(0, 56fr);
+  gap: clamp(var(--space-6), 3.5vw, var(--space-8));
   align-items: center;
+}
+
+.hero .eyebrow {
+  display: inline-block;
+  color: var(--color-text-primary);
+  font-size: clamp(0.75rem, 0.6rem + 0.25vw, 0.875rem);
+  letter-spacing: 0.12em;
+  border: 1.5px dashed var(--color-border-control);
+  border-radius: var(--radius-small);
+  padding: 0.55em 1em;
+  margin-block-end: clamp(var(--space-5), 2.4vw, var(--space-6));
 }
 
 .hero h1 {
   font-family: var(--font-display);
   font-size: var(--size-display);
   color: var(--color-action-primary-background);
-  font-weight: 600;
-  letter-spacing: -0.025em;
-  margin-block-end: var(--space-5);
+  font-weight: 700;
+  line-height: 1.02;
+  letter-spacing: -0.045em;
+  margin-block-end: clamp(var(--space-5), 2.2vw, var(--space-6));
 }
 
-html[dir='rtl'] .hero h1,
-html[dir='rtl'] .section-title {
-  letter-spacing: 0;
-  line-height: 1.3;
+/* The concept's apricot stroke under the last words; wraps cleanly if the words do. */
+.hero h1 .underline {
+  background: linear-gradient(var(--color-reward-earned-background), var(--color-reward-earned-background))
+    no-repeat 0 96% / 100% 0.11em;
+  padding-block-end: 0.06em;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.hero .lead {
+  font-size: clamp(1.0625rem, 0.95rem + 0.42vw, 1.3125rem);
+  line-height: 1.55;
+  max-inline-size: 32rem;
+  margin-block-end: 0;
 }
 
 .hero .cta {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-3);
-  margin-block: var(--space-6) var(--space-4);
+  margin-block: clamp(var(--space-6), 3vw, var(--space-7)) var(--space-4);
 }
 
-.hero-art {
+.button-hero {
+  min-block-size: 3.5rem;
+  padding-inline: var(--space-6);
+  font-size: 1.125rem;
+  border-radius: 10px;
+  gap: var(--space-3);
+}
+
+.button-hero svg {
+  inline-size: 1.375rem;
+}
+
+.button-primary.button-hero {
+  box-shadow: 0 14px 28px -14px rgb(73 35 65 / 70%);
+}
+
+.button-secondary.button-hero {
+  background: transparent;
+}
+
+.hero-note {
+  color: var(--color-text-muted);
+  font-size: var(--size-small);
+  margin: 0;
+}
+
+/* Hero media: generated café photograph (English) or the localized composition (Arabic). */
+.hero-media {
   position: relative;
-  min-block-size: 30rem;
+  margin: 0;
 }
 
-/* The illustrative still life: a receipt, a stamp card and a reward ticket. */
-.art-panel {
-  position: absolute;
-  inset: 0 0 var(--space-6) var(--space-7);
-  border-radius: var(--radius-large);
-  background:
-    radial-gradient(circle at 20% 15%, rgb(255 171 120 / 35%), transparent 45%),
-    radial-gradient(circle at 85% 80%, rgb(73 35 65 / 18%), transparent 50%),
-    var(--color-action-secondary-hover);
+.hero-frame {
+  position: relative;
+  aspect-ratio: 3 / 2;
+  border-radius: 22px;
+  overflow: hidden;
+  background: var(--color-reward-detail-background);
+  box-shadow:
+    0 1px 2px rgb(37 31 36 / 8%),
+    0 36px 60px -30px rgb(37 31 36 / 45%);
 }
 
-html[dir='rtl'] .art-panel {
-  inset: 0 var(--space-7) var(--space-6) 0;
+.hero-frame > img {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  object-position: 50% 45%;
 }
 
-.receipt {
-  position: absolute;
-  inset-block-start: var(--space-6);
-  inset-inline-start: 0;
-  inline-size: 14rem;
-  background: var(--color-surface-card);
-  padding: var(--space-5) var(--space-4) var(--space-6);
-  font-family: var(--font-mono);
+.hero-stage {
+  position: relative;
+}
+
+/* Clears the ticket that hangs below the photograph's start corner. */
+.hero-caption {
+  margin-block-start: var(--space-3);
+  padding-inline-start: min(21rem, 48%);
+  text-align: end;
   font-size: var(--size-label);
-  color: var(--color-text-primary);
-  box-shadow: 0 18px 40px rgb(37 31 36 / 12%);
-  transform: rotate(-4deg);
-  /* Torn bottom edge */
-  mask:
-    linear-gradient(#000 0 0) top / 100% calc(100% - 10px) no-repeat,
-    conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / 16px 10px repeat-x;
+  color: var(--color-text-muted);
 }
 
-.receipt .rule {
-  border-block-start: 1px dashed var(--color-border-control);
-  margin-block: var(--space-3);
-}
-
-.receipt .line {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--space-2);
-}
-
-.stamp-card {
+.hero-ticket {
   position: absolute;
-  inset-block-start: 9rem;
-  inset-inline-end: var(--space-4);
-  inline-size: 17rem;
-  background: var(--color-surface-card);
-  border-radius: var(--radius-medium);
-  padding: var(--space-5);
-  box-shadow: 0 24px 50px rgb(37 31 36 / 16%);
+  z-index: 2;
+  inset-block-end: -1.75rem;
+  inset-inline-start: clamp(-5rem, -4.5vw, -2rem);
+  rotate: -5deg;
 }
 
-.stamp-card h3 {
-  font-family: var(--font-display);
-  color: var(--color-action-primary-background);
-  font-size: var(--size-h3);
-  margin-block-end: var(--space-1);
+.hero-ticket .round-stamp {
+  --size: 3.75rem;
 }
 
-.stamps {
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: var(--space-2);
-  margin-block: var(--space-4) var(--space-3);
+.hero-ticket .ticket-main .reward-pill strong {
+  font-size: 1.1875rem;
 }
 
-.stamp {
-  aspect-ratio: 1;
-  border-radius: 50%;
-  border: 2px dashed var(--color-border-control);
+html[dir='rtl'] .hero-ticket {
+  rotate: 5deg;
+}
+
+/* Arabic composition: localized phone over a blurred crop of the same photograph. */
+.hero-media.composed .hero-frame {
   display: grid;
   place-items: center;
 }
 
-.stamp.earned {
-  border: none;
+.hero-frame > img.hero-backdrop,
+.visual-backdrop {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  filter: blur(20px) saturate(1.1);
+  transform: scale(1.2);
+}
+
+.hero-phone {
+  position: relative;
+  inline-size: clamp(13.5rem, 19vw, 17rem);
+  margin-inline-start: 22%;
+  padding: 0.5rem;
+  border-radius: 2.4rem;
+  background: var(--color-text-primary);
+  box-shadow: 0 40px 60px -24px rgb(37 31 36 / 60%);
+  rotate: -4deg;
+}
+
+.hero-phone-screen {
+  display: grid;
+  gap: 0.7rem;
+  padding: 1.1rem 0.9rem 1.2rem;
+  border-radius: 1.95rem;
+  background: var(--color-surface-public);
+}
+
+.hero-phone-screen .mini-wordmark {
+  justify-self: center;
+}
+
+.hero-phone-photo {
+  block-size: clamp(5rem, 7vw, 6.5rem);
+  border-radius: 14px;
+}
+
+.hero-phone-shop {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.hero-phone-shop > span:last-child {
+  display: grid;
+}
+
+.hero-phone-shop strong {
+  font-family: var(--font-display);
+  font-size: 1.125rem;
+  color: var(--color-text-primary);
+}
+
+.hero-phone-shop .small {
+  color: var(--color-text-muted);
+}
+
+.shop-logo {
+  display: grid;
+  place-items: center;
+  inline-size: 2.4rem;
+  block-size: 2.4rem;
+  flex: none;
+  border-radius: 10px;
   background: var(--color-action-primary-background);
   color: var(--color-action-primary-text);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1.125rem;
 }
 
-.stamp.earned svg {
-  inline-size: 55%;
+.hero-phone-progress {
+  display: flex;
+  justify-content: space-between;
+  font-weight: 600;
+  font-size: var(--size-small);
+  padding-block-start: 0.6rem;
+  border-block-start: 1px solid var(--color-border-decorative);
 }
 
+.hero-phone-progress span:last-child {
+  color: var(--color-action-primary-background);
+}
+
+.hero-phone .stamp-row {
+  --stamp: 1.85rem;
+  justify-content: space-between;
+}
+
+.hero-phone .reward-pill {
+  inline-size: 100%;
+}
+
+.hero-phone .reward-pill > svg:last-child {
+  margin-inline-start: auto;
+  inline-size: 1rem;
+}
+
+@media (max-width: 56rem) {
+  .hero-grid {
+    grid-template-columns: 1fr;
+    gap: var(--space-7);
+  }
+  .hero-frame {
+    aspect-ratio: 4 / 3;
+  }
+  .hero-ticket {
+    inset-block-end: -1.5rem;
+    inset-inline-start: -0.25rem;
+  }
+  .hero-caption {
+    padding-inline-start: 0;
+    margin-block-start: 2.75rem;
+  }
+  .hero-media.composed .hero-caption {
+    margin-block-start: var(--space-3);
+  }
+  .hero-media.composed .hero-frame {
+    aspect-ratio: auto;
+    padding: var(--space-5) var(--space-4) 5.5rem;
+  }
+  .hero-media.composed .hero-phone {
+    margin-inline-start: 0;
+  }
+  .hero-media.composed .hero-ticket {
+    inset-block-end: 2.25rem;
+    inset-inline-start: auto;
+    inset-inline-end: -0.25rem;
+  }
+  .hero-ticket .round-stamp {
+    --size: 3.25rem;
+  }
+  .hero-ticket .ticket-main {
+    padding: 0.75rem 1rem;
+  }
+  .hero-ticket .reward-pill strong {
+    font-size: 1.0625rem;
+  }
+  .hero-phone {
+    inline-size: clamp(11.5rem, 46vw, 15rem);
+  }
+}
+
+@media (max-width: 30rem) {
+  .hero-phone {
+    inline-size: 12.5rem;
+    padding: 0.35rem;
+    border-radius: 1.7rem;
+  }
+  .hero-phone-screen {
+    gap: 0.45rem;
+    padding: 0.75rem 0.6rem 0.8rem;
+    border-radius: 1.4rem;
+    font-size: 0.8125rem;
+  }
+  .hero-phone-photo {
+    block-size: 3.5rem;
+  }
+  .hero-phone .stamp-row {
+    --stamp: 1.35rem;
+  }
+  .hero-phone .reward-pill {
+    padding: 0.4rem 0.6rem;
+  }
+  .hero-phone-shop strong {
+    font-size: 0.9375rem;
+  }
+  .shop-logo {
+    inline-size: 1.9rem;
+    block-size: 1.9rem;
+  }
+  .button-hero {
+    flex: 1 1 100%;
+  }
+}
+
+/* Motion: a short rise and a stamp press; off under reduced motion (base.css). */
 @media (prefers-reduced-motion: no-preference) {
   .stamp.earned.last {
-    animation: press 0.6s 0.4s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+    animation: press 0.6s 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) both;
   }
   .reveal {
     animation: rise 0.7s ease both;
@@ -294,85 +557,483 @@ html[dir='rtl'] .art-panel {
   }
 }
 
-.ticket {
-  position: absolute;
-  inset-block-end: 0;
-  inset-inline-start: var(--space-7);
-  inline-size: 18rem;
-  display: grid;
-  grid-template-columns: 1fr auto;
-  background: var(--color-reward-earned-background);
-  color: var(--color-reward-earned-text);
-  border-radius: var(--radius-medium);
-  box-shadow: 0 20px 44px rgb(37 31 36 / 18%);
-  /* Perforation notches */
-  mask:
-    radial-gradient(circle 10px at calc(100% - 5.5rem) 0, #0000 98%, #000) top / 100% 51% no-repeat,
-    radial-gradient(circle 10px at calc(100% - 5.5rem) 100%, #0000 98%, #000) bottom / 100% 51% no-repeat;
+/* Motifs (motifs.tsx) */
+.mini-wordmark {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1.25rem;
+  line-height: 1;
+  letter-spacing: -0.035em;
+  color: var(--color-action-primary-background);
 }
 
-html[dir='rtl'] .ticket {
-  mask:
-    radial-gradient(circle 10px at 5.5rem 0, #0000 98%, #000) top / 100% 51% no-repeat,
-    radial-gradient(circle 10px at 5.5rem 100%, #0000 98%, #000) bottom / 100% 51% no-repeat;
+.photo-crop {
+  display: block;
+  background-color: var(--color-reward-detail-background);
+  background-image: url('/images/landing/hero-editorial-mobile.webp');
+  background-repeat: no-repeat;
 }
 
-.ticket .main {
-  padding: var(--space-4) var(--space-5);
+.round-stamp {
+  --size: 4.5rem;
+  inline-size: var(--size);
+  block-size: var(--size);
+  max-inline-size: none;
+  flex: none;
+  color: var(--color-action-primary-background);
+  overflow: visible;
+  /* The brand mark reads "t." in both languages. */
+  direction: ltr;
 }
 
-.ticket .stub {
-  padding: var(--space-4);
-  border-inline-start: 2px dashed rgb(37 31 36 / 35%);
+@media (max-width: 22rem) {
+  .unlock-visual .reward-ticket {
+    zoom: 0.84;
+  }
+  .unlock-visual .ticket-label {
+    letter-spacing: 0.08em;
+  }
+}
+
+.round-stamp.with-postmark {
+  inline-size: calc(var(--size) * 1.68);
+}
+
+.round-stamp .ring {
+  font-family: var(--font-text);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.round-stamp .mark {
+  font-family: var(--font-display);
+  font-size: 34px;
+  font-weight: 700;
+}
+
+.stamp-row {
+  --stamp: 2.25rem;
+  display: flex;
+  gap: 0.5rem;
+}
+
+.stamp {
   display: grid;
   place-items: center;
-  text-align: center;
-  inline-size: 5.5rem;
+  inline-size: var(--stamp);
+  block-size: var(--stamp);
+  flex: none;
+  border-radius: 50%;
+  border: 1.5px solid var(--color-border-control);
+  background: var(--color-surface-card);
 }
 
-.ticket .label {
-  font-family: var(--font-mono);
-  font-size: var(--size-label);
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
+.stamp.earned {
+  border-color: var(--color-action-primary-background);
+  background: var(--color-action-primary-background);
+  color: var(--color-action-primary-text);
 }
 
-.ticket strong {
-  display: block;
+.stamp.earned svg {
+  inline-size: 52%;
+}
+
+.reward-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  background: var(--color-reward-earned-background);
+  color: var(--color-reward-earned-text);
+  border-radius: 10px;
+  padding: 0.55rem 0.95rem;
+}
+
+.reward-pill > svg {
+  inline-size: 1.35rem;
+  flex: none;
+}
+
+.reward-pill-text {
+  display: grid;
+  line-height: 1.2;
+}
+
+.reward-pill strong {
   font-family: var(--font-display);
-  font-size: 1.5rem;
+  font-weight: 700;
 }
 
-.art-caption {
-  position: absolute;
-  inset-block-end: -1.75rem;
-  inset-inline-end: 0;
-  font-size: var(--size-label);
+/* Perforated reward ticket: scalloped paper, dashed tear line, stamp stub. */
+.reward-ticket {
+  filter: drop-shadow(0 18px 18px rgb(37 31 36 / 16%)) drop-shadow(0 2px 2px rgb(37 31 36 / 10%));
 }
 
-@media (max-width: 56rem) {
-  .hero-grid {
-    grid-template-columns: 1fr;
-    gap: var(--space-7);
-  }
-  .hero-art {
-    min-block-size: 27rem;
-    max-inline-size: 30rem;
-  }
+.ticket-paper {
+  --r: 0.42rem;
+  --pitch: 1.05rem;
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: center;
+  background: var(--paper), var(--color-surface-card);
+  border-radius: 6px;
+  -webkit-mask:
+    radial-gradient(circle var(--r) at 0 50%, #0000 97%, #000) 0 0 / 51% var(--pitch) repeat-y,
+    radial-gradient(circle var(--r) at 100% 50%, #0000 97%, #000) 100% 0 / 51% var(--pitch) repeat-y;
+  mask:
+    radial-gradient(circle var(--r) at 0 50%, #0000 97%, #000) 0 0 / 51% var(--pitch) repeat-y,
+    radial-gradient(circle var(--r) at 100% 50%, #0000 97%, #000) 100% 0 / 51% var(--pitch) repeat-y;
+}
+
+.ticket-stub {
+  display: grid;
+  place-items: center;
+  align-self: stretch;
+  padding-block: 0.9rem;
+  padding-inline: 1.25rem 1rem;
+  border-inline-end: 2px dashed var(--color-border-control);
+}
+
+.ticket-main {
+  display: grid;
+  justify-items: start;
+  gap: 0.55rem;
+  padding-block: 1rem;
+  padding-inline: 1.2rem 1.5rem;
+}
+
+.ticket-label {
+  font-family: var(--font-mono);
+  font-weight: 500;
+  font-size: 0.75rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--color-text-primary);
+}
+
+.ticket-main .reward-pill {
+  rotate: -2deg;
+}
+
+.ticket-main .reward-pill strong {
+  font-size: 1.3125rem;
+  white-space: nowrap;
 }
 
 @media (max-width: 30rem) {
-  .receipt {
-    inline-size: 11.5rem;
+  .reward-ticket .round-stamp {
+    --size: 3rem;
   }
-  .stamp-card {
-    inline-size: 14.5rem;
-    inset-inline-end: 0;
+  .stamp-card-inner {
+    padding-inline: 1.25rem;
   }
-  .ticket {
-    inline-size: 16rem;
-    inset-inline-start: var(--space-3);
+  .stamp-card-head {
+    flex-wrap: wrap;
+    row-gap: 0.35rem;
   }
+  .stamp-card-title {
+    white-space: normal;
+  }
+  .stamp-card-art .stamp-row {
+    --stamp: 1.9rem;
+    gap: 0.4rem;
+  }
+  .ticket-stub {
+    padding-inline: 0.9rem 0.7rem;
+  }
+  .ticket-main {
+    padding-inline: 0.9rem 1.1rem;
+  }
+  .ticket-main .reward-pill strong {
+    font-size: 1.0625rem;
+  }
+}
+
+/* Scalloped stamp card with a plum card behind it. */
+.stamp-card-art {
+  position: relative;
+  inline-size: min(100%, 21rem);
+  padding-block-end: 0.9rem;
+  padding-inline-end: 0.9rem;
+}
+
+.stamp-card-back {
+  position: absolute;
+  inset: 1.4rem 0 0 1.6rem;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  padding: 0.6rem;
+  border-radius: 14px;
+  background: var(--color-footer-background);
+  rotate: 4deg;
+}
+
+.stamp-card-back span {
+  display: grid;
+  place-items: center;
+  inline-size: 1.9rem;
+  block-size: 1.9rem;
+  border: 1.5px solid var(--color-reward-earned-background);
+  border-radius: 50%;
+  color: var(--color-reward-earned-background);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 0.875rem;
+}
+
+.stamp-card-paper {
+  position: relative;
+  filter: drop-shadow(0 14px 16px rgb(37 31 36 / 16%)) drop-shadow(0 2px 2px rgb(37 31 36 / 10%));
+}
+
+.stamp-card-inner {
+  --r: 0.42rem;
+  --pitch: 1.05rem;
+  position: relative;
+  display: grid;
+  gap: 0.9rem;
+  padding: 1.2rem 1.6rem 1.3rem;
+  background: var(--paper), var(--color-surface-public);
+  -webkit-mask:
+    radial-gradient(circle var(--r) at 0 50%, #0000 97%, #000) 0 0 / 51% var(--pitch) repeat-y,
+    radial-gradient(circle var(--r) at 100% 50%, #0000 97%, #000) 100% 0 / 51% var(--pitch) repeat-y;
+  mask:
+    radial-gradient(circle var(--r) at 0 50%, #0000 97%, #000) 0 0 / 51% var(--pitch) repeat-y,
+    radial-gradient(circle var(--r) at 100% 50%, #0000 97%, #000) 100% 0 / 51% var(--pitch) repeat-y;
+}
+
+.stamp-card-inner::before {
+  content: '';
+  position: absolute;
+  inset: 0.55rem 1rem;
+  border: 1.5px dashed var(--color-border-control);
+  border-radius: 8px;
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+.stamp-card-head {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding-inline-end: 3.5rem;
+}
+
+.stamp-card-title {
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-weight: 500;
+  font-size: 0.7rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  padding-inline-start: 0.7rem;
+  border-inline-start: 1px solid var(--color-border-control);
+}
+
+.stamp-card-inner .round-stamp {
+  --size: 2.75rem;
+  position: absolute;
+  inset-block-start: 0.85rem;
+  inset-inline-end: 1.35rem;
+  rotate: 8deg;
+  opacity: 0.9;
+}
+
+.stamp-card-tape {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  justify-self: start;
+  padding: 0.45rem 0.85rem;
+  background: var(--color-reward-earned-background);
+  color: var(--color-reward-earned-text);
+  font-size: var(--size-small);
+  font-weight: 600;
+  border-radius: 3px;
+  rotate: -1.5deg;
+}
+
+.stamp-card-tape svg {
+  inline-size: 1.15rem;
+  flex: none;
+}
+
+/* Three feature cards */
+.features-trio {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(var(--space-4), 1.6vw, var(--space-5));
+  padding-block: clamp(var(--space-6), 3vw, var(--space-7)) clamp(var(--space-8), 6vw, var(--space-9));
+  border-block-start: 1.5px dashed var(--color-border-decorative);
+}
+
+.feature {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-rows: auto 1fr;
+  gap: var(--space-4) var(--space-5);
+  align-content: start;
+  padding: clamp(var(--space-5), 1.8vw, 1.75rem);
+  background: var(--color-surface-card);
+  border: 1px solid var(--color-border-decorative);
+  border-radius: 20px;
+  box-shadow: 0 24px 40px -32px rgb(37 31 36 / 35%);
+}
+
+.feature h2 {
+  font-family: var(--font-display);
+  font-size: clamp(1.5rem, 1.1rem + 0.8vw, 2rem);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  color: var(--color-action-primary-background);
+  margin-block-end: var(--space-2);
+}
+
+.feature p {
+  margin: 0;
+}
+
+.feature .icon {
+  display: grid;
+  place-items: center;
+  inline-size: 3.5rem;
+  block-size: 3.5rem;
+  border-radius: 14px;
+  background: var(--color-action-secondary-hover);
+  color: var(--color-action-primary-background);
+}
+
+.feature .icon svg {
+  inline-size: 1.65rem;
+}
+
+.feature-visual {
+  position: relative;
+  grid-column: 1 / -1;
+  display: grid;
+  place-items: center;
+  min-block-size: 14rem;
+  padding: var(--space-5) var(--space-4);
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--paper), var(--color-reward-detail-background);
+}
+
+.earn-visual {
+  background: var(--paper), var(--color-action-secondary-hover);
+}
+
+.unlock-visual .reward-ticket {
+  rotate: -3deg;
+}
+
+.mini-app {
+  position: relative;
+  display: grid;
+  gap: 0.6rem;
+  inline-size: min(100%, 17.5rem);
+  padding: 0.9rem 0.95rem;
+  border-radius: 18px;
+  background: var(--color-surface-card);
+  box-shadow: 0 22px 36px -14px rgb(37 31 36 / 45%);
+}
+
+.mini-app-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: var(--color-action-primary-background);
+}
+
+.mini-app-head svg {
+  inline-size: 1.15rem;
+}
+
+.mini-app-tabs {
+  display: flex;
+  gap: 0.35rem;
+  font-size: var(--size-label);
+  font-weight: 600;
+}
+
+.mini-app-tabs span {
+  padding: 0.3rem 0.75rem;
+  border-radius: 999px;
+  color: var(--color-text-muted);
+}
+
+.mini-app-tabs .on {
+  background: var(--color-action-secondary-hover);
+  color: var(--color-action-primary-background);
+}
+
+.mini-app-row {
+  display: grid;
+  grid-template-columns: 2.75rem 1fr auto;
+  gap: 0.7rem;
+  align-items: center;
+  padding-block-start: 0.6rem;
+  border-block-start: 1px solid var(--color-border-decorative);
+}
+
+.mini-app-row strong {
+  display: block;
+  font-size: 0.9375rem;
+}
+
+.mini-app-row .small {
+  color: var(--color-text-muted);
+}
+
+.mini-app-row > svg {
+  inline-size: 1rem;
+  color: var(--color-text-muted);
+}
+
+.mini-app-row .thumb {
+  inline-size: 2.75rem;
+  aspect-ratio: 1;
+  border-radius: 10px;
+}
+
+@media (max-width: 64rem) {
+  .features-trio {
+    grid-template-columns: 1fr;
+    max-inline-size: 40rem;
+  }
+}
+
+/* Arabic: labels use Noto Sans Arabic (ADR 0012); Naskh needs more leading; tracking and
+   capitals are Latin-only treatments. */
+html[dir='rtl'] .public-site {
+  /* Not Plex Mono: its wide space glyph would be used between Arabic words. */
+  --font-mono: var(--font-public-text);
+}
+
+html[dir='rtl'] .public-site :is(h1, h2, h3, .section-title, .wordmark-ar) {
+  letter-spacing: 0;
+}
+
+html[dir='rtl'] .hero h1 {
+  font-size: calc(var(--size-display) * 0.9);
+  line-height: 1.4;
+}
+
+html[dir='rtl'] .hero h1 .underline {
+  background-position: 0 100%;
+}
+
+html[dir='rtl'] .public-site :is(.section-title, .feature h2, .step h3, .tile h3, .plan-card h3, .final h2) {
+  line-height: 1.45;
+}
+
+html[dir='rtl'] .public-site :is(.eyebrow, .ticket-label, .stamp-card-title, .preview .label) {
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+html[dir='rtl'] .hero .eyebrow {
+  font-size: clamp(0.8125rem, 0.72rem + 0.3vw, 1rem);
 }
 
 /* How it works */
@@ -559,7 +1220,13 @@ html[dir='rtl'] .ticket {
 
 @media (max-width: 48rem) {
   .previews {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .preview {
+    padding: var(--space-4);
+  }
+  .preview dl.facts {
+    grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
   }
 }
 
@@ -789,236 +1456,6 @@ html[dir='rtl'] .ticket {
 
 .site-footer .wordmark {
   color: var(--color-text-onBrand);
-}
-
-/* Concept alignment (docs/landing/landing-concept.png) */
-.site-header .wordmark,
-.site-footer .wordmark,
-.phone-mark {
-  text-transform: lowercase;
-}
-
-.site-header .wordmark::after,
-.site-footer .wordmark::after {
-  content: '.';
-}
-
-.hero .eyebrow {
-  display: inline-block;
-  border: 1px dashed var(--color-border-control);
-  border-radius: var(--radius-small);
-  padding: var(--space-2) var(--space-3);
-}
-
-.hero h1 .underline {
-  background: linear-gradient(var(--color-reward-earned-background), var(--color-reward-earned-background))
-    no-repeat;
-  background-size: 100% 0.14em;
-  background-position: 0 92%;
-  padding-block-end: 0.05em;
-}
-
-.phone {
-  position: absolute;
-  inset-block-start: var(--space-5);
-  inset-inline-end: var(--space-5);
-  inline-size: 15rem;
-  border-radius: 2rem;
-  background: var(--color-text-primary);
-  padding: 0.6rem;
-  box-shadow: 0 30px 60px rgb(37 31 36 / 25%);
-  transform: rotate(3deg);
-}
-
-html[dir='rtl'] .phone {
-  transform: rotate(-3deg);
-}
-
-.phone-screen {
-  background: var(--color-surface-card);
-  border-radius: 1.5rem;
-  padding: var(--space-5) var(--space-4);
-  display: grid;
-  gap: var(--space-3);
-}
-
-.phone-mark {
-  font-size: 1.25rem;
-  text-align: center;
-}
-
-.phone-shop {
-  display: grid;
-  background: var(--color-surface-workspace);
-  border-radius: var(--radius-small);
-  padding: var(--space-3);
-}
-
-.phone .stamps,
-.feature .stamps {
-  grid-template-columns: repeat(5, 2rem);
-  margin: 0;
-}
-
-.reward-pill {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  background: var(--color-reward-earned-background);
-  color: var(--color-reward-earned-text);
-  border-radius: var(--radius-small);
-  padding: var(--space-2) var(--space-3);
-}
-
-.reward-pill span {
-  display: grid;
-}
-
-.reward-pill svg {
-  inline-size: 1.25rem;
-  flex: none;
-}
-
-.reward-pill.compact strong {
-  display: inline;
-  font-family: var(--font-display);
-  font-size: 1.25rem;
-}
-
-.reward-pill.wide {
-  justify-content: flex-start;
-  font-family: var(--font-display);
-  font-size: 1.375rem;
-  padding: var(--space-4) var(--space-5);
-}
-
-.hero-art .ticket {
-  grid-template-columns: auto 1fr;
-  background: var(--color-surface-public);
-  color: var(--color-text-primary);
-  border: 1px solid var(--color-border-decorative);
-  inline-size: 19rem;
-  transform: rotate(-5deg);
-  mask: none;
-}
-
-html[dir='rtl'] .hero-art .ticket {
-  mask: none;
-  transform: rotate(5deg);
-}
-
-.hero-art .ticket .stub {
-  border-inline-start: none;
-  border-inline-end: 2px dashed var(--color-border-control);
-}
-
-.hero-art .ticket .main {
-  display: grid;
-  gap: var(--space-2);
-}
-
-.round-stamp {
-  inline-size: 3.75rem;
-  block-size: 3.75rem;
-  border-radius: 50%;
-  border: 2px solid var(--color-action-primary-background);
-  outline: 1px solid var(--color-action-primary-background);
-  outline-offset: 3px;
-  display: grid;
-  place-items: center;
-  font-family: var(--font-display);
-  font-size: 1.75rem;
-  font-weight: 700;
-  color: var(--color-action-primary-background);
-}
-
-.receipt {
-  inset-block-start: auto;
-  inset-block-end: 6rem;
-}
-
-.features-trio {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: var(--space-4);
-  padding-block-start: var(--space-6);
-  border-block-start: 1px dashed var(--color-border-control);
-}
-
-.feature {
-  background: var(--color-surface-card);
-  border: 1px solid var(--color-border-decorative);
-  border-radius: var(--radius-medium);
-  padding: var(--space-5);
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: var(--space-4);
-  align-content: start;
-}
-
-.feature h2 {
-  font-family: var(--font-display);
-  font-size: 1.625rem;
-  color: var(--color-action-primary-background);
-  margin-block-end: var(--space-2);
-}
-
-.feature .icon {
-  inline-size: 3rem;
-  block-size: 3rem;
-  border-radius: var(--radius-small);
-  background: var(--color-action-secondary-hover);
-  color: var(--color-action-primary-background);
-  display: grid;
-  place-items: center;
-}
-
-.feature .icon svg {
-  inline-size: 1.5rem;
-}
-
-.feature-visual {
-  grid-column: 1 / -1;
-  display: grid;
-  gap: var(--space-3);
-  padding: var(--space-4);
-  border-radius: var(--radius-medium);
-  background: var(--color-surface-workspace);
-}
-
-.mini-app {
-  background: var(--color-surface-card);
-  border: 1px solid var(--color-border-decorative);
-  box-shadow: 0 10px 24px rgb(37 31 36 / 8%);
-}
-
-.mini-app .tab-on {
-  background: var(--color-action-secondary-hover);
-  color: var(--color-action-primary-background);
-}
-
-.mini-app .tab-on::before {
-  display: none;
-}
-
-.ticket-strip {
-  background: var(--color-action-secondary-hover);
-}
-
-@media (max-width: 56rem) {
-  .features-trio {
-    grid-template-columns: 1fr;
-  }
-}
-
-@media (max-width: 30rem) {
-  .phone {
-    inline-size: 12.5rem;
-    inset-inline-end: 0;
-  }
-  .hero-art .ticket {
-    inline-size: 16.5rem;
-  }
 }
 
 /* Legal placeholder pages */

@@ -3,17 +3,18 @@ import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 
 /**
- * Landing page (owner decision 6): both languages, desktop and narrow mobile. Prices come from
- * the provisional catalog; the calculator follows the business-flow examples (BRF: six Basic
- * shops cost $35 a month and $350 a year). Set CAPTURE_LANDING=1 to refresh the screenshots in
- * docs/landing/screenshots.
+ * Landing page (owner decision 6; phase 02 visual refinement): both languages, desktop and narrow
+ * mobile. Prices come from the provisional catalog; the calculator follows the business-flow
+ * examples (BRF: six Basic shops cost $35 a month and $350 a year). Set CAPTURE_LANDING=1 to
+ * refresh the screenshots in docs/landing/screenshots/refinement (the earlier captures in
+ * docs/landing/screenshots are kept for comparison).
  */
-const SHOTS = fileURLToPath(new URL('../../../docs/landing/screenshots/', import.meta.url));
+const SHOTS = fileURLToPath(new URL('../../../docs/landing/screenshots/refinement/', import.meta.url));
 
 for (const locale of ['en', 'ar'] as const) {
   test(`renders every section in ${locale} with the right direction and no horizontal overflow`, async ({
     page,
-  }, info) => {
+  }) => {
     await page.goto(`/${locale}/`);
     await expect(page.locator('html')).toHaveAttribute('dir', locale === 'ar' ? 'rtl' : 'ltr');
     await expect(page.locator('html')).toHaveAttribute('lang', locale);
@@ -33,14 +34,108 @@ for (const locale of ['en', 'ar'] as const) {
     expect(
       await page.getByText(locale === 'en' ? 'Illustrative preview' : 'معاينة توضيحية').count(),
     ).toBeGreaterThan(1);
-    if (process.env.CAPTURE_LANDING === '1') {
-      mkdirSync(SHOTS, { recursive: true });
-      const viewport = info.project.name.includes('mobile') ? 'mobile' : 'desktop';
-      await page.emulateMedia({ reducedMotion: 'reduce' });
-      await page.screenshot({ path: `${SHOTS}${locale}-${viewport}.png`, fullPage: true });
+  });
+
+  test(`hero media, feature motifs and self-hosted fonts in ${locale}`, async ({ page }) => {
+    const external: string[] = [];
+    page.on('request', (request) => {
+      if (new URL(request.url()).hostname !== 'localhost') external.push(request.url());
+    });
+    await page.goto(`/${locale}/`);
+    const hero = page.locator('.hero-media');
+    await expect(hero.locator('figcaption')).toBeVisible();
+    // The hero image resolves in the static export and reserves its space (no layout shift).
+    const image = hero.locator('.hero-frame > img');
+    await expect(image).toHaveAttribute('width', /\d+/);
+    await expect(image).toHaveAttribute('fetchpriority', 'high');
+    await expect
+      .poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth))
+      .toBeGreaterThan(0);
+    if (locale === 'en') {
+      await expect(image).toHaveAttribute('alt', /stamp card/);
+      await expect(hero.locator('figcaption')).toContainText('not a real shop');
+    } else {
+      // The photograph's lettering is English, so Arabic keeps the localized composition with
+      // the photograph only as a blurred, decorative backdrop.
+      await expect(image).toHaveAttribute('alt', '');
+      await expect(hero.locator('.hero-phone')).toContainText('بطاقة الأختام');
+      await expect(hero.getByRole('img')).toHaveAccessibleName(/معاينة توضيحية/);
     }
+    // Feature cards: localized stamp card and reward ticket, decorative only.
+    await expect(page.locator('.stamp-card-art')).toHaveAttribute('aria-hidden', 'true');
+    await expect(page.locator('.stamp-card-art .stamp.earned')).toHaveCount(3);
+    await expect(page.locator('.unlock-visual .reward-pill')).toContainText(
+      locale === 'en' ? 'Free coffee' : 'قهوة مجانية',
+    );
+    // No QR artwork outside the labelled, non-functional cashier preview (no static merchant QR).
+    await expect(page.locator('img[src*="qr" i]')).toHaveCount(0);
+    await expect(page.locator('.qr-mock')).toHaveCount(1);
+    await expect(page.locator('.hero .qr-mock, .features-trio .qr-mock')).toHaveCount(0);
+    // Typography: the self-hosted faces load; nothing is requested from another origin.
+    await page.evaluate(() => document.fonts.ready);
+    const loaded = await page.evaluate(() =>
+      [...document.fonts]
+        .filter((face) => face.status === 'loaded')
+        .map((face) => face.family.replaceAll('"', '')),
+    );
+    for (const family of locale === 'en'
+      ? ['Libre Baskerville', 'Inter']
+      : ['Noto Naskh Arabic', 'Noto Sans Arabic'])
+      expect(loaded).toContain(family);
+    const headingFont = await page.locator('h1').evaluate((element) => getComputedStyle(element).fontFamily);
+    expect(headingFont).toContain('Libre Baskerville');
+    expect(external).toEqual([]);
   });
 }
+
+test('the public typography does not reach the retailer dashboard', async ({ page }) => {
+  await page.goto('/en/sign-in/');
+  const body = await page.locator('body').evaluate((element) => getComputedStyle(element).fontFamily);
+  expect(body).not.toContain('Inter');
+  expect(await page.locator('.public-site').count()).toBe(0);
+});
+
+test('fits a 320 px screen in both languages with the menu reachable', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  for (const locale of ['en', 'ar'] as const) {
+    await page.goto(`/${locale}/`);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflow).toBeLessThanOrEqual(1);
+    await page.locator('.mobile-menu summary').click();
+    await expect(page.locator('.mobile-menu .panel a[href$="/register/"]')).toBeVisible();
+  }
+});
+
+/**
+ * Refinement evidence: full-page and above-the-fold captures at 1440 and 1280 px desktop and a
+ * 390 px phone, in both languages. Only with CAPTURE_LANDING=1, once (desktop project).
+ */
+test('captures refinement screenshots', async ({ browser }, info) => {
+  test.skip(process.env.CAPTURE_LANDING !== '1' || info.project.name !== 'desktop-chromium');
+  mkdirSync(SHOTS, { recursive: true });
+  const viewports = [
+    { name: 'desktop-1440', width: 1440, height: 900, mobile: false },
+    { name: 'desktop-1280', width: 1280, height: 800, mobile: false },
+    { name: 'mobile-390', width: 390, height: 844, mobile: true },
+  ];
+  for (const viewport of viewports) {
+    const context = await browser.newContext({
+      viewport: { width: viewport.width, height: viewport.height },
+      deviceScaleFactor: viewport.mobile ? 2 : 1,
+      isMobile: viewport.mobile,
+      hasTouch: viewport.mobile,
+      reducedMotion: 'reduce',
+    });
+    const page = await context.newPage();
+    for (const locale of ['en', 'ar'] as const) {
+      await page.goto(`/${locale}/`, { waitUntil: 'networkidle' });
+      await page.evaluate(() => document.fonts.ready);
+      await page.screenshot({ path: `${SHOTS}${locale}-${viewport.name}-fold.png` });
+      await page.screenshot({ path: `${SHOTS}${locale}-${viewport.name}-full.png`, fullPage: true });
+    }
+    await context.close();
+  }
+});
 
 test('computes term and additional-shop prices on the page', async ({ page }) => {
   await page.goto('/en/#plans');

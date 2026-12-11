@@ -15,6 +15,25 @@ export const Check = () => (
   </svg>
 );
 
+/** Points to the inline end; CSS mirrors it in right-to-left layouts (`.flip-rtl`). */
+export const ArrowEnd = () => (
+  <svg {...base} className="flip-rtl">
+    <path d="M4 12h15M13 6l6 6-6 6" />
+  </svg>
+);
+
+export const ChevronEnd = () => (
+  <svg {...base} className="flip-rtl">
+    <path d="M9 5l7 7-7 7" />
+  </svg>
+);
+
+export const Star = () => (
+  <svg {...base} fill="currentColor" stroke="none">
+    <path d="M12 3.2l2.6 5.5 6 .7-4.4 4.1 1.2 5.9L12 16.5l-5.4 2.9 1.2-5.9-4.4-4.1 6-.7z" />
+  </svg>
+);
+
 export const Store = () => (
   <svg {...base}>
     <path d="M4 9l1.5-5h13L20 9M4 9h16v11H4zM9 20v-6h6v6" />

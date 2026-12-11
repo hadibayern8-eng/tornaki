@@ -50,6 +50,14 @@ export const retailEn = {
   'landing.features.unlock.text': 'Turn your purchases into real rewards and offers from local shops.',
   'landing.features.nearby': 'Nearby',
   'landing.features.allShops': 'All shops',
+  'landing.features.earn.example': 'Example program: 5 stamps, then a reward',
+  'landing.sample.cafe': 'Coffee & bakery',
+  'landing.sample.bakery': 'Bakery',
+  'landing.sample.books': 'Books & stationery',
+  'landing.hero.imageAlt':
+    'A customer holds a phone showing a stamp card with three of five stamps and a free-coffee reward, on a café counter beside pastries and a Tornaki card.',
+  'landing.hero.imageCaption':
+    'Illustrative preview: a generated image, not a real shop or a screenshot of the finished app.',
   // How it works
   'landing.how.title': 'How Tornaki works',
   'landing.how.one.title': 'Publish a program',
@@ -505,6 +513,13 @@ export const retailAr: Record<RetailKey, string> = {
   'landing.features.unlock.text': 'حوّل مشترياتك إلى مكافآت وعروض حقيقية من المتاجر المحلية.',
   'landing.features.nearby': 'بالقرب منك',
   'landing.features.allShops': 'كل المتاجر',
+  'landing.features.earn.example': 'مثال على برنامج: 5 أختام ثم مكافأة',
+  'landing.sample.cafe': 'قهوة ومخبوزات',
+  'landing.sample.bakery': 'مخبز',
+  'landing.sample.books': 'كتب وقرطاسية',
+  'landing.hero.imageAlt':
+    'زبون يحمل هاتفًا يعرض بطاقة أختام فيها ثلاثة أختام من خمسة ومكافأة قهوة مجانية، على طاولة مقهى بجانب المعجنات وبطاقة Tornaki.',
+  'landing.hero.imageCaption': 'معاينة توضيحية: صورة مُولَّدة، وليست متجرًا حقيقيًا ولا لقطة من التطبيق النهائي.',
   'landing.how.title': 'كيف يعمل Tornaki',
   'landing.how.one.title': 'انشر برنامجًا',
   'landing.how.one.text':

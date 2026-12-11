@@ -31,4 +31,13 @@ describe('color tokens', () => {
   it('emit CSS custom properties', () => {
     expect(cssVariables()).toContain('--color-action-primary-background: #492341;');
   });
+
+  it('keep the self-hosted public fonts separate from the dashboard and app stacks', () => {
+    const css = cssVariables();
+    expect(css).toContain("--font-public-display: 'Libre Baskerville', 'Noto Naskh Arabic'");
+    expect(css).toContain("--font-public-text: Inter, 'Noto Sans Arabic'");
+    expect(css).toContain("--font-public-mono: 'IBM Plex Mono', 'Noto Sans Arabic'");
+    // The shared stacks used by the dashboard and mobile app do not name the public web fonts.
+    expect(css).not.toMatch(/--font-(display|text|mono): [^;]*(Libre Baskerville|Inter|IBM Plex)/);
+  });
 });

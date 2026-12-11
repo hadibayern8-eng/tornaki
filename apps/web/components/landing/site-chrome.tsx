@@ -1,4 +1,27 @@
+import type { ReactNode } from 'react';
 import { direction, t, type Locale } from '@tornaki/i18n';
+
+/**
+ * Wrapper for public website pages (landing and legal placeholders). Its `public-site` class
+ * applies the self-hosted public typography (docs/decisions/0012) without touching the dashboard.
+ */
+export function PublicSite({
+  locale,
+  path,
+  children,
+}: {
+  locale: Locale;
+  path?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="public-site">
+      <SiteHeader locale={locale} path={path} />
+      {children}
+      <SiteFooter locale={locale} />
+    </div>
+  );
+}
 
 /** Path for the same page in the other language. */
 export function otherLocalePath(locale: Locale, path: string): { locale: Locale; href: string } {
@@ -36,11 +59,13 @@ export function SiteHeader({ locale, path = '/' }: { locale: Locale; path?: stri
           Tornaki
         </a>
         <nav className="site-nav" aria-label="Primary">
-          {links.map((link) => (
-            <a key={link.href} className="nav-link" href={link.href}>
-              {link.label}
-            </a>
-          ))}
+          <div className="links">
+            {links.map((link) => (
+              <a key={link.href} className="nav-link" href={link.href}>
+                {link.label}
+              </a>
+            ))}
+          </div>
           <div className="actions">
             {language}
             <a className="button button-secondary button-small" href={`/${locale}/sign-in/`}>

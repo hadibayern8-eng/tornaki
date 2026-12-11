@@ -1,6 +1,8 @@
 import { t, type Locale, type MessageKey } from '@tornaki/i18n';
+import { preload } from 'react-dom';
 import {
-  Check,
+  ArrowEnd,
+  ChevronEnd,
   Gift,
   IllustrativeQr,
   Language,
@@ -12,18 +14,34 @@ import {
   Store,
 } from '../ui/icons';
 import { Checklist, SubscriptionSummary } from '../ui/summaries';
+import { PhotoCrop, RewardPill, RewardTicket, StampCard, StampRow } from './motifs';
 import { Pricing } from './pricing';
-import { SiteFooter, SiteHeader } from './site-chrome';
+import { PublicSite } from './site-chrome';
 
 /**
- * The public landing page (owner decision 6). Sections: navigation and language, hero, how it
- * works, retailer benefits, customer wallet, product previews, plans with the calculator and
- * market notice, FAQ, final call to action, footer. Statically rendered in both languages.
+ * The public landing page (owner decision 6; visual refinement in phase 02). Sections: navigation
+ * and language, hero, three feature cards, how it works, retailer benefits, customer wallet,
+ * product previews, plans with the calculator and market notice, FAQ, final call to action,
+ * footer. Statically rendered in both languages.
  *
- * Imagery: the hero is an illustrative composition of the approved stamp, receipt and ticket
- * motifs. Licensed merchant photography is not available yet (docs/landing/design.md); none is
- * substituted.
+ * Imagery (docs/landing/design.md, "Imagery and provenance"): the English hero uses the
+ * QR-free generated café photograph with a visible "illustrative preview" caption. Its incidental
+ * lettering is English, so the Arabic hero keeps the localized HTML phone and ticket over a
+ * blurred crop of the same photograph until a neutral or Arabic asset exists.
  */
+const HERO_PHOTO: Partial<Record<Locale, true>> = { en: true };
+
+const HERO_IMAGE = {
+  large: '/images/landing/hero-editorial.webp',
+  small: '/images/landing/hero-editorial-mobile.webp',
+} as const;
+
+/** Display fonts the hero needs first, per language (docs/decisions/0012). */
+const HERO_FONTS: Record<Locale, string[]> = {
+  en: ['/fonts/libre-baskerville-latin-700-normal.woff2', '/fonts/inter-latin-wght-normal.woff2'],
+  ar: ['/fonts/noto-naskh-arabic-arabic-700-normal.woff2', '/fonts/noto-sans-arabic-arabic-400-normal.woff2'],
+};
+
 /** The last words of the headline get the apricot underline of the concept. */
 function HeroTitle({ title }: { title: string }) {
   const words = title.split(' ');
@@ -35,103 +53,115 @@ function HeroTitle({ title }: { title: string }) {
   );
 }
 
+function HeroMedia({ locale }: { locale: Locale }) {
+  const text = (key: MessageKey) => t(locale, key);
+  const ticket = (
+    <RewardTicket
+      id="hero-stamp"
+      className="hero-ticket"
+      label={text('landing.ticket.next')}
+      reward={text('landing.ticket.reward')}
+    />
+  );
+  if (HERO_PHOTO[locale]) {
+    return (
+      <figure className="hero-media">
+        <div className="hero-stage">
+          <div className="hero-frame">
+            <img
+              src={HERO_IMAGE.large}
+              srcSet={`${HERO_IMAGE.small} 720w, ${HERO_IMAGE.large} 1440w`}
+              sizes="(max-width: 56rem) calc(100vw - 2rem), 56vw"
+              width={1440}
+              height={1080}
+              alt={text('landing.hero.imageAlt')}
+              fetchPriority="high"
+              decoding="async"
+            />
+          </div>
+          {ticket}
+        </div>
+        <figcaption className="hero-caption">{text('landing.hero.imageCaption')}</figcaption>
+      </figure>
+    );
+  }
+  return (
+    <figure className="hero-media composed">
+      <div className="hero-stage">
+        <div
+          className="hero-frame"
+          role="img"
+          aria-label={`${text('common.illustrative')}: ${text('landing.phone.card')}, ${text('landing.ticket.reward')}`}
+        >
+          <img
+            className="hero-backdrop"
+            src={HERO_IMAGE.small}
+            width={720}
+            height={540}
+            alt=""
+            fetchPriority="high"
+          />
+          <div className="hero-phone" aria-hidden="true">
+            <div className="hero-phone-screen">
+              <span className="mini-wordmark" dir="ltr">
+                tornaki.
+              </span>
+              <PhotoCrop crop="latte" className="hero-phone-photo" />
+              <div className="hero-phone-shop">
+                <span className="shop-logo" dir="ltr">
+                  t.
+                </span>
+                <span>
+                  <strong dir="ltr">Cedar Cup</strong>
+                  <span className="small">{text('landing.sample.cafe')}</span>
+                </span>
+              </div>
+              <div className="hero-phone-progress">
+                <span>{text('landing.phone.card')}</span>
+                <span dir="ltr">3 / 5</span>
+              </div>
+              <StampRow earned={3} total={5} pressLast />
+              <RewardPill trailing={<ChevronEnd />}>
+                <strong>{text('landing.phone.reward')}</strong>
+                <span className="small">{text('landing.ticket.reward')}</span>
+              </RewardPill>
+            </div>
+          </div>
+        </div>
+        {ticket}
+      </div>
+      <figcaption className="hero-caption">{text('common.illustrative')}</figcaption>
+    </figure>
+  );
+}
+
 export function Landing({ locale }: { locale: Locale }) {
   const text = (key: MessageKey) => t(locale, key);
+  for (const href of HERO_FONTS[locale])
+    preload(href, { as: 'font', type: 'font/woff2', crossOrigin: 'anonymous' });
   return (
-    <>
-      <SiteHeader locale={locale} />
+    <PublicSite locale={locale}>
       <main id="main">
         <section className="hero" aria-labelledby="hero-title">
           <div className="container hero-grid">
-            <div>
+            <div className="hero-copy">
               <p className="eyebrow reveal">{text('landing.eyebrow')}</p>
               <h1 id="hero-title" className="reveal reveal-2">
                 <HeroTitle title={text('landing.hero.title')} />
               </h1>
               <p className="lead reveal reveal-3">{text('landing.hero.text')}</p>
               <div className="cta">
-                <a className="button button-primary" href={`/${locale}/register/`}>
+                <a className="button button-primary button-hero" href={`/${locale}/register/`}>
                   {text('nav.getStarted')}
+                  <ArrowEnd />
                 </a>
-                <a className="button button-secondary" href="#how">
+                <a className="button button-secondary button-hero" href="#how">
                   {text('nav.how')}
                 </a>
               </div>
-              <p className="muted small">{text('landing.hero.note')}</p>
+              <p className="hero-note">{text('landing.hero.note')}</p>
             </div>
-            <div
-              className="hero-art"
-              role="img"
-              aria-label={`${text('common.illustrative')}: ${text('landing.phone.card')}`}
-            >
-              <div className="art-panel" />
-              <div className="receipt" aria-hidden="true" dir="ltr">
-                <div className="line">
-                  <span>CEDAR CUP</span>
-                  <span>#0412</span>
-                </div>
-                <div className="rule" />
-                <div className="line">
-                  <span>2 × Flat white</span>
-                  <span>9.00</span>
-                </div>
-                <div className="line">
-                  <span>1 × Croissant</span>
-                  <span>3.50</span>
-                </div>
-                <div className="rule" />
-                <div className="line">
-                  <strong>TOTAL</strong>
-                  <strong>12.50</strong>
-                </div>
-              </div>
-              <div className="phone" aria-hidden="true">
-                <div className="phone-screen">
-                  <span className="wordmark phone-mark" dir="ltr">
-                    tornaki.
-                  </span>
-                  <div className="phone-shop">
-                    <strong dir="ltr">Cedar Cup</strong>
-                    <span className="small muted" dir="ltr">
-                      Coffee &amp; Bakery
-                    </span>
-                  </div>
-                  <span className="small">{text('landing.phone.card')}</span>
-                  <div className="stamps">
-                    {Array.from({ length: 5 }, (_, index) => (
-                      <span
-                        key={index}
-                        className={`stamp${index < 3 ? ' earned' : ''}${index === 2 ? ' last' : ''}`}
-                      >
-                        {index < 3 ? <Check /> : null}
-                      </span>
-                    ))}
-                  </div>
-                  <div className="reward-pill">
-                    <Gift />
-                    <span>
-                      <strong>{text('landing.phone.reward')}</strong>
-                      <span className="small">{text('landing.ticket.reward')}</span>
-                    </span>
-                  </div>
-                </div>
-              </div>
-              <div className="ticket" aria-hidden="true">
-                <div className="stub">
-                  <span className="round-stamp" dir="ltr">
-                    t.
-                  </span>
-                </div>
-                <div className="main">
-                  <span className="label">{text('landing.ticket.next')}</span>
-                  <span className="reward-pill compact">
-                    <Gift />
-                    <strong>{text('landing.ticket.reward')}</strong>
-                  </span>
-                </div>
-              </div>
-              <span className="art-caption muted">{text('common.illustrative')}</span>
-            </div>
+            <HeroMedia locale={locale} />
           </div>
         </section>
 
@@ -144,16 +174,41 @@ export function Landing({ locale }: { locale: Locale }) {
               <h2>{text('landing.features.discover.title')}</h2>
               <p className="muted">{text('landing.features.discover.text')}</p>
             </div>
-            <div className="feature-visual mini-app" aria-hidden="true">
-              <span className="wordmark phone-mark" dir="ltr">
-                tornaki.
-              </span>
-              <div className="row small">
-                <span className="chip chip-neutral tab-on">{text('landing.features.nearby')}</span>
-                <span className="muted">{text('landing.features.allShops')}</span>
-              </div>
-              <div className="row small" dir="ltr">
-                <strong>Cedar Cup</strong>
+            <div className="feature-visual discover-visual" aria-hidden="true">
+              <img
+                className="visual-backdrop"
+                src={HERO_IMAGE.small}
+                width={720}
+                height={540}
+                alt=""
+                loading="lazy"
+              />
+              <div className="mini-app">
+                <div className="mini-app-head">
+                  <span className="mini-wordmark" dir="ltr">
+                    tornaki.
+                  </span>
+                  <Pin />
+                </div>
+                <div className="mini-app-tabs">
+                  <span className="on">{text('landing.features.nearby')}</span>
+                  <span>{text('landing.features.allShops')}</span>
+                </div>
+                {(
+                  [
+                    ['Cedar Cup', 'landing.sample.cafe', 'cup'],
+                    ['Olive Crumb', 'landing.sample.bakery', 'pastry'],
+                  ] as const
+                ).map(([name, category, crop]) => (
+                  <div key={name} className="mini-app-row">
+                    <PhotoCrop crop={crop} className="thumb" />
+                    <span>
+                      <strong dir="ltr">{name}</strong>
+                      <span className="small">{text(category)}</span>
+                    </span>
+                    <ChevronEnd />
+                  </div>
+                ))}
               </div>
             </div>
           </article>
@@ -165,15 +220,14 @@ export function Landing({ locale }: { locale: Locale }) {
               <h2>{text('landing.features.earn.title')}</h2>
               <p className="muted">{text('landing.features.earn.text')}</p>
             </div>
-            <div className="feature-visual ticket-strip" aria-hidden="true">
-              <span className="small">{text('landing.phone.card')}</span>
-              <div className="stamps">
-                {Array.from({ length: 5 }, (_, index) => (
-                  <span key={index} className={`stamp${index < 3 ? ' earned' : ''}`}>
-                    {index < 3 ? <Check /> : null}
-                  </span>
-                ))}
-              </div>
+            <div className="feature-visual earn-visual" aria-hidden="true">
+              <StampCard
+                id="earn-stamp"
+                title={text('landing.phone.card')}
+                example={text('landing.features.earn.example')}
+                earned={3}
+                total={5}
+              />
             </div>
           </article>
           <article className="feature">
@@ -184,11 +238,12 @@ export function Landing({ locale }: { locale: Locale }) {
               <h2>{text('landing.features.unlock.title')}</h2>
               <p className="muted">{text('landing.features.unlock.text')}</p>
             </div>
-            <div className="feature-visual" aria-hidden="true">
-              <span className="reward-pill wide">
-                <Gift />
-                <strong>{text('landing.ticket.reward')}</strong>
-              </span>
+            <div className="feature-visual unlock-visual" aria-hidden="true">
+              <RewardTicket
+                id="unlock-stamp"
+                label={text('landing.ticket.next')}
+                reward={text('landing.ticket.reward')}
+              />
             </div>
           </article>
         </section>
@@ -401,7 +456,6 @@ export function Landing({ locale }: { locale: Locale }) {
           </div>
         </section>
       </main>
-      <SiteFooter locale={locale} />
-    </>
+    </PublicSite>
   );
 }

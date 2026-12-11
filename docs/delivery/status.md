@@ -200,7 +200,7 @@ Observed on December 11, 2026, on Windows 10 with Docker Desktop 29.8, Node 24.1
 | Platform staff and dual control | `retail.int.test.ts`; engine test; schema test | Self-grant and both finance roles refused; a non-admin cannot grant; revoking the moderator's role denied their next request (403) and was audited; the database refuses approver = proposer. |
 | Callbacks | `retail.int.test.ts` | A forged signature: 400. The same signed event twice: stored once (`duplicate: true`). |
 | Worker billing loop | `apps/worker/test/billing-worker.int.test.ts` (built worker) | An accounting event with two outbox rows was posted once; the notice was emailed; WhatsApp skipped (`not_opted_in`); fake billing providers refused in production. |
-| Landing page | `landing.spec.ts`; screenshots in [docs/landing/screenshots](../landing/screenshots/) | English and Arabic, desktop and Pixel 7: every section, `dir` and `lang`, no horizontal overflow, labelled illustrative previews, five footer links, skip link first, visible focus, FAQ by keyboard, Arabic legal placeholder. |
+| Landing page | `landing.spec.ts`; screenshots in [docs/landing/screenshots](../landing/screenshots/) | English and Arabic, desktop and Pixel 7: every section, `dir` and `lang`, no horizontal overflow, labelled illustrative previews, five footer links, skip link first, visible focus, FAQ by keyboard, Arabic legal placeholder. Visual refinement: [below](#landing-visual-refinement--december-11-2026-phase-02). |
 | Migration behavior | `retail-schema.int.test.ts`; Compose; old reader | Over a populated 0003 database, 0004 left retailers, shops, assignments, users and the outbox unchanged; seeds ran twice. Clean Compose volumes: migrate applied 0001–0004 and ran three seeds; readiness requires `0004_retail_billing`. The phase 01 API built from `55a084f` in a temporary worktree reported ready (`required 0003_auth_hardening, applied 0004_retail_billing`) and signed in. |
 | Existing regressions | full suites | Every phase 00 and 01 test still passes (AUTH-01, sessions, MFA, rate limits, browser sign-in). |
 | Static checks and totals | `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm test:integration`, `pnpm test:e2e` | All passed. Unit 185 in 15 files (was 165). Integration 148 in 12 files (was 112). Browser 30 (was 18). gitleaks 8.30.1 on the staged change: no leaks. |
@@ -241,6 +241,34 @@ The review of `76bf013` and owner decisions 8 to 12. Observed on December 11, 20
 **Totals.** Unit 210 in 16 files (was 185). Integration 173 in 13 files (was 148). Browser 30 (the retail journey now also covers R5 and R9). Format, lint, type check and build passed.
 
 **CI.** GitHub Actions `CI` [run 48835989252](https://github.com/hadibayern8-eng/tornaki/actions/runs/48835989252) on `b17e6ad`: all five jobs succeeded on the first run. Unit 210 passed; integration 173 passed; Playwright 30 passed; the migration check applied 0001 to 0005 once, then none, in the integration and Compose jobs; Compose readiness on `0005_billing_corrections`; audit 2 moderate, 0 high; gitleaks found no leaks. The commit recording this evidence is checked by its own CI run.
+
+### Landing visual refinement · December 11, 2026 (phase 02)
+
+This is a corrective task requested by the owner, and it covers the landing page only. Design: [landing design: visual refinement](../landing/design.md#visual-refinement--december-11-2026). Typography: [0012](../decisions/0012-web-typography-and-spacing-tokens.md), section 3.
+
+The billing engine, decision 13, permissions, APIs, schema and business rules are unchanged. Phase 03 was not started.
+
+| Item | State | Observed evidence |
+|---|---|---|
+| Photographic hero: English photograph, Arabic localized composition | Implemented; verified locally | `landing.spec.ts`, both languages, desktop and Pixel 7. English: the image resolves (`naturalWidth` > 0) with `fetchpriority=high`, intrinsic size, localized alt text and the "not a real shop" caption. Arabic: a decorative backdrop (`alt=""`); the localized phone shows «بطاقة الأختام»; the figure's accessible name contains «معاينة توضيحية». |
+| Feature cards with live, localized motifs | Implemented; verified locally | The stamp card is `aria-hidden` with 3 earned stamps; the unlock ticket shows "Free coffee" / «قهوة مجانية». No QR image anywhere; the only QR art is the labelled cashier preview. |
+| Self-hosted OFL fonts, public site only | Implemented; verified locally | English loads Libre Baskerville and Inter; Arabic loads Noto Naskh Arabic and Noto Sans Arabic. **Zero requests to another origin** on either page. `/en/sign-in/` has no `.public-site` and no Inter. Static export: `out/fonts/` holds the 6 WOFF2 files and 5 licences; `out/images/landing/` holds both WebP files. |
+| Responsive and keyboard | Verified locally | No horizontal overflow at 1440, 1280, 412 (Pixel 7), 390 and **320 px** in both languages. The 320 px check first failed (5 px in Arabic, from the stamp card and a preview card); it was fixed and now passes. The menu reaches registration at 320 px. Skip link first, visible focus, FAQ by keyboard and the calculator (BRF $35 / $350) are unchanged and passing. |
+| Screenshots | Captured | [refinement/](../landing/screenshots/refinement/): EN and AR, 1440 and 1280 desktop and 390 phone, above the fold and full page. The earlier captures are kept in [screenshots/](../landing/screenshots/). |
+| Tokens and i18n | Implemented; verified | `publicTypography` tokens, with a new unit test that keeps the dashboard and app stacks free of the public fonts. Six new message keys in both catalogs; the catalog-parity test passes. |
+
+**Commands and results (local, Chromium):**
+- `pnpm format:check`, `pnpm lint` and `pnpm typecheck`: passed.
+- `vitest run --project unit packages/tokens packages/i18n`: 11 passed.
+- Full unit suite (`pnpm test`): 211 passed in 16 files (was 210; one new token test).
+- The web static export built.
+- `pnpm test:e2e apps/web/e2e/landing.spec.ts` with `CAPTURE_LANDING=1`: **19 passed, 1 skipped**. The skip is the capture step, which runs in the desktop project only.
+
+The other suites are unchanged by this task. CI runs them on the pushed commit.
+
+**Not verified:**
+- Safari, Firefox, iOS and Android rendering, including Arabic shaping on devices.
+- The usage terms of the generated imagery.
 
 **Reviews.**
 

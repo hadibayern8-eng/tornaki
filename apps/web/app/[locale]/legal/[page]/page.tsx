@@ -1,6 +1,6 @@
 import { isLocale, t, type MessageKey } from '@tornaki/i18n';
 import { notFound } from 'next/navigation';
-import { SiteFooter, SiteHeader } from '../../../../components/landing/site-chrome';
+import { PublicSite } from '../../../../components/landing/site-chrome';
 
 /**
  * Footer destinations required on the public site (business flow: privacy, help and an account
@@ -28,13 +28,11 @@ export default async function LegalPage({ params }: { params: Promise<{ locale: 
   if (!isLocale(locale) || !(PAGES as readonly string[]).includes(page)) notFound();
   const key = page as Page;
   return (
-    <>
-      <SiteHeader locale={locale} path={`/legal/${key}/`} />
+    <PublicSite locale={locale} path={`/legal/${key}/`}>
       <main id="main" className="container legal">
         <h1>{t(locale, `legal.${key}.title` as MessageKey)}</h1>
         <p className="lead">{t(locale, BODY[key])}</p>
       </main>
-      <SiteFooter locale={locale} />
-    </>
+    </PublicSite>
   );
 }
