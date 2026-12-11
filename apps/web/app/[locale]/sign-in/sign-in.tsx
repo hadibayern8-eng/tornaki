@@ -55,6 +55,12 @@ type Step =
   | { kind: 'done'; name: string | null };
 
 const SOCIAL: Method[] = ['google', 'apple', 'facebook'];
+
+/** Where to go after signing in: a same-site path only, never another origin. */
+function nextPath(): string | null {
+  const next = new URLSearchParams(window.location.search).get('next');
+  return next && /^\/(en|ar)\/[A-Za-z0-9/_-]*$/.test(next) ? next : null;
+}
 const EXAMPLE_PHONE = '+961 3 123 456';
 
 export function SignIn({ locale, apiBase }: { locale: Locale; apiBase: string }) {
@@ -154,6 +160,8 @@ export function SignIn({ locale, apiBase }: { locale: Locale; apiBase: string })
     setNotice(null);
     setCode('');
     setStep({ kind: 'done', name: issued.user.displayName });
+    const next = nextPath();
+    if (next) window.location.assign(next);
   }
 
   const chooseMethod = (method: Method) =>
@@ -402,6 +410,19 @@ export function SignIn({ locale, apiBase }: { locale: Locale; apiBase: string })
             <p className="alert success" role="status">
               {text('signIn.done.as', { name: step.name ?? text('signIn.done.unnamed') })}
             </p>
+            <a
+              className="primary"
+              style={{
+                display: 'grid',
+                placeItems: 'center',
+                textDecoration: 'none',
+                minBlockSize: 44,
+                borderRadius: 8,
+              }}
+              href={nextPath() ?? `/${locale}/dashboard/`}
+            >
+              {t(locale, 'common.continue')}
+            </a>
             <button type="button" className="secondary" disabled={busy} onClick={() => void signOut()}>
               {text('signIn.signOut')}
             </button>

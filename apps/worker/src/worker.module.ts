@@ -10,6 +10,8 @@ import {
 import type { Kysely } from 'kysely';
 import { createDb, createPool, type Database } from '@tornaki/db';
 import { DisabledEmailSender, LocalFileMailbox, SystemClock, type Clock } from '@tornaki/platform';
+import type { BillingDeps, OutboxSinks } from '@tornaki/billing';
+import { billingDeps, billingPass, outboxSinks } from './billing.js';
 import type { WorkerConfig } from './config.js';
 import { Heartbeat } from './heartbeat.js';
 import { runHousekeeping } from './housekeeping.js';
@@ -90,6 +92,52 @@ export class HousekeepingService implements OnApplicationBootstrap, OnApplicatio
   }
 }
 
+/**
+ * Billing loop (phase 02): stored payment callbacks, renewals, retries, provider lookups, grace
+ * limits, overdue reconciliation, reminders and outbox delivery, on a fixed interval. One pass
+ * at a time per process; every effect is guarded in PostgreSQL, so several workers are safe.
+ */
+@Injectable()
+export class BillingService implements OnApplicationBootstrap, OnApplicationShutdown {
+  readonly #logger = new Logger('Billing');
+  #timer: NodeJS.Timeout | undefined;
+  #running = false;
+  readonly #deps: BillingDeps;
+  readonly #sinks: OutboxSinks;
+
+  constructor(
+    @Inject(DB) db: Kysely<Database>,
+    @Inject(CLOCK) clock: Clock,
+    @Inject(WORKER_CONFIG) private readonly config: WorkerConfig,
+  ) {
+    this.#deps = billingDeps(db, clock, config);
+    this.#sinks = outboxSinks(clock, config);
+  }
+
+  onApplicationBootstrap(): void {
+    this.#timer = setInterval(() => void this.#run(), this.config.BILLING_INTERVAL_MS);
+    this.#timer.unref();
+  }
+
+  onApplicationShutdown(): void {
+    clearInterval(this.#timer);
+  }
+
+  async #run(): Promise<void> {
+    if (this.#running) return;
+    this.#running = true;
+    try {
+      const report = await billingPass(this.#deps, this.#sinks);
+      const busy = Object.values(report).some((count) => count > 0);
+      if (busy) this.#logger.log(JSON.stringify({ event: 'billing_pass', ...report }));
+    } catch (error) {
+      this.#logger.error(JSON.stringify({ event: 'billing_pass_failed', error: (error as Error).message }));
+    } finally {
+      this.#running = false;
+    }
+  }
+}
+
 @Module({})
 export class WorkerModule {
   static forRoot(config: WorkerConfig): DynamicModule {
@@ -111,7 +159,7 @@ export class WorkerModule {
             ),
         },
         {
-          // Wired for the outbox delivery that later phases add; nothing sends email in phase 00.
+          // Billing notices are delivered by BillingService's own sinks; this stays for later topics.
           provide: EMAIL_SENDER,
           useFactory: () =>
             config.EMAIL_MODE === 'local'
@@ -120,6 +168,7 @@ export class WorkerModule {
         },
         HeartbeatService,
         HousekeepingService,
+        BillingService,
       ],
     };
   }

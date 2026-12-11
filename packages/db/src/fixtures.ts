@@ -144,6 +144,62 @@ export const SYNTHETIC_PERSONAS = {
     userId: null,
     assignments: [],
   },
+  // Phase 02: retailer applicants without an account yet (signing in creates one) and the
+  // platform staff seeded by db/seeds/0003_synthetic_platform_staff.sql.
+  'synthetic-applicant-1': {
+    displayName: 'Synthetic Applicant 1',
+    method: 'google',
+    userId: null,
+    assignments: [],
+  },
+  'synthetic-applicant-2': {
+    displayName: 'Synthetic Applicant 2',
+    method: 'apple',
+    userId: null,
+    assignments: [],
+  },
+  'synthetic-reviewer': {
+    displayName: 'Synthetic Reviewer',
+    method: 'google',
+    userId: '00000000-0000-4000-8000-0000000d0009',
+    assignments: [],
+    platformRoles: ['verification_reviewer'],
+  },
+  'synthetic-reviewer-2': {
+    displayName: 'Synthetic Reviewer 2',
+    method: 'google',
+    userId: '00000000-0000-4000-8000-0000000d000a',
+    assignments: [],
+    platformRoles: ['verification_reviewer'],
+  },
+  'synthetic-moderator': {
+    displayName: 'Synthetic Moderator',
+    method: 'google',
+    userId: '00000000-0000-4000-8000-0000000d000b',
+    assignments: [],
+    platformRoles: ['moderator'],
+  },
+  'synthetic-finance-operator': {
+    displayName: 'Synthetic Finance Operator',
+    method: 'google',
+    userId: '00000000-0000-4000-8000-0000000d000c',
+    assignments: [],
+    platformRoles: ['finance_operator'],
+  },
+  'synthetic-finance-approver': {
+    displayName: 'Synthetic Finance Approver',
+    method: 'google',
+    userId: '00000000-0000-4000-8000-0000000d000d',
+    assignments: [],
+    platformRoles: ['finance_approver'],
+  },
+  'synthetic-platform-admin': {
+    displayName: 'Synthetic Platform Admin',
+    method: 'google',
+    userId: '00000000-0000-4000-8000-0000000d000e',
+    assignments: [],
+    platformRoles: ['platform_admin'],
+  },
 } as const satisfies Record<
   string,
   {
@@ -155,6 +211,9 @@ export const SYNTHETIC_PERSONAS = {
       retailerId: string;
       shopId: string | null;
     }[];
+    platformRoles?: readonly (
+      'platform_admin' | 'verification_reviewer' | 'moderator' | 'finance_operator' | 'finance_approver'
+    )[];
   }
 >;
 

@@ -20,8 +20,44 @@ export const workerConfigSchema = z
     // local: write messages to LOCAL_MAILBOX_DIR. disabled: no email. Real provider: later phase.
     EMAIL_MODE: z.enum(['local', 'disabled']).default('disabled'),
     LOCAL_MAILBOX_DIR: z.string().default('.local/mailbox'),
+    // Phase 02 billing loop: callbacks, renewals, retries, lookups, grace limits, reminders, outbox.
+    BILLING_INTERVAL_MS: z.coerce.number().int().min(1_000).max(3_600_000).default(30_000),
+    PAYMENT_GATEWAY_MODE: z.enum(['fake', 'disabled']).default('disabled'),
+    LOCAL_GATEWAY_DIR: z.string().min(1).default('.local/gateway'),
+    PAYMENT_WEBHOOK_SECRET: z.string().optional(),
+    AUTO_RENEWAL: z.enum(['enabled', 'disabled']).default('disabled'),
+    // Accounting sink (Odoo candidate): fake writes local files; disabled leaves events pending.
+    ACCOUNTING_MODE: z.enum(['fake', 'disabled']).default('disabled'),
+    LOCAL_ACCOUNTING_DIR: z.string().min(1).default('.local/accounting'),
+    // WhatsApp billing notices for opted-in retailers: fake writes local files; disabled skips them.
+    WHATSAPP_NOTICE_MODE: z.enum(['fake', 'disabled']).default('disabled'),
+    LOCAL_NOTICE_DIR: z.string().min(1).default('.local/notices'),
   })
   .superRefine((config, ctx) => {
+    const local = fakesAllowed(config.APP_ENV);
+    for (const key of ['PAYMENT_GATEWAY_MODE', 'ACCOUNTING_MODE', 'WHATSAPP_NOTICE_MODE'] as const) {
+      if (config[key] === 'fake' && !local) {
+        ctx.addIssue({
+          code: 'custom',
+          path: [key],
+          message: `fake ${key} is not allowed when APP_ENV=${config.APP_ENV}`,
+        });
+      }
+    }
+    if (config.PAYMENT_GATEWAY_MODE !== 'disabled' && (config.PAYMENT_WEBHOOK_SECRET ?? '').length < 32) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['PAYMENT_WEBHOOK_SECRET'],
+        message: 'required (at least 32 characters) unless the gateway is disabled',
+      });
+    }
+    if (config.AUTO_RENEWAL === 'enabled' && config.PAYMENT_GATEWAY_MODE !== 'fake') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['AUTO_RENEWAL'],
+        message: 'automatic renewal needs a qualified stored-card gateway',
+      });
+    }
     if (config.EMAIL_MODE === 'local' && !fakesAllowed(config.APP_ENV)) {
       ctx.addIssue({
         code: 'custom',

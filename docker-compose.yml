@@ -50,8 +50,21 @@ services:
       DATABASE_URL: *database-url
       DB_POOL_MAX: '10'
       PORT: '3000'
+      # Phase 02 local fakes: synthetic gateway (state shared with the worker), private evidence
+      # folder and malware scanner. Synthetic webhook secret, refused outside local and test.
+      PAYMENT_GATEWAY_MODE: fake
+      LOCAL_GATEWAY_DIR: /home/node/gateway
+      PAYMENT_WEBHOOK_SECRET: synthetic-local-only-webhook-secret-0001
+      AUTO_RENEWAL: enabled
+      EVIDENCE_STORE_MODE: local
+      LOCAL_EVIDENCE_DIR: /home/node/evidence
+      MALWARE_SCAN_MODE: fake
+      PUBLIC_WEB_BASE_URL: http://localhost:3001
+      API_PUBLIC_BASE_URL: http://127.0.0.1:3000
     volumes:
       - codes:/home/node/codes
+      - gateway:/home/node/gateway
+      - evidence:/home/node/evidence
     ports:
       - '127.0.0.1:${API_HOST_PORT:-3000}:3000'
     depends_on:
@@ -77,8 +90,19 @@ services:
       HEARTBEAT_INTERVAL_MS: '5000'
       EMAIL_MODE: local
       LOCAL_MAILBOX_DIR: /home/node/mailbox
+      BILLING_INTERVAL_MS: '10000'
+      PAYMENT_GATEWAY_MODE: fake
+      LOCAL_GATEWAY_DIR: /home/node/gateway
+      PAYMENT_WEBHOOK_SECRET: synthetic-local-only-webhook-secret-0001
+      AUTO_RENEWAL: enabled
+      ACCOUNTING_MODE: fake
+      LOCAL_ACCOUNTING_DIR: /home/node/accounting
+      WHATSAPP_NOTICE_MODE: fake
+      LOCAL_NOTICE_DIR: /home/node/notices
     volumes:
       - mailbox:/home/node/mailbox
+      - gateway:/home/node/gateway
+      - accounting:/home/node/accounting
     depends_on:
       migrate: { condition: service_completed_successfully }
     healthcheck:
@@ -91,3 +115,6 @@ volumes:
   pgdata:
   mailbox:
   codes:
+  gateway:
+  evidence:
+  accounting:

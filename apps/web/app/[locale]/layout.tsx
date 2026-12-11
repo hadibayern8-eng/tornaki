@@ -3,7 +3,10 @@ import type { ReactNode } from 'react';
 import { LOCALES, direction, isLocale, t } from '@tornaki/i18n';
 import { cssVariables } from '@tornaki/tokens';
 import { notFound } from 'next/navigation';
+import './base.css';
 import './sign-in/sign-in.css';
+import '../../components/landing/landing.css';
+import '../../components/dashboard/dashboard.css';
 
 /** One static page tree per launch language: /en/... and /ar/... (French is deferred). */
 export function generateStaticParams() {
@@ -18,7 +21,9 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { locale } = await params;
   return {
-    title: isLocale(locale) ? t(locale, 'signIn.title') : 'Tornaki',
+    title: isLocale(locale) ? `Tornaki · ${t(locale, 'landing.hero.title')}` : 'Tornaki',
+    description: isLocale(locale) ? t(locale, 'landing.hero.text') : undefined,
+    // Not indexed until launch: the site is not public yet.
     robots: { index: false, follow: false },
   };
 }

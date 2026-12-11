@@ -32,3 +32,7 @@ To change an accepted decision, write a new record that supersedes it and update
 | [0006](0006-tenant-isolation.md) | Tenant isolation; PostgreSQL row-level security not adopted at Launch | Accepted (phase 01) |
 | [0007](0007-provider-failure-handling.md) | Runtime provider failure handling and circuit breakers | Accepted (phase 01) |
 | [0008](0008-abuse-rate-limits.md) | Abuse rate limits for sign-in and verification sends | Accepted (phase 01); claim limits open until phase 04 |
+| [0009](0009-platform-staff-and-privileged-access.md) | Platform staff roles, MFA, dual control and privileged-access audit | Accepted (phase 02) |
+| [0010](0010-billing-engine-and-payment-gateway.md) | Billing engine, payment gateway port and money arithmetic | Accepted (phase 02); NetCommerce adapter pending qualification |
+| [0011](0011-verification-evidence-storage.md) | Verification evidence storage, uploads and scanning | Accepted (phase 02); S3 adapter and scanner pending |
+| [0012](0012-web-typography-and-spacing-tokens.md) | Web typography and spacing tokens; system font stacks | Accepted (phase 02) |

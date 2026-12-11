@@ -1,0 +1,149 @@
+'use client';
+
+import { useEffect, useState, type ReactNode } from 'react';
+import { direction, type Locale, type MessageKey } from '@tornaki/i18n';
+import { DashboardProvider, useDashboard } from './context';
+
+export type Section = 'overview' | 'shops' | 'subscription' | 'staff' | 'admin';
+
+const NAV: { section: Section; path: string; key: MessageKey }[] = [
+  { section: 'overview', path: 'dashboard/', key: 'dash.nav.overview' },
+  { section: 'shops', path: 'dashboard/shops/', key: 'dash.nav.shops' },
+  { section: 'subscription', path: 'dashboard/subscription/', key: 'dash.nav.subscription' },
+  { section: 'staff', path: 'dashboard/staff/', key: 'dash.nav.staff' },
+  { section: 'admin', path: 'admin/', key: 'dash.nav.admin' },
+];
+
+function ShellFrame({ section, children }: { section: Section; children: ReactNode }) {
+  const { locale, text, session, displayName, retailers, retailerId, selectRetailer, client } =
+    useDashboard();
+  const [search, setSearch] = useState('');
+  useEffect(() => setSearch(window.location.search), [retailerId]);
+  const other: Locale = locale === 'ar' ? 'en' : 'ar';
+  const here = NAV.find((item) => item.section === section)?.path ?? 'dashboard/';
+  return (
+    <div className="workspace">
+      <a className="skip-link" href="#main">
+        {text('nav.skip')}
+      </a>
+      <header className="workspace-top">
+        <div className="container bar">
+          <a className="wordmark" href={`/${locale}/`} dir="ltr">
+            Tornaki
+          </a>
+          <div className="row">
+            {retailers.length > 1 && section !== 'admin' && (
+              <label className="row small">
+                <span className="muted">{text('dash.retailer')}</span>
+                <select
+                  value={retailerId ?? ''}
+                  onChange={(event) => selectRetailer(event.target.value)}
+                  style={{ minBlockSize: 40 }}
+                >
+                  {retailers.map((retailer) => (
+                    <option key={retailer.id} value={retailer.id}>
+                      {retailer.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {displayName && <span className="small muted">{displayName}</span>}
+            <a
+              className="lang-link"
+              href={`/${other}/${here}${search}`}
+              hrefLang={other}
+              lang={other}
+              dir={direction(other)}
+            >
+              {text('nav.language')}
+            </a>
+            {session === 'signed-in' && (
+              <button
+                type="button"
+                className="button button-secondary button-small"
+                onClick={() => void client?.signOut()}
+              >
+                {text('signIn.signOut')}
+              </button>
+            )}
+          </div>
+        </div>
+      </header>
+      <div className="container workspace-body">
+        <nav className="side-nav" aria-label={text('dash.title')}>
+          {NAV.map((item) => (
+            <a
+              key={item.section}
+              href={`/${locale}/${item.path}${search}`}
+              aria-current={item.section === section ? 'page' : undefined}
+            >
+              {text(item.key)}
+            </a>
+          ))}
+        </nav>
+        <main id="main">
+          {session === 'loading' && <p className="muted">{text('common.loading')}</p>}
+          {session === 'signed-out' && (
+            <div className="card">
+              <p>{text('common.signInNeeded')}</p>
+              <a
+                className="button button-primary"
+                href={`/${locale}/sign-in/?next=${encodeURIComponent(`/${locale}/${here}`)}`}
+              >
+                {text('nav.signIn')}
+              </a>
+            </div>
+          )}
+          {session === 'signed-in' && children}
+        </main>
+      </div>
+    </div>
+  );
+}
+
+/** The authenticated workspace frame shared by the retailer dashboard and the platform console. */
+export function DashboardShell({
+  locale,
+  section,
+  children,
+}: {
+  locale: Locale;
+  section: Section;
+  children: ReactNode;
+}) {
+  return (
+    <DashboardProvider locale={locale}>
+      <ShellFrame section={section}>{children}</ShellFrame>
+    </DashboardProvider>
+  );
+}
+
+/** Shows an action's failure next to it, in the page's language. */
+export function ErrorNote({ error }: { error: string | null }) {
+  if (!error) return null;
+  return (
+    <p className="alert alert-error" role="alert">
+      {error}
+    </p>
+  );
+}
+
+/** Run an action with a busy flag and a localized error. */
+export function useAction() {
+  const { errorText } = useDashboard();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const run = async (action: () => Promise<void>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await action();
+    } catch (failure) {
+      setError(errorText(failure));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return { busy, error, run, setError };
+}

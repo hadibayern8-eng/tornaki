@@ -7,5 +7,9 @@
     "emitDecoratorMetadata": true
   },
   "include": ["src"],
-  "references": [{ "path": "../../packages/platform" }, { "path": "../../packages/db" }]
+  "references": [
+    { "path": "../../packages/platform" },
+    { "path": "../../packages/db" },
+    { "path": "../../packages/billing" }
+  ]
 }

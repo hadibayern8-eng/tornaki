@@ -78,9 +78,52 @@ export const roles = {
 
 export type ColorRole = keyof typeof roles;
 
-/** CSS custom properties for the web, e.g. --color-action-primary-background. */
+/**
+ * Spacing scale (rem), required by docs/ux/screens.md. A small, 4-px based scale shared by web
+ * and mobile; components refer to the step name, never to raw lengths.
+ */
+export const spacing = {
+  '1': '0.25rem',
+  '2': '0.5rem',
+  '3': '0.75rem',
+  '4': '1rem',
+  '5': '1.5rem',
+  '6': '2rem',
+  '7': '3rem',
+  '8': '4rem',
+  '9': '6rem',
+} as const;
+
+/**
+ * Typography roles (docs/landing/design.md, approved December 11, 2026): an editorial serif for
+ * display headings, a readable sans-serif for functional text, restrained monospaced labels for
+ * ticket details. System font stacks only: no font files are downloaded at build or run time
+ * (docs/decisions/0012). Arabic falls back to the platform's Arabic faces in each stack.
+ */
+export const typography = {
+  'font.display':
+    "'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', 'Noto Naskh Arabic', 'Traditional Arabic', Georgia, serif",
+  'font.text': "system-ui, -apple-system, 'Segoe UI', Tahoma, 'Noto Sans Arabic', 'Geeza Pro', sans-serif",
+  'font.mono': "ui-monospace, 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace",
+  'size.label': '0.8125rem',
+  'size.small': '0.875rem',
+  'size.body': '1rem',
+  'size.lead': '1.1875rem',
+  'size.h3': '1.25rem',
+  'size.h2': 'clamp(1.75rem, 1.2rem + 2.2vw, 2.75rem)',
+  'size.display': 'clamp(2.5rem, 1.4rem + 4.6vw, 4.75rem)',
+  'leading.tight': '1.1',
+  'leading.body': '1.55',
+  'radius.small': '6px',
+  'radius.medium': '12px',
+  'radius.large': '20px',
+} as const;
+
+/** CSS custom properties for the web, e.g. --color-action-primary-background, --space-4, --font-display. */
 export function cssVariables(): string {
-  return Object.entries(roles)
-    .map(([role, hex]) => `--color-${role.replaceAll('.', '-')}: ${hex};`)
-    .join('\n');
+  return [
+    ...Object.entries(roles).map(([role, hex]) => `--color-${role.replaceAll('.', '-')}: ${hex};`),
+    ...Object.entries(spacing).map(([step, value]) => `--space-${step}: ${value};`),
+    ...Object.entries(typography).map(([role, value]) => `--${role.replaceAll('.', '-')}: ${value};`),
+  ].join('\n');
 }

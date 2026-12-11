@@ -20,9 +20,17 @@ describe('locale catalogs', () => {
     }
   });
 
-  it('write the Arabic catalog in Arabic, except the language switch', () => {
+  it('write the Arabic catalog in Arabic, except language switches and Latin-script product names', () => {
+    const latin = new Set([
+      'signIn.language',
+      'nav.language',
+      'plan.basic',
+      'plan.growth',
+      'plan.platinum',
+      'footer.rights',
+    ]);
     for (const [key, text] of Object.entries(CATALOGS.ar)) {
-      if (key === 'signIn.language') continue;
+      if (latin.has(key)) continue;
       expect(/[؀-ۿ]/.test(text), key).toBe(true);
     }
   });

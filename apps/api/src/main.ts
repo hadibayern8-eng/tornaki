@@ -8,6 +8,7 @@ import { loadApiConfig, type ApiConfig } from './config.js';
 type Next = (error?: unknown) => void;
 interface RawRequest {
   method: string;
+  url?: string;
   headers: Record<string, string | string[] | undefined>;
 }
 interface RawResponse {
@@ -17,6 +18,8 @@ interface RawResponse {
 }
 
 const BODY_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+const DEFAULT_BODY_LIMIT = 100 * 1024;
+const EVIDENCE_UPLOAD = /^\/v1\/retailers\/[0-9a-f-]{36}\/cases\/[0-9a-f-]{36}\/evidence$/;
 
 async function bootstrap(): Promise<void> {
   let config: ApiConfig;
@@ -35,6 +38,9 @@ async function bootstrap(): Promise<void> {
     app = await NestFactory.create<NestExpressApplication>(AppModule.forRoot(config), {
       logger: ['log', 'warn', 'error'],
       abortOnError: false,
+      // Body parsing is configured below; the raw body is kept for webhook signature checks.
+      bodyParser: false,
+      rawBody: true,
     });
   } catch (error) {
     // A provider that refuses its configuration (for example a fake outside local and test).
@@ -62,15 +68,22 @@ async function bootstrap(): Promise<void> {
       response.status(415).json({ code: 'unsupported_media_type', message: 'Send application/json' });
       return;
     }
+    // Only evidence uploads may be large (5 MB files as base64). Everything else stays small.
+    const length = Number(request.headers['content-length'] ?? 0);
+    if (length > DEFAULT_BODY_LIMIT && !EVIDENCE_UPLOAD.test(request.url ?? '')) {
+      response.status(413).json({ code: 'payload_too_large', message: 'The request body is too large' });
+      return;
+    }
     next();
   });
+  app.useBodyParser('json', { limit: '8mb' });
 
   if (config.CORS_ORIGINS.length > 0) {
     app.enableCors({
       origin: config.CORS_ORIGINS,
       credentials: true,
       methods: ['GET', 'POST', 'DELETE'],
-      allowedHeaders: ['content-type', 'authorization', 'x-csrf-token'],
+      allowedHeaders: ['content-type', 'authorization', 'x-csrf-token', 'idempotency-key'],
       maxAge: 600,
     });
   }

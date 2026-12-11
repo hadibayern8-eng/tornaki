@@ -102,7 +102,7 @@ export class AuthorizationService {
     const access = await this.shopAccess(principal.userId, shopId, trx ?? this.db);
     const grant = access?.grants.find((candidate) => candidate.capability === capability);
     if (!access || !grant) throw forbidden();
-    if (grant.viaOwner && !principal.mfaVerified) throw mfaRequired();
+    if (grant.requiresMfa && !principal.mfaVerified) throw mfaRequired();
     return access;
   }
 
@@ -133,14 +133,14 @@ export class AuthorizationService {
       (candidate) => candidate.capability === capability,
     );
     if (!row || !grant) throw forbidden();
-    if (grant.viaOwner && !principal.mfaVerified) throw mfaRequired();
+    if (grant.requiresMfa && !principal.mfaVerified) throw mfaRequired();
     return { id: row.id, name: row.legal_name };
   }
 
   /** Capabilities usable now: owner-derived ones count only in an MFA-verified session. */
   usable(access: ShopAccess, principal: Principal): ShopCapability[] {
     return access.grants
-      .filter((grant) => !grant.viaOwner || principal.mfaVerified)
+      .filter((grant) => !grant.requiresMfa || principal.mfaVerified)
       .map((grant) => grant.capability)
       .sort();
   }

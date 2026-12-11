@@ -15,6 +15,7 @@
     "@nestjs/common": "12.6.3",
     "@nestjs/core": "12.6.3",
     "@nestjs/platform-express": "12.6.3",
+    "@tornaki/billing": "workspace:*",
     "@tornaki/contracts": "workspace:*",
     "@tornaki/db": "workspace:*",
     "@tornaki/domain": "workspace:*",

@@ -13,7 +13,8 @@ Use TypeScript for React Native mobile, Next.js web and NestJS API/worker. Nativ
 | packages/contracts | Versioned wire schemas and generated clients, free of secrets or database handles | Created in phase 00; identity and session schemas in phase 01 |
 | packages/domain | Pure earning, proration and eligibility rules shared by API and worker | Created in phase 01: phone normalization and the staff capability policy |
 | packages/platform | Injected clock, environment guards and local adapters such as email | Created in phase 00; circuit breaker and WhatsApp code port in phase 01 |
-| packages/db | Bounded pools, typed queries, the migration runner and fixtures ([0003](../decisions/0003-database-access-and-migrations.md)) | Created in phase 00 |
+| packages/db | Bounded pools, typed queries, the migration runner and fixtures ([0003](../decisions/0003-database-access-and-migrations.md)) | Created in phase 00; shared audit writer in phase 02 |
+| packages/billing | Transactional billing engine shared by API and worker: quotes, invoices, settlement, renewals, refunds, finance, callbacks, outbox delivery, gateway and accounting ports with local fakes ([0010](../decisions/0010-billing-engine-and-payment-gateway.md)) | Created in phase 02 |
 | packages/tokens | Shared color tokens from [colors](../ux/colors.md) | Created in phase 00; values approved December 10, 2026 |
 | packages/i18n | English and Arabic message catalogs, text direction, digit handling | Created in phase 01 (sign-in) |
 | db/migrations, db/seeds | Schema evolution and synthetic fixtures | Created in phase 00 |
@@ -69,6 +70,14 @@ Thresholds for sign-in, verification sends, code checks and MFA are set in [0008
 - `auth`: identity providers, sessions, the global guard, MFA and recovery contracts.
 - `identity`: users, linked identities, phone verification.
 - `authorization`: tenant and shop scope, staff assignments and shifts.
+
+Phase 02 adds four more folders:
+- `retail`: registration, brands, shops, evidence upload and submission.
+- `billing`: subscription commands, the webhook receiver and the fake hosted checkout page.
+- `platform`: staff authorization, review and moderation, finance, and staff administration.
+- `authorization/invitation.*`.
+
+The worker gains a billing loop (`apps/worker/src/billing.ts`) that processes stored callbacks, runs the renewal schedule and delivers the outbox. `packages/domain` gains the billing rules, the verification policy and the platform capabilities.
 
 Rate limits and audit records are shared modules. Services are plain classes, so business rules stay out of controllers and can be tested against PostgreSQL directly.
 

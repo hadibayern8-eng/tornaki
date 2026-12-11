@@ -189,6 +189,11 @@ export const staffContextResponse = z.object({
   role: z.enum(['manager', 'cashier']).nullable(),
   isOwner: z.boolean(),
   capabilities: z.array(z.string()),
+  /**
+   * Phase 02: what cashiers see of the retailer's subscription (business flow revision R3,
+   * rule 20): active, payment confirmation pending, frozen, or inactive. Never billing details.
+   */
+  operationalStatus: z.enum(['active', 'payment_pending', 'frozen', 'inactive']).optional(),
 });
 export type StaffContextResponse = z.infer<typeof staffContextResponse>;
 
@@ -203,6 +208,138 @@ export const assignmentListResponse = z.object({
 });
 export type AssignmentListResponse = z.infer<typeof assignmentListResponse>;
 
-/** POST /v1/retailers/{retailerId}/assignments/{assignmentId}/revoke. Owner with MFA. */
+/**
+ * POST /v1/retailers/{retailerId}/assignments/{assignmentId}/revoke (owner with MFA) and
+ * POST /v1/shops/{shopId}/assignments/{assignmentId}/revoke (same-shop manager, revision R4).
+ */
 export const revokeAssignmentRequest = z.object({ reason: z.string().trim().min(1).max(500) });
 export type RevokeAssignmentRequest = z.infer<typeof revokeAssignmentRequest>;
+
+// ---------------------------------------------------------------------------------------
+// Retailer onboarding, verification, billing and platform operations (phase 02)
+// ---------------------------------------------------------------------------------------
+
+const countryCode = z.string().regex(/^[A-Z]{2}$/);
+const text = (max: number) => z.string().trim().min(1).max(max);
+export const planCode = z.enum(['basic', 'growth', 'platinum']);
+export const termMonths = z.union([z.literal(1), z.literal(3), z.literal(12)]);
+export const renewalMode = z.enum(['automatic', 'manual']);
+
+/** POST /v1/retailers: the signed-in user registers a retailer and becomes its owner. */
+export const registerRetailerRequest = z.object({
+  legalName: text(200),
+  tradeName: text(200).optional(),
+  countryCode,
+  billingEmail: z.email().max(254),
+  whatsappBillingOptIn: z.boolean().default(false),
+  taxRegistered: z.boolean().optional(),
+});
+export type RegisterRetailerRequest = z.infer<typeof registerRetailerRequest>;
+
+export const updateRetailerRequest = z.object({
+  billingEmail: z.email().max(254).optional(),
+  whatsappBillingOptIn: z.boolean().optional(),
+  taxRegistered: z.boolean().optional(),
+});
+
+export const createBrandRequest = z.object({
+  name: text(120),
+  /** Operating under a third-party brand name (for example a franchise): authorization evidence is required. */
+  thirdPartyBrand: z.boolean().default(false),
+});
+
+export const createShopRequest = z.object({
+  brandId: z.uuid(),
+  name: text(120),
+  timeZone: z
+    .string()
+    .regex(/^[A-Za-z_]+(\/[A-Za-z0-9_+-]+){0,2}$/)
+    .max(64),
+  addressLine: text(300),
+  city: text(120),
+  countryCode,
+  latitude: z.number().min(-90).max(90),
+  longitude: z.number().min(-180).max(180),
+  floorUnit: text(60).optional(),
+});
+
+/** Evidence travels as base64 inside JSON (5 MB decoded at most); the server sniffs the real type. */
+export const uploadEvidenceRequest = z.object({
+  requirementCode: z.string().regex(/^[a-z_]{1,64}$/),
+  contentType: z.enum(['application/pdf', 'image/jpeg', 'image/png']),
+  dataBase64: z.string().min(4).max(7_000_000),
+});
+
+export const renameShopRequest = z.object({ name: text(120) });
+
+export const reviewDecisionRequest = z.object({
+  decision: z.enum(['approve', 'request_info', 'reject']),
+  reason: text(1000).optional(),
+});
+
+export const moderationDecisionRequest = z.object({
+  decision: z.enum(['approve', 'reject']),
+  reason: text(1000).optional(),
+});
+
+export const selectPlanRequest = z.object({ plan: planCode, term: termMonths, renewalMode });
+
+export const quoteRequest = z.object({
+  kind: z.enum(['addon', 'extension', 'upgrade']),
+  term: termMonths.optional(),
+  plan: planCode.optional(),
+  count: z.number().int().min(1).max(50).optional(),
+});
+
+export const commitChangeRequest = z.object({ quoteId: z.uuid() });
+export const downgradeRequest = z.object({ plan: planCode });
+export const renewalModeRequest = z.object({ mode: renewalMode });
+
+export const createInvitationRequest = z.object({
+  role: z.enum(['manager', 'cashier']),
+  /** Invite an existing user by user ID; otherwise a shareable link is issued. */
+  inviteeUserId: z.uuid().optional(),
+});
+
+export const acceptInvitationRequest = z.object({ token: z.string().regex(/^tki_[A-Za-z0-9_-]{43}$/) });
+
+export const proposeResolutionRequest = z.object({
+  resolution: z.enum(['settled', 'not_settled']),
+  capturedAt: z.iso.datetime().optional(),
+  evidenceReference: text(200),
+  note: text(1000).optional(),
+});
+
+export const approvalRequest = z.object({ approve: z.boolean() });
+
+export const proposeAdjustmentRequest = z.object({
+  attemptId: z.uuid(),
+  amountMinor: z.number().int().positive(),
+  destination: z.enum(['original_method', 'account_credit']),
+  note: text(500),
+});
+
+export const proposeBankTransferRequest = z.object({
+  invoiceReference: z.string().regex(/^TK-[0-9]{4}-[0-9]{6,}$/),
+  amountMinor: z.number().int().positive(),
+  bankReference: text(100),
+  valueDate: z.iso.date(),
+});
+
+export const proposeCompensationRequest = z.object({
+  amountMinor: z.number().int().min(0),
+  note: text(1000),
+});
+
+export const grantPlatformRoleRequest = z.object({
+  userId: z.uuid(),
+  role: z.enum([
+    'platform_admin',
+    'verification_reviewer',
+    'moderator',
+    'finance_operator',
+    'finance_approver',
+  ]),
+});
+
+export const fakeCheckoutRequest = z.object({ outcome: z.enum(['pay', 'decline']) });

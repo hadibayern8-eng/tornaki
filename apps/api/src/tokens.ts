@@ -12,3 +12,12 @@ export const STAFF_SERVICE = Symbol('STAFF_SERVICE');
 export const RATE_LIMITER = Symbol('RATE_LIMITER');
 export const MFA_ADAPTER = Symbol('MFA_ADAPTER');
 export const RECOVERY_ADAPTER = Symbol('RECOVERY_ADAPTER');
+// Phase 02
+export const BILLING = Symbol('BILLING');
+export const EVIDENCE_STORE = Symbol('EVIDENCE_STORE');
+export const MALWARE_SCANNER = Symbol('MALWARE_SCANNER');
+export const PLATFORM_AUTHZ = Symbol('PLATFORM_AUTHZ');
+export const RETAIL_SERVICE = Symbol('RETAIL_SERVICE');
+export const REVIEW_SERVICE = Symbol('REVIEW_SERVICE');
+export const INVITATION_SERVICE = Symbol('INVITATION_SERVICE');
+export const PLATFORM_STAFF_SERVICE = Symbol('PLATFORM_STAFF_SERVICE');

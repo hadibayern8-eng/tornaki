@@ -1,11 +1,12 @@
 import type { Kysely, Transaction } from 'kysely';
-import type { Database } from '@tornaki/db';
+import { insertAuditEvent, type Database } from '@tornaki/db';
 import type { Clock } from '@tornaki/platform';
 
 /**
  * Security-relevant decisions, written in the same transaction as the change they record.
- * Details hold identifiers and outcomes only: never tokens, codes, full phone numbers or
- * provider payloads.
+ * Details hold identifiers and outcomes only: never tokens, codes, full phone numbers,
+ * evidence content or provider payloads. Billing and reconciliation actions are audited by
+ * @tornaki/billing with the same writer.
  */
 export type AuditAction =
   | 'session.created'
@@ -23,7 +24,28 @@ export type AuditAction =
   | 'mfa.verified'
   | 'mfa.recovered'
   | 'assignment.revoked'
-  | 'shift.started';
+  | 'assignment.granted'
+  | 'shift.started'
+  | 'retailer.registered'
+  | 'retailer.updated'
+  | 'brand.created'
+  | 'shop.created'
+  | 'shop.activated'
+  | 'shop.rejected'
+  | 'verification.submitted'
+  | 'verification.claimed'
+  | 'verification.decided'
+  | 'evidence.uploaded'
+  | 'evidence.scanned'
+  | 'evidence.accessed'
+  | 'evidence.access_denied'
+  | 'moderation.decided'
+  | 'invitation.created'
+  | 'invitation.accepted'
+  | 'invitation.revoked'
+  | 'platform_staff.granted'
+  | 'platform_staff.revoked'
+  | 'platform.access_denied';
 
 export interface AuditEvent {
   action: AuditAction;
@@ -39,16 +61,5 @@ export async function writeAudit(
   clock: Clock,
   event: AuditEvent,
 ): Promise<void> {
-  await db
-    .insertInto('audit_events')
-    .values({
-      occurred_at: clock.now(),
-      action: event.action,
-      actor_user_id: event.actorUserId ?? null,
-      subject_user_id: event.subjectUserId ?? null,
-      retailer_id: event.retailerId ?? null,
-      shop_id: event.shopId ?? null,
-      details: JSON.stringify(event.details ?? {}),
-    })
-    .execute();
+  await insertAuditEvent(db, clock.now(), event);
 }

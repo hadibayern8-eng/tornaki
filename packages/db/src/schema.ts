@@ -12,27 +12,58 @@ export interface SchemaMigrationsTable {
   applied_at: Generated<Date>;
 }
 
+/** Optional on insert (nullable or defaulted column added by a later migration). */
+type Opt<T> = ColumnType<T, T | undefined, T>;
+/** Optional nullable column. */
+type OptNull<T> = ColumnType<T | null, T | null | undefined, T | null>;
+type Json = ColumnType<unknown, string | undefined, string>;
+/** numeric columns come back from pg as strings. */
+type Numeric = ColumnType<string | null, string | number | null | undefined, string | number | null>;
+
 export interface RetailersTable {
-  id: string;
+  id: Generated<string>;
   legal_name: string;
   is_synthetic: Generated<boolean>;
   created_at: Generated<Date>;
+  // 0004_retail_billing
+  country_code: OptNull<string>;
+  trade_name: OptNull<string>;
+  billing_email: OptNull<string>;
+  whatsapp_billing_opt_in: Opt<boolean>;
+  tax_registered: OptNull<boolean>;
+  created_by: OptNull<string>;
+  registered_at: OptNull<Date>;
 }
 
 export interface BrandsTable {
-  id: string;
+  id: Generated<string>;
   retailer_id: string;
   name: string;
   created_at: Generated<Date>;
+  third_party_brand: Opt<boolean>;
 }
 
+export type ShopLifecycle = 'draft' | 'pending_verification' | 'active' | 'rejected' | 'removed';
+export type ProfileStatus = 'not_submitted' | 'pending_moderation' | 'approved' | 'rejected';
+
 export interface ShopsTable {
-  id: string;
+  id: Generated<string>;
   retailer_id: string;
   brand_id: string;
   name: string;
   time_zone: string;
   created_at: Generated<Date>;
+  // 0004_retail_billing
+  lifecycle_status: Opt<ShopLifecycle>;
+  address_line: OptNull<string>;
+  city: OptNull<string>;
+  country_code: OptNull<string>;
+  latitude: Numeric;
+  longitude: Numeric;
+  floor_unit: OptNull<string>;
+  profile_status: Opt<ProfileStatus>;
+  profile_reason: OptNull<string>;
+  activated_at: OptNull<Date>;
 }
 
 export interface JobsTable {
@@ -56,8 +87,12 @@ export interface OutboxTable {
   topic: string;
   payload: ColumnType<unknown, string, string>;
   created_at: Generated<Date>;
-  published_at: Date | null;
+  published_at: ColumnType<Date | null, Date | null | undefined, Date | null>;
   attempts: Generated<number>;
+  // 0004_retail_billing
+  next_attempt_at: OptNull<Date>;
+  last_error: OptNull<string>;
+  dead_at: OptNull<Date>;
 }
 
 export interface WorkerHeartbeatsTable {
@@ -193,8 +228,501 @@ export interface MfaBackupCodeRedemptionsTable {
   redeemed_at: Timestamp;
 }
 
+// 0004_retail_billing
+
+export interface MarketsTable {
+  country_code: string;
+  signup_enabled: boolean;
+  billing_supported: boolean;
+  activation_supported: boolean;
+  billing_currency: string | null;
+  tax_rate_bps: number;
+  tax_confirmed: boolean;
+  bank_transfer_supported: boolean;
+  verification_policy: string | null;
+}
+
+export type PlatformRoleName =
+  'platform_admin' | 'verification_reviewer' | 'moderator' | 'finance_operator' | 'finance_approver';
+
+export interface PlatformStaffAssignmentsTable {
+  id: Generated<string>;
+  user_id: string;
+  role: PlatformRoleName;
+  status: Generated<'active' | 'revoked'>;
+  granted_by: string | null;
+  granted_at: Timestamp;
+  revoked_by: OptNull<string>;
+  revoked_at: OptNull<Date>;
+  revoke_reason: OptNull<string>;
+}
+
+export type CaseSubject = 'business' | 'brand' | 'shop';
+export type CaseStatus = 'draft' | 'pending_review' | 'info_requested' | 'approved' | 'rejected';
+
+export interface VerificationCasesTable {
+  id: Generated<string>;
+  retailer_id: string;
+  subject_kind: CaseSubject;
+  brand_id: OptNull<string>;
+  shop_id: OptNull<string>;
+  policy: string;
+  status: CaseStatus;
+  assigned_reviewer_id: OptNull<string>;
+  created_at: Timestamp;
+  submitted_at: OptNull<Date>;
+  decided_at: OptNull<Date>;
+  decided_by: OptNull<string>;
+  decision_reason: OptNull<string>;
+  version: Generated<number>;
+}
+
+export interface ReviewDecisionsTable {
+  id: Generated<string>;
+  retailer_id: string;
+  case_id: string;
+  action:
+    | 'created'
+    | 'submitted'
+    | 'resubmitted'
+    | 'claimed'
+    | 'released'
+    | 'approved'
+    | 'info_requested'
+    | 'rejected';
+  actor_user_id: string | null;
+  reason: OptNull<string>;
+  occurred_at: Timestamp;
+}
+
+export interface EvidenceObjectsTable {
+  id: Generated<string>;
+  retailer_id: string;
+  case_id: string;
+  requirement_code: string;
+  object_key: string;
+  content_type: 'application/pdf' | 'image/jpeg' | 'image/png';
+  byte_size: number;
+  sha256: string;
+  scan_status: 'quarantined' | 'clean' | 'rejected';
+  uploaded_by: string;
+  uploaded_at: Timestamp;
+  scanned_at: OptNull<Date>;
+  superseded_at: OptNull<Date>;
+  deleted_at: OptNull<Date>;
+}
+
+export interface InvitationsTable {
+  id: Generated<string>;
+  retailer_id: string;
+  shop_id: string;
+  role: 'manager' | 'cashier';
+  token_digest: string;
+  invited_user_id: OptNull<string>;
+  status: 'pending' | 'accepted' | 'revoked';
+  created_by: string;
+  created_at: Timestamp;
+  expires_at: Timestamp;
+  accepted_by: OptNull<string>;
+  accepted_at: OptNull<Date>;
+  assignment_id: OptNull<string>;
+  revoked_by: OptNull<string>;
+  revoked_at: OptNull<Date>;
+}
+
+export interface PlansTable {
+  id: string;
+  catalog_version: number;
+  code: 'basic' | 'growth' | 'platinum';
+  rank: number;
+  currency: string;
+  base_monthly_minor: number;
+  addon_monthly_minor: number;
+  annual_months_charged: number;
+  status: 'provisional' | 'approved' | 'retired';
+}
+
+export interface PaymentMethodsTable {
+  id: Generated<string>;
+  retailer_id: string;
+  provider: string;
+  provider_token: string;
+  label: string;
+  status: 'active' | 'removed';
+  created_at: Timestamp;
+}
+
+export type SubscriptionStatusName =
+  | 'awaiting_approval'
+  | 'awaiting_initial_payment'
+  | 'active'
+  | 'renewal_pending_confirmation'
+  | 'frozen'
+  | 'ended';
+
+export interface SubscriptionsTable {
+  id: Generated<string>;
+  retailer_id: string;
+  plan_id: string;
+  term_months: 1 | 3 | 12;
+  renewal_mode: 'automatic' | 'manual';
+  status: SubscriptionStatusName;
+  term_started_at: OptNull<Date>;
+  paid_through: OptNull<Date>;
+  cancel_at_period_end: Opt<boolean>;
+  scheduled_plan_id: OptNull<string>;
+  payment_method_id: OptNull<string>;
+  frozen_at: OptNull<Date>;
+  freeze_reason: OptNull<'renewal_failed' | 'manual_unpaid' | 'confirmation_grace_expired'>;
+  ended_at: OptNull<Date>;
+  version: Generated<number>;
+  created_at: Timestamp;
+  updated_at: Timestamp;
+}
+
+export interface CoveredPeriodsTable {
+  id: Generated<string>;
+  retailer_id: string;
+  subscription_id: string;
+  plan_id: string;
+  term_months: 1 | 3 | 12;
+  starts_at: Timestamp;
+  ends_at: Timestamp;
+  source: 'initial' | 'renewal' | 'extension' | 'upgrade';
+  invoice_id: string;
+  superseded_at: OptNull<Date>;
+}
+
+export type SlotStatus =
+  'pending_payment' | 'active' | 'removal_scheduled' | 'removed' | 'rejected_refunded' | 'void';
+
+export interface SubscriptionSlotsTable {
+  id: Generated<string>;
+  retailer_id: string;
+  subscription_id: string;
+  kind: 'included' | 'addon';
+  shop_id: OptNull<string>;
+  status: SlotStatus;
+  subscribed_at: OptNull<Date>;
+  ended_at: OptNull<Date>;
+  created_at: Timestamp;
+}
+
+export interface QuotesTable {
+  id: Generated<string>;
+  retailer_id: string;
+  subscription_id: string;
+  kind: 'addon' | 'extension' | 'upgrade';
+  status: 'open' | 'committed' | 'expired';
+  payload: Json;
+  total_minor: number;
+  currency: string;
+  catalog_version: number;
+  subscription_version: number;
+  created_by: string;
+  created_at: Timestamp;
+  expires_at: Timestamp;
+  committed_at: OptNull<Date>;
+}
+
+export type InvoiceKind = 'initial' | 'addon' | 'extension' | 'upgrade' | 'renewal';
+
+export interface InvoicesTable {
+  id: Generated<string>;
+  retailer_id: string;
+  subscription_id: string;
+  reference: string;
+  kind: InvoiceKind;
+  status: 'open' | 'paid' | 'void';
+  currency: string;
+  plan_id: string;
+  term_months: OptNull<1 | 3 | 12>;
+  subtotal_minor: number;
+  unused_credit_minor: Opt<number>;
+  account_credit_minor: Opt<number>;
+  tax_minor: Opt<number>;
+  tax_rate_bps: Opt<number>;
+  tax_confirmed: Opt<boolean>;
+  total_minor: number;
+  excess_credit_minor: Opt<number>;
+  quote_id: OptNull<string>;
+  base_subscription_version: OptNull<number>;
+  renewal_for: OptNull<Date>;
+  service_start: OptNull<Date>;
+  service_end: OptNull<Date>;
+  due_at: Timestamp;
+  paid_at: OptNull<Date>;
+  paid_by_attempt_id: OptNull<string>;
+  voided_at: OptNull<Date>;
+  void_reason: OptNull<string>;
+  created_at: Timestamp;
+}
+
+export interface InvoiceLinesTable {
+  id: Generated<string>;
+  retailer_id: string;
+  invoice_id: string;
+  kind: 'base' | 'addon' | 'unused_credit';
+  slot_id: OptNull<string>;
+  plan_id: string;
+  service_start: Timestamp;
+  service_end: Timestamp;
+  amount_minor: number;
+  source_line_id: OptNull<string>;
+  active: Opt<boolean>;
+}
+
+export interface AccountCreditsTable {
+  id: Generated<string>;
+  retailer_id: string;
+  amount_minor: number;
+  remaining_minor: number;
+  currency: string;
+  source_kind: 'upgrade_excess' | 'compensation' | 'refund_to_credit';
+  source_ref: string;
+  source_invoice_id: OptNull<string>;
+  source_slot_id: OptNull<string>;
+  created_at: Timestamp;
+}
+
+export interface CreditApplicationsTable {
+  id: Generated<string>;
+  retailer_id: string;
+  credit_id: string;
+  invoice_id: string;
+  amount_minor: number;
+  created_at: Timestamp;
+  released_at: OptNull<Date>;
+}
+
+export type AttemptStatus = 'created' | 'pending' | 'uncertain' | 'succeeded' | 'failed' | 'not_settled';
+export type AttemptPurpose =
+  'initial' | 'addon' | 'extension' | 'upgrade' | 'renewal' | 'renewal_retry' | 'pay_now';
+
+export interface PaymentAttemptsTable {
+  id: Generated<string>;
+  retailer_id: string;
+  invoice_id: string;
+  channel: 'hosted_checkout' | 'stored_method' | 'bank_transfer' | 'zero_amount';
+  purpose: AttemptPurpose;
+  retry_number: Opt<number>;
+  status: AttemptStatus;
+  amount_minor: number;
+  currency: string;
+  provider: string;
+  provider_reference: OptNull<string>;
+  redirect_url: OptNull<string>;
+  store_method: Opt<boolean>;
+  grace_applies: Opt<boolean>;
+  created_by: OptNull<string>;
+  created_at: Timestamp;
+  uncertain_since: OptNull<Date>;
+  next_lookup_at: OptNull<Date>;
+  lookup_count: Opt<number>;
+  escalated_at: OptNull<Date>;
+  captured_at: OptNull<Date>;
+  resolved_at: OptNull<Date>;
+  failure_code: OptNull<string>;
+}
+
+export interface PaymentLookupsTable {
+  id: Generated<string>;
+  retailer_id: string;
+  attempt_id: string;
+  looked_up_at: Timestamp;
+  outcome: 'pending' | 'succeeded' | 'failed' | 'not_settled' | 'not_found' | 'error';
+}
+
+export interface PaymentEventsTable {
+  id: Generated<string>;
+  provider: string;
+  provider_event_id: string;
+  raw_digest: string;
+  event_type: string;
+  provider_reference: OptNull<string>;
+  order_reference: OptNull<string>;
+  amount_minor: OptNull<number>;
+  currency: OptNull<string>;
+  occurred_at: OptNull<Date>;
+  received_at: Timestamp;
+  processed_at: OptNull<Date>;
+  outcome: OptNull<string>;
+  attempts: Opt<number>;
+}
+
+export interface BankTransfersTable {
+  id: Generated<string>;
+  retailer_id: string;
+  invoice_id: string;
+  amount_minor: number;
+  currency: string;
+  bank_reference: string;
+  value_date: ColumnType<string, string, string>;
+  status: 'proposed' | 'approved' | 'rejected';
+  proposed_by: string;
+  approved_by: OptNull<string>;
+  decision_reason: OptNull<string>;
+  attempt_id: OptNull<string>;
+  created_at: Timestamp;
+  decided_at: OptNull<Date>;
+}
+
+export interface ReconciliationCasesTable {
+  id: Generated<string>;
+  retailer_id: OptNull<string>;
+  attempt_id: OptNull<string>;
+  invoice_id: OptNull<string>;
+  payment_event_id: OptNull<string>;
+  reason: 'uncertain_payment' | 'unmatched_event' | 'amount_mismatch';
+  status: 'open' | 'resolution_proposed' | 'resolved';
+  opened_at: Timestamp;
+  due_at: Timestamp;
+  overdue_alerted_at: OptNull<Date>;
+  proposed_resolution: OptNull<'settled' | 'not_settled'>;
+  proposed_captured_at: OptNull<Date>;
+  evidence_reference: OptNull<string>;
+  proposal_note: OptNull<string>;
+  proposed_by: OptNull<string>;
+  proposed_at: OptNull<Date>;
+  approved_by: OptNull<string>;
+  approved_at: OptNull<Date>;
+  resolved_at: OptNull<Date>;
+  resolved_by_system: Opt<boolean>;
+}
+
+export type RefundStatus =
+  'pending_approval' | 'approved' | 'submitted' | 'uncertain' | 'succeeded' | 'failed' | 'rejected';
+
+export interface RefundsTable {
+  id: Generated<string>;
+  retailer_id: string;
+  invoice_id: OptNull<string>;
+  attempt_id: OptNull<string>;
+  slot_id: OptNull<string>;
+  reason: 'shop_rejected' | 'duplicate_payment' | 'adjustment';
+  destination: 'original_method' | 'account_credit';
+  amount_minor: number;
+  currency: string;
+  status: RefundStatus;
+  source_key: string;
+  reconciliation: Json;
+  proposed_by: OptNull<string>;
+  approved_by: OptNull<string>;
+  provider_refund_reference: OptNull<string>;
+  failure_code: OptNull<string>;
+  created_at: Timestamp;
+  approved_at: OptNull<Date>;
+  submitted_at: OptNull<Date>;
+  resolved_at: OptNull<Date>;
+}
+
+export interface EntitlementCompensationsTable {
+  id: Generated<string>;
+  retailer_id: string;
+  subscription_id: string;
+  attempt_id: string;
+  invoice_id: string;
+  unavailable_from: Timestamp;
+  unavailable_until: Timestamp;
+  suggested_amount_minor: number;
+  amount_minor: OptNull<number>;
+  currency: string;
+  status: 'pending_rule_confirmation' | 'proposed' | 'granted' | 'declined';
+  proposed_by: OptNull<string>;
+  approved_by: OptNull<string>;
+  credit_id: OptNull<string>;
+  note: OptNull<string>;
+  created_at: Timestamp;
+  decided_at: OptNull<Date>;
+}
+
+export interface RenewalRetriesTable {
+  id: Generated<string>;
+  retailer_id: string;
+  invoice_id: string;
+  retry_number: 1 | 2;
+  due_at: Timestamp;
+  status: 'scheduled' | 'done' | 'cancelled';
+  attempt_id: OptNull<string>;
+}
+
+export interface RenewalRemindersTable {
+  subscription_id: string;
+  paid_through: Timestamp;
+  sent_at: Timestamp;
+}
+
+export interface AccountingEventsTable {
+  id: Generated<string>;
+  retailer_id: string;
+  kind: 'invoice_settled' | 'refund_settled' | 'credit_issued';
+  source_id: string;
+  amount_minor: number;
+  currency: string;
+  payload: Json;
+  status: 'pending' | 'posted';
+  created_at: Timestamp;
+  posted_at: OptNull<Date>;
+  external_reference: OptNull<string>;
+}
+
+export interface RetailerNoticesTable {
+  id: Generated<string>;
+  retailer_id: string;
+  kind: string;
+  details: Json;
+  created_at: Timestamp;
+}
+
+export interface NotificationDeliveriesTable {
+  outbox_event_id: string;
+  channel: 'email' | 'whatsapp';
+  status: 'sent' | 'skipped' | 'failed';
+  detail: OptNull<string>;
+  delivered_at: Timestamp;
+}
+
+export interface IdempotencyRecordsTable {
+  actor_user_id: string;
+  command: string;
+  idempotency_key: string;
+  request_hash: string;
+  response_status: number;
+  response_body: Json;
+  created_at: Timestamp;
+}
+
 export interface Database {
   schema_migrations: SchemaMigrationsTable;
+  markets: MarketsTable;
+  platform_staff_assignments: PlatformStaffAssignmentsTable;
+  verification_cases: VerificationCasesTable;
+  review_decisions: ReviewDecisionsTable;
+  evidence_objects: EvidenceObjectsTable;
+  invitations: InvitationsTable;
+  plans: PlansTable;
+  payment_methods: PaymentMethodsTable;
+  subscriptions: SubscriptionsTable;
+  covered_periods: CoveredPeriodsTable;
+  subscription_slots: SubscriptionSlotsTable;
+  quotes: QuotesTable;
+  invoices: InvoicesTable;
+  invoice_lines: InvoiceLinesTable;
+  account_credits: AccountCreditsTable;
+  credit_applications: CreditApplicationsTable;
+  payment_attempts: PaymentAttemptsTable;
+  payment_lookups: PaymentLookupsTable;
+  payment_events: PaymentEventsTable;
+  bank_transfers: BankTransfersTable;
+  reconciliation_cases: ReconciliationCasesTable;
+  refunds: RefundsTable;
+  entitlement_compensations: EntitlementCompensationsTable;
+  renewal_retries: RenewalRetriesTable;
+  renewal_reminders: RenewalRemindersTable;
+  accounting_events: AccountingEventsTable;
+  retailer_notices: RetailerNoticesTable;
+  notification_deliveries: NotificationDeliveriesTable;
+  idempotency_records: IdempotencyRecordsTable;
   retailers: RetailersTable;
   brands: BrandsTable;
   shops: ShopsTable;

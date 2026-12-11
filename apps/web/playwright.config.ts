@@ -1,4 +1,6 @@
 import { mkdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
 import { CODE_SINK_DIR } from './e2e/paths';
 
@@ -51,6 +53,15 @@ export default defineConfig({
         LOCAL_CODE_SINK_DIR: CODE_SINK_DIR,
         VERIFICATION_CODE_KEYS: 'test-1:synthetic-test-only-verification-code-key-1',
         CORS_ORIGINS: `http://localhost:${WEB_PORT}`,
+        // Phase 02 local fakes: synthetic gateway, private evidence folder, malware scanner.
+        PAYMENT_GATEWAY_MODE: 'fake',
+        LOCAL_GATEWAY_DIR: join(tmpdir(), 'tornaki-e2e-gateway'),
+        PAYMENT_WEBHOOK_SECRET: 'synthetic-e2e-only-webhook-secret-00001',
+        EVIDENCE_STORE_MODE: 'local',
+        LOCAL_EVIDENCE_DIR: join(tmpdir(), 'tornaki-e2e-evidence'),
+        MALWARE_SCAN_MODE: 'fake',
+        PUBLIC_WEB_BASE_URL: `http://localhost:${WEB_PORT}`,
+        API_PUBLIC_BASE_URL: `http://localhost:${API_PORT}`,
       },
     },
   ],

@@ -1,14 +1,41 @@
 import { Inject, Injectable, Module, type DynamicModule, type OnApplicationShutdown } from '@nestjs/common';
-import { APP_GUARD } from '@nestjs/core';
+import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import type { Kysely } from 'kysely';
+import {
+  DEFAULT_SETTINGS,
+  DisabledPaymentGateway,
+  FakePaymentGateway,
+  type BillingDeps,
+  type PaymentGateway,
+} from '@tornaki/billing';
 import { createDb, createPool, type Database, type DbPool } from '@tornaki/db';
 import {
+  DisabledEvidenceStore,
+  DisabledMalwareScanner,
   DisabledVerificationSender,
+  FakeMalwareScanner,
   FakeVerificationSender,
+  LocalEvidenceStore,
   SystemClock,
   type Clock,
+  type EvidenceStore,
+  type MalwareScanner,
   type VerificationCodeSender,
 } from '@tornaki/platform';
+import { BillingErrorFilter } from './billing/billing-error.filter.js';
+import {
+  FakeCheckoutController,
+  SubscriptionController,
+  WebhookController,
+} from './billing/billing.controller.js';
+import { InvitationController } from './authorization/invitation.controller.js';
+import { InvitationService } from './authorization/invitation.service.js';
+import { PlatformAuthorizationService } from './platform/platform-authorization.service.js';
+import { PlatformController } from './platform/platform.controller.js';
+import { PlatformStaffService } from './platform/platform-staff.service.js';
+import { ReviewService } from './platform/review.service.js';
+import { CatalogController, RetailController } from './retail/retail.controller.js';
+import { RetailService } from './retail/retail.service.js';
 import { AuthController, SessionController } from './auth/auth.controller.js';
 import { SessionGuard } from './auth/guard.js';
 import { createIdentityProvider, type IdentityProvider } from './auth/identity-provider.js';
@@ -31,15 +58,23 @@ import { PostgresRateLimiter } from './rate-limit.js';
 import {
   API_CONFIG,
   AUTHORIZATION_SERVICE,
+  BILLING,
   CLOCK,
   DB,
+  EVIDENCE_STORE,
   IDENTITY_PROVIDER,
   IDENTITY_SERVICE,
+  INVITATION_SERVICE,
+  MALWARE_SCANNER,
   MFA_ADAPTER,
   PG_POOL,
   PHONE_SERVICE,
+  PLATFORM_AUTHZ,
+  PLATFORM_STAFF_SERVICE,
   RATE_LIMITER,
   RECOVERY_ADAPTER,
+  RETAIL_SERVICE,
+  REVIEW_SERVICE,
   SESSION_SERVICE,
   STAFF_SERVICE,
 } from './tokens.js';
@@ -66,7 +101,20 @@ export class AppModule {
   static forRoot(config: ApiConfig): DynamicModule {
     return {
       module: AppModule,
-      controllers: [HealthController, AuthController, SessionController, MeController, StaffController],
+      controllers: [
+        HealthController,
+        AuthController,
+        SessionController,
+        MeController,
+        StaffController,
+        InvitationController,
+        CatalogController,
+        RetailController,
+        SubscriptionController,
+        WebhookController,
+        FakeCheckoutController,
+        PlatformController,
+      ],
       providers: [
         { provide: API_CONFIG, useValue: config },
         {
@@ -152,6 +200,99 @@ export class AppModule {
             new StaffService(db, clock, authz, sessions),
           inject: [DB, CLOCK, AUTHORIZATION_SERVICE, SESSION_SERVICE],
         },
+        // Phase 02: billing, evidence and platform staff.
+        {
+          provide: BILLING,
+          useFactory: (db: AnyDb, clock: Clock): BillingDeps => {
+            const gateway: PaymentGateway =
+              config.PAYMENT_GATEWAY_MODE === 'fake'
+                ? new FakePaymentGateway(
+                    config.LOCAL_GATEWAY_DIR,
+                    clock,
+                    config.APP_ENV,
+                    config.PAYMENT_WEBHOOK_SECRET,
+                    `${config.API_PUBLIC_BASE_URL}/v1/fake-gateway/checkout`,
+                  )
+                : new DisabledPaymentGateway();
+            return {
+              db,
+              clock,
+              gateway,
+              settings: {
+                ...DEFAULT_SETTINGS,
+                autoRenewalEnabled: config.AUTO_RENEWAL === 'enabled',
+                returnUrl: (retailerId, invoiceId) =>
+                  `${config.PUBLIC_WEB_BASE_URL}/en/dashboard/subscription/?retailer=${retailerId}&invoice=${invoiceId}&returned=1`,
+              },
+            };
+          },
+          inject: [DB, CLOCK],
+        },
+        {
+          provide: EVIDENCE_STORE,
+          useFactory: (): EvidenceStore =>
+            config.EVIDENCE_STORE_MODE === 'local'
+              ? new LocalEvidenceStore(config.LOCAL_EVIDENCE_DIR, config.APP_ENV)
+              : new DisabledEvidenceStore(),
+        },
+        {
+          provide: MALWARE_SCANNER,
+          useFactory: (): MalwareScanner =>
+            config.MALWARE_SCAN_MODE === 'fake'
+              ? new FakeMalwareScanner(config.APP_ENV)
+              : new DisabledMalwareScanner(),
+        },
+        {
+          provide: PLATFORM_AUTHZ,
+          useFactory: (db: AnyDb, clock: Clock, sessions: SessionService) =>
+            new PlatformAuthorizationService(db, clock, sessions),
+          inject: [DB, CLOCK, SESSION_SERVICE],
+        },
+        {
+          provide: RETAIL_SERVICE,
+          useFactory: (
+            db: AnyDb,
+            clock: Clock,
+            authz: AuthorizationService,
+            sessions: SessionService,
+            limiter: PostgresRateLimiter,
+            store: EvidenceStore,
+            scanner: MalwareScanner,
+          ) => new RetailService(db, clock, authz, sessions, limiter, store, scanner),
+          inject: [
+            DB,
+            CLOCK,
+            AUTHORIZATION_SERVICE,
+            SESSION_SERVICE,
+            RATE_LIMITER,
+            EVIDENCE_STORE,
+            MALWARE_SCANNER,
+          ],
+        },
+        {
+          provide: REVIEW_SERVICE,
+          useFactory: (
+            db: AnyDb,
+            clock: Clock,
+            platform: PlatformAuthorizationService,
+            store: EvidenceStore,
+            billing: BillingDeps,
+          ) => new ReviewService(db, clock, platform, store, billing),
+          inject: [DB, CLOCK, PLATFORM_AUTHZ, EVIDENCE_STORE, BILLING],
+        },
+        {
+          provide: INVITATION_SERVICE,
+          useFactory: (db: AnyDb, clock: Clock, authz: AuthorizationService, sessions: SessionService) =>
+            new InvitationService(db, clock, authz, sessions),
+          inject: [DB, CLOCK, AUTHORIZATION_SERVICE, SESSION_SERVICE],
+        },
+        {
+          provide: PLATFORM_STAFF_SERVICE,
+          useFactory: (db: AnyDb, clock: Clock, platform: PlatformAuthorizationService) =>
+            new PlatformStaffService(db, clock, platform),
+          inject: [DB, CLOCK, PLATFORM_AUTHZ],
+        },
+        { provide: APP_FILTER, useClass: BillingErrorFilter },
         // Deny by default: every route needs a session unless marked @Public().
         { provide: APP_GUARD, useClass: SessionGuard },
         PoolCloser,

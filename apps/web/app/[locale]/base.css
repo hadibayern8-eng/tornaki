@@ -1,0 +1,384 @@
+/*
+ * Shared web styles. Colors come only from the approved semantic roles (docs/ux/colors.md);
+ * spacing and type come from the tokens in @tornaki/tokens (docs/decisions/0012). Logical
+ * properties throughout, so one rule set serves English (LTR) and Arabic (RTL).
+ */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  scroll-behavior: smooth;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+body {
+  margin: 0;
+  background: var(--color-surface-public);
+  color: var(--color-text-primary);
+  font-family: var(--font-text);
+  font-size: var(--size-body);
+  line-height: var(--leading-body);
+}
+
+img,
+svg {
+  max-inline-size: 100%;
+  display: block;
+}
+
+h1,
+h2,
+h3 {
+  line-height: var(--leading-tight);
+  margin-block: 0 var(--space-3);
+}
+
+p {
+  margin-block: 0 var(--space-4);
+}
+
+a {
+  color: var(--color-action-primary-background);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-focus-outer);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--color-focus-inner);
+}
+
+.skip-link {
+  position: absolute;
+  inset-inline-start: var(--space-4);
+  inset-block-start: -10rem;
+  z-index: 100;
+  background: var(--color-surface-card);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-small);
+}
+
+.skip-link:focus {
+  inset-block-start: var(--space-4);
+}
+
+.visually-hidden {
+  position: absolute !important;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.container {
+  inline-size: min(100% - 2 * var(--space-5), 74rem);
+  margin-inline: auto;
+}
+
+.muted {
+  color: var(--color-text-muted);
+}
+
+.small {
+  font-size: var(--size-small);
+}
+
+.mono {
+  font-family: var(--font-mono);
+  letter-spacing: 0.02em;
+}
+
+/* Buttons (colors.md section 2) */
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-block-size: 44px;
+  padding-inline: var(--space-5);
+  border-radius: 999px;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition:
+    background-color 0.15s ease,
+    transform 0.15s ease;
+}
+
+.button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.button-primary {
+  background: var(--color-action-primary-background);
+  color: var(--color-action-primary-text);
+}
+
+.button-primary:hover:not(:disabled) {
+  background: var(--color-action-primary-hover);
+}
+
+.button-primary:active:not(:disabled) {
+  background: var(--color-action-primary-pressed);
+}
+
+.button-secondary {
+  background: var(--color-surface-card);
+  color: var(--color-action-secondary-border);
+  border-color: var(--color-action-secondary-border);
+}
+
+.button-secondary:hover:not(:disabled) {
+  background: var(--color-action-secondary-hover);
+}
+
+.button-accent {
+  background: var(--color-reward-earned-background);
+  color: var(--color-reward-earned-text);
+}
+
+.button-accent:hover:not(:disabled) {
+  background: var(--color-reward-detail-background);
+}
+
+.button-danger {
+  background: var(--color-surface-card);
+  color: var(--color-status-error-text);
+  border-color: var(--color-status-error-text);
+}
+
+.button:disabled {
+  background: var(--color-control-disabled);
+  color: var(--color-control-disabled-text);
+  border-color: var(--color-control-disabled);
+  cursor: not-allowed;
+}
+
+.button-small {
+  min-block-size: 36px;
+  padding-inline: var(--space-4);
+  font-size: var(--size-small);
+}
+
+.link-button {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  color: var(--color-action-primary-background);
+  text-decoration: underline;
+  cursor: pointer;
+  min-block-size: 44px;
+}
+
+/* Forms */
+.field {
+  display: grid;
+  gap: var(--space-1);
+  margin-block-end: var(--space-4);
+}
+
+.field label,
+.field legend {
+  font-weight: 600;
+}
+
+.field input[type='text'],
+.field input[type='email'],
+.field input[type='number'],
+.field input[type='datetime-local'],
+.field input[type='date'],
+.field select,
+.field textarea {
+  inline-size: 100%;
+  min-block-size: 44px;
+  padding-inline: var(--space-3);
+  font: inherit;
+  color: var(--color-text-primary);
+  background: var(--color-surface-card);
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-small);
+}
+
+.field textarea {
+  padding-block: var(--space-2);
+  min-block-size: 5rem;
+}
+
+.checkbox {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+  margin-block-end: var(--space-3);
+}
+
+.checkbox input {
+  inline-size: 20px;
+  block-size: 20px;
+  accent-color: var(--color-action-primary-background);
+  margin-block-start: 2px;
+}
+
+/* Alerts and statuses: text plus color, never color alone (colors.md, chips) */
+.alert {
+  border-radius: var(--radius-small);
+  padding: var(--space-3) var(--space-4);
+  margin-block: var(--space-3);
+}
+
+.alert-info {
+  color: var(--color-status-info-text);
+  background: var(--color-status-info-background);
+}
+
+.alert-warning {
+  color: var(--color-status-warning-text);
+  background: var(--color-status-warning-background);
+}
+
+.alert-error {
+  color: var(--color-status-error-text);
+  background: var(--color-status-error-background);
+}
+
+.alert-success {
+  color: var(--color-status-success-text);
+  background: var(--color-status-success-background);
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0.125rem var(--space-3);
+  border-radius: 999px;
+  font-size: var(--size-label);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.chip::before {
+  content: '';
+  inline-size: 0.5rem;
+  block-size: 0.5rem;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.chip-success {
+  color: var(--color-status-success-text);
+  background: var(--color-status-success-background);
+}
+
+.chip-warning {
+  color: var(--color-status-warning-text);
+  background: var(--color-status-warning-background);
+}
+
+.chip-error {
+  color: var(--color-status-error-text);
+  background: var(--color-status-error-background);
+}
+
+.chip-info {
+  color: var(--color-status-info-text);
+  background: var(--color-status-info-background);
+}
+
+.chip-neutral {
+  color: var(--color-control-disabled-text);
+  background: var(--color-control-disabled);
+}
+
+.card {
+  background: var(--color-surface-card);
+  border: 1px solid var(--color-border-decorative);
+  border-radius: var(--radius-medium);
+  padding: var(--space-5);
+}
+
+.ltr {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+dl.facts {
+  display: grid;
+  grid-template-columns: minmax(8rem, max-content) 1fr;
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+}
+
+dl.facts dt {
+  color: var(--color-text-muted);
+}
+
+dl.facts dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+table.data {
+  inline-size: 100%;
+  border-collapse: collapse;
+  font-size: var(--size-small);
+}
+
+table.data th,
+table.data td {
+  text-align: start;
+  padding: var(--space-2) var(--space-3);
+  border-block-end: 1px solid var(--color-border-decorative);
+  vertical-align: top;
+}
+
+table.data th {
+  background: var(--color-surface-workspace);
+  font-weight: 600;
+}
+
+.table-scroll {
+  overflow-x: auto;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: center;
+}
+
+.stack {
+  display: grid;
+  gap: var(--space-4);
+}
+
+dialog.modal {
+  border: none;
+  border-radius: var(--radius-medium);
+  padding: var(--space-5);
+  max-inline-size: min(28rem, 100% - 2rem);
+  color: var(--color-text-primary);
+}
+
+dialog.modal::backdrop {
+  background: rgb(37 31 36 / 48%);
+}

@@ -27,4 +27,25 @@ Use least-privilege workload credentials, HTTPS on each production hop, encrypti
 
 Real Cognito, WhatsApp and MFA factors are not yet verified.
 
+**Controls added in phase 02** ([0009](../decisions/0009-platform-staff-and-privileged-access.md), [0010](../decisions/0010-billing-engine-and-payment-gateway.md), [0011](../decisions/0011-verification-evidence-storage.md)):
+
+- **Platform staff** have their own roles, never derived from retailer roles. Every capability needs MFA. Document review, moderation and finance are separated, conflicts of interest are refused, and denials are audited.
+- **Dual control** for manual payment resolutions, refunds, adjustments, bank-transfer matches and compensation grants: enforced by role, by the service and by database checks.
+- **Verification evidence:**
+  - Stored privately under opaque keys with no filenames.
+  - The type is sniffed from the file, and files are limited to 5 MB.
+  - Uploads are quarantined until scanned clean; infected files are deleted.
+  - Only the assigned reviewer can read a file, during review, as a `no-store` attachment.
+  - Every access and refusal is audited without content.
+  - Retailers cannot download evidence back.
+- **Billing integrity:**
+  - Prices and credits come only from server quotes, bound to the subscription version and expiring.
+  - Callbacks are verified over the raw body with a timestamp tolerance and stored once.
+  - Redirects never activate anything; one open attempt per invoice.
+  - Payment commands use `Idempotency-Key`.
+  - Card data stays in hosted checkout; the platform stores provider token references only.
+  - Payment payloads are never logged or audited, only identifiers and amounts.
+- **Invitations:** single-use tokens kept as digests and carried in the URL fragment. User-ID invitations can be accepted only by that user.
+- **Shop-manager revocation** (revision R4) uses the same in-transaction locks as owner revocation.
+
 Implement account deletion in app and via public web route; handle disputes/holds and restore-time deletion replay. Use the baseline’s retention schedule for evidence, operational records, history and backups. Log privileged access without copying sensitive payloads. Include dependency and secret scanning in CI, test tenant isolation in PostgreSQL and API, and record review evidence before paid launch.

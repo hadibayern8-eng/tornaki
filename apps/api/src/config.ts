@@ -52,9 +52,66 @@ export const apiConfigSchema = z
     CORS_ORIGINS: csv,
     // Reverse proxies in front of the API whose X-Forwarded-For is trusted (0 locally).
     TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
+    // Phase 02. Payment gateway: fake (local synthetic gateway, local and test only) or disabled.
+    // The NetCommerce adapter is built only after its written terms and sandbox tests.
+    PAYMENT_GATEWAY_MODE: z.enum(['fake', 'disabled']).default('disabled'),
+    LOCAL_GATEWAY_DIR: z.string().min(1).default('.local/gateway'),
+    // Shared secret that verifies gateway callbacks. Required unless the gateway is disabled.
+    PAYMENT_WEBHOOK_SECRET: z.string().optional(),
+    // Automatic (stored-card) renewal: offered only where the gateway qualifies. Disabled by default.
+    AUTO_RENEWAL: z.enum(['enabled', 'disabled']).default('disabled'),
+    // Private verification evidence: local folder (local and test only) or disabled.
+    EVIDENCE_STORE_MODE: z.enum(['local', 'disabled']).default('disabled'),
+    LOCAL_EVIDENCE_DIR: z.string().min(1).default('.local/evidence'),
+    // Malware scanning of quarantined uploads: fake (local and test only) or disabled.
+    MALWARE_SCAN_MODE: z.enum(['fake', 'disabled']).default('disabled'),
+    // Where hosted checkout returns the retailer, and where the fake hosted page lives.
+    PUBLIC_WEB_BASE_URL: z.string().url().default('http://localhost:3001'),
+    API_PUBLIC_BASE_URL: z.string().url().default('http://127.0.0.1:3000'),
   })
   .superRefine((config, ctx) => {
     const local = fakesAllowed(config.APP_ENV);
+    if (config.PAYMENT_GATEWAY_MODE === 'fake' && !local) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['PAYMENT_GATEWAY_MODE'],
+        message: `fake gateway is not allowed when APP_ENV=${config.APP_ENV}`,
+      });
+    }
+    for (const [key, value] of [
+      ['EVIDENCE_STORE_MODE', config.EVIDENCE_STORE_MODE === 'local'],
+      ['MALWARE_SCAN_MODE', config.MALWARE_SCAN_MODE === 'fake'],
+    ] as const) {
+      if (value && !local)
+        ctx.addIssue({
+          code: 'custom',
+          path: [key],
+          message: `local ${key} is not allowed when APP_ENV=${config.APP_ENV}`,
+        });
+    }
+    if (config.PAYMENT_GATEWAY_MODE !== 'disabled') {
+      const secret = config.PAYMENT_WEBHOOK_SECRET ?? '';
+      if (secret.length < 32) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['PAYMENT_WEBHOOK_SECRET'],
+          message: 'required (at least 32 characters) unless the gateway is disabled',
+        });
+      } else if (secret.startsWith('synthetic-') && !local) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['PAYMENT_WEBHOOK_SECRET'],
+          message: 'synthetic secrets are refused outside local and test',
+        });
+      }
+    }
+    if (config.AUTO_RENEWAL === 'enabled' && config.PAYMENT_GATEWAY_MODE !== 'fake') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['AUTO_RENEWAL'],
+        message: 'automatic renewal needs a qualified stored-card gateway',
+      });
+    }
     for (const key of ['AUTH_MODE', 'WHATSAPP_MODE', 'MFA_MODE'] as const) {
       if (config[key] === 'fake' && !local) {
         ctx.addIssue({
@@ -144,6 +201,8 @@ export const apiConfigSchema = z
   // never serializes or prints its secrets.
   .transform((config) => ({
     ...config,
+    // The webhook secret is passed to the gateway adapter only; it never appears in logs.
+    PAYMENT_WEBHOOK_SECRET: config.PAYMENT_WEBHOOK_SECRET ?? '',
     VERIFICATION_CODE_KEYS:
       config.VERIFICATION_CODE_KEYS && config.VERIFICATION_CODE_KEYS.trim() !== ''
         ? VerificationCodeKeyring.parse(config.VERIFICATION_CODE_KEYS, config.APP_ENV)

@@ -96,7 +96,8 @@ describe('0003_auth_hardening on a populated 0002 database', () => {
       [customer1],
     );
 
-    expect((await migrate(pool, MIGRATIONS_DIR)).applied).toEqual(['0003_auth_hardening']);
+    // Later migrations (0004 onwards) apply too; this test checks what 0003 did to 0002 rows.
+    expect((await migrate(pool, MIGRATIONS_DIR)).applied[0]).toBe('0003_auth_hardening');
     const { rows } = await pool.query(
       `SELECT (SELECT code_key_id FROM phone_challenges) AS key_id,
               (SELECT previous_refresh_digest FROM sessions) AS previous,

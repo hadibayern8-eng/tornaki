@@ -24,7 +24,8 @@ Isolation is enforced in the application and the schema. **RLS is not adopted at
    - The write passes its transaction to `AuthorizationService`, which locks the actor's active assignments `FOR SHARE` before reading them. Revocation locks the assignment `FOR UPDATE`. A revocation that commits first makes the write fail with 403; one that starts later waits for the write and then clears the selected shop as before.
    - The acting session (and its user) is locked `FOR SHARE` and rechecked, so a concurrent sign-out, sign-out everywhere, identity unlink or user disable either wins (401) or waits. This applies to starting a shift, revoking an assignment, linking and unlinking identities, confirming a number and releasing it.
    - Lock order prevents deadlocks: assignment and identity rows and advisory locks first, the session last. Two concurrent unlinks from two sessions of one account finish with one success and one 401, never a deadlock.
-   - Assignment revocation stays owner-only with MFA. Whether a shop manager may revoke a cashier is owner decision 7, still open.
+   - Assignment revocation through the retailer route stays owner-only with MFA. Since December 11, 2026 (owner decision 7, business-flow revision R4), a shop manager also revokes cashier assignments at their own shop through `POST /v1/shops/{shopId}/assignments/{id}/revoke`, with the same locks: the manager's assignment `FOR SHARE`, the target `FOR UPDATE`, then the session.
+   - Phase 02 billing and finance commands take a `guard` that runs this recheck first inside their own transaction ([0009](0009-platform-staff-and-privileged-access.md), [0010](0010-billing-engine-and-payment-gateway.md)).
 6. **Isolation is tested at the API and in PostgreSQL:**
    - two synthetic retailers
    - shops of different brands

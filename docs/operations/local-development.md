@@ -100,6 +100,18 @@ All names are invented, and every retailer is marked `is_synthetic`.
 
 Every user is marked `is_synthetic`. All phone numbers lie in the fictional +1 202 555 0100–0199 block.
 
+**Phase 02 personas** (`db/seeds/0003_synthetic_platform_staff.sql`):
+
+| Persona | Account and roles |
+|---|---|
+| `synthetic-applicant-1`, `synthetic-applicant-2` | No account yet: sign in, then register a retailer |
+| `synthetic-reviewer`, `synthetic-reviewer-2` | Verification reviewers |
+| `synthetic-moderator` | Moderator |
+| `synthetic-finance-operator`, `synthetic-finance-approver` | The two finance roles (dual control) |
+| `synthetic-platform-admin` | Platform administrator |
+
+The migration also inserts the provisional plan catalog (version 1) and the markets LB, AE and SA. Seeded retailers A and B have no subscription; their shops count as active (legacy).
+
 ## Environment variables
 
 `.env.example` lists synthetic values. The Compose file sets its own values. The API and worker refuse to start with an invalid configuration and report every problem at once.
@@ -126,6 +138,16 @@ Every user is marked `is_synthetic`. All phone numbers lie in the fictional +1 2
 | `EMAIL_MODE` | worker | `local` (local and test only), `disabled` | `disabled` |
 | `LOCAL_MAILBOX_DIR` | worker | folder | `.local/mailbox` |
 | `MIGRATIONS_DIR`, `SEEDS_DIR` | db CLI | folder | `db/migrations`, `db/seeds` (set to `/app/db/...` in the image) |
+| `PAYMENT_GATEWAY_MODE` | API and worker | `fake` (local and test only), `disabled` | `disabled` |
+| `LOCAL_GATEWAY_DIR` | API and worker, fake gateway | folder shared by both | `.local/gateway` |
+| `PAYMENT_WEBHOOK_SECRET` | API and worker; required unless the gateway is disabled | at least 32 characters; `synthetic-…` refused outside local and test | None |
+| `AUTO_RENEWAL` | API and worker | `enabled` (only with the fake gateway), `disabled` | `disabled` |
+| `EVIDENCE_STORE_MODE`, `LOCAL_EVIDENCE_DIR` | API | `local` (local and test only) or `disabled`; folder | `disabled`; `.local/evidence` |
+| `MALWARE_SCAN_MODE` | API | `fake` (local and test only), `disabled` (uploads stay quarantined) | `disabled` |
+| `PUBLIC_WEB_BASE_URL`, `API_PUBLIC_BASE_URL` | API | where hosted checkout returns; where the fake hosted page lives | `http://localhost:3001`, `http://127.0.0.1:3000` |
+| `BILLING_INTERVAL_MS` | worker | 1000 to 3600000 | `30000` |
+| `ACCOUNTING_MODE`, `LOCAL_ACCOUNTING_DIR` | worker | `fake` (local and test only) or `disabled`; folder | `disabled`; `.local/accounting` |
+| `WHATSAPP_NOTICE_MODE`, `LOCAL_NOTICE_DIR` | worker | `fake` (local and test only) or `disabled`; folder | `disabled`; `.local/notices` |
 | `TEST_DATABASE_URL` | integration tests | PostgreSQL URL that may be emptied | Required by `pnpm test:integration` |
 | `POSTGRES_HOST_PORT`, `API_HOST_PORT` | Compose | host ports | `15432`, `3000` |
 
@@ -152,6 +174,21 @@ With the stack running (`pnpm local:up`), these calls remove a cashier's shop du
 5. The cashier repeats step 2 with the same token: 403 `forbidden`. The same call for Shop 2 (`…c002/shift`) still answers 200.
 
 `pnpm local:reset` restores the fixtures afterwards.
+
+## Retail and billing demonstration (phase 02)
+
+With `pnpm local:up` running, start the web app: `pnpm --filter @tornaki/web dev -- --port 3001`.
+
+1. Open `http://localhost:3001/en/` (landing). Choose **Get started**, then sign in with Google as **Synthetic Applicant 1**.
+2. Register a retailer in Lebanon. On **Subscription**, choose a plan; the MFA prompt accepts `000000`.
+3. On **Brands and shops**:
+   - Upload three PDFs to the business case and submit it.
+   - Add a brand and submit its case.
+   - Add a shop, upload its link document and submit it.
+4. In another browser profile, open `http://localhost:3001/ar/admin/` and sign in as **Synthetic Reviewer**. Open, claim and approve each case. The first approval of the shop, brand and business together starts the first term.
+5. Back as the owner, choose **Pay** under Subscription. On the synthetic hosted page, choose **Pay (synthetic)**. The return page asks the API to confirm with the provider, and the subscription becomes Active. The worker also processes the callback, posts the accounting event to the `accounting` volume and emails the notice to the `mailbox` volume.
+
+Synthetic gateway state lives in the `gateway` volume, and evidence in the `evidence` volume. `pnpm local:reset` clears everything.
 
 ## Health endpoints
 

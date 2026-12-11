@@ -14,7 +14,9 @@
   "dependencies": {
     "@nestjs/common": "12.6.3",
     "@nestjs/core": "12.6.3",
+    "@tornaki/billing": "workspace:*",
     "@tornaki/db": "workspace:*",
+    "@tornaki/domain": "workspace:*",
     "@tornaki/platform": "workspace:*",
     "kysely": "0.29.9",
     "reflect-metadata": "0.2.2",

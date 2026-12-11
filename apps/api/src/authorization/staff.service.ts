@@ -2,6 +2,7 @@ import { HttpStatus } from '@nestjs/common';
 import type { Kysely } from 'kysely';
 import type { Database } from '@tornaki/db';
 import type { AssignmentListResponse, StaffContextResponse } from '@tornaki/contracts';
+import { entitlementsFor } from '@tornaki/domain';
 import type { Clock } from '@tornaki/platform';
 import { writeAudit } from '../audit.js';
 import type { Principal, SessionService } from '../auth/session.service.js';
@@ -9,9 +10,9 @@ import { ApiError, forbidden, unauthenticated } from '../errors.js';
 import type { AuthorizationService, ShopAccess } from './authorization.service.js';
 
 /**
- * Staff assignments and shifts. Granting assignments arrives with invitations in phase 02;
- * phase 01 reads and revokes them. Revocation takes effect on the next request from every
- * device, because every staff request re-reads the active assignment.
+ * Staff assignments and shifts. Assignments are granted through invitations
+ * (invitation.service.ts). Revocation takes effect on the next request from every device,
+ * because every staff request re-reads the active assignment.
  */
 export class StaffService {
   constructor(
@@ -68,8 +69,8 @@ export class StaffService {
     assignmentId: string,
     reason: string,
   ): Promise<{ id: string; status: 'revoked'; revokedAt: string }> {
-    // Owner-only, with MFA (owner decision 7 on shop-manager revocation is still open).
-    // Authorization is checked inside the transaction, with the owner assignment and then
+    // Retailer-wide path: owner-only, with MFA (managers revoke at their own shop through
+    // revokeAtShop, revision R4). Authorization is checked inside the transaction, with the owner assignment and then
     // the acting session locked, so the decision holds until the revocation commits.
     return this.db.transaction().execute(async (trx) => {
       const retailer = await this.authz.requireRetailer(principal, retailerId, 'assignment.revoke', trx);
@@ -129,13 +130,93 @@ export class StaffService {
     });
   }
 
-  #context(access: ShopAccess, principal: Principal): StaffContextResponse {
+  /**
+   * Same-shop revocation (business flow revision R4, owner decision 7). A shop manager revokes
+   * cashier assignments at a shop where the manager is actively assigned; the owner can do the
+   * same here with MFA (unchanged owner rule). Never another shop or retailer, never a manager
+   * or owner. The actor's assignment is locked FOR SHARE and the target FOR UPDATE in one
+   * transaction, so the decision holds until the revocation commits, and a write by the revoked
+   * cashier that is still running either finishes first or is denied.
+   */
+  async revokeAtShop(
+    principal: Principal,
+    shopId: string,
+    assignmentId: string,
+    reason: string,
+  ): Promise<{ id: string; status: 'revoked'; revokedAt: string }> {
+    return this.db.transaction().execute(async (trx) => {
+      const access = await this.authz.requireShop(principal, shopId, 'cashier.revoke', trx);
+      const assignment = await trx
+        .selectFrom('role_assignments')
+        .select(['id', 'user_id', 'role', 'shop_id', 'status', 'revoked_at'])
+        .where('id', '=', assignmentId)
+        .where('retailer_id', '=', access.retailer.id)
+        .where('shop_id', '=', access.shop.id)
+        .forUpdate()
+        .executeTakeFirst();
+      if (!assignment) {
+        throw new ApiError(HttpStatus.NOT_FOUND, 'assignment_not_found', 'No such assignment at this shop');
+      }
+      if (assignment.role !== 'cashier') {
+        throw new ApiError(
+          HttpStatus.FORBIDDEN,
+          'revocation_not_permitted',
+          'Only cashier assignments can be revoked here',
+        );
+      }
+      if (!(await this.sessions.lockActive(trx, principal.sessionId))) throw unauthenticated();
+      if (assignment.status === 'revoked' && assignment.revoked_at) {
+        return {
+          id: assignment.id,
+          status: 'revoked' as const,
+          revokedAt: assignment.revoked_at.toISOString(),
+        };
+      }
+      const now = this.clock.now();
+      await trx
+        .updateTable('role_assignments')
+        .set({ status: 'revoked', revoked_at: now, revoked_by: principal.userId, revoke_reason: reason })
+        .where('id', '=', assignment.id)
+        .execute();
+      await trx
+        .updateTable('sessions')
+        .set({ active_retailer_id: null, active_shop_id: null })
+        .where('user_id', '=', assignment.user_id)
+        .where('active_shop_id', '=', access.shop.id)
+        .execute();
+      await writeAudit(trx, this.clock, {
+        action: 'assignment.revoked',
+        actorUserId: principal.userId,
+        subjectUserId: assignment.user_id,
+        retailerId: access.retailer.id,
+        shopId: access.shop.id,
+        details: {
+          assignmentId: assignment.id,
+          role: assignment.role,
+          actorRole: access.shopRole ?? 'owner',
+        },
+      });
+      return { id: assignment.id, status: 'revoked' as const, revokedAt: now.toISOString() };
+    });
+  }
+
+  async #operationalStatus(retailerId: string): Promise<StaffContextResponse['operationalStatus']> {
+    const sub = await this.db
+      .selectFrom('subscriptions')
+      .select('status')
+      .where('retailer_id', '=', retailerId)
+      .executeTakeFirst();
+    return entitlementsFor(sub?.status ?? 'none').operationalStatus;
+  }
+
+  async #context(access: ShopAccess, principal: Principal): Promise<StaffContextResponse> {
     return {
       retailer: access.retailer,
       shop: access.shop,
       role: access.shopRole,
       isOwner: access.isOwner,
       capabilities: this.authz.usable(access, principal),
+      operationalStatus: await this.#operationalStatus(access.retailer.id),
     };
   }
 

@@ -1,0 +1,25 @@
+{
+  "name": "@tornaki/billing",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -b",
+    "typecheck": "tsc -b"
+  },
+  "dependencies": {
+    "@tornaki/db": "workspace:*",
+    "@tornaki/domain": "workspace:*",
+    "@tornaki/platform": "workspace:*",
+    "kysely": "0.29.9"
+  }
+}

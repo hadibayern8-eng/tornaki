@@ -4,6 +4,8 @@
 
 Recommended tooling: TypeScript unit runner, real PostgreSQL integration tests, Playwright web journeys, React Native component tests, Maestro or equivalent mobile flows, k6 load scenarios. Choose exact versions in phase 00. The tools and versions chosen, and when each is adopted, are in [0004](../decisions/0004-testing-and-quality-tooling.md). Use synthetic shoppers, a second retailer and shops belonging to different brands on every integration run. Use a fake clock and deterministic provider adapters with the failure modes listed in [integrations](../architecture/integrations.md). Stub external delivery, not database constraints.
 
+Phase 02 runs BILL-01 to BILL-04 in `packages/billing/test/engine.int.test.ts` (real PostgreSQL, fake clock, fake gateway). It covers the revision R3 boundaries (lookups up to 24 h, escalation at 24 h, freeze at 72 h, original-date term, compensation with dual approval) in the same file. Its API-level acceptance is in `apps/api/test/retail.int.test.ts`, and its English and Arabic web journeys in `apps/web/e2e/landing.spec.ts` and `retail.spec.ts`. Results: [status](../delivery/status.md#phase-02-evidence).
+
 Phase ownership of the scenarios added by the technical pattern review: QR-04 and DB-01 in phase 04 (DB-01 index checks extend to each phase's migrations), BILL-04 in phase 02, PRV-01 in phases 01 and 04, OPS-02 locally in phase 07 and again on each stage's infrastructure before that stage goes live. Real-provider behavior stays pending until observed in a sandbox or live check.
 
 | ID | Test through normal entry points | Pass condition |

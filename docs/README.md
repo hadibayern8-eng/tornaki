@@ -16,7 +16,7 @@ Start every task here. Then read the [current status](delivery/status.md), the [
 | Roles and permissions | [product/roles-permissions.md](product/roles-permissions.md) | The one matrix of what each actor may do and how each scope is verified. |
 | Checkout, rewards and returns | [product/checkout-rules.md](product/checkout-rules.md) | QR issuance, claims, capped offers, parking, settlement, voids, returns, collection, refusals and outage claims. |
 | Notifications and consent | [product/notifications.md](product/notifications.md) | Marketing consent, nearby and inactivity reminders, daily caps, quiet hours and delivery measurement. |
-| Proposals awaiting the owner | [product/proposals/](product/proposals/uncertain-renewal-payment.md) | Proposed rules for gaps in the business flow. Not approved; nothing here governs until the owner moves it into the business flow. Current: [uncertain renewal payment](product/proposals/uncertain-renewal-payment.md). |
+| Proposals awaiting the owner | [product/proposals/](product/proposals/uncertain-renewal-payment.md) | Proposed rules for gaps in the business flow. Nothing here governs until the owner moves it into the business flow. No proposal is open: [uncertain renewal payment](product/proposals/uncertain-renewal-payment.md) was superseded by revision R3 on December 11, 2026. |
 
 ## Architecture
 
@@ -34,7 +34,7 @@ Start every task here. Then read the [current status](delivery/status.md), the [
 | Screens and states | [ux/screens.md](ux/screens.md) | Required screens per role, interaction states, Arabic and English, and the handoff rules between them. |
 | Colors | [ux/colors.md](ux/colors.md) | The single source of truth for color tokens and their use on web and mobile; use it for the shared design tokens. |
 | Interaction patterns | [ux/ui-patterns.md](ux/ui-patterns.md) | Which UI patterns to use, where, and at what priority; product rules still come from the business flow. |
-| Landing page visual direction | [landing/design.md](landing/design.md) | Owner-selected exploratory direction for the public landing page: editorial layout, photography, stamp and receipt motifs. It is not a UI specification and is not approved for implementation. Behavior comes from the business flow, screens from [screens](ux/screens.md), and colors from [colors](ux/colors.md). The concept image `landing/landing-concept.png` has not been uploaded yet. |
+| Landing page design | [landing/design.md](landing/design.md) | The approved (owner decision 6) editorial direction, hero copy, sections as implemented, deliberate deviations from the [concept image](landing/landing-concept.png), and screenshots. Behavior comes from the business flow, screens from [screens](ux/screens.md), and colors from [colors](ux/colors.md). |
 
 ## Security
 

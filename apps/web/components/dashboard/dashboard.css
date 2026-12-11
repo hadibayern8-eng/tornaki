@@ -1,0 +1,210 @@
+/* Retailer dashboard and platform console (docs/ux/colors.md sections 6 and 7). */
+.workspace {
+  min-block-size: 100vh;
+  background: var(--color-surface-workspace);
+}
+
+.workspace-top {
+  background: var(--color-surface-card);
+  border-block-end: 1px solid var(--color-border-decorative);
+}
+
+.workspace-top .bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  min-block-size: 4rem;
+  flex-wrap: wrap;
+}
+
+.workspace-body {
+  display: grid;
+  grid-template-columns: 15rem minmax(0, 1fr);
+  gap: var(--space-6);
+  padding-block: var(--space-6);
+}
+
+.side-nav {
+  display: grid;
+  gap: var(--space-1);
+  align-content: start;
+}
+
+.side-nav a {
+  display: flex;
+  align-items: center;
+  min-block-size: 44px;
+  padding-inline: var(--space-4);
+  border-radius: var(--radius-small);
+  color: var(--color-text-primary);
+  text-decoration: none;
+  font-weight: 500;
+  border-inline-start: 3px solid transparent;
+}
+
+.side-nav a[aria-current='page'] {
+  background: var(--color-action-secondary-hover);
+  color: var(--color-action-primary-background);
+  border-inline-start-color: var(--color-action-primary-background);
+  font-weight: 700;
+}
+
+.workspace h1 {
+  font-family: var(--font-display);
+  color: var(--color-action-primary-background);
+  font-size: 2rem;
+}
+
+.workspace h2 {
+  font-size: var(--size-h3);
+  margin-block: var(--space-6) var(--space-3);
+}
+
+.workspace h3 {
+  font-size: 1.0625rem;
+}
+
+@media (max-width: 52rem) {
+  .workspace-body {
+    grid-template-columns: 1fr;
+  }
+  .side-nav {
+    grid-auto-flow: column;
+    grid-auto-columns: max-content;
+    overflow-x: auto;
+    padding-block-end: var(--space-2);
+  }
+}
+
+.checklist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-3);
+}
+
+.checklist li {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+}
+
+.checklist .mark {
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+  flex: none;
+  border-radius: 50%;
+  border: 2px dashed var(--color-border-control);
+  display: grid;
+  place-items: center;
+}
+
+.checklist li.done .mark {
+  border: none;
+  background: var(--color-action-primary-background);
+  color: var(--color-action-primary-text);
+}
+
+.checklist .mark svg {
+  inline-size: 1rem;
+}
+
+.grid-2 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+  gap: var(--space-4);
+}
+
+.requirement {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--space-2) var(--space-4);
+  align-items: center;
+  padding-block: var(--space-3);
+  border-block-end: 1px solid var(--color-border-decorative);
+}
+
+.requirement:last-child {
+  border-block-end: none;
+}
+
+.file-button input[type='file'] {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  opacity: 0;
+}
+
+.quote-box {
+  background: var(--color-surface-card);
+  border: 2px solid var(--color-action-primary-background);
+  border-radius: var(--radius-medium);
+  padding: var(--space-5);
+}
+
+.quote-box .total {
+  font-size: 1.75rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.banner {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: center;
+  justify-content: space-between;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: end;
+}
+
+.toolbar .field {
+  margin: 0;
+}
+
+.tabs {
+  display: flex;
+  gap: var(--space-2);
+  border-block-end: 1px solid var(--color-border-decorative);
+  margin-block-end: var(--space-5);
+  overflow-x: auto;
+}
+
+.tabs button {
+  font: inherit;
+  background: none;
+  border: none;
+  border-block-end: 3px solid transparent;
+  min-block-size: 44px;
+  padding-inline: var(--space-4);
+  cursor: pointer;
+  color: var(--color-text-primary);
+  font-weight: 600;
+}
+
+.tabs button[aria-selected='true'] {
+  color: var(--color-action-primary-background);
+  border-block-end-color: var(--color-action-primary-background);
+}
+
+.queue-row.selected {
+  background: var(--color-action-secondary-hover);
+}
+
+.code-box {
+  font-family: var(--font-mono);
+  background: var(--color-surface-workspace);
+  border: 1px dashed var(--color-border-control);
+  border-radius: var(--radius-small);
+  padding: var(--space-3);
+  overflow-wrap: anywhere;
+  direction: ltr;
+  text-align: start;
+}

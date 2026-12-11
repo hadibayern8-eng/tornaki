@@ -6,6 +6,7 @@
     { "path": "packages/domain" },
     { "path": "packages/i18n" },
     { "path": "packages/db" },
+    { "path": "packages/billing" },
     { "path": "packages/tokens" },
     { "path": "apps/api" },
     { "path": "apps/worker" }

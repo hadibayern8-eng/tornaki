@@ -1,8 +1,11 @@
 /**
  * Locale catalogs shared by the web and mobile clients. Launch languages are English and
  * Arabic with full right-to-left support; French is deferred (owner decision, December 10,
- * 2026). Phase 01 covers the sign-in journey. Brand and provider names stay in Latin script.
+ * 2026). Phase 01 covers the sign-in journey; phase 02 adds the landing page, retailer dashboard and
+ * platform console (retail.ts). Brand and provider names stay in Latin script.
  */
+import { retailAr, retailEn } from './retail.js';
+
 export const LOCALES = ['en', 'ar'] as const;
 export type Locale = (typeof LOCALES)[number];
 
@@ -30,7 +33,7 @@ export function toAsciiDigits(value: string): string {
   });
 }
 
-const en = {
+const signInEn = {
   'signIn.title': 'Sign in to Tornaki',
   'signIn.subtitle': 'Use the same account in the app and on the web.',
   'signIn.continue.google': 'Continue with Google',
@@ -75,9 +78,11 @@ const en = {
   'error.generic': 'Something went wrong. Try again.',
 } as const;
 
+const en = { ...signInEn, ...retailEn } as const;
+
 export type MessageKey = keyof typeof en;
 
-const ar: Record<MessageKey, string> = {
+const signInAr: Record<keyof typeof signInEn, string> = {
   'signIn.title': 'تسجيل الدخول إلى Tornaki',
   'signIn.subtitle': 'استخدم الحساب نفسه في التطبيق وعلى الويب.',
   'signIn.continue.google': 'المتابعة باستخدام Google',
@@ -121,6 +126,8 @@ const ar: Record<MessageKey, string> = {
   'error.network': 'تعذّر الاتصال بـ Tornaki. تحقّق من اتصالك وحاول مجددًا.',
   'error.generic': 'حدث خطأ ما. حاول مجددًا.',
 };
+
+const ar: Record<MessageKey, string> = { ...signInAr, ...retailAr };
 
 export const CATALOGS: Readonly<Record<Locale, Readonly<Record<MessageKey, string>>>> = { en, ar };
 

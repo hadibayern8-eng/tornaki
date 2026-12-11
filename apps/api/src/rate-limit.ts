@@ -50,6 +50,13 @@ export const LIMITS = {
     { bucket: `mfa:user:${userId}`, limit: 5, windowSeconds: 15 * MINUTE },
     { bucket: `mfa:user:${userId}:1d`, limit: 20, windowSeconds: DAY },
   ],
+  /** Phase 02: retailer registrations and evidence uploads per user (ADR 0008, phase 02 rows). */
+  retailerRegistration: (userId: string): RateRule[] => [
+    { bucket: `register:user:${userId}:1d`, limit: 5, windowSeconds: DAY },
+  ],
+  evidenceUpload: (userId: string): RateRule[] => [
+    { bucket: `evidence:user:${userId}:1h`, limit: 60, windowSeconds: HOUR },
+  ],
 } as const;
 
 /** Per-challenge code attempts, enforced on the challenge row itself. */

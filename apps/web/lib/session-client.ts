@@ -39,7 +39,7 @@ export interface TransportResponse {
 export type Transport = (
   method: string,
   path: string,
-  options: { body?: unknown; csrf?: string | null },
+  options: { body?: unknown; csrf?: string | null; headers?: Record<string, string> },
 ) => Promise<TransportResponse>;
 
 export class NetworkError extends Error {
@@ -171,8 +171,13 @@ export class SessionClient {
    * An authenticated call. An expired access token or a stale CSRF token (another tab
    * refreshed) triggers one coordinated refresh and one retry.
    */
-  async request<T>(method: string, path: string, body?: unknown): Promise<T> {
-    let response = await this.#transport(method, path, { body, csrf: this.#state?.csrf });
+  async request<T>(
+    method: string,
+    path: string,
+    body?: unknown,
+    headers?: Record<string, string>,
+  ): Promise<T> {
+    let response = await this.#transport(method, path, { body, csrf: this.#state?.csrf, headers });
     const failure = failureOf(response);
     if (
       (response.status === 401 && failure.code === 'session_expired') ||
@@ -180,7 +185,7 @@ export class SessionClient {
     ) {
       const refreshed = await this.refresh();
       if (!refreshed) throw { code: 'unauthenticated' } satisfies ApiFailure;
-      response = await this.#transport(method, path, { body, csrf: refreshed.csrf });
+      response = await this.#transport(method, path, { body, csrf: refreshed.csrf, headers });
     }
     if (response.status < 200 || response.status >= 300) throw failureOf(response);
     return response.body as T;
@@ -307,7 +312,7 @@ const clients = new Map<string, SessionClient>();
 export function browserSessionClient(apiBase: string): SessionClient {
   const existing = clients.get(apiBase);
   if (existing) return existing;
-  const transport: Transport = async (method, path, { body, csrf }) => {
+  const transport: Transport = async (method, path, { body, csrf, headers }) => {
     let response: Response;
     try {
       response = await fetch(`${apiBase}${path}`, {
@@ -316,6 +321,7 @@ export function browserSessionClient(apiBase: string): SessionClient {
         headers: {
           ...(body === undefined ? {} : { 'content-type': 'application/json' }),
           ...(csrf ? { 'x-csrf-token': csrf } : {}),
+          ...headers,
         },
         body: body === undefined ? undefined : JSON.stringify(body),
       });

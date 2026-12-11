@@ -74,7 +74,9 @@ Business behavior follows the approved business flow. "Owner" means the item is 
 | C8 | **Historical appendix proposals** (SMS fallback, 7 to 14 day post-program collection window, two-server Launch with a Lightsail load balancer, the December 9 budget, Redis, PgBouncer, Terraform or CDK, row-level security, Aurora) differ from or are absent in the active text. | Business flow appendix, Reviews 1 to 3 | Not adopted where the active text decides otherwise. Undecided technical items are listed as unresolved in [0001](../decisions/0001-technology-baseline.md#unresolved). |
 | C9 | **Basic 50 m radius** is below Android's recommended 100 to 150 m geofence minimum. | Appendix Reviews 2 and 3; active text keeps 50 m as a pilot setting subject to field validation | Kept 50 m as a pilot setting. The field pilot decides; open risk. |
 
-**Open business questions in the source.** The business flow itself leaves these open: the exact official papers accepted for business verification; NetCommerce merchant confirmation; WhatsApp live tier; EU Article 27 representative; Lebanese entity incorporation; country-specific retention for billing evidence; wheel prize availability and substitution; referral return and self-referral handling. They stay in the business flow. Only the first blocks an early phase (02), so it is listed in the handover.
+**Owner decisions of December 11, 2026.** Decision 4 closed the first open question below: business-verification documents (business-flow revision R2). Decision 5 closed P1, the uncertain renewal payment (revision R3; the proposal is superseded). Decision 6 approved the landing direction and copy, and the concept image `docs/landing/landing-concept.png` was uploaded. Decision 7 resolved shop-manager cashier revocation (revision R4). The exact Lebanese document names and their legal validity remain subject to local legal validation. Provenance: [baseline](../product/baseline.md#approved-revisions).
+
+**Open business questions in the source.** The business flow itself leaves these open: the exact official papers accepted for business verification (closed by revision R2, December 11, 2026, subject to legal validation); NetCommerce merchant confirmation; WhatsApp live tier; EU Article 27 representative; Lebanese entity incorporation; country-specific retention for billing evidence; wheel prize availability and substitution; referral return and self-referral handling. They stay in the business flow. Only the first blocks an early phase (02), so it is listed in the handover.
 
 ## Coverage
 
@@ -120,7 +122,7 @@ The owner supplied a 14-pattern table of distributed-systems techniques as revie
 
 **Open decisions from this review.** Technical items are in [0001 · unresolved](../decisions/0001-technology-baseline.md#unresolved): runtime provider circuit breaker (phase 01), abuse rate-limit thresholds (phases 01 and 04), idempotency replay retention (phase 04), edge caching of public discovery (phase 06), geospatial extension availability (expanded; phase 02 or 06), and the connection budget (expanded; phase 00 or 07).
 
-**For the owner.** P1: the benefits that apply while an automatic renewal's payment result is uncertain, and how long that state may last. See the [handover](handover.md#outstanding-decisions-for-the-owner) and [billing](../product/billing.md#payment-callbacks-duplicates-and-timeouts).
+**For the owner.** P1 (closed December 11, 2026 by revision R3): the benefits that apply while an automatic renewal's payment result is uncertain, and how long that state may last. See the [handover](handover.md#outstanding-decisions-for-the-owner) and [billing](../product/billing.md#payment-callbacks-duplicates-and-timeouts).
 
 **Scope.** Documentation only. No code, dependencies, cloud resources or provider accounts were created. The new test scenarios are specified, not run.
 

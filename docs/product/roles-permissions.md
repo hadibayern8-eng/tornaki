@@ -8,7 +8,7 @@ Tenant is the retailer. A brand is retailer-scoped, and a shop is one brand at o
 |---|---|---|
 | Customer | Own profile, consents, purchases, wallet, collection and disputes | Test a second user cannot read or mutate the first user’s data |
 | Cashier | At an actively assigned shop only: issue authorized purchase and reward-collection QR codes; confirm payment within the authorized shop and checkout workflow; void their own unsettled sales where the checkout rules permit; verify reward short codes | Check active retailer and shop assignment on every request, revoke on offboarding; no managerial, financial or campaign permissions |
-| Shop manager | Assigned-shop invitations, drafts, returns/corrections, outage reviews, first dispute response | Require receipt/reason; deny unrelated branches |
+| Shop manager | Assigned-shop invitations, drafts, returns/corrections, outage reviews, first dispute response; revoking cashier assignments at the assigned shop (revision R4) | Require receipt/reason; deny unrelated branches |
 | Retailer owner | Retailer-wide subscriptions, publishing and invitations | Require MFA for privileged actions; audit ownership transfer and recovery |
 | Platform reviewer/support | Assigned cases and minimum required evidence or complaints | Separate moderation, document review and dispute actions; log evidence access |
 | Finance/operations | Reconciliation or operational diagnostics within assigned role | Separate merchant billing from loyalty sales; emergency elevation time-limited and audited |
@@ -36,10 +36,26 @@ Phase 01 implements these scopes as named capabilities in `packages/domain/src/p
 | Confirm payment | Yes | Yes | No |
 | Void an unsettled sale | Own sales only | Any sale at the shop | No |
 | Verify a reward short code | Yes | Yes | No |
-| Invite cashiers | No | Own shop (phase 02) | Any shop (phase 02) |
+| Invite cashiers | No | Own shop | Any shop, with MFA |
+| Invite managers | No | No | Any shop, with MFA |
+| Revoke a cashier's assignment at the shop | No | Own shop, with a reason (revision R4) | Any shop, with MFA |
 | Prepare program drafts, record returns and corrections, review outage claims, first dispute response | No | Yes | No |
 | View the shop's staff assignments | No | Own shop | Yes |
-| View all retailer assignments, revoke an assignment | No | No | Yes, with MFA |
-| Publish programs, change the subscription | No | No | Yes, with MFA (phases 02 and 03) |
+| View all retailer assignments, revoke a manager's or cashier's assignment | No | No | Yes, with MFA |
+| Read the retailer overview and subscription | No | No | Yes (read-only, no MFA) |
+| Manage brands, shops and verification evidence | No | No | Yes, with MFA |
+| Publish programs, change the subscription, pay | No | No | Yes, with MFA (programs arrive in phase 03) |
 
-The business flow does not say whether a shop manager may revoke a cashier's assignment. Until the owner decides, only the retailer owner can revoke (deny by default). The question is in the [handover](../delivery/handover.md#outstanding-decisions-for-the-owner). The business flow is also silent on whether the owner may act as a cashier without a shop role, so the owner gets no cashier capability by default.
+**Shop-manager revocation: resolved.** The owner approved it on December 11, 2026 (owner decision 7, business-flow revision R4). A manager revokes only cashier assignments, only at a shop where the manager is actively assigned, always with a reason, and the revocation is audited. A manager never revokes another manager or the owner, and never acts at another shop or retailer. Revocation applies to every device at the next protected request. A protected write already running either commits before the revocation or is denied (row locks, [0006](../decisions/0006-tenant-isolation.md)). History keeps the original cashier, and other assignments stay active. The business flow is silent on whether the owner may act as a cashier without a shop role, so the owner gets no cashier capability by default.
+
+## Platform staff (phase 02)
+
+Defined in `packages/domain/src/platform-permissions.ts` and [0009](../decisions/0009-platform-staff-and-privileged-access.md). Every capability needs an MFA-verified session. No retailer role grants any of them, and staff never act on a retailer where they hold a retailer role.
+
+| Role | Capabilities |
+|---|---|
+| Verification reviewer | Read the queue; claim a case; read evidence of a case assigned to them (clean files, audited); approve, request information, or reject with a reason |
+| Moderator | Read and decide public shop profiles; no evidence access |
+| Finance operator | Read reconciliation; propose resolutions, refunds, adjustments, bank-transfer matches and compensation amounts |
+| Finance approver | Read reconciliation; approve or decline proposals made by someone else |
+| Platform administrator | Grant and revoke staff roles (never their own, never both finance roles to one person) |

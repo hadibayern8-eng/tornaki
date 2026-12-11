@@ -49,6 +49,19 @@ export class StaffController {
     return this.staff.listForRetailer(principal, requireUuid(retailerId));
   }
 
+  /** Same-shop cashier revocation by a manager of that shop, or by the owner with MFA (revision R4). */
+  @Post('shops/:shopId/assignments/:assignmentId/revoke')
+  @HttpCode(HttpStatus.OK)
+  revokeAtShop(
+    @CurrentPrincipal() principal: Principal,
+    @Param('shopId') shopId: string,
+    @Param('assignmentId') assignmentId: string,
+    @Body() body: unknown,
+  ): Promise<{ id: string; status: 'revoked'; revokedAt: string }> {
+    const input = parseBody(revokeAssignmentRequest, body);
+    return this.staff.revokeAtShop(principal, requireUuid(shopId), requireUuid(assignmentId), input.reason);
+  }
+
   @Post('retailers/:retailerId/assignments/:assignmentId/revoke')
   @HttpCode(HttpStatus.OK)
   revoke(

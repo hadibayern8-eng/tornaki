@@ -16,8 +16,8 @@ An approved requirement can still be unimplemented. Never mark anything verified
 |---|---|---|
 | Import supplied materials into `docs/` | Done; committed | [Import report](import-report.md); commit `562ab9b` |
 | Technical pattern review (14 patterns) | Done; documentation only. Scenarios QR-04, BILL-04, PRV-01, OPS-02 and DB-01 are approved but not implemented or verified. | [Import report: pattern review](import-report.md#technical-pattern-review--december-10-2026) |
-| Landing page visual direction | Recorded as exploratory. Not approved for implementation. Concept image `docs/landing/landing-concept.png` not uploaded yet. | [landing/design.md](../landing/design.md); commit `1774c97` |
-| Uncertain renewal payment proposal | Drafted. Awaiting the owner; not approved. | [Proposal](../product/proposals/uncertain-renewal-payment.md) |
+| Landing page visual direction | Approved on December 11, 2026 (owner decision 6); concept image uploaded; implemented in phase 02 | [landing/design.md](../landing/design.md) |
+| Uncertain renewal payment proposal | Superseded on December 11, 2026 by business-flow revision R3 (owner decision 5) | [Proposal](../product/proposals/uncertain-renewal-payment.md) |
 | Phase 0 closure: Git sync and documentation checks | Done | Commit `22a3653`; the check results are in that commit's `docs/delivery/handover.md` |
 
 ## Implementation phases
@@ -28,7 +28,7 @@ An approved requirement can still be unimplemented. Never mark anything verified
 |---|---|---|---|---|
 | 00 | [Local foundation and CI](phases/00-foundation.md) | Yes, on `main` | Yes, December 10, 2026: locally and in CI (all five jobs green) | [Phase 00 evidence](#phase-00-evidence) |
 | 01 | [Identity, tenants and permissions](phases/01-identity.md) | Yes, on `main`, including the December 11 independent-review corrections | Yes, December 10, 2026, with fake providers: locally and in CI (all five jobs green). Review corrections: verified on December 11, locally and in CI ([run 48738835714](https://github.com/hadibayern8-eng/tornaki/actions/runs/48738835714), all five jobs green). Real Cognito, WhatsApp, MFA factor and devices: pending. | [Phase 01 evidence](#phase-01-evidence) |
-| 02 | [Retailer signup, verification and subscription](phases/02-retail.md) | Not started | — | — |
+| 02 | [Retailer signup, verification and subscription](phases/02-retail.md) | Yes, on `main` | Yes, December 11, 2026, with fake providers and locally (unit, PostgreSQL integration, Chromium journeys, Compose). CI: see [phase 02 evidence](#phase-02-evidence). NetCommerce, Odoo, S3, malware scanner, legal validation and devices: pending. | [Phase 02 evidence](#phase-02-evidence) |
 | 03 | [Programs, entitlements and loyalty ledger](phases/03-programs.md) | Not started | — | — |
 | 04 | [Checkout, web claim and settlement](phases/04-checkout.md) | Not started | — | — |
 | 05 | [Returns, rewards, complaints and wallet](phases/05-rewards.md) | Not started | — | — |
@@ -81,7 +81,16 @@ Not verified in phase 00 and still pending: native iOS and Android builds, physi
 | 2. Languages: English and Arabic at launch with full RTL; French deferred | Yes | [colors.md](../ux/colors.md); [import report C2](import-report.md#conflicts-and-resolutions); `packages/i18n` |
 | 3. Cashier permissions: QR issue, payment confirmation, voiding own unsettled sales, reward code verification, within active assignments; nothing managerial, financial or campaign | Yes | [Business flow revision R1](../product/baseline.md#approved-revisions); [roles and permissions](../product/roles-permissions.md) |
 
-Decisions 4 to 6 remain pending ([handover](handover.md#outstanding-decisions-for-the-owner)).
+## Owner decisions · December 11, 2026
+
+All four were approved in full and are closed.
+
+| Decision | Approved | Recorded in | Implemented |
+|---|---|---|---|
+| 4. Business verification documents: a country-specific policy (Lebanon first); manual review; pending, approved, more information, rejection with reason, resubmission; business and shop verification separate; Lebanese document names subject to legal validation | Yes | Business-flow revision R2 ([baseline](../product/baseline.md#approved-revisions)); `packages/domain/src/verification-policy.ts` (`LB-v1`, `pending_legal_validation`) | Phase 02 |
+| 5. Uncertain renewal payments (25 rules) | Yes | Revision R3; [billing: states, invariants, interpretations](../product/billing.md#subscription-states-and-transitions); proposal superseded | Phase 02 (engine and tests); real gateway behavior pending NetCommerce |
+| 6. Landing page design and copy | Yes | [landing/design.md](../landing/design.md) (no business-flow change) | Phase 02 |
+| 7. Shop-manager cashier revocation | Yes | Revision R4; [roles and permissions](../product/roles-permissions.md) | Phase 02 |
 
 ## Phase 01 evidence
 
@@ -158,13 +167,58 @@ Tracked so that none of them is taken as implemented or verified. Each stays pen
 
 | Requirement | State | Prerequisite for, or delivered in |
 |---|---|---|
-| Platform staff roles: verification reviewer, support, finance and other platform permissions | Not implemented. Not modeled in `role_assignments`; no platform console. | Prerequisite for the phase 02 operations that need them (verification review first) |
+| Platform staff roles: verification reviewer, support, finance and other platform permissions | **Implemented in phase 02** (reviewer, moderator, finance operator and approver, administrator; [0009](../decisions/0009-platform-staff-and-privileged-access.md)). Support staff for complaints: phase 05. | Phase 02 (done, with fake MFA) |
 | OpenAPI document and generated clients | Not implemented. Clients use the zod schemas in `packages/contracts`. | Before the first external client ([data and API](../architecture/data-api.md#api-families)) |
 | Merging two existing accounts, with redemption reconciliation | Not implemented. Linking an identity owned by another account is refused (`identity_linked_to_another_account`). | Phase 04 (redemptions), then merging |
 | Cognito client integration (hosted and mobile handoff, WhatsApp custom challenge) and real-provider qualification | API side built and tested with local keys only. Not observed against a real pool. | Cognito proof of concept ([release readiness](release-readiness.md)) |
 | Real WhatsApp delivery | Not built. Only the local code sink exists. | WhatsApp business verification and templates ([external qualification](#external-qualification)) |
 | Owner MFA factor | Not selected. Adapter contract and local fake only; `MFA_MODE=disabled` denies owner actions. | Cognito proof of concept and MFA pricing |
 | Native mobile builds and physical-device tests | Not run. Type check, bundle build and unit tests of the refresh logic only. | Phase 04 (component tests), phases 07 and 08 (devices) |
+
+## Phase 02 evidence
+
+Observed on December 11, 2026, on Windows 10 with Docker Desktop 29.8, Node 24.16, pnpm 10.34.9 and PostgreSQL 17 (Compose). All providers were local fakes: no real charge, message, document or cloud call was possible. Commands are in [local development](../operations/local-development.md).
+
+| Acceptance criterion ([brief](phases/02-retail.md)) or requirement | How | Observed result |
+|---|---|---|
+| **BILL-01**: BRF buys six Basic shops and prepays annually | `packages/billing/test/engine.int.test.ts`; `packages/domain/test/billing.test.ts`; `apps/web/e2e/landing.spec.ts` | Monthly $35 and annual $350 at provisional prices; five full-year add-ons cost $250; all six slots share one paid-through date; Growth $60, Platinum $90; half a year left of the $50 annual add-on costs $25; the landing calculator shows the same figures. |
+| **BILL-02**: extend, then upgrade; replay settlement; reject an extended add-on | engine test | 3-month extension $45, appended after the paid-through date. Two replayed success callbacks under new event IDs: term extended once. The upgrade credited the four prepaid lines (future extension lines at 100%). A second upgrade quote credited none of them again. Rejecting the extended add-on reconciled charges minus returned credit; the refund waited for a finance approver, then succeeded at the gateway. A second rejection refunded nothing. One accounting event per settled invoice and refund, each posted once to the fake Odoo sink. |
+| **BILL-03**: failed renewal, 24 h and 72 h retries, then manual payment | engine test | Frozen at once (`renewal_failed`); retries due exactly at +24 h and +72 h; three charges in all, never a fourth. Pay now at +100 h made the subscription active with the term starting on the payment date. |
+| **BILL-04** and revision R3: uncertain renewal | engine test (five scenarios) | Benefits kept (`renewal_pending_confirmation`); Pay now, add-ons and second renewal passes refused; one charge. Lookups at 15 min, 1 h, 6 h; no case at 24 h − 1 s; finance case at 24 h (due in two business days). A refund event before its capture: the capture was reconciled by lookup (term from the original renewal date) and the unknown refund became an unmatched finance case. Duplicate success callbacks: one effect, one accounting event. Grace intact at 72 h − 1 s; frozen at 72 h with the grace-limit notice. Finance resolution: self-approval refused, second approver accepted; retries anchored to the original attempt ran one per pass. Capture confirmed after the freeze: term from the original date, compensation recorded for the exact frozen interval, credit only after operator proposal and a different approver. Hosted checkout returning without confirmation: uncertain, a second Pay now and bank-transfer approval refused, until the provider confirmed non-settlement. A duplicate that settled anyway was refunded once to its original method. |
+| First approval → payment → activation | `apps/api/test/retail.int.test.ts` (HTTP, built API); `apps/web/e2e/retail.spec.ts` (Chromium, desktop and Pixel 7) | Eligibility before documents; MFA required for owner writes; the shop waited for the business and brand decisions; on approval the subscription moved to `awaiting_initial_payment` with a $100 invoice; Pay with an Idempotency-Key replayed the same attempt; after the synthetic payment the stored callback alone did not activate; processing it (or the return-page lookup in the browser) made it active. In the browser: an English owner, an Arabic RTL reviewer, then payment to Active. |
+| Paid add-on → resubmit → final rejection → refund | `retail.int.test.ts` | Add-on bought through quote and commit; info requested with a reason; storefront photo uploaded and resubmitted; final rejection closed the shop and refunded the full add-on charge to its original payment (status succeeded, reconciliation shown). |
+| Server denial of a cashier publishing or changing plans | `retail.int.test.ts` | Cashier and manager: 403 on publish, quotes, plan choice and the subscription view; spoofed role and MFA headers ignored; owner without MFA: `mfa_required`; owner of an inactive retailer: `subscription_inactive`; active owner: `program_not_found` (programs arrive in phase 03). |
+| Tenant isolation | `retail.int.test.ts`; `retail-schema.int.test.ts` | Owner B: 403 on another retailer's overview, subscription and cancel; 404 paying another retailer's invoice. Database: cases, slots and evidence cannot reference another retailer's shop; composite tenant keys on every billing reference. |
+| Verification evidence authorization | `retail.int.test.ts` | Type mismatch 422, oversize 413, EICAR rejected and deleted. Only the assigned reviewer downloaded (attachment, `no-store`, bytes identical). Another reviewer, the moderator, finance, the owner and another retailer's owner: 403. A cross-case URL: 403. Without MFA: `mfa_required`. Audit: 1 access, 2 case-level refusals, at least 4 capability refusals, no content. Conflict of interest refused. |
+| Owner decision 7: manager cashier revocation | `retail.int.test.ts` | Same-shop revocation with a reason: 200, the cashier's next shift there 403, the other shop 200, audit `actorRole: manager`, history kept. Denied: another shop (403), another retailer (404 or 403), a manager (`revocation_not_permitted`), the owner (404), the retailer route (403), a cashier (403), no reason (400). A shift start waiting on a revocation held open in another connection got 403 once it committed. |
+| Invitations and shop switch | `retail.int.test.ts`; web staff page | A manager invites cashiers to their own shop only (manager role and other shop: 403); acceptance gives exactly that assignment; the shift started; single use (`invitation_used`); user-ID invitations accepted only by that user; staff context shows `operationalStatus` (inactive for Retailer A, active for the paid retailer). |
+| Platform staff and dual control | `retail.int.test.ts`; engine test; schema test | Self-grant and both finance roles refused; a non-admin cannot grant; revoking the moderator's role denied their next request (403) and was audited; the database refuses approver = proposer. |
+| Callbacks | `retail.int.test.ts` | A forged signature: 400. The same signed event twice: stored once (`duplicate: true`). |
+| Worker billing loop | `apps/worker/test/billing-worker.int.test.ts` (built worker) | An accounting event with two outbox rows was posted once; the notice was emailed; WhatsApp skipped (`not_opted_in`); fake billing providers refused in production. |
+| Landing page | `landing.spec.ts`; screenshots in [docs/landing/screenshots](../landing/screenshots/) | English and Arabic, desktop and Pixel 7: every section, `dir` and `lang`, no horizontal overflow, labelled illustrative previews, five footer links, skip link first, visible focus, FAQ by keyboard, Arabic legal placeholder. |
+| Migration behavior | `retail-schema.int.test.ts`; Compose; old reader | Over a populated 0003 database, 0004 left retailers, shops, assignments, users and the outbox unchanged; seeds ran twice. Clean Compose volumes: migrate applied 0001–0004 and ran three seeds; readiness requires `0004_retail_billing`. The phase 01 API built from `55a084f` in a temporary worktree reported ready (`required 0003_auth_hardening, applied 0004_retail_billing`) and signed in. |
+| Existing regressions | full suites | Every phase 00 and 01 test still passes (AUTH-01, sessions, MFA, rate limits, browser sign-in). |
+| Static checks and totals | `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm test:integration`, `pnpm test:e2e` | All passed. Unit 185 in 15 files (was 165). Integration 148 in 12 files (was 112). Browser 30 (was 18). |
+
+**Reviews run in phase 02 scope.**
+
+- **Security** (`/tornaki-security-review`). One finding, fixed: a failed recheck after storing an evidence file left an orphaned private object; the object is now deleted on failure. One test added: revoking a platform role takes effect at once. Residual: callbacks have no server-side rate limit (signature first; the WAF rule comes in phase 07); evidence retention deletion waits for legal confirmation.
+- **Data** (`/tornaki-data-review`). One finding, fixed before any commit: six references in 0004 lacked composite tenant foreign keys (covered periods, reconciliation cases, compensations, bank transfers, refunds); they were added to 0004, which had never left local databases. Paths exercised: empty, populated 0003, Compose clean volumes, old reader. Not tested: query plans at seeded volume (DB-01, phase 04).
+- **UX** (`/tornaki-ux-review`). Chromium only, desktop 1280 px and Pixel 7, English and Arabic: the landing page, the owner journey and the Arabic reviewer journey. Noted, not defects: map pins are typed as coordinates until map search is integrated; invitation QR codes arrive with the cashier app (link and user ID work now); currency and dates use Latin digits and the Beirut time zone. Pending: Safari, Firefox, iOS and Android hardware.
+
+### Deferred phase 02 items
+
+| Item | State | Delivered in, or prerequisite |
+|---|---|---|
+| NetCommerce adapter; real automatic renewals | Not built; `AUTO_RENEWAL` refused without the fake gateway | NetCommerce qualification ([release readiness](release-readiness.md)) |
+| Odoo (or accountant tool) adapter | Fake sink only | Finance and accountant approval |
+| S3 evidence adapter, malware scanner, evidence retention sweep | Local adapters only | Phase 07; legal confirmation of retention |
+| Contact email verification (business flow: before the first program goes live) | Not built | Phase 03, with publishing |
+| Mobile invitation acceptance and shop switch | Web only | Phase 04, with the cashier screens |
+| Invitation QR rendering | Not built (no QR library adopted) | Phase 04 |
+| Map search and geocoding (Amazon Location) | Manual coordinates | Phase 06; no geospatial extension needed in phase 02 |
+| OpenAPI and generated clients | Still zod contracts | Before the first external client |
+| Disputes and chargebacks simulation | Not simulated | Phase 05 or finance qualification |
 
 ## External qualification
 

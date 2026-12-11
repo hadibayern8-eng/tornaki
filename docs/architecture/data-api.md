@@ -32,7 +32,32 @@ Migration `0003_auth_hardening` (phase 01 independent-review corrections) adds, 
 
 Decisions: [0005](../decisions/0005-identity-sessions-and-phone-verification.md), [0006](../decisions/0006-tenant-isolation.md), [0008](../decisions/0008-abuse-rate-limits.md). Readiness now requires `0003_auth_hardening`.
 
-Invitations, verification, billing and the ledger arrive with their phases. Scope relationships with composite tenant keys wherever a record references another tenant-owned entity.
+Migration `0004_retail_billing` (phase 02) adds, additively. New columns on existing tables are nullable or defaulted, so the phase 01 release still serves on it.
+
+- **Profile columns.**
+  - `retailers` gains country, trade name, billing email, the WhatsApp billing opt-in, tax registration, the creator and the registration time.
+  - `brands` gains `third_party_brand`.
+  - `shops` gains `lifecycle_status`, address, city, country, a map pin (`numeric(9,6)`, pair check), floor or unit, the public `profile_status` and its reason, and `activated_at`.
+- **`markets`.** Signup, billing and activation support per country, currency, tax rate and whether it is confirmed, bank-transfer support, and the verification policy. Seeded rows: LB (billing pilot), AE and SA (signup only).
+- **Platform staff.** `platform_staff_assignments`: one active row per user and role ([0009](../decisions/0009-platform-staff-and-privileged-access.md)).
+- **Verification.**
+  - `verification_cases`: business, brand or shop subject, with composite keys to the brand and shop. There is one open case per subject; a rejected business or brand case can be followed by a new one.
+  - `review_decisions`: the append-only history of each case.
+  - `evidence_objects`: an opaque object key, sniffed type, size of at most 5 MB, SHA-256 and scan state. No filename is kept ([0011](../decisions/0011-verification-evidence-storage.md)).
+- **Invitations.** `invitations`: a token digest, an optional invited user, an expiry, and pending, accepted or revoked state with a consistency check.
+- **Billing** ([billing](../product/billing.md)):
+  - `plans` (catalog version 1, provisional), `subscriptions` (one per retailer; state checks), `covered_periods`, `subscription_slots` (one included slot; one live slot per shop)
+  - `quotes`, `invoices` (a unique reference; the totals arithmetic as a check; one renewal invoice per date; at most one open change invoice), `invoice_lines` (unused credit once per source line)
+  - `account_credits` and `credit_applications`, `payment_methods` (token references only)
+  - `payment_attempts` (at most one open attempt per invoice), `payment_lookups`, `payment_events` (unique provider event)
+  - `bank_transfers`, `reconciliation_cases` and `refunds` (each with a dual-control check), `entitlement_compensations`, `renewal_retries` (once per invoice and number), `renewal_reminders` (once per paid-through date)
+  - `accounting_events` (one per kind and source)
+- **Notifications and idempotency.** `retailer_notices`, `notification_deliveries`, and `idempotency_records`.
+- **Outbox.** `outbox` gains `next_attempt_at`, `last_error` and `dead_at`.
+
+Every reference to a tenant-owned row is a composite `(retailer_id, …)` foreign key. Readiness now requires `0004_retail_billing`.
+
+Programs and the ledger arrive with their phases. Scope relationships with composite tenant keys wherever a record references another tenant-owned entity.
 
 | Aggregate and initial tables | Keys and invariants |
 |---|---|
@@ -81,6 +106,34 @@ Phase 01, implemented. Wire schemas are in `packages/contracts`. Every route nee
 | `GET /v1/shops/{shopId}/assignments` | Same-shop manager, or owner with MFA | Assignments at the shop |
 | `GET /v1/retailers/{retailerId}/assignments` | Owner with MFA | All assignments of the retailer. Without MFA: `mfa_required` (403) |
 | `POST /v1/retailers/{retailerId}/assignments/{id}/revoke` `{reason}` | Owner with MFA | Revoked (idempotent); effective on the next request from every device. Errors: `assignment_not_found` (404); `owner_transfer_required` (409) |
+
+### Retail, verification, billing and platform API
+
+Phase 02, implemented. Request schemas are in `packages/contracts`. Owner writes need MFA, and recheck the assignment and session inside the write transaction. Platform routes need a platform role and MFA. Billing refusals use the same `{code, message}` body.
+
+| Route | Who | Notes and error codes |
+|---|---|---|
+| `GET /v1/catalog`; `GET /v1/markets/{country}` | Public | Provisional catalog; eligibility and verification policy (legal status pending) |
+| `POST /v1/retailers` | Signed in; 5 per day | Creates the retailer, the owner role and, where activation is supported, the business case. `signup_not_available` (409) |
+| `GET /v1/me/retailers`; `GET /v1/retailers/{id}/overview` | Signed in; owner (no MFA) | Checklist, cases with required and optional documents, shops, subscription summary |
+| `POST /v1/retailers/{id}/profile`, `/brands`, `/shops`, `/shops/{shopId}/name` | Owner, MFA | Errors: `activation_not_supported`, `plan_required`, `shop_slot_required`, `brand_not_found`, `shop_name_locked` |
+| `POST /v1/retailers/{id}/cases/{caseId}/evidence` | Owner, MFA; 60 per hour; 8 MB body | Errors: `evidence_type_mismatch`, `evidence_type_unsupported`, `evidence_invalid` (422); `evidence_too_large` (413); `case_locked`, `requirement_unknown`. Returns the scan status. |
+| `POST /v1/retailers/{id}/cases/{caseId}/submit`, `/reopen` | Owner, MFA | Errors: `evidence_missing`, `shop_location_missing` (422); `case_not_reopenable` |
+| `POST /v1/retailers/{id}/programs/{programId}/publish` | Owner, MFA | `subscription_frozen` or `subscription_inactive` (409); otherwise `program_not_found` until phase 03 |
+| `GET /v1/retailers/{id}/subscription` | Owner (no MFA) | Plan, term, shops, paid-through, renewal, banners, invoices, payments, refunds, credit, comparison |
+| `POST …/subscription/plan`, `/quotes`, `/downgrade`, `/keep-plan`, `/cancel`, `/keep`, `/renewal-mode`, `/slots/{slotId}/{remove,keep}` | Owner, MFA | Errors: `quote_expired`, `quote_stale`, `payment_confirmation_pending`, `subscription_frozen`, `pending_change_must_be_resolved`, `automatic_renewal_unavailable`, `payment_method_required`, `not_an_upgrade` |
+| `POST …/subscription/changes` `{quoteId}`; `POST …/invoices/{invoiceId}/pay` | Owner, MFA; `Idempotency-Key` required | Commit and start hosted checkout. A replay returns the recorded response; the same key with another body gives `idempotency_key_reused` |
+| `POST …/invoices/{invoiceId}/checkout-return` | Owner | The browser returned: the attempt becomes uncertain and the provider is looked up. Nothing is activated by the redirect. |
+| `POST /v1/webhooks/{provider}` | Public, signature over the raw body | 200 `{received, duplicate}`; 400 for an invalid signature. Stored only; the worker applies it. |
+| `GET`, `POST /v1/fake-gateway/checkout/{reference}[/complete]` | Public, fake gateway only (404 otherwise) | Synthetic hosted page |
+| `POST /v1/shops/{shopId}/invitations`; `GET …/invitations`; `POST …/invitations/{id}/revoke`; `POST /v1/invitations/accept` | Owner (MFA) or same-shop manager (cashiers only); invitee | Single-use token in the link fragment. Errors: `invitation_used`, `invitation_expired` (410); `already_assigned`, `self_invitation` (409) |
+| `POST /v1/shops/{shopId}/assignments/{id}/revoke` `{reason}` | Same-shop manager, or owner with MFA (revision R4) | Cashiers only: `revocation_not_permitted` (403); `assignment_not_found` (404) |
+| `GET /v1/platform/me`; `/verification/cases[/{id}]`; `POST …/claim`, `/release`, `/decision`; `GET …/evidence/{evidenceId}` | Platform staff with the capability, MFA | `conflict_of_interest`, `case_assigned`, `case_not_assigned`, `reason_required`. Evidence is an attachment for the assigned reviewer only. |
+| `GET /v1/platform/moderation/shops`; `POST …/{shopId}/decision` | Moderator, MFA | |
+| `GET /v1/platform/finance`; `POST …/cases/{id}/{propose,approve}`, `…/refunds/{id}/approve`, `…/adjustments`, `…/bank-transfers[/{id}/approve]`, `…/compensations/{id}/{propose,approve}` | Finance roles, MFA | `self_approval_forbidden`, `bank_transfer_term_unsupported`, `amount_mismatch` |
+| `GET`, `POST /v1/platform/staff`; `POST …/staff/{id}/revoke` | Platform administrator, MFA | `self_grant_forbidden`, `dual_control_conflict`, `role_already_granted` |
+
+`staff-context` and `shift` responses gain `operationalStatus` (active, payment pending, frozen or inactive), as revision R3 asks for cashiers.
 
 Generate OpenAPI and a typed client. Include sanitized examples for success, expired token, quota reached, verification required, duplicate retry, denied scope and conflict. Keep raw tokens out of URLs used for telemetry; redact claim links at every logging boundary.
 

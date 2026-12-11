@@ -1,3 +1,4 @@
+export * from './audit.js';
 export * from './fixtures.js';
 export * from './maintenance.js';
 export * from './migrate.js';

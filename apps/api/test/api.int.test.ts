@@ -54,7 +54,7 @@ describe('API with a migrated database (APP_ENV=test, AUTH_MODE=fake)', () => {
     expect(body.status).toBe('ready');
     expect(body.checks.database.ok).toBe(true);
     const latest = (await readMigrations(MIGRATIONS_DIR)).at(-1)?.version;
-    expect(REQUIRED_SCHEMA_VERSION).toBe('0003_auth_hardening');
+    expect(REQUIRED_SCHEMA_VERSION).toBe('0004_retail_billing');
     expect(body.checks.schema).toEqual({ ok: true, required: REQUIRED_SCHEMA_VERSION, applied: latest });
   });
 
