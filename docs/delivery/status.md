@@ -486,7 +486,7 @@ The review of `95dcc67` found that a genuinely late card renewal was never compe
 | Late manual payment captured at R + 96 h, confirmed at R + 100 h while frozen | One suggestion for R + 96 h to R + 100 h only; duplicate adds none |
 | On-time renewals and bank transfers | Unchanged results |
 
-Negative control: with the previous `onTime || bank` condition the two new scenarios fail; with the correction they pass. Local: billing integration files 43 passed; `pnpm test` 300 passed; format, lint and type check passed. CI is recorded in the [handover](handover.md).
+Negative control: with the previous `onTime || bank` condition the two new scenarios fail; with the correction they pass. Local: billing integration files 43 passed; `pnpm test` 300 passed; format, lint and type check passed. CI: [run 49013895174](https://github.com/hadibayern8-eng/tornaki/actions/runs/49013895174) on `752ac1b`, all five jobs green.
 
 ## External qualification
 
