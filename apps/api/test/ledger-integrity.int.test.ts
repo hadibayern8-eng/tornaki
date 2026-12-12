@@ -556,3 +556,56 @@ describe('exact numeric capacity', () => {
     expect(await reconcileProgress(db, program.id)).toEqual([]);
   });
 });
+
+describe('contradictory legacy snapshots fail closed (finding 5)', () => {
+  it('refuses earning under a version whose snapshot contradicts the program, naming the fields', async () => {
+    await paidRetailerA();
+    const program = await published({
+      earning: { mechanic: 'stamps', threshold: 50, stampsPerItem: 1, qualifyingItem: 'Cup' },
+    });
+    expect((await earn(program.id, CUSTOMER_1, CEDAR1, 'valid-v1')).programVersion).toBe(1);
+    // Only data written before 0008 could hold such a snapshot: bypass the new guards to create it.
+    h.clock.set(local('2027-06-03', '12:00'));
+    await db.transaction().execute(async (trx) => {
+      await sql`ALTER TABLE program_versions DISABLE TRIGGER program_versions_snapshot_guard`.execute(trx);
+      await sql`ALTER TABLE programs DISABLE TRIGGER programs_current_version_guard`.execute(trx);
+      await trx.updateTable('programs').set({ current_version: 2 }).where('id', '=', program.id).execute();
+      await sql`
+        INSERT INTO program_versions (program_id, retailer_id, version, change_kind, terms, shop_ids, ends_at, reason, created_by, created_at)
+        SELECT id, retailer_id, 2, 'content_correction',
+               jsonb_set(jsonb_set(program_terms_snapshot(p), '{earning,stampsPerItem}', '5'), '{sharing}', '"exclusive"'),
+               ARRAY[${CEDAR1}, ${CEDAR2}]::uuid[], ends_at, 'Legacy', ${OWNER_A}, ${h.clock.now()}
+          FROM programs p WHERE id = ${program.id}`.execute(trx);
+      await sql`ALTER TABLE program_versions ENABLE TRIGGER program_versions_snapshot_guard`.execute(trx);
+      await sql`ALTER TABLE programs ENABLE TRIGGER programs_current_version_guard`.execute(trx);
+    });
+    const resolved = await resolveProgramVersionAt(db, program.id, h.clock.now());
+    expect(resolved).toEqual({
+      ok: false,
+      reason: 'version_snapshot_invalid',
+      fields: ['earning', 'sharing'],
+      version: 2,
+    });
+    expect(await refusal(earn(program.id, CUSTOMER_1, CEDAR1, 'under-v2'))).toBe('version_snapshot_invalid');
+    // A purchase made while the valid version was in force is still judged under it.
+    expect(
+      (
+        await earn(
+          program.id,
+          CUSTOMER_1,
+          CEDAR1,
+          'during-v1',
+          { itemCount: 1 },
+          local('2027-06-02', '12:00'),
+        )
+      ).programVersion,
+    ).toBe(1);
+    // The cashier preview never offers it either.
+    const preview = await h.cashier.selectionPreview(await as('synthetic-manager-a', false), CEDAR1, {
+      programs: [{ programId: program.id, itemCount: 1 }],
+    });
+    expect(preview.excluded).toEqual([
+      expect.objectContaining({ programId: program.id, reason: 'version_snapshot_invalid' }),
+    ]);
+  });
+});

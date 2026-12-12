@@ -116,7 +116,12 @@ describe('0007_loyalty_integrity on a populated 0006 database', () => {
              (SELECT json_agg(g ORDER BY program_id) FROM (SELECT program_id, balance::text AS balance, entry_count FROM program_progress) g) AS progress`;
     const before = (await pool.query(snapshot)).rows;
 
-    expect((await migrate(pool, MIGRATIONS_DIR)).applied).toEqual(['0007_loyalty_integrity']);
+    // This test is about 0007 itself: stop there (0008 has its own upgrade test).
+    const upTo0007 = await mkdtemp(join(tmpdir(), 'tornaki-0007-'));
+    for (const name of (await readdir(MIGRATIONS_DIR)).filter((file) => file < '0008')) {
+      await copyFile(join(MIGRATIONS_DIR, name), join(upTo0007, name));
+    }
+    expect((await migrate(pool, upTo0007)).applied).toEqual(['0007_loyalty_integrity']);
     expect((await pool.query(snapshot)).rows).toEqual(before);
     const types = await pool.query(
       `SELECT table_name, column_name, data_type FROM information_schema.columns
@@ -129,7 +134,7 @@ describe('0007_loyalty_integrity on a populated 0006 database', () => {
     ]);
     // Legacy entries have no stored original result: identifiable, not invented.
     expect((await pool.query('SELECT count(*)::int AS n FROM ledger_operations')).rows).toEqual([{ n: 0 }]);
-    expect((await migrate(pool, MIGRATIONS_DIR)).applied).toEqual([]);
+    expect((await migrate(pool, upTo0007)).applied).toEqual([]);
 
     // The phase 03 release keeps working: a stamps program without a qualifying item, published
     // with its version 1, then earning, a correction version and an extension version.

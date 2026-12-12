@@ -2,7 +2,13 @@ import { createHash } from 'node:crypto';
 import { sql, type Transaction, type Kysely } from 'kysely';
 import { insertAuditEvent, safeInteger, type Database } from '@tornaki/db';
 import { loadHistoricalEntitlement } from '@tornaki/billing';
-import { PROGRAM_LIMITS, earnedUnits, type EarningInputs, type EarningRefusalReason } from '@tornaki/domain';
+import {
+  PROGRAM_LIMITS,
+  acceptedEarningInputs,
+  earnedUnits,
+  type EarningInputs,
+  type EarningRefusalReason,
+} from '@tornaki/domain';
 import { resolveProgramVersionAt } from './program-versions.js';
 
 /**
@@ -46,6 +52,7 @@ export type LedgerRefusalCode =
   | 'operation_conflict'
   | 'original_result_unavailable'
   | 'occurred_in_future'
+  | 'input_not_applicable'
   | 'entry_not_found'
   | 'entry_not_reversible'
   | 'reversal_exceeds_entry'
@@ -70,6 +77,11 @@ export interface EarnInput {
   /** The originating transaction: a sale (phase 04) or a synthetic fixture. */
   sourceKind: 'sale' | 'synthetic';
   sourceRef: string;
+  /**
+   * This program's own inputs: phase 04 derives them from the purchase with
+   * `programEarningInputs(rule, programId, purchase)`, never by passing one shared object to
+   * every program.
+   */
   inputs: EarningInputs;
   /** The original purchase time: version, window, benefits and coverage are judged at it. */
   occurredAt: Date;
@@ -362,6 +374,19 @@ export async function recordEarning(trx: Trx, now: Date, input: EarnInput): Prom
     throw new LedgerRefusal('inputs_invalid', 'The purchase time is not valid');
   if (input.occurredAt.getTime() > now.getTime())
     throw new LedgerRefusal('occurred_in_future', 'The purchase time is in the future');
+  // The operation is bound to the facts this program's template accepts (its mechanic is fixed
+  // once published), so the digest, the replay check and the recorded inputs describe the same
+  // program-specific facts. A misrouted program-specific field is refused before anything else.
+  const head = await trx
+    .selectFrom('programs')
+    .select('mechanic')
+    .where('id', '=', input.programId)
+    .executeTakeFirst();
+  if (!head) throw new LedgerRefusal('program_not_found', 'No such program');
+  const accepted = acceptedEarningInputs(head.mechanic, input.inputs);
+  if (!accepted.ok) {
+    throw new LedgerRefusal('input_not_applicable', 'These inputs belong to another kind of program');
+  }
   const requestDigest = digest([
     'earn',
     input.programId,
@@ -370,7 +395,7 @@ export async function recordEarning(trx: Trx, now: Date, input: EarnInput): Prom
     input.sourceKind,
     input.sourceRef,
     input.occurredAt.toISOString(),
-    canonicalInputs(input.inputs),
+    canonicalInputs(accepted.inputs),
   ]);
   // 1. A committed operation is recognized before any mutable condition is evaluated again.
   const prior = await findEarn(trx, input.programId, input.sourceKind, input.sourceRef);
@@ -381,7 +406,12 @@ export async function recordEarning(trx: Trx, now: Date, input: EarnInput): Prom
   const resolved = await resolveProgramVersionAt(trx, program.id, input.occurredAt);
   if (!resolved.ok) {
     const [code, message] = VERSION_REFUSALS[resolved.reason];
-    throw new LedgerRefusal(code, message);
+    throw new LedgerRefusal(
+      code,
+      resolved.reason === 'version_snapshot_invalid'
+        ? `${message}: version ${resolved.version}, fields ${resolved.fields.join(', ')}`
+        : message,
+    );
   }
   const version = resolved.version;
   if (!version.shopIds.includes(input.shopId))
@@ -411,8 +441,8 @@ export async function recordEarning(trx: Trx, now: Date, input: EarnInput): Prom
     throw new LedgerRefusal('earning_not_allowed', 'Plan benefits did not allow earning at this shop then');
   }
 
-  // 4. The earning rule of that version.
-  const earned = earnedUnits(version.earning, input.inputs);
+  // 4. The earning rule of that version, over the accepted facts only.
+  const earned = earnedUnits(version.earning, accepted.inputs);
   if (!earned.ok) throw new LedgerRefusal(earned.reason, 'The purchase earns nothing under this program');
 
   let inserted: { id: string } | undefined;

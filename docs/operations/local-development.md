@@ -205,11 +205,12 @@ Start from a verified paid retailer, as in the phase 02 demonstration above. In 
 4. On the published program, enter a later end date, choose **Review the new deadline** to compare the old and new deadlines, then **Confirm extension**. A date before the current end, or beyond the paid term, is refused.
 5. As a manager (invite one from **Staff**), the builder offers only that manager's shops, and there is no **Publish** button.
 6. Cashier tiles: run the Expo app (`pnpm --filter @tornaki/mobile start`) and sign in as a cashier of a shop in the program. The tiles list only live programs at the chosen shop, each with what the cashier will enter (items, the purchase total, or the eligible spend). Purchase QR codes arrive in phase 04.
-7. Bank transfer (decision 14): in the platform console, a finance operator proposes a transfer against a quarterly or annual invoice reference with the bank's value date, and a different finance approver approves it. The term starts at the value date's midnight in Beirut; benefits start at the approval.
+7. Bank transfer (decision 14): in the platform console, a finance operator proposes a transfer against a quarterly or annual invoice reference with the bank's value date, and a different finance approver approves it. The term starts at the value date's midnight in Beirut and its months are counted in Beirut's calendar (a March 1 value date pays through June 1, 00:00 Beirut); benefits start at the approval.
+8. Selection preview (phase 04 entry point): `POST /v1/shops/{shopId}/program-selection` as a cashier takes the transaction's `currency` and `transactionSpendMinor` once and each stamp card's `itemCount` or spend target's `eligibleSpendMinor` in its own `programs[]` entry ([data and API](../architecture/data-api.md#program-selection-inputs)). The former shared `itemCount` is refused with 400.
 
 There is no route that grants loyalty credit. The ledger is exercised through `apps/api/test/programs.int.test.ts`, `ledger-integrity.int.test.ts` and `templates.int.test.ts`, with synthetic sources only.
 
-An existing local database upgrades to `0006_programs_ledger` with `pnpm db:migrate` (or on the next `pnpm local:up`); the API refuses readiness until it has.
+An existing local database upgrades to `0008_phase03_closure` with `pnpm db:migrate` (or on the next `pnpm local:up`); the API refuses readiness until it has. Slots settled before 0008 get their activation time from the invoice that settled them, where it can be identified; synthetic shops seeded before 0004 have no `shops.activated_at`, so historical earning at them is `unresolved` until a shop is verified through the review flow (tests record the activation in their fixtures).
 
 ## Health endpoints
 

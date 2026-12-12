@@ -1,3 +1,4 @@
+import { HttpStatus } from '@nestjs/common';
 import type { Kysely } from 'kysely';
 import type { z } from 'zod';
 import type { Database } from '@tornaki/db';
@@ -7,7 +8,9 @@ import type { Clock } from '@tornaki/platform';
 import type { programSelectionRequest } from '@tornaki/contracts';
 import type { Principal } from '../auth/session.service.js';
 import type { AuthorizationService } from '../authorization/authorization.service.js';
+import { ApiError } from '../errors.js';
 import { termsOf, type ProgramRow } from './program-rows.js';
+import { resolveProgramVersionAt } from './program-versions.js';
 
 /**
  * Cashier read models for the selected shop (business flow: Cashier checkout, "one tile per
@@ -81,6 +84,10 @@ export class CashierProgramsService {
   /**
    * Which programs a purchase with these inputs could credit at this shop: the automatic sharing
    * set, or the customer's choices when an exclusive program is eligible. A preview only.
+   *
+   * Candidates are this shop's published programs (so the same retailer and brand, by the
+   * program-shop keys), each bound to the published version in force now and judged by that
+   * snapshot's rule with its own inputs. Inputs for any other program are refused (422).
    */
   async selectionPreview(
     principal: Principal,
@@ -95,21 +102,38 @@ export class CashierProgramsService {
       .innerJoin('program_shops as ps', 'ps.program_id', 'p.id')
       .selectAll('p')
       .where('ps.shop_id', '=', shopId)
+      .where('p.retailer_id', '=', access.retailer.id)
       .where('p.status', '=', 'published')
       .where('p.ends_at', '>', now)
       .execute();
-    const candidates: SelectionCandidate[] = rows.map((row) => ({
-      programId: row.id,
-      version: row.current_version ?? 1,
-      status: row.status,
-      startsAt: row.starts_at,
-      endsAt: row.ends_at,
-      sharing: row.sharing,
-      earning: termsOf(row).earning,
-      participating: true,
-      earningAllowed: effective.entitlements.earning && effective.shopCovered === true,
-    }));
+    const earningAllowed = effective.entitlements.earning && effective.shopCovered === true;
+    const candidates: SelectionCandidate[] = [];
+    for (const row of rows) {
+      const resolved = await resolveProgramVersionAt(this.db, row.id, now);
+      const bound = resolved.ok ? resolved.version : null;
+      candidates.push({
+        programId: row.id,
+        // Bound to the snapshot in force now; a scheduled program shows its current version.
+        version: bound?.version ?? row.current_version ?? 1,
+        status: row.status,
+        startsAt: row.starts_at,
+        endsAt: bound?.endsAt ?? row.ends_at,
+        sharing: bound?.sharing ?? row.sharing,
+        earning: bound?.earning ?? termsOf(row).earning,
+        participating: bound ? bound.shopIds.includes(shopId) : true,
+        earningAllowed,
+        snapshotInvalid: !resolved.ok && resolved.reason === 'version_snapshot_invalid',
+      });
+    }
     const result = selectPrograms(candidates, inputs, now);
+    if (result.inputProblems.length > 0) {
+      throw new ApiError(
+        HttpStatus.UNPROCESSABLE_ENTITY,
+        'selection_inputs_invalid',
+        'Each input must belong to one program offered at this shop and match its template',
+        { details: { problems: result.inputProblems } },
+      );
+    }
     const byId = new Map(rows.map((row) => [row.id, row]));
     const named = (programId: string) => {
       const row = byId.get(programId);

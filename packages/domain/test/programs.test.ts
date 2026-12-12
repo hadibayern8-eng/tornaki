@@ -17,6 +17,7 @@ import {
   zonedToUtc,
   type EarningRule,
   type ProgramTerms,
+  type PurchaseInputs,
   type SelectionCandidate,
 } from '../src/index.js';
 
@@ -312,10 +313,15 @@ describe('sharing and exclusive selection', () => {
     ...overrides,
   });
 
+  /** One item count per program: each stamp card states its own qualifying quantity. */
+  const items = (count: number, ...ids: string[]): PurchaseInputs => ({
+    programs: ids.map((programId) => ({ programId, itemCount: count })),
+  });
+
   it('three programs: sharing A and B, exclusive C give exactly two choices, A+B or C alone', () => {
     const result = selectPrograms(
       [candidate('a'), candidate('b'), candidate('c', { sharing: 'exclusive' })],
-      { itemCount: 2 },
+      items(2, 'a', 'b', 'c'),
       now,
     );
     expect(result.automatic).toBe(false);
@@ -336,7 +342,13 @@ describe('sharing and exclusive selection', () => {
   it('keeps each program its own version, inputs and quantity', () => {
     const result = selectPrograms(
       [candidate('a', { version: 3 }), candidate('p', { earning: points })],
-      { itemCount: 2, spendMinor: 2_050, currency: 'USD' },
+      {
+        currency: 'USD',
+        programs: [
+          { programId: 'a', itemCount: 2 },
+          { programId: 'p', eligibleSpendMinor: 2_050 },
+        ],
+      },
       now,
     );
     expect(result.automatic).toBe(true);
@@ -347,19 +359,19 @@ describe('sharing and exclusive selection', () => {
   });
 
   it('credits all sharing programs automatically; offers each exclusive program alone', () => {
-    expect(selectPrograms([candidate('a'), candidate('b')], { itemCount: 1 }, now)).toMatchObject({
+    expect(selectPrograms([candidate('a'), candidate('b')], items(1, 'a', 'b'), now)).toMatchObject({
       automatic: true,
       options: [{ kind: 'sharing_set' }],
     });
     const allExclusive = selectPrograms(
       [candidate('a', { sharing: 'exclusive' }), candidate('b', { sharing: 'exclusive' })],
-      { itemCount: 1 },
+      items(1, 'a', 'b'),
       now,
     );
     expect(allExclusive.automatic).toBe(false);
     expect(allExclusive.options.map((option) => option.kind)).toEqual(['exclusive', 'exclusive']);
     // A single eligible exclusive program needs no choice.
-    expect(selectPrograms([candidate('c', { sharing: 'exclusive' })], { itemCount: 1 }, now).automatic).toBe(
+    expect(selectPrograms([candidate('c', { sharing: 'exclusive' })], items(1, 'c'), now).automatic).toBe(
       true,
     );
   });
@@ -374,9 +386,10 @@ describe('sharing and exclusive selection', () => {
         candidate('other-shop', { participating: false }),
         candidate('frozen', { earningAllowed: false }),
         candidate('points', { earning: points }),
+        candidate('snapshot', { snapshotInvalid: true }),
         candidate('ok'),
       ],
-      { itemCount: 1 },
+      items(1, 'expired', 'scheduled', 'draft', 'other-shop', 'frozen', 'snapshot', 'ok'),
       now,
     );
     expect(result.options).toEqual([
@@ -392,11 +405,12 @@ describe('sharing and exclusive selection', () => {
       'other-shop': 'shop_not_participating',
       frozen: 'subscription_inactive',
       points: 'missing_spend',
+      snapshot: 'version_snapshot_invalid',
     });
   });
 
   it('offers nothing when no program is eligible', () => {
-    expect(selectPrograms([candidate('a', { earningAllowed: false })], { itemCount: 1 }, now)).toMatchObject({
+    expect(selectPrograms([candidate('a', { earningAllowed: false })], items(1, 'a'), now)).toMatchObject({
       automatic: false,
       options: [],
     });

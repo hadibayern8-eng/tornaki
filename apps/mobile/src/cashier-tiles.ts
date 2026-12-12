@@ -16,11 +16,37 @@ export interface Tile {
   emblem: string;
   /** The Basic template (item stamp card, visit card or spend target). */
   template?: 'item_stamp_card' | 'visit_card' | 'spend_target';
-  /** What the cashier enters for this program (phase 04 purchase form). */
+  /**
+   * What the cashier enters for this program (phase 04 purchase form; `EarningInputSpec` in
+   * @tornaki/domain). `scope: 'transaction'` values are entered once for the whole purchase;
+   * `scope: 'program'` values belong to this program's own `programs[]` entry. Programs with the
+   * same non-null `reuseKey` take the same value, so it can be offered again instead of re-asked.
+   */
   input?:
-    | { kind: 'item_quantity'; fields: string[]; qualifyingItem: string | null }
-    | { kind: 'transaction_spend'; fields: string[]; currency: SpendCurrency; minSpendMinor: number }
-    | { kind: 'eligible_spend'; fields: string[]; currency: SpendCurrency; unitMinor: number };
+    | {
+        kind: 'item_quantity';
+        scope: 'program';
+        fields: string[];
+        qualifyingItem: string | null;
+        reuseKey: string | null;
+      }
+    | {
+        kind: 'transaction_spend';
+        scope: 'transaction';
+        fields: string[];
+        currency: SpendCurrency;
+        minSpendMinor: number;
+        minimumInclusive: true;
+        reuseKey: string;
+      }
+    | {
+        kind: 'eligible_spend';
+        scope: 'program';
+        fields: string[];
+        currency: SpendCurrency;
+        unitMinor: number;
+        reuseKey: null;
+      };
   earning:
     | { mechanic: 'stamps'; threshold: number; stampsPerItem: number; qualifyingItem?: string }
     | { mechanic: 'visits'; threshold: number; currency: SpendCurrency; minSpendMinor: number }

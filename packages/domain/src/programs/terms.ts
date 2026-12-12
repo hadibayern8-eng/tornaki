@@ -63,9 +63,10 @@ export interface StampEarning {
 
 /**
  * Visit card: one visit per qualifying transaction, whatever its item count. A transaction
- * qualifies when its spend, in the program currency, is at least `minSpendMinor` (the published
- * minimum is inclusive: spending exactly the minimum qualifies). Repeated transactions on the same
- * day each count; a distinct-day rule is a separate (Growth) template.
+ * qualifies when its spend, in the program currency, is greater than or equal to `minSpendMinor`
+ * (owner decision 16, business-flow revision R13: the published minimum is inclusive, so $5.00
+ * qualifies for a $5.00 minimum and $4.99 does not). Repeated transactions on the same day each
+ * count; a distinct-day rule is a separate (Growth) template and is not offered.
  */
 export interface VisitEarning {
   mechanic: 'visits';
@@ -340,12 +341,14 @@ export function decideExtension(input: {
 }
 
 /**
- * What a cashier enters at checkout, validated on the server. All integers; amounts in minor units
- * of `currency`. Each template reads its own field, so one purchase can carry what several sharing
- * programs need (business flow: reuse the entered details, prompt only for missing fields):
- * - `itemCount`: qualifying items (item stamp card);
- * - `transactionSpendMinor`: the whole qualifying transaction's spend (visit card);
- * - `spendMinor`: the eligible spend (spend target), which may be less than the transaction.
+ * The inputs of ONE program for one purchase, validated on the server: what its rule reads and
+ * what the ledger records. All integers; amounts in minor units of `currency`. A purchase that may
+ * credit several programs states its facts as `PurchaseInputs` (selection.ts), and
+ * `programEarningInputs` derives each program's own inputs from it, so an item count or an
+ * eligible spend entered for one program never credits another.
+ * - `itemCount`: this stamp card's qualifying items;
+ * - `transactionSpendMinor`: the whole transaction's spend (visit card);
+ * - `spendMinor`: the spend eligible under this spend target, which may be less than the transaction.
  */
 export interface EarningInputs {
   itemCount?: number;
@@ -363,6 +366,28 @@ export type EarningRefusalReason =
   | 'below_minimum_spend'
   | 'nothing_earned'
   | 'quantity_out_of_range';
+
+/**
+ * The facts a mechanic reads from one program's inputs, and nothing else: what the ledger binds a
+ * retry to and records. A program-specific field of another template (an item count sent to a
+ * visit card) is a misrouted input and is refused; the transaction currency is simply not read
+ * by an item stamp card.
+ */
+export function acceptedEarningInputs(
+  mechanic: ProgramMechanic,
+  inputs: EarningInputs,
+): { ok: true; inputs: EarningInputs } | { ok: false } {
+  const pick = (fields: (keyof EarningInputs)[], refused: (keyof EarningInputs)[]) => {
+    if (refused.some((field) => inputs[field] !== undefined)) return { ok: false as const };
+    const accepted: EarningInputs = {};
+    for (const field of fields)
+      if (inputs[field] !== undefined) Object.assign(accepted, { [field]: inputs[field] });
+    return { ok: true as const, inputs: accepted };
+  };
+  if (mechanic === 'stamps') return pick(['itemCount'], ['transactionSpendMinor', 'spendMinor']);
+  if (mechanic === 'visits') return pick(['transactionSpendMinor', 'currency'], ['itemCount', 'spendMinor']);
+  return pick(['spendMinor', 'currency'], ['itemCount', 'transactionSpendMinor']);
+}
 
 export type EarningResult =
   { ok: true; quantity: number; inputs: EarningInputs } | { ok: false; reason: EarningRefusalReason };

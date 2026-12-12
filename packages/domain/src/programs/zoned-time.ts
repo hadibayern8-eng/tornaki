@@ -53,7 +53,7 @@ function formatter(zone: string): Intl.DateTimeFormat {
   return found;
 }
 
-/** Wall-clock fields of an instant in a zone. */
+/** Wall-clock fields of an instant in a zone (whole seconds; the millisecond is the instant's own). */
 function wallClock(instant: number, zone: string) {
   const parts: Record<string, number> = {};
   for (const part of formatter(zone).formatToParts(new Date(instant))) {
@@ -105,32 +105,73 @@ export function zonedToUtc(date: string, time: string, zone: string): Date {
   const timeMatch = TIME.exec(time);
   if (!dateMatch || !timeMatch || !isLocalDate(date)) throw new RangeError('Invalid local date or time');
   if (!isValidTimeZone(zone)) throw new RangeError('Invalid time zone');
-  const wanted = Date.UTC(
-    Number(dateMatch[1]),
-    Number(dateMatch[2]) - 1,
-    Number(dateMatch[3]),
-    Number(timeMatch[1]),
-    Number(timeMatch[2]),
+  return wallToUtc(
+    {
+      year: Number(dateMatch[1]),
+      month: Number(dateMatch[2]),
+      day: Number(dateMatch[3]),
+      hour: Number(timeMatch[1]),
+      minute: Number(timeMatch[2]),
+      second: 0,
+    },
+    0,
+    zone,
   );
+}
+
+interface WallTime {
+  year: number;
+  month: number;
+  day: number;
+  hour: number;
+  minute: number;
+  second: number;
+}
+
+const wallMs = (wall: WallTime) =>
+  Date.UTC(wall.year, wall.month - 1, wall.day, wall.hour, wall.minute, wall.second);
+
+/**
+ * The instant of a wall-clock time in a zone, with the same gap and overlap rules as
+ * `zonedToUtc`; `millisecond` is carried unchanged (zone offsets are whole seconds).
+ */
+function wallToUtc(wall: WallTime, millisecond: number, zone: string): Date {
+  const wanted = wallMs(wall);
   // Candidate instants from the offsets in force a day before and a day after.
   const candidates = new Set<number>();
   for (const probe of [wanted - 86_400_000, wanted, wanted + 86_400_000]) {
-    const offset = offsetAt(probe, zone);
-    candidates.add(wanted - offset);
+    candidates.add(wanted - offsetAt(probe, zone));
   }
   const matches = [...candidates]
-    .filter((instant) => {
-      const wall = wallClock(instant, zone);
-      return Date.UTC(wall.year, wall.month - 1, wall.day, wall.hour, wall.minute) === wanted;
-    })
+    .filter((instant) => wallMs(wallClock(instant, zone)) === wanted)
     .sort((a, b) => a - b);
-  if (matches.length > 0) return new Date(matches[0] as number);
+  if (matches.length > 0) return new Date((matches[0] as number) + millisecond);
   // In a gap: the first instant whose local time is at or after the wanted wall time.
-  const earliest = Math.min(...candidates);
+  // Zone transitions fall on whole minutes, so a minute-aligned scan finds the transition itself.
+  const earliest = Math.floor(Math.min(...candidates) / 60_000) * 60_000;
   for (let instant = earliest; instant <= earliest + 4 * 3_600_000; instant += 60_000) {
-    const wall = wallClock(instant, zone);
-    if (Date.UTC(wall.year, wall.month - 1, wall.day, wall.hour, wall.minute) >= wanted)
-      return new Date(instant);
+    if (wallMs(wallClock(instant, zone)) >= wanted) return new Date(instant);
   }
   throw new RangeError('Could not resolve the local time in this zone');
+}
+
+/**
+ * Add calendar months in a zone's local calendar: the same local date and wall-clock time N
+ * months later, the day clamped to the last day of a shorter month (January 31 + 1 month =
+ * February 28 or 29), then resolved to an instant with the gap and overlap rules above. Used for
+ * terms counted from a market-local date (bank value dates, revision R11); independent of the
+ * process time zone.
+ */
+export function addMonthsInZone(instant: Date, months: number, zone: string): Date {
+  if (!Number.isInteger(months) || months < 0) throw new RangeError('months must be a non-negative integer');
+  if (!isValidTimeZone(zone)) throw new RangeError('Invalid time zone');
+  const time = instant.getTime();
+  if (Number.isNaN(time)) throw new RangeError('Invalid instant');
+  const wall = wallClock(time, zone);
+  const monthIndex = wall.month - 1 + months;
+  const year = wall.year + Math.floor(monthIndex / 12);
+  const month = (monthIndex % 12) + 1;
+  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const millisecond = ((time % 1000) + 1000) % 1000;
+  return wallToUtc({ ...wall, year, month, day: Math.min(wall.day, lastDay) }, millisecond, zone);
 }

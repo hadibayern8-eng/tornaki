@@ -414,7 +414,10 @@ describe('phase 03 through the API', () => {
     const preview = await api<{
       automatic: boolean;
       options: { kind: string; programs: { programId: string; quantity: number }[] }[];
-    }>(base, 'POST', `/v1/shops/${CEDAR1}/program-selection`, { token: cashier, body: { itemCount: 3 } });
+    }>(base, 'POST', `/v1/shops/${CEDAR1}/program-selection`, {
+      token: cashier,
+      body: { programs: [{ programId, itemCount: 3 }] },
+    });
     expect(preview.status).toBe(200);
     expect(preview.body).toEqual(
       expect.objectContaining({
@@ -422,6 +425,21 @@ describe('phase 03 through the API', () => {
         options: [{ kind: 'sharing_set', programs: [expect.objectContaining({ programId, quantity: 3 })] }],
       }),
     );
+    // The former shared item count is refused (400): it could credit unrelated programs.
+    expect(
+      (
+        await api(base, 'POST', `/v1/shops/${CEDAR1}/program-selection`, {
+          token: cashier,
+          body: { itemCount: 3 },
+        })
+      ).status,
+    ).toBe(400);
+    // An input for a program that is not offered at this shop is refused as a whole (422).
+    const unrelated = await api<{ code: string }>(base, 'POST', `/v1/shops/${CEDAR1}/program-selection`, {
+      token: cashier,
+      body: { programs: [{ programId: '00000000-0000-4000-8000-0000000000ff', itemCount: 3 }] },
+    });
+    expect(unrelated.status).toBe(422);
   });
 
   it('exposes no route that grants loyalty credit', async () => {

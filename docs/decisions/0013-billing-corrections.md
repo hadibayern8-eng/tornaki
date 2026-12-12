@@ -18,7 +18,7 @@
 ## Phase 02 closure amendment · December 11, 2026
 
 - **Decision 13 approved.** Point 2 above, the proportional, largest-remainder funding allocation, is now an approved business rule (revision R10), not a technical default.
-- **Renewal capture date.** The renewal branch of settlement no longer treats every original renewal attempt as on time. An attempt counts as on time only if it was captured by the renewal date, or within the 72-hour window counted from when the platform made it. Compensation covers the time effective entitlement actually withheld benefits, including a lapse caused by a late worker, and excludes the grace. See [billing: renewal timing](../product/billing.md#renewal-timing-revision-r3-phase-02-closure). No schema change.
+- **Renewal capture date.** The renewal branch of settlement no longer treats every original renewal attempt as on time. An attempt counts as on time only if it was captured by the renewal date, or within the 72-hour window counted from when the platform made it. Compensation covers the time effective entitlement actually withheld benefits, including a lapse caused by a late worker, and excludes the grace. No schema change. **Superseded on December 12, 2026** by owner decision 15 (business-flow revision R12): the 72-hour-from-the-attempt window was never approved; only a capture at or before the renewal deadline keeps it, and compensation is derived from historical availability ([0015, points 11 and 15](0015-historical-entitlement-and-ledger-integrity.md#final-corrections-migration-0008); [billing: renewal timing](../product/billing.md#renewal-timing-revision-r12)).
 
 ## Alternatives considered
 

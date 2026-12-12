@@ -180,6 +180,27 @@ export async function hasUncertainAttempt(db: Db | Trx, retailerId: string): Pro
   return row !== undefined;
 }
 
+/**
+ * The calendar of a term boundary (docs/product/billing.md, "Term calendars"): the zone recorded
+ * on the live covered period that ends there, or null (the UTC calendar) when none records one.
+ * An extension or an on-time renewal appends to the boundary in this calendar.
+ */
+export async function boundaryCalendar(
+  db: Db | Trx,
+  subscriptionId: string,
+  boundary: Date,
+): Promise<string | null> {
+  const row = await db
+    .selectFrom('covered_periods')
+    .select('calendar_zone')
+    .where('subscription_id', '=', subscriptionId)
+    .where('ends_at', '=', boundary)
+    .where('superseded_at', 'is', null)
+    .orderBy('starts_at', 'desc')
+    .executeTakeFirst();
+  return row?.calendar_zone ?? null;
+}
+
 export async function marketFor(db: Db | Trx, retailerId: string) {
   return db
     .selectFrom('retailers as r')

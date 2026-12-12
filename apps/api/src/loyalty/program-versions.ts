@@ -3,11 +3,13 @@ import type { Database } from '@tornaki/db';
 import {
   SHARING_MODES,
   earningRuleOf,
+  snapshotProblems,
   versionWindowAt,
   type EarningRule,
   type SharingMode,
   type VersionWindowRefusal,
 } from '@tornaki/domain';
+import { termsOf } from './program-rows.js';
 
 /**
  * The published program version applicable at a purchase instant (docs/decisions/0015). The
@@ -30,10 +32,13 @@ export interface ApplicableVersion {
 
 export type VersionResolution =
   | { ok: true; version: ApplicableVersion }
+  | { ok: false; reason: 'program_not_found' | 'program_not_published' | VersionWindowRefusal }
   | {
       ok: false;
-      reason:
-        'program_not_found' | 'program_not_published' | 'version_snapshot_invalid' | VersionWindowRefusal;
+      reason: 'version_snapshot_invalid';
+      /** Which snapshot fields are malformed or contradict the program (an actionable diagnostic). */
+      fields: string[];
+      version: number;
     };
 
 export async function resolveProgramVersionAt(
@@ -41,11 +46,7 @@ export async function resolveProgramVersionAt(
   programId: string,
   at: Date,
 ): Promise<VersionResolution> {
-  const program = await db
-    .selectFrom('programs')
-    .select(['id', 'retailer_id', 'status', 'starts_at'])
-    .where('id', '=', programId)
-    .executeTakeFirst();
+  const program = await db.selectFrom('programs').selectAll().where('id', '=', programId).executeTakeFirst();
   if (!program) return { ok: false, reason: 'program_not_found' };
   if (program.status !== 'published') return { ok: false, reason: 'program_not_published' };
   const versions = await db
@@ -61,11 +62,21 @@ export async function resolveProgramVersionAt(
   });
   if (!decision.ok) return decision;
   const snapshot = decision.version;
+  // Fail closed on a malformed or contradictory snapshot: the program row's commercial terms are
+  // immutable since publication, so every version must carry exactly them.
+  const fields = snapshotProblems(snapshot.terms, termsOf(program), snapshot.ends_at);
   const terms = (snapshot.terms ?? {}) as { earning?: unknown; sharing?: unknown };
   const earning = earningRuleOf(terms.earning);
   const sharing = terms.sharing;
-  if (!earning || typeof sharing !== 'string' || !(SHARING_MODES as readonly string[]).includes(sharing)) {
-    return { ok: false, reason: 'version_snapshot_invalid' };
+  if (!(SHARING_MODES as readonly string[]).includes(String(sharing)) && !fields.includes('sharing'))
+    fields.push('sharing');
+  if (fields.length > 0 || !earning) {
+    return {
+      ok: false,
+      reason: 'version_snapshot_invalid',
+      fields: fields.length > 0 ? fields : ['earning'],
+      version: snapshot.version,
+    };
   }
   return {
     ok: true,

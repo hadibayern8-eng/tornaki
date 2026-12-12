@@ -126,7 +126,9 @@ export async function processDueRenewals(deps: BillingDeps, limit: number): Prom
       if (invoice.status === 'paid') return null;
 
       if (invoice.total_minor === 0) {
-        // Fully covered by account credit: settle on the renewal date without any charge.
+        // Fully covered by account credit the retailer already held at the deadline: no money
+        // moves, so the credit pays at the renewal date itself (on time; R12 is about captured
+        // payments). The term keeps the renewal date whenever the worker gets here.
         const zero = await trx
           .insertInto('payment_attempts')
           .values({
@@ -142,7 +144,7 @@ export async function processDueRenewals(deps: BillingDeps, limit: number): Prom
           })
           .returning('id')
           .executeTakeFirstOrThrow();
-        await settleAttempt(trx, deps, zero.id, { capturedAt: now }, 'zero_amount');
+        await settleAttempt(trx, deps, zero.id, { capturedAt: sub.paid_through }, 'zero_amount');
         return null;
       }
       const automatic = fresh.renewal_mode === 'automatic' && automaticOffered(deps);

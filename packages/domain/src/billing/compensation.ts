@@ -50,9 +50,10 @@ export interface IntervalCompensation extends Compensation {
 }
 
 /**
- * Revision R6 over several unavailable intervals (for example a lapse before the renewal attempt
- * existed and another after the confirmation grace): the overlapping durations are added first
- * and the result is rounded once, half up. `from` and `until` span the counted intervals.
+ * Revision R6 over several unavailable intervals (for example a lapse before an attempt became
+ * uncertain and another after the confirmation grace): the overlapping durations are added first
+ * and the result is rounded once, half up. `from` and `until` span the counted intervals; the
+ * intervals themselves are what counts (and what later overlap checks compare).
  */
 export function compensationForIntervals(input: {
   netChargeMinor: number;
@@ -85,64 +86,28 @@ export function compensationForIntervals(input: {
 }
 
 /**
- * When an automatic renewal's original attempt (made by the platform for the renewal date `R`)
- * counts as paid on time (business flow revision R3, rules 9 to 11; Phase 02 closure):
+ * When a renewal payment keeps the original renewal date (owner decision 15, business-flow
+ * revision R12, which settles R3's "captured on the original renewal date"):
  *
- * - any payment captured at or before `R` is on time;
- * - the original renewal attempt is also on time when its capture happened within the 72-hour
- *   confirmation window counted from when the platform actually made the attempt. A late worker
- *   is the platform's delay, never the retailer's; a slow *confirmation* never matters because
- *   the provider's capture time is used.
+ * - the boundary is the original persisted renewal deadline `R` (`invoices.renewal_for`, the old
+ *   paid-through instant), compared to the exact verified successful-payment instant;
+ * - captured at or before `R`: on time, the new term starts at `R`, however late the
+ *   confirmation arrives;
+ * - captured after `R`, even seconds later on the same calendar day: genuinely late, the new term
+ *   starts at the capture (a full term from the payment), whoever was late (the retailer, a retry,
+ *   a manual payment, or a platform worker that charged late).
  *
- * Anything else (a retry, Pay now, a bank transfer after `R`, or an original attempt captured
- * beyond its window) is a genuinely late payment: the new term starts at the capture.
+ * `capturedAt` is the provider's capture time, or for a bank transfer its dated cleared-funds
+ * value date (R11). It is never the attempt's creation, a notification, a webhook, a worker run,
+ * a reconciliation or a finance approval. The 72-hour confirmation grace only keeps benefits
+ * available while a payment is uncertain; it never changes when the payment happened.
  */
-export function renewalTermStart(input: {
-  purpose: string;
-  renewalFor: Date;
-  capturedAt: Date;
-  attemptCreatedAt: Date;
-  graceMs: number;
-}): { onTime: boolean; start: Date } {
-  const renewal = input.renewalFor.getTime();
-  const captured = input.capturedAt.getTime();
-  const madeAt = Math.max(input.attemptCreatedAt.getTime(), renewal);
-  const onTime = captured <= renewal || (input.purpose === 'renewal' && captured - madeAt <= input.graceMs);
+export function renewalTermStart(input: { renewalFor: Date; capturedAt: Date }): {
+  onTime: boolean;
+  start: Date;
+} {
+  const onTime = input.capturedAt.getTime() <= input.renewalFor.getTime();
   return { onTime, start: onTime ? input.renewalFor : input.capturedAt };
-}
-
-/**
- * The time a retailer whose original renewal was paid on time actually had no benefits, judged
- * as effective entitlement judges it (docs/product/billing.md, "Effective entitlement"):
- *
- * - from the renewal date until the platform made the attempt (no qualifying attempt existed, so
- *   benefits had lapsed: a late worker);
- * - after the confirmation grace (72 hours from the renewal date, only for an attempt that
- *   qualifies for grace), or after the attempt if none applied, until benefits were restored.
- *
- * Grace time, when benefits continued, is never counted.
- */
-export function unavailableAfterRenewal(input: {
-  renewalFor: Date;
-  attemptCreatedAt: Date;
-  graceApplies: boolean;
-  graceMs: number;
-  restoredAt: Date;
-}): Interval[] {
-  const renewal = input.renewalFor.getTime();
-  const restored = input.restoredAt.getTime();
-  const made = Math.max(input.attemptCreatedAt.getTime(), renewal);
-  const lapseResumes = input.graceApplies ? Math.max(renewal + input.graceMs, made) : made;
-  const result: Interval[] = [];
-  const push = (from: number, until: number) => {
-    if (until <= from) return;
-    const previous = result[result.length - 1];
-    if (previous && previous.until.getTime() === from) previous.until = new Date(until);
-    else result.push({ from: new Date(from), until: new Date(until) });
-  };
-  push(renewal, Math.min(made, restored));
-  push(lapseResumes, restored);
-  return result;
 }
 
 /** Two half-open intervals overlap. Used to refuse compensating the same period twice. */

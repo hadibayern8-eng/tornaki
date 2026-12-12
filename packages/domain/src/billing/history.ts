@@ -19,8 +19,12 @@ import { UNCERTAIN_PAYMENT_POLICY } from './state.js';
  *   moment it became uncertain until it was first resolved, never beyond 72 hours from its renewal
  *   date. Earning in that interval stays valid whatever the payment outcome.
  * - **The current freeze.** A subscription frozen now was unavailable from `frozen_at` onwards.
- * - **Shops.** A shop was covered while one of its slots was paid and not yet removed (from
- *   `subscribed_at` to the removal's effective date), and not before the shop was activated.
+ * - **Shops.** A shop was covered while one of its slots had live benefits and was not yet
+ *   removed: from the later of the slot's financial start (`subscribed_at`, the payment) and the
+ *   moment its settlement activated its benefits (`activated_at`, migration 0008), to the
+ *   removal's effective date. A delayed confirmation never covers the time before it, and a new
+ *   slot for a previously removed shop never fills the gap after the removal. The shop itself must
+ *   have been verified and activated by then (`shops.activated_at`).
  *
  * A later renewal never covers an earlier unpaid gap (its period starts later), and the absence of
  * an active slot today says nothing about the past. When a fact needed for the instant is missing,
@@ -42,7 +46,14 @@ export interface GraceFact {
 
 export interface SlotFact {
   status: string;
+  /** The financial start: when the slot was paid for (the payment's capture). */
   subscribedAt: Date | null;
+  /**
+   * When the slot's benefits actually became available: the settlement that confirmed its
+   * payment. Null when it was never recorded (a slot settled before 0008 whose settling invoice
+   * cannot be identified): coverage then cannot be established.
+   */
+  activatedAt: Date | null;
   endedAt: Date | null;
   removalEffectiveAt: Date | null;
 }
@@ -59,8 +70,10 @@ export interface HistoryFacts {
 
 export interface ShopHistoryFacts {
   slots: SlotFact[];
-  /** When the shop was verified and activated, when recorded. */
+  /** When the shop was verified and activated (set once, at its first activation). */
   shopActivatedAt: Date | null;
+  /** The shop's lifecycle now (`shops.lifecycle_status`); null when the shop is unknown. */
+  shopLifecycle: string | null;
 }
 
 export type HistoricalEntitlement =
@@ -174,10 +187,24 @@ export function accountEntitlementAt(facts: HistoryFacts, at: Date): HistoricalE
   return { status: 'ineligible', reason: 'benefits_unavailable' };
 }
 
-/** Whether the shop held a paid, unremoved slot at `at` (and had been activated by then). */
+/** Lifecycle states that imply the shop was activated at some point. */
+const ONCE_ACTIVE = ['active', 'removed'];
+
+/**
+ * Whether the shop held a slot with live benefits at `at`, and had been verified and activated
+ * by then. Each slot counts from the later of its payment and its benefit activation until its
+ * removal took effect; slots are never merged, so a gap between a removal and a later slot stays
+ * uncovered.
+ */
 export function shopCoverageAt(facts: ShopHistoryFacts, at: Date): HistoricalEntitlement {
   const instant = at.getTime();
-  if (facts.shopActivatedAt && instant < facts.shopActivatedAt.getTime()) {
+  if (facts.shopActivatedAt === null) {
+    // Never activated: not eligible. Active (or removed) without the record cannot be judged.
+    return facts.shopLifecycle !== null && ONCE_ACTIVE.includes(facts.shopLifecycle)
+      ? { status: 'unresolved', reason: 'shop_evidence_missing' }
+      : { status: 'ineligible', reason: 'shop_not_active' };
+  }
+  if (instant < facts.shopActivatedAt.getTime()) {
     return { status: 'ineligible', reason: 'shop_not_active' };
   }
   let unresolved = false;
@@ -198,9 +225,13 @@ export function shopCoverageAt(facts: ShopHistoryFacts, at: Date): HistoricalEnt
       }
       until = Math.min(...ends.map((value) => value.getTime()));
     }
-    if (contains({ from: slot.subscribedAt.getTime(), until }, instant)) {
-      return { status: 'eligible', basis: 'paid_coverage' };
+    if (slot.activatedAt === null) {
+      // Paid, but when its benefits went live is unknown: never assume it was at the payment.
+      if (contains({ from: slot.subscribedAt.getTime(), until }, instant)) unresolved = true;
+      continue;
     }
+    const from = Math.max(slot.subscribedAt.getTime(), slot.activatedAt.getTime());
+    if (contains({ from, until }, instant)) return { status: 'eligible', basis: 'paid_coverage' };
   }
   return unresolved
     ? { status: 'unresolved', reason: 'shop_evidence_missing' }

@@ -84,9 +84,12 @@ describe('tiles for the three Basic templates', () => {
         earning: { mechanic: 'visits', threshold: 5, currency: 'USD', minSpendMinor: 500 },
         input: {
           kind: 'transaction_spend',
+          scope: 'transaction',
           fields: ['transactionSpendMinor', 'currency'],
           currency: 'USD',
           minSpendMinor: 500,
+          minimumInclusive: true,
+          reuseKey: 'transaction_spend:USD',
         },
       }),
       'en',
@@ -96,7 +99,15 @@ describe('tiles for the three Basic templates', () => {
     const arabic = tileView(
       tile({
         earning: { mechanic: 'visits', threshold: 5, currency: 'USD', minSpendMinor: 500 },
-        input: { kind: 'transaction_spend', fields: [], currency: 'USD', minSpendMinor: 500 },
+        input: {
+          kind: 'transaction_spend',
+          scope: 'transaction',
+          fields: [],
+          currency: 'USD',
+          minSpendMinor: 500,
+          minimumInclusive: true,
+          reuseKey: 'transaction_spend:USD',
+        },
       }),
       'ar',
     );
@@ -108,7 +119,13 @@ describe('tiles for the three Basic templates', () => {
     const stamps = tileView(
       tile({
         earning: { mechanic: 'stamps', threshold: 10, stampsPerItem: 1, qualifyingItem: 'coffee cup' },
-        input: { kind: 'item_quantity', fields: ['itemCount'], qualifyingItem: 'coffee cup' },
+        input: {
+          kind: 'item_quantity',
+          scope: 'program',
+          fields: ['itemCount'],
+          qualifyingItem: 'coffee cup',
+          reuseKey: 'item:coffee cup',
+        },
       }),
       'en',
     );
@@ -121,9 +138,11 @@ describe('tiles for the three Basic templates', () => {
         earning: { mechanic: 'points', threshold: 100, currency: 'USD', unitMinor: 100, pointsPerUnit: 1 },
         input: {
           kind: 'eligible_spend',
-          fields: ['spendMinor', 'currency'],
+          scope: 'program',
+          fields: ['eligibleSpendMinor', 'currency'],
           currency: 'USD',
           unitMinor: 100,
+          reuseKey: null,
         },
       }),
       'en',

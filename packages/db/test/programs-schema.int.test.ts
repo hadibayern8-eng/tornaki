@@ -40,6 +40,7 @@ describe('0006_programs_ledger on a populated 0005 database', () => {
     expect((await migrate(pool, MIGRATIONS_DIR)).applied).toEqual([
       '0006_programs_ledger',
       '0007_loyalty_integrity',
+      '0008_phase03_closure',
     ]);
     expect((await pool.query(snapshot)).rows).toEqual(before);
     const columns = await pool.query(

@@ -171,6 +171,13 @@ export function createHarness(poolSize = 12) {
         .where('id', '=', slots[index]?.id as string)
         .execute();
     }
+    // The seeded shops predate shops.activated_at (0004); record their verification and
+    // activation now, as the review service does, so historical shop coverage has its evidence.
+    await db
+      .updateTable('shops')
+      .set({ lifecycle_status: 'active', activated_at: h.clock.now() })
+      .where('id', 'in', [CEDAR1, CEDAR2, OLIVE1])
+      .execute();
     for (const [subject, brandId] of [
       ['business', null],
       ['brand', CEDAR],

@@ -137,9 +137,12 @@ describe('Basic templates', () => {
     expect(earningRuleOf({ ...visits, minSpendMinor: '500' })).toBeNull();
     expect(earningInputFor(visits)).toEqual({
       kind: 'transaction_spend',
+      scope: 'transaction',
       fields: ['transactionSpendMinor', 'currency'],
       currency: 'USD',
       minSpendMinor: 500,
+      minimumInclusive: true,
+      reuseKey: 'transaction_spend:USD',
     });
   });
 });
@@ -251,8 +254,11 @@ describe('historical entitlement (pure)', () => {
     expect(
       shopCoverageAt(
         {
-          shopActivatedAt: null,
-          slots: [{ status: 'removed', subscribedAt: R, endedAt: null, removalEffectiveAt: null }],
+          shopActivatedAt: d('2027-01-01T00:00:00Z'),
+          shopLifecycle: 'removed',
+          slots: [
+            { status: 'removed', subscribedAt: R, activatedAt: R, endedAt: null, removalEffectiveAt: null },
+          ],
         },
         h(R, 5),
       ),
@@ -260,8 +266,17 @@ describe('historical entitlement (pure)', () => {
     expect(
       shopCoverageAt(
         {
-          shopActivatedAt: null,
-          slots: [{ status: 'removed', subscribedAt: R, endedAt: h(R, 48), removalEffectiveAt: h(R, 24) }],
+          shopActivatedAt: d('2027-01-01T00:00:00Z'),
+          shopLifecycle: 'removed',
+          slots: [
+            {
+              status: 'removed',
+              subscribedAt: R,
+              activatedAt: R,
+              endedAt: h(R, 48),
+              removalEffectiveAt: h(R, 24),
+            },
+          ],
         },
         h(R, 30),
       ),

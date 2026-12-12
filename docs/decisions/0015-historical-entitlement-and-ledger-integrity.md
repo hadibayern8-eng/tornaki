@@ -1,8 +1,8 @@
 # 0015 · Historical entitlement, program versions and ledger integrity
 
-- **Status:** Accepted (implementation phase 03, independent-review corrections)
+- **Status:** Accepted (implementation phase 03, independent-review corrections); extended by the final corrections ([migration 0008](#final-corrections-migration-0008))
 - **Date:** December 12, 2026
-- **Decider:** Technical lead, within the business flow, owner decision 14 (revision R11) and the owner's phase 03 corrective instructions
+- **Decider:** Technical lead, within the business flow, owner decisions 14, 15 and 16 (revisions R11, R12, R13) and the owner's phase 03 corrective instructions
 - **Context:** An independent review of phase 03 (`8195093`) found that earning was judged against **current** billing state and the **current** program row although the business flow evaluates a sale "against the program rules, paid coverage and expiry at the original purchase time"; that the Basic *Visit card* template was missing; that valid inputs could overflow 32-bit ledger columns; that a retried operation re-evaluated mutable eligibility and returned today's balance; and that extensions, contact-email verification and bank-transfer approval had coverage, locking or date defects. This record extends [0014](0014-programs-and-loyalty-ledger.md) and [0013](0013-billing-corrections.md). Migration: `0007_loyalty_integrity`.
 
 ## Decision
@@ -24,11 +24,24 @@
 9. **Extension coverage.** One check (`#extensionCheck`) serves the preview and the commit: active plan benefits, every participating shop covered now, the end within confirmed paid coverage capped at the earliest scheduled removal, never shorter, never reopened. The preview can no longer offer what the server refuses.
 10. **Bank-transfer date (owner decision 14, R11).** `bankTransferCapture` (`packages/domain/src/billing/bank.ts`): the value date is a calendar day in `markets.time_zone` and dates the payment at its 00:00 local; never before the invoice was issued; invalid or future dates are refused. Benefits start at the approval. [Billing: bank transfers](../product/billing.md#bank-transfers-revision-r11).
 
+## Final corrections (migration 0008)
+
+A second independent review (`91db701`) found five remaining defects; the owner decided 15 (R12) and 16 (R13). Migration `0008_phase03_closure`.
+
+11. **Renewal timing (R12).** `renewalTermStart({ renewalFor, capturedAt })`: captured at or before the original persisted deadline keeps it; later starts a full term at the capture. The attempt's creation time no longer plays any part; the confirmation grace governs availability only. [Billing: renewal timing](../product/billing.md#renewal-timing-revision-r12).
+12. **Term calendars (finding 1).** `addTermMonths(start, months, calendarZone)` is the one boundary calculation. Bank value-date terms count months in the market's local calendar (`addMonthsInZone`, built on the existing zoned-time helpers, with their gap and overlap rules, independent of the process zone); card terms keep the UTC calendar. Each covered period records its calendar (`calendar_zone`); an extension or an on-time renewal appends in the boundary's calendar whichever channel pays. Quotes, renewal invoices and settlement all call it, so `paid_through`, invoice and line service dates, covered periods and compensation periods agree. [Billing: term calendars](../product/billing.md#term-calendars).
+13. **Program-specific purchase inputs (finding 2).** `selectPrograms(candidates, purchase, now)` takes `PurchaseInputs`: transaction-wide `currency` and `transactionSpendMinor`, and per-program `itemCount` and `eligibleSpendMinor`. `programEarningInputs` derives each program's own inputs; nothing program-specific is shared by the server; inputs for non-candidates, repeats and misrouted fields are refused as a whole. The preview binds each candidate to the version in force now. Tiles add `scope`, `reuseKey` and `minimumInclusive`. The ledger accepts only its mechanic's fields (`acceptedEarningInputs`) and binds the digest to them; the digest format is unchanged for well-formed inputs, so results stored by 0007 still replay. [Data and API: selection inputs](../architecture/data-api.md#program-selection-inputs).
+14. **Actual slot activation and one snapshot (finding 3).** `subscription_slots.activated_at` separates when a slot's benefits went live (its settlement) from its payment (`subscribed_at`); shop coverage counts from the later, per slot, so a delayed confirmation or a re-subscription never fills an earlier gap. A shop must have been activated (`shops.activated_at`); an active shop or live slot without the fact is `unresolved`. All facts of one evaluation come from a single SQL statement (one read-committed snapshot, no locks), so no evaluation mixes pre- and post-transaction state and no deadlock is possible with billing or loyalty writes. Reliable legacy activations are backfilled from the settling invoice only.
+15. **Compensation from actual availability (finding 4).** Settlement reads `loadAvailability` (the same facts and policy as historical entitlement) before it changes anything, then compensates the unavailable parts of the paid service period up to the settlement: on-time renewals and bank approval delays only. Each counted interval is stored (`unavailable_intervals`) and overlap is judged on intervals, not spans. The attempt-based estimate `unavailableAfterRenewal` is removed.
+16. **Complete snapshots (finding 5).** `program_terms_snapshot(programs)` is the canonical terms of a row, in the API's format; a new version must equal it, follow publication and the previous version, and the deferred check keeps the row and its current snapshot equal at commit. Old snapshots are not rewritten; reading one that contradicts the program's immutable commercial terms fails closed (`version_snapshot_invalid` with the version and fields, `snapshotProblems`). Content corrections (name, description, emblem) and extensions (end date) remain the only permitted differences between versions.
+
+**Compatibility.** 0008 changes no existing value. The 0007 release (`91db701`) runs on it: its slot settlements get the settling transaction's time as activation, its covered periods are UTC-calendar periods and its compensation rows have no interval list; it keeps its own defects (attempt-window renewals, UTC bank arithmetic, shared selection inputs, multi-statement history reads). Roll forward once 0008 semantics are in use.
+
 ## How phase 04 uses this
 
 | Phase 04 path | Call | Instant |
 |---|---|---|
-| Ordinary purchase QR | Check `loadEffectiveEntitlement` at issuance; on claim, `resolveProgramVersionAt` + `selectPrograms` for the customer's choice, then `recordEarning` in the claim transaction | The purchase (QR issue) time |
+| Ordinary purchase QR | Check `loadEffectiveEntitlement` at issuance; read the tile `input` metadata to ask for each program's own inputs (`reuseKey` to offer a value already entered); on claim, `resolveProgramVersionAt` + `selectPrograms` with the purchase's `PurchaseInputs` for the customer's choice, then `recordEarning` per credited program with `programEarningInputs(rule, programId, purchase)` in the claim transaction | The purchase (QR issue) time |
 | Pending claim (signup, lost response) | `recordEarning` with the original purchase time and the same `sourceRef`; a retry returns the stored result | The original purchase time, so a freeze after issuance does not void an accepted purchase |
 | Outage receipt review | Manager approval calls `recordEarning` with the receipt's purchase time; `entitlement_unresolved` routes to manual review, never automatic credit | The receipt's purchase time |
 | Returns (phase 05) | `reverseEntry` with the return's `sourceRef` | Now |
@@ -41,8 +54,12 @@ Each claim must authorize the actor before calling the ledger, roll its transact
 - **Keeping 32-bit columns and capping points per purchase.** Rejected: an arbitrary commercial limit to work around storage.
 - **JavaScript `BigInt` throughout.** Rejected for now: no valid program approaches 2⁵³, and JSON cannot carry `BigInt`; the exact-integer bound is enforced instead.
 - **A template column beside `mechanic`.** Rejected: the mapping is one to one; a second column could disagree.
-- **Strictly greater than the visit minimum.** Not chosen: "minimum" reads as inclusive. Recorded as an owner question (handover) rather than a new rule.
+- **Strictly greater than the visit minimum.** Not chosen; the owner confirmed the inclusive reading (decision 16, R13).
+- **Keeping the attempt-window renewal reading, or measuring the window from R.** Options A and C of decision 15; the owner chose B (R12).
+- **Market-calendar arithmetic for every term.** Rejected: it would change approved card behavior around month ends and clock changes; only date-only bank terms need it.
+- **Inferring shared item counts from equal qualifying-item text on the server.** Rejected: the server never infers equivalence; the reuse key is only a hint for the form, and each program's value is stated explicitly.
+- **A transaction with locks for historical reads.** Rejected: a single statement gives one snapshot without adding to any lock order.
 
 ## Evidence
 
-[Status: phase 03 review corrections](../delivery/status.md#phase-03-independent-review-corrections--december-12-2026).
+[Status: phase 03 review corrections](../delivery/status.md#phase-03-independent-review-corrections--december-12-2026); [status: phase 03 final corrections](../delivery/status.md#phase-03-final-corrections--december-12-2026).

@@ -11,6 +11,8 @@ import {
   CEDAR2,
   CUSTOMER_1,
   CUSTOMER_2,
+  OLIVE,
+  OLIVE1,
   OWNER_A,
   createHarness,
   details,
@@ -97,13 +99,15 @@ describe('Basic templates', () => {
       earn(program.id, CUSTOMER_1, CEDAR1, ref, { transactionSpendMinor, currency: 'USD', ...extra });
     expect(await refusal(visit('below', 499))).toBe('below_minimum_spend');
     expect((await visit('exactly', 500)).quantity).toBe(1); // the minimum is inclusive
-    expect((await visit('above-many-items', 4_200, { itemCount: 9 })).quantity).toBe(1);
+    expect((await visit('above-many-items', 4_200)).quantity).toBe(1); // one visit, whatever the items
+    // An item count is not a visit card's input: it is refused as misrouted, never ignored.
+    expect(await refusal(visit('with-items', 4_200, { itemCount: 9 }))).toBe('input_not_applicable');
     expect(
       await refusal(
         earn(program.id, CUSTOMER_1, CEDAR1, 'lbp', { transactionSpendMinor: 900_000, currency: 'LBP' }),
       ),
     ).toBe('currency_mismatch');
-    expect(await refusal(earn(program.id, CUSTOMER_1, CEDAR1, 'no-total', { itemCount: 3 }))).toBe(
+    expect(await refusal(earn(program.id, CUSTOMER_1, CEDAR1, 'no-total', { currency: 'USD' }))).toBe(
       'missing_transaction_spend',
     );
     // Several legitimate transactions the same day count; the same transaction never twice.
@@ -181,22 +185,38 @@ describe('cashier tiles and selection across the three templates', () => {
       [
         'A stamps',
         'item_stamp_card',
-        { kind: 'item_quantity', fields: ['itemCount'], qualifyingItem: 'Coffee cup' },
+        {
+          kind: 'item_quantity',
+          scope: 'program',
+          fields: ['itemCount'],
+          qualifyingItem: 'Coffee cup',
+          reuseKey: 'item:Coffee cup',
+        },
       ],
       [
         'B visits',
         'visit_card',
         {
           kind: 'transaction_spend',
+          scope: 'transaction',
           fields: ['transactionSpendMinor', 'currency'],
           currency: 'USD',
           minSpendMinor: 500,
+          minimumInclusive: true,
+          reuseKey: 'transaction_spend:USD',
         },
       ],
       [
         'C spend',
         'spend_target',
-        { kind: 'eligible_spend', fields: ['spendMinor', 'currency'], currency: 'USD', unitMinor: 100 },
+        {
+          kind: 'eligible_spend',
+          scope: 'program',
+          fields: ['eligibleSpendMinor', 'currency'],
+          currency: 'USD',
+          unitMinor: 100,
+          reuseKey: null,
+        },
       ],
     ]);
   });
@@ -208,10 +228,12 @@ describe('cashier tiles and selection across the three templates', () => {
     const c = await published({ ...spendTarget, name: 'C spend', sharing: 'exclusive' });
     const manager = await as('synthetic-manager-a', false);
     const preview = await h.cashier.selectionPreview(manager, CEDAR1, {
-      itemCount: 2,
-      transactionSpendMinor: 2_500,
-      spendMinor: 2_000,
       currency: 'USD',
+      transactionSpendMinor: 2_500,
+      programs: [
+        { programId: a.id, itemCount: 2 },
+        { programId: c.id, eligibleSpendMinor: 2_000 },
+      ],
     });
     expect(preview.automatic).toBe(false);
     expect(
@@ -226,7 +248,9 @@ describe('cashier tiles and selection across the three templates', () => {
       [[c.id, 'spend_target', 20]],
     ]);
     // A visit program needs the transaction total: without it only the others are offered.
-    const partial = await h.cashier.selectionPreview(manager, CEDAR1, { itemCount: 2 });
+    const partial = await h.cashier.selectionPreview(manager, CEDAR1, {
+      programs: [{ programId: a.id, itemCount: 2 }],
+    });
     expect(partial.excluded).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ programId: b.id, reason: 'missing_transaction_spend' }),
@@ -243,13 +267,72 @@ describe('cashier tiles and selection across the three templates', () => {
     const manager = await as('synthetic-manager-a', false);
     const preview = await h.cashier.selectionPreview(manager, CEDAR1, {
       transactionSpendMinor: 900,
-      spendMinor: 900,
       currency: 'USD',
+      programs: [{ programId: c.id, eligibleSpendMinor: 900 }],
     });
     expect(preview.options.map((option) => option.kind)).toEqual(['exclusive', 'exclusive']);
     expect(
       preview.options.flatMap((option) => option.programs.map((program) => program.programId)).sort(),
     ).toEqual([b.id, c.id].sort());
+  });
+});
+
+describe('program-specific purchase inputs (finding 2)', () => {
+  it('three coffees credit the coffee card only; inputs for other programs are refused; versions are bound', async () => {
+    await paidRetailerA();
+    const coffee = await published({ name: 'Coffee card', shopIds: [CEDAR1] });
+    const sandwich = await published({
+      name: 'Sandwich card',
+      shopIds: [CEDAR1],
+      earning: { mechanic: 'stamps', threshold: 8, stampsPerItem: 1, qualifyingItem: 'Sandwich' },
+    });
+    // Another brand's program (Olive Crumb) is not a candidate at Cedar Cup shop 1.
+    const foreign = await published({
+      name: 'Olive card',
+      brandId: OLIVE,
+      shopIds: [OLIVE1],
+    });
+    const manager = await as('synthetic-manager-a', false);
+    const preview = await h.cashier.selectionPreview(manager, CEDAR1, {
+      programs: [{ programId: coffee.id, itemCount: 3 }],
+    });
+    expect(preview.automatic).toBe(true);
+    expect(preview.options[0]?.programs.map((program) => [program.programId, program.quantity])).toEqual([
+      [coffee.id, 3],
+    ]);
+    expect(preview.excluded).toEqual([
+      expect.objectContaining({ programId: sandwich.id, reason: 'missing_item_count' }),
+    ]);
+    for (const body of [
+      { programs: [{ programId: foreign.id, itemCount: 1 }] },
+      { programs: [{ programId: coffee.id, eligibleSpendMinor: 100 }] },
+      {
+        programs: [
+          { programId: coffee.id, itemCount: 1 },
+          { programId: coffee.id, itemCount: 2 },
+        ],
+      },
+    ]) {
+      expect(await refusal(h.cashier.selectionPreview(manager, CEDAR1, body))).toBe(
+        'selection_inputs_invalid',
+      );
+    }
+    // A corrected program is offered under the version in force now.
+    const owner = await as('synthetic-owner-a');
+    await h.programs.correct(owner, A.id, coffee.id, { name: 'Coffee card+', reason: 'Rename' });
+    const again = await h.cashier.selectionPreview(manager, CEDAR1, {
+      programs: [{ programId: coffee.id, itemCount: 1 }],
+    });
+    expect(again.options[0]?.programs[0]).toMatchObject({ programId: coffee.id, version: 2, quantity: 1 });
+    // The ledger records each program's own facts for the same sale.
+    expect((await earn(coffee.id, CUSTOMER_1, CEDAR1, 'sale-77', { itemCount: 3 })).quantity).toBe(3);
+    expect(await refusal(earn(sandwich.id, CUSTOMER_1, CEDAR1, 'sale-77', { itemCount: 0 }))).toBe(
+      'nothing_earned',
+    );
+    // A retry with changed qualifying inputs is a conflict, never a second credit.
+    expect(await refusal(earn(coffee.id, CUSTOMER_1, CEDAR1, 'sale-77', { itemCount: 4 }))).toBe(
+      'operation_conflict',
+    );
   });
 });
 

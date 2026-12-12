@@ -1,6 +1,7 @@
 import {
   CURRENT_CATALOG,
   addMonths,
+  addTermMonths,
   isDowngrade,
   termPrices,
   type PlanCode,
@@ -8,6 +9,7 @@ import {
 } from '@tornaki/domain';
 import {
   audit,
+  boundaryCalendar,
   bumpVersion,
   conflict,
   hasOpenAttempt,
@@ -374,8 +376,10 @@ export async function issueRenewalInvoice(trx: Trx, deps: BillingDeps, sub: Subs
   if (!sub.paid_through) throw new Error('No paid term to renew');
   const plan = await planById(trx, sub.scheduled_plan_id ?? sub.plan_id);
   const term = termOf(sub.term_months);
+  // An on-time renewal continues from the boundary in its calendar; a late payment re-dates the
+  // invoice's service period at settlement.
   const start = sub.paid_through;
-  const end = addMonths(start, term);
+  const end = addTermMonths(start, term, await boundaryCalendar(trx, sub.id, start));
   const prices = termPrices(plan.code, term);
   const slots = await liveSlots(trx, sub.id);
   const lines: NewLine[] = [{ kind: 'base', planId: plan.id, start, end, amountMinor: prices.baseMinor }];

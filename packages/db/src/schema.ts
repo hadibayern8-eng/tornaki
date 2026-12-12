@@ -396,6 +396,8 @@ export interface CoveredPeriodsTable {
   source: 'initial' | 'renewal' | 'extension' | 'upgrade';
   invoice_id: string;
   superseded_at: OptNull<Date>;
+  /** 0008: IANA zone whose local calendar counted this period's months; null = UTC calendar. */
+  calendar_zone: OptNull<string>;
 }
 
 export type SlotStatus =
@@ -413,6 +415,8 @@ export interface SubscriptionSlotsTable {
   created_at: Timestamp;
   // 0005
   removal_effective_at: OptNull<Date>;
+  /** 0008: when the settlement that confirmed the slot's payment made its benefits live. */
+  activated_at: OptNull<Date>;
 }
 
 export interface QuotesTable {
@@ -664,6 +668,8 @@ export interface EntitlementCompensationsTable {
   service_start: OptNull<Date>;
   service_end: OptNull<Date>;
   proposed_at: OptNull<Date>;
+  /** 0008: the counted unavailable intervals, `[{ from, until }]` in ISO 8601; null before 0008. */
+  unavailable_intervals: ColumnType<unknown, string | null | undefined, string | null>;
 }
 
 export interface RenewalRetriesTable {

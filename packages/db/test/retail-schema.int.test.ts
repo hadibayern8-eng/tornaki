@@ -44,6 +44,7 @@ describe('0004_retail_billing on a populated 0003 database', () => {
       '0005_billing_corrections',
       '0006_programs_ledger',
       '0007_loyalty_integrity',
+      '0008_phase03_closure',
     ]);
     const after = await pool.query(
       `SELECT (SELECT count(*)::int FROM retailers) AS retailers, (SELECT count(*)::int FROM shops) AS shops,
@@ -144,6 +145,7 @@ describe('0005_billing_corrections on a populated 0004 database', () => {
       '0005_billing_corrections',
       '0006_programs_ledger',
       '0007_loyalty_integrity',
+      '0008_phase03_closure',
     ]);
     expect((await pool.query(balances)).rows).toEqual(before);
     const refunds = await pool.query('SELECT id, status, approval_basis FROM refunds');

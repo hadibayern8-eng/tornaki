@@ -444,13 +444,22 @@ export const contactEmailCodeRequest = z.object({ code: z.string().min(1).max(20
 
 /**
  * POST /v1/shops/{shopId}/program-selection: which programs a purchase could credit (preview).
- * Each template reads its own input: `itemCount` (qualifying items, item stamp card),
- * `transactionSpendMinor` (the whole transaction, visit card) and `spendMinor` (the eligible
- * spend, spend target), all in `currency` minor units.
+ * Transaction-wide facts once: `currency` and `transactionSpendMinor` (the whole transaction, read
+ * by every visit card). Program-specific facts per program, in `programs[]`: `itemCount` (that
+ * stamp card's qualifying items) and `eligibleSpendMinor` (that spend target's eligible spend).
+ * Amounts are integer minor units of `currency`. Unknown fields are refused (400), including the
+ * former shared `itemCount` and `spendMinor`: a shared item count could credit unrelated programs.
+ * An entry for a program that is not a candidate at this shop, a repeated entry, or a field the
+ * program's template does not read is refused as a whole (422 `selection_inputs_invalid`).
  */
-export const programSelectionRequest = z.object({
+export const programSelectionInput = z.strictObject({
+  programId: z.uuid(),
   itemCount: intIn(0, 1_000).optional(),
-  transactionSpendMinor: intIn(0, 1_000_000_000_000).optional(),
-  spendMinor: intIn(0, 1_000_000_000_000).optional(),
+  eligibleSpendMinor: intIn(0, 1_000_000_000_000).optional(),
+});
+
+export const programSelectionRequest = z.strictObject({
   currency: spendCurrency.optional(),
+  transactionSpendMinor: intIn(0, 1_000_000_000_000).optional(),
+  programs: z.array(programSelectionInput).max(50).default([]),
 });

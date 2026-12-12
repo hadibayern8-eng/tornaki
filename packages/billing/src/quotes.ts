@@ -2,6 +2,7 @@ import { sql } from 'kysely';
 import {
   CURRENT_CATALOG,
   addMonths,
+  addTermMonths,
   addonProration,
   invoiceTotals,
   isUpgrade,
@@ -14,6 +15,7 @@ import {
 import {
   BillingError,
   audit,
+  boundaryCalendar,
   bumpVersion,
   conflict,
   hasUncertainAttempt,
@@ -216,8 +218,9 @@ export async function createQuote(deps: BillingDeps, input: QuoteRequest) {
       }
       const keep = input.keepScheduledRemovals === true;
       term = input.term;
+      // The same boundary arithmetic as the settlement: appended in the boundary's calendar.
       const start = sub.paid_through;
-      const end = addMonths(start, term);
+      const end = addTermMonths(start, term, await boundaryCalendar(trx, sub.id, start));
       const prices = termPrices(current.code, term);
       lines.push({
         kind: 'base',

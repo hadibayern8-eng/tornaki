@@ -18,20 +18,25 @@ import {
   commitQuote,
   createQuote,
   dispatchOutbox,
+  failAttempt,
   issueRenewalInvoice,
   loadEffectiveEntitlement,
+  markUncertain,
   payInvoice,
   processDueRenewals,
+  processGraceLimits,
   processWebhookEvents,
   proposeCompensation,
   proposeRefund,
   proposeResolution,
   receiveWebhook,
+  recordCompensation,
   recoverCreatedAttempts,
   refundRejectedSlot,
   runBillingCycle,
   scheduleSlotRemoval,
   selectPlan,
+  settleAttempt,
   startFirstTerm,
   subscriptionView,
   type BillingDeps,
@@ -645,7 +650,11 @@ describe('finding 5: explicit gateway outcomes and crash recovery', () => {
       .where('id', '=', attempt.id)
       .executeTakeFirstOrThrow();
     expect(row.status).toBe('succeeded');
-    expect((await sub(id)).paid_through?.toISOString()).toBe(addMonths(renewalAt, 1).toISOString());
+    // Owner decision 15 (R12): the recovered charge was captured three minutes after the
+    // deadline, so it is a late payment and a full term starts at that capture.
+    const recovered = new Date(renewalAt.getTime() + 3 * 60 * 1000);
+    expect((await sub(id)).term_started_at?.toISOString()).toBe(recovered.toISOString());
+    expect((await sub(id)).paid_through?.toISOString()).toBe(addMonths(recovered, 1).toISOString());
   });
 
   it('closes a crashed hosted checkout the provider never saw', async () => {
@@ -966,7 +975,7 @@ describe('Phase 02 closure: renewal capture date and unavailable time', () => {
     expect(await compensations(id)).toHaveLength(0);
   });
 
-  it('a worker five days late still starts the term on the renewal date and suggests compensation for the lapse', async () => {
+  it('decision 15: a worker five days late captures late, so a full term starts at the capture and nothing is compensated', async () => {
     const id = await activeRetailer(1);
     const renewalAt = (await sub(id)).paid_through as Date;
     // The worker is stopped: no attempt exists, so benefits lapse on time, without the worker.
@@ -976,48 +985,190 @@ describe('Phase 02 closure: renewal capture date and unavailable time', () => {
     await runBillingCycle(deps); // charges and captures now, five days late
     const current = await sub(id);
     expect(current.status).toBe('active');
-    expect(current.term_started_at?.toISOString()).toBe(renewalAt.toISOString());
-    expect(current.paid_through?.toISOString()).toBe(addMonths(renewalAt, 1).toISOString());
-    const [compensation, ...others] = await compensations(id);
-    expect(others).toHaveLength(0);
-    expect(compensation?.status).toBe('suggested');
-    expect(compensation?.unavailable_from.toISOString()).toBe(renewalAt.toISOString());
-    expect(compensation?.unavailable_until.toISOString()).toBe(at(renewalAt, 120).toISOString());
-    expect(compensation?.suggested_amount_minor).toBe(
-      compensationFor({
-        netChargeMinor: 1_000,
-        serviceStart: renewalAt,
-        serviceEnd: addMonths(renewalAt, 1),
-        unavailableFrom: renewalAt,
-        unavailableUntil: at(renewalAt, 120),
-      }).amountMinor,
-    );
-    // A duplicate confirmation of the same capture changes neither the term nor the compensation.
+    expect(current.term_started_at?.toISOString()).toBe(at(renewalAt, 120).toISOString());
+    expect(current.paid_through?.toISOString()).toBe(addMonths(at(renewalAt, 120), 1).toISOString());
+    // The unpaid gap before a genuinely late capture is not compensable.
+    expect(await compensations(id)).toHaveLength(0);
+    // A duplicate confirmation of the same capture changes nothing.
     const attempt = await renewalAttempt(id);
     await callback(
       gateway.chargeForAttempt(attempt.id)?.reference as string,
       'payment.succeeded',
       'dup-worker',
     );
-    expect((await sub(id)).paid_through?.toISOString()).toBe(addMonths(renewalAt, 1).toISOString());
-    expect(await compensations(id)).toHaveLength(1);
+    expect((await sub(id)).paid_through?.toISOString()).toBe(addMonths(at(renewalAt, 120), 1).toISOString());
+    expect(await compensations(id)).toHaveLength(0);
   });
 
-  it('counts a late worker and the time after grace, never the grace itself, and ignores duplicates', async () => {
+  /** An original attempt made at R that the gateway leaves without an answer: it becomes uncertain later. */
+  async function attemptAtDeadline(id: string, renewalAt: Date) {
+    const current = await sub(id);
+    const invoice = await db.transaction().execute((trx) => issueRenewalInvoice(trx, deps, current));
+    const attempt = await db
+      .insertInto('payment_attempts')
+      .values({
+        retailer_id: id,
+        invoice_id: invoice.id,
+        channel: 'stored_method',
+        purpose: 'renewal',
+        status: 'pending',
+        amount_minor: invoice.total_minor,
+        currency: invoice.currency,
+        provider: gateway.provider,
+        grace_applies: true,
+        created_at: renewalAt,
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    return attempt.id;
+  }
+
+  it('finding 4: compensation counts from R until uncertainty actually began, and after the grace, never the grace itself', async () => {
+    const id = await activeRetailer(1);
+    const renewalAt = (await sub(id)).paid_through as Date;
+    clock.set(renewalAt);
+    const attemptId = await attemptAtDeadline(id, renewalAt);
+    clock.set(at(renewalAt, 2)); // the attempt becomes uncertain two hours after it was made
+    expect(await db.transaction().execute((trx) => markUncertain(trx, deps, attemptId, 'test'))).toBe(true);
+    clock.set(at(renewalAt, 80));
+    await processGraceLimits(deps, 10); // frozen at the grace limit (R + 72 h)
+    expect((await sub(id)).status).toBe('frozen');
+    // The provider confirms it had captured at R.
+    clock.set(at(renewalAt, 90));
+    expect(
+      await db
+        .transaction()
+        .execute((trx) => settleAttempt(trx, deps, attemptId, { capturedAt: renewalAt }, 'lookup')),
+    ).toBe('applied');
+    const current = await sub(id);
+    expect(current.term_started_at?.toISOString()).toBe(renewalAt.toISOString());
+    expect(current.paid_through?.toISOString()).toBe(addMonths(renewalAt, 1).toISOString());
+    const [compensation, ...others] = await compensations(id);
+    expect(others).toHaveLength(0);
+    const counted = [
+      { from: renewalAt, until: at(renewalAt, 2) },
+      { from: at(renewalAt, 72), until: at(renewalAt, 90) },
+    ];
+    const expected = compensationForIntervals({
+      netChargeMinor: 1_000,
+      serviceStart: renewalAt,
+      serviceEnd: addMonths(renewalAt, 1),
+      unavailable: counted,
+    });
+    expect(expected.overlapMs).toBe(20 * HOUR_MS);
+    expect(compensation?.suggested_amount_minor).toBe(expected.amountMinor);
+    expect(compensation?.unavailable_intervals).toEqual(
+      counted.map((interval) => ({ from: interval.from.toISOString(), until: interval.until.toISOString() })),
+    );
+    expect(compensation?.service_start?.toISOString()).toBe(renewalAt.toISOString());
+    expect(compensation?.service_end?.toISOString()).toBe(addMonths(renewalAt, 1).toISOString());
+    const recorded = await db
+      .selectFrom('audit_events')
+      .select('details')
+      .where('action', '=', 'billing.compensation_recorded')
+      .where('retailer_id', '=', id)
+      .executeTakeFirstOrThrow();
+    expect((recorded.details as { unavailableMs: number }).unavailableMs).toBe(20 * HOUR_MS);
+
+    // Overlap is judged on the counted intervals: a disjoint suggestion inside the uncompensated
+    // grace is accepted; one that overlaps a counted interval is refused.
+    const invoice = await db
+      .selectFrom('invoices')
+      .selectAll()
+      .where('retailer_id', '=', id)
+      .where('kind', '=', 'renewal')
+      .executeTakeFirstOrThrow();
+    const otherAttempt = async () =>
+      db
+        .insertInto('payment_attempts')
+        .values({
+          retailer_id: id,
+          invoice_id: invoice.id,
+          channel: 'stored_method',
+          purpose: 'pay_now',
+          status: 'failed',
+          failure_code: 'card_declined',
+          resolved_at: clock.now(),
+          amount_minor: invoice.total_minor,
+          currency: invoice.currency,
+          provider: gateway.provider,
+          created_at: clock.now(),
+        })
+        .returningAll()
+        .executeTakeFirstOrThrow();
+    const service = { from: renewalAt, until: addMonths(renewalAt, 1) };
+    await db
+      .transaction()
+      .execute(async (trx) =>
+        recordCompensation(
+          trx,
+          deps,
+          await sub(id),
+          invoice,
+          await otherAttempt(),
+          [{ from: at(renewalAt, 10), until: at(renewalAt, 20) }],
+          service,
+        ),
+      );
+    expect(await compensations(id)).toHaveLength(2);
+    await db
+      .transaction()
+      .execute(async (trx) =>
+        recordCompensation(
+          trx,
+          deps,
+          await sub(id),
+          invoice,
+          await otherAttempt(),
+          [{ from: at(renewalAt, 1), until: at(renewalAt, 3) }],
+          service,
+        ),
+      );
+    expect(await compensations(id)).toHaveLength(2);
+    // A duplicate confirmation of the settled attempt adds nothing.
+    expect(
+      await db
+        .transaction()
+        .execute((trx) => settleAttempt(trx, deps, attemptId, { capturedAt: renewalAt }, 'duplicate')),
+    ).toBe('already_applied');
+    expect(await compensations(id)).toHaveLength(2);
+  });
+
+  it('a definitive failure ends the grace; a capture at R later found counts only the frozen time', async () => {
+    const id = await activeRetailer(1);
+    const renewalAt = (await sub(id)).paid_through as Date;
+    clock.set(renewalAt);
+    const attemptId = await attemptAtDeadline(id, renewalAt);
+    expect(await db.transaction().execute((trx) => markUncertain(trx, deps, attemptId, 'test'))).toBe(true);
+    clock.set(at(renewalAt, 20));
+    await db.transaction().execute((trx) => failAttempt(trx, deps, attemptId, 'card_declined', 'lookup'));
+    expect((await sub(id)).status).toBe('frozen');
+    clock.set(at(renewalAt, 50));
+    await db
+      .transaction()
+      .execute((trx) => settleAttempt(trx, deps, attemptId, { capturedAt: renewalAt }, 'finance'));
+    expect((await sub(id)).term_started_at?.toISOString()).toBe(renewalAt.toISOString());
+    const [compensation] = await compensations(id);
+    expect(compensation?.unavailable_intervals).toEqual([
+      { from: at(renewalAt, 20).toISOString(), until: at(renewalAt, 50).toISOString() },
+    ]);
+  });
+
+  it('counts the time after the grace for the original attempt confirmed late (BILL-04), and ignores duplicates', async () => {
     const id = await activeRetailer(1);
     const renewalAt = (await sub(id)).paid_through as Date;
     gateway.queueCharges('timeout_after');
     const lookupsBefore = gateway.calls.lookup;
     gateway.queueLookups(...Array.from({ length: 30 }, () => 'error' as const));
-    for (const hours of [10, 11, 34, 72]) {
-      clock.set(at(renewalAt, hours)); // the worker first runs ten hours late
+    for (const hours of [0, 1, 34, 72]) {
+      clock.set(at(renewalAt, hours)); // the worker charges at the deadline itself
       await runBillingCycle(deps);
     }
     expect((await sub(id)).status).toBe('frozen');
     // Drain the unused synthetic lookup errors: the confirmation below is checked by lookup.
     while (gateway.calls.lookup < lookupsBefore + 30)
       await gateway.lookup({ attemptId: 'drain', providerReference: null });
-    // The provider confirms the capture made at hour 10 (within its 72-hour window).
+    // The provider confirms the capture made at R.
     clock.set(at(renewalAt, 90));
     const attempt = await renewalAttempt(id);
     const reference = gateway.chargeForAttempt(attempt.id)?.reference as string;
@@ -1027,31 +1178,16 @@ describe('Phase 02 closure: renewal capture date and unavailable time', () => {
     expect(current.term_started_at?.toISOString()).toBe(renewalAt.toISOString());
     expect(current.paid_through?.toISOString()).toBe(addMonths(renewalAt, 1).toISOString());
     const [compensation] = await compensations(id);
-    const expected = compensationForIntervals({
+    const expected = compensationFor({
       netChargeMinor: 1_000,
       serviceStart: renewalAt,
       serviceEnd: addMonths(renewalAt, 1),
-      unavailable: [
-        { from: renewalAt, until: at(renewalAt, 10) },
-        { from: at(renewalAt, 72), until: at(renewalAt, 90) },
-      ],
+      unavailableFrom: at(renewalAt, 72),
+      unavailableUntil: at(renewalAt, 90),
     });
-    expect(expected.overlapMs).toBe(28 * HOUR_MS);
     expect(compensation?.suggested_amount_minor).toBe(expected.amountMinor);
-    expect(compensation?.unavailable_from.toISOString()).toBe(renewalAt.toISOString());
+    expect(compensation?.unavailable_from.toISOString()).toBe(at(renewalAt, 72).toISOString());
     expect(compensation?.unavailable_until.toISOString()).toBe(at(renewalAt, 90).toISOString());
-    const recorded = await db
-      .selectFrom('audit_events')
-      .select('details')
-      .where('action', '=', 'billing.compensation_recorded')
-      .where('retailer_id', '=', id)
-      .executeTakeFirstOrThrow();
-    const details = recorded.details as { unavailableIntervals: string; unavailableMs: number };
-    expect(details.unavailableMs).toBe(28 * HOUR_MS);
-    expect(details.unavailableIntervals.split(',')).toEqual([
-      `${renewalAt.toISOString()}/${at(renewalAt, 10).toISOString()}`,
-      `${at(renewalAt, 72).toISOString()}/${at(renewalAt, 90).toISOString()}`,
-    ]);
     // Duplicates under new event IDs, and a later lookup, change nothing.
     await callback(reference, 'payment.succeeded', 'dup-1');
     await callback(reference, 'payment.succeeded', 'dup-2');

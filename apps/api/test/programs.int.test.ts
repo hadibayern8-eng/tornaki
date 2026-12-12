@@ -182,6 +182,13 @@ async function paidRetailerA(term: 1 | 3 | 12 = 12, mode: 'automatic' | 'manual'
       .where('id', '=', slots[index]?.id as string)
       .execute();
   }
+  // The seeded shops predate shops.activated_at (0004): record their verification and activation
+  // now, as the review service does, so historical shop coverage has its evidence.
+  await db
+    .updateTable('shops')
+    .set({ lifecycle_status: 'active', activated_at: clock.now() })
+    .where('id', 'in', [CEDAR1, CEDAR2, OLIVE1])
+    .execute();
   for (const [subject, brandId] of [
     ['business', null],
     ['brand', CEDAR],
@@ -874,9 +881,12 @@ describe('cashier tiles and the sharing/exclusive preview', () => {
     const c = await published({ name: 'C exclusive', sharing: 'exclusive' });
     const manager = await as('synthetic-manager-a', false);
     const preview = await cashier.selectionPreview(manager, CEDAR1, {
-      itemCount: 2,
-      spendMinor: 1_050,
       currency: 'USD',
+      programs: [
+        { programId: a.id, itemCount: 2 },
+        { programId: b.id, eligibleSpendMinor: 1_050 },
+        { programId: c.id, itemCount: 2 },
+      ],
     });
     expect(preview.automatic).toBe(false);
     expect(
@@ -892,7 +902,13 @@ describe('cashier tiles and the sharing/exclusive preview', () => {
     );
     expect(credited).toEqual({ [a.id]: 2, [b.id]: 20, [c.id]: 2 });
     // Missing spend leaves B out with a reason; nothing is combined across programs.
-    const noSpend = await cashier.selectionPreview(manager, CEDAR1, { itemCount: 1 });
+    const items = {
+      programs: [
+        { programId: a.id, itemCount: 1 },
+        { programId: c.id, itemCount: 1 },
+      ],
+    };
+    const noSpend = await cashier.selectionPreview(manager, CEDAR1, items);
     expect(noSpend.excluded).toEqual([expect.objectContaining({ programId: b.id, reason: 'missing_spend' })]);
     // All sharing: automatic. Frozen: nothing to offer.
     await db
@@ -900,7 +916,7 @@ describe('cashier tiles and the sharing/exclusive preview', () => {
       .set({ status: 'frozen', frozen_at: clock.now(), freeze_reason: 'renewal_failed' })
       .where('retailer_id', '=', A.id)
       .execute();
-    const frozen = await cashier.selectionPreview(manager, CEDAR1, { itemCount: 1 });
+    const frozen = await cashier.selectionPreview(manager, CEDAR1, items);
     expect(frozen.options).toEqual([]);
     expect(new Set(frozen.excluded.map((entry) => entry.reason))).toEqual(new Set(['subscription_inactive']));
   });

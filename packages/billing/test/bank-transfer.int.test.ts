@@ -3,7 +3,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createDb, localDateText, type Database } from '@tornaki/db';
-import { HOUR_MS, addMonths, compensationFor, localDateOf, zonedToUtc } from '@tornaki/domain';
+import {
+  HOUR_MS,
+  addMonths,
+  addTermMonths,
+  compensationFor,
+  localDateOf,
+  localTimeOf,
+  zonedToUtc,
+} from '@tornaki/domain';
 import { FakeClock } from '@tornaki/platform';
 import type { Kysely } from 'kysely';
 import {
@@ -11,6 +19,8 @@ import {
   FakePaymentGateway,
   approveBankTransfer,
   approveCompensation,
+  commitQuote,
+  createQuote,
   loadEffectiveEntitlement,
   loadHistoricalEntitlement,
   payInvoice,
@@ -152,8 +162,13 @@ describe('owner decision 14: the bank value date dates the term; benefits start 
     expect(attempt.captured_at?.toISOString()).toBe(valueInstant.toISOString());
     const subscription = await sub(id);
     expect(subscription.term_started_at?.toISOString()).toBe(valueInstant.toISOString());
-    expect(subscription.paid_through?.toISOString()).toBe(addMonths(valueInstant, 3).toISOString());
+    // Counted in the market calendar (finding 1): April 1, 00:00 Beirut, after the March clock change.
+    expect(subscription.paid_through?.toISOString()).toBe('2027-03-31T21:00:00.000Z');
+    expect(subscription.paid_through?.toISOString()).toBe(
+      addTermMonths(valueInstant, 3, BEIRUT).toISOString(),
+    );
     expect(localDateOf(subscription.paid_through as Date, BEIRUT)).toBe('2027-04-01');
+    expect(localTimeOf(subscription.paid_through as Date, BEIRUT)).toBe('00:00');
     // The value date and the approval are kept apart.
     const row = await db
       .selectFrom('bank_transfers')
@@ -197,7 +212,7 @@ describe('owner decision 14: the bank value date dates the term; benefits start 
     const expected = compensationFor({
       netChargeMinor: invoice.subtotal_minor,
       serviceStart: valueInstant,
-      serviceEnd: addMonths(valueInstant, 3),
+      serviceEnd: addTermMonths(valueInstant, 3, BEIRUT),
       unavailableFrom: valueInstant,
       unavailableUntil: new Date('2027-01-03T10:00:00.000Z'),
     });
@@ -319,7 +334,13 @@ describe('owner decision 14: the bank value date dates the term; benefits start 
     await approve(transfer);
     const subscription = await sub(id);
     expect(subscription.term_started_at?.toISOString()).toBe(invoice.created_at.toISOString());
-    expect(subscription.paid_through?.toISOString()).toBe(addMonths(invoice.created_at, 3).toISOString());
+    // The eligibility safeguard moved the start off midnight: the same local wall time, three months on.
+    expect(subscription.paid_through?.toISOString()).toBe(
+      addTermMonths(invoice.created_at, 3, BEIRUT).toISOString(),
+    );
+    expect(localTimeOf(subscription.paid_through as Date, BEIRUT)).toBe(
+      localTimeOf(invoice.created_at, BEIRUT),
+    );
     const audit = await db
       .selectFrom('audit_events')
       .select('details')
@@ -461,6 +482,7 @@ describe('owner decision 14 with renewals: on-time and late transfers keep the R
     await approve(transfer);
     const after = await sub(id);
     expect(after.status).toBe('active');
+    // On time: appended to the card-dated boundary in its own (UTC) calendar.
     expect(after.paid_through?.toISOString()).toBe(addMonths(renewalAt, 3).toISOString());
     // Earning during the freeze stays ineligible: the later settlement does not rewrite it.
     expect(await loadHistoricalEntitlement(db, id, new Date(renewalAt.getTime() + DAY))).toMatchObject({
@@ -486,7 +508,7 @@ describe('owner decision 14 with renewals: on-time and late transfers keep the R
     const valueInstant = zonedToUtc(valueDate, '00:00', BEIRUT);
     const after = await sub(id);
     expect(after.term_started_at?.toISOString()).toBe(valueInstant.toISOString());
-    expect(after.paid_through?.toISOString()).toBe(addMonths(valueInstant, 3).toISOString());
+    expect(after.paid_through?.toISOString()).toBe(addTermMonths(valueInstant, 3, BEIRUT).toISOString());
     // Only the paid time between the value date and the approval is a compensation suggestion.
     const compensation = await db
       .selectFrom('entitlement_compensations')
@@ -495,5 +517,128 @@ describe('owner decision 14 with renewals: on-time and late transfers keep the R
       .executeTakeFirstOrThrow();
     expect(compensation.unavailable_from.toISOString()).toBe(valueInstant.toISOString());
     expect(compensation.unavailable_until.toISOString()).toBe(clock.now().toISOString());
+  });
+});
+
+/**
+ * Finding 1: date-only bank terms are counted in the market's local calendar, and every record
+ * of the same boundary agrees (subscription, invoice, invoice lines, covered period, compensation).
+ * Extensions and on-time renewals append in the boundary's own calendar, whichever channel pays.
+ */
+describe('market-calendar term boundaries and mixed payment channels', () => {
+  const local = (instant: Date | null | undefined) =>
+    instant ? `${localDateOf(instant, BEIRUT)} ${localTimeOf(instant, BEIRUT)}` : null;
+
+  /** Every record of the current term agrees on its start and end. */
+  async function consistent(retailerId: string, invoiceId: string) {
+    const subscription = await sub(retailerId);
+    const invoice = await db
+      .selectFrom('invoices')
+      .selectAll()
+      .where('id', '=', invoiceId)
+      .executeTakeFirstOrThrow();
+    const lines = await db
+      .selectFrom('invoice_lines')
+      .select(['service_start', 'service_end'])
+      .where('invoice_id', '=', invoiceId)
+      .where('kind', 'in', ['base', 'addon'])
+      .execute();
+    const period = await db
+      .selectFrom('covered_periods')
+      .selectAll()
+      .where('invoice_id', '=', invoiceId)
+      .executeTakeFirstOrThrow();
+    expect(invoice.service_end?.toISOString()).toBe(subscription.paid_through?.toISOString());
+    expect(period.ends_at.toISOString()).toBe(subscription.paid_through?.toISOString());
+    expect(period.starts_at.toISOString()).toBe(invoice.service_start?.toISOString());
+    for (const line of lines) {
+      expect(line.service_start.toISOString()).toBe(invoice.service_start?.toISOString());
+      expect(line.service_end.toISOString()).toBe(invoice.service_end?.toISOString());
+    }
+    return { subscription, invoice, period };
+  }
+
+  it('a March 1 value date pays through June 1, 00:00 Beirut; a card extension and an on-time card renewal keep that calendar', async () => {
+    const { id, invoice } = await awaitingPayment(3);
+    clock.set('2027-03-02T10:00:00.000Z'); // approved the day after the funds cleared
+    await approve(await propose(invoice.reference, invoice.total_minor, '2027-03-01'));
+    const first = await consistent(id, invoice.id);
+    expect(local(first.subscription.term_started_at)).toBe('2027-03-01 00:00');
+    expect(local(first.subscription.paid_through)).toBe('2027-06-01 00:00');
+    expect(first.period.calendar_zone).toBe(BEIRUT);
+    // The approval delay's compensation uses the same paid service period.
+    const compensation = await db
+      .selectFrom('entitlement_compensations')
+      .selectAll()
+      .where('retailer_id', '=', id)
+      .executeTakeFirstOrThrow();
+    expect(compensation.service_start?.toISOString()).toBe(first.subscription.term_started_at?.toISOString());
+    expect(compensation.service_end?.toISOString()).toBe(first.subscription.paid_through?.toISOString());
+    expect(compensation.unavailable_intervals).toEqual([
+      { from: first.subscription.term_started_at?.toISOString(), until: '2027-03-02T10:00:00.000Z' },
+    ]);
+
+    // A card-paid extension appends to the bank-dated boundary in its calendar.
+    const quote = await createQuote(deps, { actorUserId: OWNER, retailerId: id, kind: 'extension', term: 3 });
+    expect(local(new Date(quote.newPaidThrough))).toBe('2027-09-01 00:00');
+    const { invoiceId: extension } = await commitQuote(deps, {
+      actorUserId: OWNER,
+      retailerId: id,
+      quoteId: quote.quoteId,
+    });
+    await payByCard(id, extension);
+    const extended = await consistent(id, extension);
+    expect(local(extended.invoice.service_start)).toBe('2027-06-01 00:00');
+    expect(local(extended.subscription.paid_through)).toBe('2027-09-01 00:00');
+    expect(extended.period.calendar_zone).toBe(BEIRUT);
+    expect(extended.subscription.paid_through?.toISOString()).toBe(quote.newPaidThrough);
+
+    // A manual renewal paid by card before the deadline keeps the date and the calendar.
+    const deadline = extended.subscription.paid_through as Date;
+    clock.set(new Date(deadline.getTime() - 2 * DAY));
+    await runBillingCycle(deps); // issues the manual renewal invoice ahead of the deadline
+    const renewal = await db
+      .selectFrom('invoices')
+      .select('id')
+      .where('retailer_id', '=', id)
+      .where('kind', '=', 'renewal')
+      .executeTakeFirstOrThrow();
+    await payByCard(id, renewal.id);
+    const renewed = await consistent(id, renewal.id);
+    expect(renewed.subscription.term_started_at?.toISOString()).toBe(deadline.toISOString());
+    expect(local(renewed.subscription.paid_through)).toBe('2027-12-01 00:00'); // after the October clock change
+    expect(renewed.period.calendar_zone).toBe(BEIRUT);
+  });
+
+  it('a card-dated term extended by bank transfer stays in its UTC calendar; the extension starts at the boundary', async () => {
+    const { id, invoice } = await awaitingPayment(3);
+    await payByCard(id, invoice.id);
+    const start = (await sub(id)).term_started_at as Date;
+    expect((await consistent(id, invoice.id)).period.calendar_zone).toBeNull();
+    clock.set(new Date(start.getTime() + 10 * DAY));
+    const quote = await createQuote(deps, { actorUserId: OWNER, retailerId: id, kind: 'extension', term: 3 });
+    const { invoiceId: extension } = await commitQuote(deps, {
+      actorUserId: OWNER,
+      retailerId: id,
+      quoteId: quote.quoteId,
+    });
+    const ext = await db
+      .selectFrom('invoices')
+      .selectAll()
+      .where('id', '=', extension)
+      .executeTakeFirstOrThrow();
+    await approve(
+      await propose(ext.reference, ext.total_minor, localDateOf(clock.now(), BEIRUT), 'SYNTH-BANK-EXT'),
+    );
+    const extended = await consistent(id, extension);
+    expect(extended.invoice.service_start?.toISOString()).toBe(addMonths(start, 3).toISOString());
+    expect(extended.subscription.paid_through?.toISOString()).toBe(
+      addMonths(addMonths(start, 3), 3).toISOString(),
+    );
+    expect(extended.period.calendar_zone).toBeNull();
+    // An extension is not a late payment: nothing to compensate.
+    expect(
+      await db.selectFrom('entitlement_compensations').select('id').where('retailer_id', '=', id).execute(),
+    ).toEqual([]);
   });
 });

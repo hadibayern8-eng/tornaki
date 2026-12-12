@@ -90,7 +90,17 @@ async function activate(term: 1 | 3 | 12 = 1, mode: 'automatic' | 'manual' = 'ma
     .set({ shop_id: SHOP1 })
     .where('retailer_id', '=', A.id)
     .execute();
+  await verifyShop(SHOP1);
   return (await sub()).paid_through as Date;
+}
+
+/** The seeded shops predate shops.activated_at: record their verification now, as review does. */
+async function verifyShop(shopId: string, when = clock.now()) {
+  await db
+    .updateTable('shops')
+    .set({ lifecycle_status: 'active', activated_at: when })
+    .where('id', '=', shopId)
+    .execute();
 }
 
 async function addShop2() {
@@ -108,7 +118,25 @@ async function addShop2() {
     .where('kind', '=', 'addon')
     .executeTakeFirstOrThrow();
   await db.updateTable('subscription_slots').set({ shop_id: SHOP2 }).where('id', '=', slot.id).execute();
+  await verifyShop(SHOP2);
   return slot.id;
+}
+
+/** Pay on the hosted page now; the provider's confirmation is processed hours later. */
+async function payConfirmedLater(invoiceId: string, hours: number) {
+  const start = await payInvoice(deps, { actorUserId: OWNER, retailerId: A.id, invoiceId });
+  const { provider_reference: reference } = await db
+    .selectFrom('payment_attempts')
+    .select('provider_reference')
+    .where('id', '=', start.attemptId)
+    .executeTakeFirstOrThrow();
+  gateway.completeCheckout(reference as string, 'pay'); // captured now
+  const capturedAt = clock.now();
+  clock.set(at(capturedAt, hours));
+  const event = gateway.signedEvent(reference as string, 'payment.succeeded');
+  await receiveWebhook(deps, Buffer.from(event.body), event.headers);
+  await processWebhookEvents(deps);
+  return capturedAt;
 }
 
 describe('historical entitlement: paid coverage, activation, gaps and expiry', () => {
@@ -179,6 +207,7 @@ describe('historical entitlement: shops', () => {
     const beforeSlot = at(clock.now(), 1);
     clock.set(at(clock.now(), 2));
     const slotId = await addShop2();
+    await verifyShop(SHOP2, at(beforeSlot, -2)); // verified before its slot was paid
     expect(await history(beforeSlot, SHOP2)).toEqual({ status: 'ineligible', reason: 'shop_not_covered' });
     const covered = at(clock.now(), 24);
     await scheduleSlotRemoval(deps, { actorUserId: OWNER, retailerId: A.id, slotId, keep: false });
@@ -377,5 +406,274 @@ describe('historical entitlement: upgrades and missing evidence', () => {
       .where('shop_id', '=', SHOP1)
       .execute();
     expect(await history(during, SHOP1)).toEqual({ status: 'unresolved', reason: 'shop_evidence_missing' });
+  });
+});
+
+describe('historical entitlement: actual benefit activation (finding 3)', () => {
+  it('a first payment captured before its confirmation covers nothing until the settlement', async () => {
+    await db
+      .updateTable('retailers')
+      .set({ country_code: 'LB', billing_email: 'a@example.invalid' })
+      .where('id', '=', A.id)
+      .execute();
+    await selectPlan(deps, {
+      actorUserId: OWNER,
+      retailerId: A.id,
+      plan: 'basic',
+      term: 1,
+      renewalMode: 'manual',
+    });
+    const invoiceId = (await db.transaction().execute((trx) => startFirstTerm(trx, deps, A.id))) as string;
+    await db
+      .updateTable('subscription_slots')
+      .set({ shop_id: SHOP1 })
+      .where('retailer_id', '=', A.id)
+      .execute();
+    await verifyShop(SHOP1);
+    const captured = await payConfirmedLater(invoiceId, 10);
+    expect((await sub()).term_started_at?.toISOString()).toBe(captured.toISOString()); // R5: the capture
+    expect(await history(at(captured, 5), SHOP1)).toEqual({
+      status: 'ineligible',
+      reason: 'benefits_unavailable',
+    });
+    expect(await history(at(captured, 10), SHOP1)).toEqual({ status: 'eligible', basis: 'paid_coverage' });
+  });
+
+  it('an add-on captured before its confirmation is not covered until its settlement activated it', async () => {
+    await activate(3);
+    await verifyShop(SHOP2, at(clock.now(), -1));
+    const quote = await createQuote(deps, { actorUserId: OWNER, retailerId: A.id, kind: 'addon', count: 1 });
+    const { invoiceId } = await commitQuote(deps, {
+      actorUserId: OWNER,
+      retailerId: A.id,
+      quoteId: quote.quoteId,
+    });
+    const slot = await db
+      .selectFrom('subscription_slots')
+      .select('id')
+      .where('retailer_id', '=', A.id)
+      .where('kind', '=', 'addon')
+      .executeTakeFirstOrThrow();
+    await db.updateTable('subscription_slots').set({ shop_id: SHOP2 }).where('id', '=', slot.id).execute();
+    const captured = await payConfirmedLater(invoiceId, 10);
+    const row = await db
+      .selectFrom('subscription_slots')
+      .selectAll()
+      .where('id', '=', slot.id)
+      .executeTakeFirstOrThrow();
+    expect(row.subscribed_at?.toISOString()).toBe(captured.toISOString()); // the financial start
+    expect(row.activated_at?.toISOString()).toBe(at(captured, 10).toISOString()); // benefits live
+    expect(await history(at(captured, 5), SHOP2)).toEqual({
+      status: 'ineligible',
+      reason: 'shop_not_covered',
+    });
+    expect(await history(at(captured, 10), SHOP2)).toEqual({ status: 'eligible', basis: 'paid_coverage' });
+    // The activation is a written-once fact.
+    await expect(
+      db
+        .updateTable('subscription_slots')
+        .set({ activated_at: captured })
+        .where('id', '=', slot.id)
+        .execute(),
+    ).rejects.toMatchObject({ constraint: 'subscription_slots_history_immutable' });
+  });
+
+  it('a removed shop subscribed again is covered by each slot separately, never across the gap', async () => {
+    const paidThrough = await activate(3, 'automatic');
+    const first = await addShop2();
+    await verifyShop(SHOP2, at(clock.now(), -1));
+    await scheduleSlotRemoval(deps, { actorUserId: OWNER, retailerId: A.id, slotId: first, keep: false });
+    clock.set(paidThrough);
+    await runBillingCycle(deps); // renewed on time for the remaining shop; shop 2 removed at R
+    expect((await sub()).status).toBe('active');
+    const removed = await db
+      .selectFrom('subscription_slots')
+      .selectAll()
+      .where('id', '=', first)
+      .executeTakeFirstOrThrow();
+    expect(removed.status).toBe('removed');
+    clock.set(at(paidThrough, 10 * 24));
+    // A new add-on slot later bound to the same shop (as a future re-subscription would).
+    const quote = await createQuote(deps, { actorUserId: OWNER, retailerId: A.id, kind: 'addon', count: 1 });
+    const { invoiceId } = await commitQuote(deps, {
+      actorUserId: OWNER,
+      retailerId: A.id,
+      quoteId: quote.quoteId,
+    });
+    const second = await db
+      .selectFrom('subscription_slots')
+      .select('id')
+      .where('retailer_id', '=', A.id)
+      .where('kind', '=', 'addon')
+      .where('status', '=', 'pending_payment')
+      .executeTakeFirstOrThrow();
+    await db.updateTable('subscription_slots').set({ shop_id: SHOP2 }).where('id', '=', second.id).execute();
+    const captured = await payConfirmedLater(invoiceId, 6);
+    expect(await history(at(paidThrough, -1), SHOP2)).toMatchObject({ status: 'eligible' });
+    expect(await history(paidThrough, SHOP2)).toEqual({ status: 'ineligible', reason: 'shop_not_covered' });
+    expect(await history(at(paidThrough, 5 * 24), SHOP2)).toEqual({
+      status: 'ineligible',
+      reason: 'shop_not_covered',
+    });
+    expect(await history(at(captured, 1), SHOP2)).toEqual({
+      status: 'ineligible',
+      reason: 'shop_not_covered',
+    });
+    expect(await history(at(captured, 6), SHOP2)).toEqual({ status: 'eligible', basis: 'paid_coverage' });
+  });
+
+  it('a slot that went live without a recorded activation, or a shop without one, is unresolved', async () => {
+    await activate(3);
+    const subscription = await sub();
+    // A slot written by an older release directly as live, without its activation time.
+    await db
+      .insertInto('subscription_slots')
+      .values({
+        retailer_id: A.id,
+        subscription_id: subscription.id,
+        kind: 'addon',
+        shop_id: SHOP2,
+        status: 'active',
+        subscribed_at: clock.now(),
+        created_at: clock.now(),
+      })
+      .execute();
+    await verifyShop(SHOP2, at(clock.now(), -1));
+    expect(await history(at(clock.now(), 1), SHOP2)).toEqual({
+      status: 'unresolved',
+      reason: 'shop_evidence_missing',
+    });
+    // Going live through an update always records an activation (the settling transaction's time
+    // for a writer that does not set it), and never without the payment time.
+    const pending = await db
+      .insertInto('subscription_slots')
+      .values({
+        retailer_id: A.id,
+        subscription_id: subscription.id,
+        kind: 'addon',
+        status: 'pending_payment',
+        created_at: clock.now(),
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    await expect(
+      db.updateTable('subscription_slots').set({ status: 'active' }).where('id', '=', pending.id).execute(),
+    ).rejects.toMatchObject({ constraint: 'subscription_slots_activation_recorded' });
+    await db
+      .updateTable('subscription_slots')
+      .set({ status: 'active', subscribed_at: clock.now() })
+      .where('id', '=', pending.id)
+      .execute();
+    const defaulted = await db
+      .selectFrom('subscription_slots')
+      .select('activated_at')
+      .where('id', '=', pending.id)
+      .executeTakeFirstOrThrow();
+    expect(defaulted.activated_at).toBeInstanceOf(Date);
+    // An active shop with no activation record cannot be judged; a never-activated one is not eligible.
+    await db.updateTable('shops').set({ activated_at: null }).where('id', '=', SHOP1).execute();
+    expect(await history(at(clock.now(), 1), SHOP1)).toEqual({
+      status: 'unresolved',
+      reason: 'shop_evidence_missing',
+    });
+    await db
+      .updateTable('shops')
+      .set({ lifecycle_status: 'pending_verification' })
+      .where('id', '=', SHOP1)
+      .execute();
+    expect(await history(at(clock.now(), 1), SHOP1)).toEqual({
+      status: 'ineligible',
+      reason: 'shop_not_active',
+    });
+  });
+
+  it('current and historical entitlement agree at the same committed state', async () => {
+    const renewal = await activate(1, 'automatic');
+    const agree = async () => {
+      const now = clock.now();
+      const current = await loadEffectiveEntitlement(db, A.id, now, SHOP1);
+      const past = await history(now, SHOP1);
+      expect(past.status === 'eligible').toBe(current.entitlements.earning && current.shopCovered === true);
+    };
+    await agree(); // active
+    gateway.queueCharges('timeout_after');
+    clock.set(renewal);
+    await processDueRenewals(deps, 10);
+    clock.set(at(renewal, 10));
+    await agree(); // confirmation grace
+    clock.set(at(renewal, 80));
+    await agree(); // past the grace, worker not run yet
+    await runBillingCycle(deps);
+    await agree(); // frozen at the grace limit
+  });
+});
+
+describe('historical entitlement: one consistent snapshot under concurrency (finding 3)', () => {
+  it('concurrent settlement, upgrade and removal never expose a mixed state to a lookup', async () => {
+    await activate(3);
+    await verifyShop(SHOP2, at(clock.now(), -1));
+    // Settlement of an add-on while lookups run.
+    const quote = await createQuote(deps, { actorUserId: OWNER, retailerId: A.id, kind: 'addon', count: 1 });
+    const { invoiceId } = await commitQuote(deps, {
+      actorUserId: OWNER,
+      retailerId: A.id,
+      quoteId: quote.quoteId,
+    });
+    const slot = await db
+      .selectFrom('subscription_slots')
+      .select('id')
+      .where('retailer_id', '=', A.id)
+      .where('kind', '=', 'addon')
+      .executeTakeFirstOrThrow();
+    await db.updateTable('subscription_slots').set({ shop_id: SHOP2 }).where('id', '=', slot.id).execute();
+    const instant = clock.now();
+    const lookups = () => Promise.all(Array.from({ length: 12 }, () => history(instant, SHOP2)));
+    const [during] = await Promise.all([lookups(), payByCard(invoiceId)]);
+    for (const result of during) {
+      expect([
+        JSON.stringify({ status: 'ineligible', reason: 'shop_not_covered' }),
+        JSON.stringify({ status: 'eligible', basis: 'paid_coverage' }),
+      ]).toContain(JSON.stringify(result));
+    }
+    expect(await history(instant, SHOP2)).toEqual({ status: 'eligible', basis: 'paid_coverage' });
+
+    // An upgrade supersedes the periods and adds the new one in one transaction.
+    clock.set(at(clock.now(), 24));
+    const before = at(clock.now(), -1);
+    const upgrade = await createQuote(deps, {
+      actorUserId: OWNER,
+      retailerId: A.id,
+      kind: 'upgrade',
+      plan: 'growth',
+      term: 3,
+    });
+    const committed = await commitQuote(deps, {
+      actorUserId: OWNER,
+      retailerId: A.id,
+      quoteId: upgrade.quoteId,
+    });
+    const [afterUpgrade] = await Promise.all([
+      Promise.all(Array.from({ length: 12 }, () => history(before, SHOP1))),
+      payByCard(committed.invoiceId),
+    ]);
+    for (const result of afterUpgrade) expect(result).toEqual({ status: 'eligible', basis: 'paid_coverage' });
+
+    // A removal taking effect while lookups for a later instant run.
+    await scheduleSlotRemoval(deps, { actorUserId: OWNER, retailerId: A.id, slotId: slot.id, keep: false });
+    const removal = (
+      await db
+        .selectFrom('subscription_slots')
+        .select('removal_effective_at')
+        .where('id', '=', slot.id)
+        .executeTakeFirstOrThrow()
+    ).removal_effective_at as Date;
+    clock.set(at(removal, 1));
+    const [whileRemoving] = await Promise.all([
+      Promise.all(Array.from({ length: 12 }, () => history(at(removal, -1), SHOP2))),
+      runBillingCycle(deps),
+    ]);
+    for (const result of whileRemoving)
+      expect(result).toEqual({ status: 'eligible', basis: 'paid_coverage' });
+    expect(await history(removal, SHOP2)).toMatchObject({ status: 'ineligible' });
   });
 });

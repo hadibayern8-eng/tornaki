@@ -1,5 +1,5 @@
 import { localDateText } from '@tornaki/db';
-import { bankTransferCapture, unavailableWithin } from '@tornaki/domain';
+import { bankTransferCapture } from '@tornaki/domain';
 import {
   audit,
   conflict,
@@ -12,10 +12,9 @@ import {
   type BillingDeps,
   type Trx,
 } from './context.js';
-import { loadAvailability } from './history.js';
 import type { Guard } from './subscriptions.js';
 import { lockInvoice, type InvoiceRow } from './invoices.js';
-import { failAttempt, recordCompensation, settleAttempt } from './settlement.js';
+import { failAttempt, settleAttempt } from './settlement.js';
 
 /**
  * Finance actions under dual control (business flow revision R3, rule 22): one finance actor
@@ -380,8 +379,6 @@ export async function approveBankTransfer(
       now,
     });
     if (!capture.ok) throw captureRefusal(capture.reason);
-    // When benefits were actually available before this settlement (for the compensation below).
-    const available = await loadAvailability(trx, transfer.retailer_id);
 
     const attempt = await trx
       .insertInto('payment_attempts')
@@ -419,33 +416,16 @@ export async function approveBankTransfer(
       captureBasis: capture.basis,
       timeZone: market.time_zone,
     });
+    // The term is counted in the market's calendar from the value date (R11); the settlement also
+    // records the approval delay's compensation suggestion, from the availability before it.
     const settled = await settleAttempt(
       trx,
       deps,
       attempt.id,
-      { capturedAt: capture.capturedAt },
+      { capturedAt: capture.capturedAt, calendarZone: market.time_zone },
       'bank_transfer',
     );
     if (settled !== 'applied') throw conflict('payment_not_eligible', 'This invoice can no longer be paid');
-
-    if (invoice.kind === 'initial' || invoice.kind === 'renewal' || invoice.kind === 'upgrade') {
-      const after = await lockInvoice(trx, invoice.id);
-      const fresh = await lockSubscription(trx, transfer.retailer_id);
-      const row = await trx
-        .selectFrom('payment_attempts')
-        .selectAll()
-        .where('id', '=', attempt.id)
-        .executeTakeFirstOrThrow();
-      if (after?.service_start && after.service_end && fresh) {
-        const unavailable = unavailableWithin({ from: after.service_start, until: now }, available);
-        if (unavailable.length > 0) {
-          await recordCompensation(trx, deps, fresh, after, row, unavailable, {
-            from: after.service_start,
-            until: after.service_end,
-          });
-        }
-      }
-    }
   });
 }
 

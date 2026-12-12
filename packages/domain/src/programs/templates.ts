@@ -59,41 +59,82 @@ export function templateById(id: string): ProgramTemplate | null {
 }
 
 /**
- * What the cashier must enter for a program, for the tile and the phase 04 purchase form. The
- * server validates the same fields (`earnedUnits`).
+ * What the cashier must enter for a program, for the tile and the phase 04 purchase form, in the
+ * selection request's own field names (`PurchaseInputs`, selection.ts). The server validates the
+ * same fields (`programEarningInputs`, `earnedUnits`).
+ *
+ * - `scope: 'transaction'`: the value is a fact of the whole transaction, entered once
+ *   (`transactionSpendMinor`, `currency`).
+ * - `scope: 'program'`: the value belongs to this program only and goes in its `programs[]` entry
+ *   (`itemCount`, `eligibleSpendMinor`); `currency` stays transaction-wide.
+ * - `reuseKey`: programs at the shop with the same non-null key take the same value, so a value
+ *   already entered can be offered again instead of asking twice. Visit cards share the
+ *   transaction total. Stamp cards share only an identical published qualifying-item definition
+ *   (never a similar one); a stamp card without one, and every spend target (whose eligible-spend
+ *   scope is not published as a comparable condition), has no key and is always asked separately.
+ *   The key is a hint for the form: the request still states each program's value explicitly.
  */
 export type EarningInputSpec =
-  | { kind: 'item_quantity'; fields: ['itemCount']; qualifyingItem: string | null }
+  | {
+      kind: 'item_quantity';
+      scope: 'program';
+      fields: ['itemCount'];
+      qualifyingItem: string | null;
+      reuseKey: string | null;
+    }
   | {
       kind: 'transaction_spend';
+      scope: 'transaction';
       fields: ['transactionSpendMinor', 'currency'];
       currency: SpendCurrency;
       minSpendMinor: number;
+      /** Owner decision 16 (R13): spend equal to the minimum qualifies. */
+      minimumInclusive: true;
+      reuseKey: string;
     }
   | {
       kind: 'eligible_spend';
-      fields: ['spendMinor', 'currency'];
+      scope: 'program';
+      fields: ['eligibleSpendMinor', 'currency'];
       currency: SpendCurrency;
       unitMinor: number;
+      reuseKey: null;
     };
+
+/** The published qualifying-item definition, compared exactly (Unicode-normalized, spacing only). */
+function itemKey(item: string | undefined): string | null {
+  const text = item?.normalize('NFC').trim().replace(/\s+/g, ' ');
+  return text ? `item:${text}` : null;
+}
 
 export function earningInputFor(rule: EarningRule): EarningInputSpec {
   switch (rule.mechanic) {
     case 'stamps':
-      return { kind: 'item_quantity', fields: ['itemCount'], qualifyingItem: rule.qualifyingItem ?? null };
+      return {
+        kind: 'item_quantity',
+        scope: 'program',
+        fields: ['itemCount'],
+        qualifyingItem: rule.qualifyingItem ?? null,
+        reuseKey: itemKey(rule.qualifyingItem),
+      };
     case 'visits':
       return {
         kind: 'transaction_spend',
+        scope: 'transaction',
         fields: ['transactionSpendMinor', 'currency'],
         currency: rule.currency,
         minSpendMinor: rule.minSpendMinor,
+        minimumInclusive: true,
+        reuseKey: `transaction_spend:${rule.currency}`,
       };
     case 'points':
       return {
         kind: 'eligible_spend',
-        fields: ['spendMinor', 'currency'],
+        scope: 'program',
+        fields: ['eligibleSpendMinor', 'currency'],
         currency: rule.currency,
         unitMinor: rule.unitMinor,
+        reuseKey: null,
       };
   }
 }

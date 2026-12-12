@@ -1,19 +1,19 @@
 import { sql, type Selectable } from 'kysely';
 import type { PaymentAttemptsTable } from '@tornaki/db';
 import {
-  UNCERTAIN_PAYMENT_POLICY,
-  addMonths,
+  addTermMonths,
   compensationForIntervals,
   intervalsOverlap,
   nextLookupAt,
   renewalTermStart,
   retryDecisionsAfterFailure,
-  unavailableAfterRenewal,
+  unavailableWithin,
   type Interval,
 } from '@tornaki/domain';
 import { ensureInvoiceFunding } from './funding.js';
 import {
   audit,
+  boundaryCalendar,
   bumpVersion,
   enqueue,
   lockSubscription,
@@ -24,13 +24,20 @@ import {
   type SubscriptionRow,
   type Trx,
 } from './context.js';
+import { loadAvailability } from './history.js';
 import { lockInvoice, voidInvoice, type InvoiceRow } from './invoices.js';
 
 export type AttemptRow = Selectable<PaymentAttemptsTable>;
 export type SettleResult = 'applied' | 'already_applied' | 'duplicate' | 'unapplied';
 
 export interface CapturedPayment {
+  /** The verified successful-payment instant: the provider's capture, or a bank value date (R11). */
   capturedAt: Date;
+  /**
+   * The payment's own calendar for a term that starts at it: the market zone for a date-only
+   * bank value date (R11); omitted (UTC) for a timestamped card capture.
+   */
+  calendarZone?: string | null;
   methodToken?: string;
   methodLabel?: string;
 }
@@ -91,6 +98,12 @@ export async function settleAttempt(
     return invoice.paid_by_attempt_id === attempt.id ? 'already_applied' : 'duplicate';
   }
 
+  // When benefits were actually available before this settlement changes anything (historical
+  // entitlement's own evidence), for the compensation decided after the effect (revision R6).
+  const available = ['initial', 'renewal', 'upgrade'].includes(invoice.kind)
+    ? await loadAvailability(trx, sub.retailer_id)
+    : [];
+
   // resolved_at keeps the first definitive resolution (an attempt reported failed and later found
   // captured): it bounds the confirmation grace in historical entitlement (migration 0007 guard).
   await trx
@@ -122,13 +135,21 @@ export async function settleAttempt(
     return stale ? 'unapplied' : 'duplicate';
   }
 
-  await applyEffect(trx, deps, sub, invoice, attempt, payment.capturedAt);
+  const effect = await applyEffect(trx, deps, sub, invoice, attempt, payment);
 
   await trx
     .updateTable('invoices')
     .set({ status: 'paid', paid_at: now, paid_by_attempt_id: attempt.id })
     .where('id', '=', invoice.id)
     .execute();
+  if (effect.compensable && effect.service) {
+    // Paid service time before this settlement restored benefits, during which they were not
+    // actually available (grace excluded, exactly as historical entitlement judges it).
+    const unavailable = unavailableWithin({ from: effect.service.from, until: now }, available);
+    if (unavailable.length > 0) {
+      await recordCompensation(trx, deps, sub, invoice, attempt, unavailable, effect.service);
+    }
+  }
   // Revision R7: record how each charge line was funded, traced to its root sources.
   await ensureInvoiceFunding(trx, invoice.id, now);
 
@@ -225,6 +246,7 @@ async function addCoveredPeriod(
   start: Date,
   end: Date,
   source: 'initial' | 'renewal' | 'extension' | 'upgrade',
+  calendarZone: string | null,
 ): Promise<void> {
   await trx
     .insertInto('covered_periods')
@@ -237,8 +259,20 @@ async function addCoveredPeriod(
       ends_at: end,
       source,
       invoice_id: invoice.id,
+      calendar_zone: calendarZone,
     })
     .execute();
+}
+
+interface Effect {
+  /** The paid service period this settlement started (initial, renewal, extension, upgrade). */
+  service?: Interval;
+  /**
+   * Whether paid service time before this settlement may be compensated (revision R6): an
+   * on-time renewal (R12), or a bank transfer's approval delay (R11). Never a genuinely late
+   * card payment's unpaid gap.
+   */
+  compensable: boolean;
 }
 
 async function applyEffect(
@@ -247,37 +281,52 @@ async function applyEffect(
   sub: SubscriptionRow,
   invoice: InvoiceRow,
   attempt: AttemptRow,
-  capturedAt: Date,
-): Promise<void> {
+  payment: CapturedPayment,
+): Promise<Effect> {
   const now = deps.clock.now();
   const term = invoice.term_months ?? sub.term_months;
+  const capturedAt = payment.capturedAt;
+  const paymentCalendar = payment.calendarZone ?? null;
+  const bank = attempt.channel === 'bank_transfer';
   switch (invoice.kind) {
     case 'initial': {
       // Revision R5: the first term starts on the verified successful payment date (the
       // provider's capture time, even when its confirmation arrives later), never on approval.
       const start = capturedAt;
-      const end = addMonths(start, term);
+      const end = addTermMonths(start, term, paymentCalendar);
       await shiftLines(trx, invoice.id, start, end);
       await trx
         .updateTable('subscriptions')
         .set({ status: 'active', term_started_at: start, paid_through: end, updated_at: now })
         .where('id', '=', sub.id)
         .execute();
+      // Financial start at the payment; benefits live from this settlement.
       await trx
         .updateTable('subscription_slots')
-        .set({ status: 'active', subscribed_at: start })
+        .set({ status: 'active', subscribed_at: start, activated_at: now })
         .where('subscription_id', '=', sub.id)
         .where('kind', '=', 'included')
         .where('status', '=', 'pending_payment')
         .execute();
-      await addCoveredPeriod(trx, sub, invoice, invoice.plan_id, term, start, end, 'initial');
-      return;
+      await addCoveredPeriod(
+        trx,
+        sub,
+        invoice,
+        invoice.plan_id,
+        term,
+        start,
+        end,
+        'initial',
+        paymentCalendar,
+      );
+      return { service: { from: start, until: end }, compensable: bank };
     }
     case 'addon': {
-      // Billing for an additional shop starts on the day the retailer subscribes to it.
+      // Billing for an additional shop starts on the day the retailer subscribes to it (its
+      // payment); its benefits go live with this settlement, which may be later.
       await trx
         .updateTable('subscription_slots')
-        .set({ status: 'active', subscribed_at: capturedAt })
+        .set({ status: 'active', subscribed_at: capturedAt, activated_at: now })
         .where('status', '=', 'pending_payment')
         .where('id', 'in', (eb) =>
           eb
@@ -287,25 +336,28 @@ async function applyEffect(
             .where('kind', '=', 'addon'),
         )
         .execute();
-      return;
+      return { compensable: false };
     }
     case 'extension': {
+      // Appended to the confirmed paid-through boundary, in that boundary's own calendar,
+      // whichever channel pays (a card extension of a bank-dated term stays on local midnight).
       if (!sub.paid_through) throw new Error('Extension without a paid term');
       const start = sub.paid_through;
-      const end = addMonths(start, term);
+      const calendar = await boundaryCalendar(trx, sub.id, start);
+      const end = addTermMonths(start, term, calendar);
       await shiftLines(trx, invoice.id, start, end);
       await trx
         .updateTable('subscriptions')
         .set({ paid_through: end, updated_at: now })
         .where('id', '=', sub.id)
         .execute();
-      await addCoveredPeriod(trx, sub, invoice, invoice.plan_id, term, start, end, 'extension');
-      return;
+      await addCoveredPeriod(trx, sub, invoice, invoice.plan_id, term, start, end, 'extension', calendar);
+      return { service: { from: start, until: end }, compensable: false };
     }
     case 'upgrade': {
       // The higher plan starts once the net amount due is settled; all shops share the new date.
       const start = capturedAt;
-      const end = addMonths(start, term);
+      const end = addTermMonths(start, term, paymentCalendar);
       await shiftLines(trx, invoice.id, start, end);
       await trx
         .updateTable('covered_periods')
@@ -313,7 +365,17 @@ async function applyEffect(
         .where('subscription_id', '=', sub.id)
         .where('superseded_at', 'is', null)
         .execute();
-      await addCoveredPeriod(trx, sub, invoice, invoice.plan_id, term, start, end, 'upgrade');
+      await addCoveredPeriod(
+        trx,
+        sub,
+        invoice,
+        invoice.plan_id,
+        term,
+        start,
+        end,
+        'upgrade',
+        paymentCalendar,
+      );
       await trx
         .updateTable('subscriptions')
         .set({
@@ -370,23 +432,17 @@ async function applyEffect(
           await voidInvoice(trx, now, row.id, 'superseded_by_upgrade');
         }
       }
-      return;
+      return { service: { from: start, until: end }, compensable: bank };
     }
     case 'renewal': {
       if (!invoice.renewal_for) throw new Error('Renewal invoice without renewal date');
-      // Paid on time (by the renewal date, or the original attempt captured within its
-      // confirmation window counted from when the platform made it): the term keeps the original
-      // renewal date. A genuinely late payment starts a new term at its capture (business flow;
-      // revision R3, rules 9 to 11). A late worker or a late confirmation never moves the date.
+      // Revision R12 (owner decision 15): captured at or before the original renewal deadline R,
+      // the term keeps R, however late the confirmation; captured after R, it is a genuinely late
+      // payment and a full term starts at the capture. A late confirmation never moves the date.
       const renewalFor = invoice.renewal_for;
-      const { onTime, start } = renewalTermStart({
-        purpose: attempt.purpose,
-        renewalFor,
-        capturedAt,
-        attemptCreatedAt: attempt.created_at,
-        graceMs: UNCERTAIN_PAYMENT_POLICY.graceMs,
-      });
-      const end = addMonths(start, term);
+      const { onTime, start } = renewalTermStart({ renewalFor, capturedAt });
+      const calendar = onTime ? await boundaryCalendar(trx, sub.id, renewalFor) : paymentCalendar;
+      const end = addTermMonths(start, term, calendar);
       await shiftLines(trx, invoice.id, start, end);
       await trx
         .updateTable('subscriptions')
@@ -400,33 +456,24 @@ async function applyEffect(
         })
         .where('id', '=', sub.id)
         .execute();
-      await addCoveredPeriod(trx, sub, invoice, invoice.plan_id, term, start, end, 'renewal');
-      // Revision R6: the original renewal was paid on time, so any time without benefits since
-      // the renewal date is compensable, whatever the stored status said. That includes a lapse
-      // while a late worker had not made the attempt, and the time after the grace ended.
-      if (attempt.purpose === 'renewal' && onTime) {
-        const unavailable = unavailableAfterRenewal({
-          renewalFor,
-          attemptCreatedAt: attempt.created_at,
-          graceApplies: attempt.grace_applies,
-          graceMs: UNCERTAIN_PAYMENT_POLICY.graceMs,
-          restoredAt: now,
-        });
-        if (unavailable.length > 0) await recordCompensation(trx, deps, sub, invoice, attempt, unavailable);
-      }
-      return;
+      await addCoveredPeriod(trx, sub, invoice, invoice.plan_id, term, start, end, 'renewal', calendar);
+      // Revision R6: paid on time, so time since R without benefits is compensable; a bank
+      // transfer's approval delay too (R11). A genuinely late card payment's gap is not.
+      return { service: { from: start, until: end }, compensable: onTime || bank };
     }
   }
 }
 
 /**
- * Benefits were unavailable although the original renewal payment had succeeded on time
- * (revision R6). The credit is the net eligible charge × the unavailable time inside the paid
- * service period ÷ that period, exact time, rounded once half up; several intervals are added
- * before rounding. Nothing is recorded when the result rounds to zero (a worker that ran seconds
- * after the renewal date). The system records a suggestion with every input; a finance operator
- * proposes it and a different approver grants it before any credit exists. The same period is
- * never compensated twice, and the shared renewal date is not moved.
+ * Benefits were unavailable although the service had been paid (revision R6): an on-time renewal
+ * confirmed late, or a bank transfer approved after its value date (R11). The unavailable
+ * intervals come from historical availability evaluated before the settlement (the same evidence
+ * historical entitlement uses). The credit is the net eligible charge × the unavailable time inside
+ * the paid service period ÷ that period, exact time, rounded once half up; several intervals are
+ * added before rounding. Nothing is recorded when the result rounds to zero. The system records a
+ * suggestion with every input and each counted interval; a finance operator proposes it and a
+ * different approver grants it before any credit exists. No counted interval is ever compensated
+ * twice, and the shared renewal date is not moved.
  */
 export async function recordCompensation(
   trx: Trx,
@@ -435,26 +482,33 @@ export async function recordCompensation(
   invoice: InvoiceRow,
   attempt: AttemptRow,
   unavailable: Interval[],
-  /** The paid service period; by default the renewal's, from its renewal date. */
-  service?: Interval,
+  /** The paid service period whose net charge and duration the formula uses (the invoice's). */
+  service: Interval,
 ): Promise<void> {
   const now = deps.clock.now();
-  const serviceStart = service?.from ?? invoice.renewal_for ?? (unavailable[0] as Interval).from;
-  const serviceEnd = service?.until ?? addMonths(serviceStart, invoice.term_months ?? sub.term_months);
+  const serviceStart = service.from;
+  const serviceEnd = service.until;
   const net = Math.max(invoice.subtotal_minor - invoice.unused_credit_minor, 0);
   const result = compensationForIntervals({ netChargeMinor: net, serviceStart, serviceEnd, unavailable });
   if (result.overlapMs <= 0 || result.amountMinor <= 0) return;
   const earlier = await trx
     .selectFrom('entitlement_compensations')
-    .select(['id', 'unavailable_from', 'unavailable_until'])
+    .select(['id', 'unavailable_from', 'unavailable_until', 'unavailable_intervals'])
     .where('subscription_id', '=', sub.id)
     .where('status', '<>', 'declined')
     .execute();
+  // Compare counted intervals, not spans: a grace between two intervals was never compensated.
+  // Suggestions written before 0008 kept only their span, which is used for them.
+  const counted = (row: (typeof earlier)[number]): Interval[] =>
+    Array.isArray(row.unavailable_intervals)
+      ? (row.unavailable_intervals as { from: string; until: string }[]).map((interval) => ({
+          from: new Date(interval.from),
+          until: new Date(interval.until),
+        }))
+      : [{ from: row.unavailable_from, until: row.unavailable_until }];
   if (
     earlier.some((row) =>
-      result.intervals.some((interval) =>
-        intervalsOverlap({ from: row.unavailable_from, until: row.unavailable_until }, interval),
-      ),
+      counted(row).some((past) => result.intervals.some((interval) => intervalsOverlap(past, interval))),
     )
   ) {
     await audit(trx, now, 'billing.compensation_overlap_refused', sub.retailer_id, null, {
@@ -471,6 +525,12 @@ export async function recordCompensation(
       invoice_id: invoice.id,
       unavailable_from: result.from,
       unavailable_until: result.until,
+      unavailable_intervals: JSON.stringify(
+        result.intervals.map((interval) => ({
+          from: interval.from.toISOString(),
+          until: interval.until.toISOString(),
+        })),
+      ),
       suggested_amount_minor: result.amountMinor,
       net_charge_minor: net,
       service_start: serviceStart,
