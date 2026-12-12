@@ -360,8 +360,25 @@ const localTime = z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/);
 const spendCurrency = z.enum(['USD', 'LBP']);
 const intIn = (min: number, max: number) => z.number().int().min(min).max(max);
 
+/**
+ * The three Basic templates (business flow: Program template catalog): item stamp card
+ * (`stamps`), visit card (`visits`) and spend target (`points`). Amounts in minor units.
+ */
 export const programEarning = z.discriminatedUnion('mechanic', [
-  z.object({ mechanic: z.literal('stamps'), threshold: intIn(1, 1_000_000), stampsPerItem: intIn(1, 10) }),
+  z.object({
+    mechanic: z.literal('stamps'),
+    threshold: intIn(1, 1_000_000),
+    stampsPerItem: intIn(1, 10),
+    /** What counts as a qualifying item, for example "Coffee cup". */
+    qualifyingItem: text(60),
+  }),
+  z.object({
+    mechanic: z.literal('visits'),
+    threshold: intIn(1, 1_000_000),
+    currency: spendCurrency,
+    /** The published minimum spend of one qualifying transaction (inclusive). */
+    minSpendMinor: intIn(1, 1_000_000_000_000),
+  }),
   z.object({
     mechanic: z.literal('points'),
     threshold: intIn(1, 1_000_000),
@@ -425,9 +442,15 @@ export const programExtensionRequest = z.object({ endDate: localDate });
 /** POST /v1/retailers/{id}/contact-email/verify. */
 export const contactEmailCodeRequest = z.object({ code: z.string().min(1).max(20) });
 
-/** POST /v1/shops/{shopId}/program-selection: which programs a purchase could credit (preview). */
+/**
+ * POST /v1/shops/{shopId}/program-selection: which programs a purchase could credit (preview).
+ * Each template reads its own input: `itemCount` (qualifying items, item stamp card),
+ * `transactionSpendMinor` (the whole transaction, visit card) and `spendMinor` (the eligible
+ * spend, spend target), all in `currency` minor units.
+ */
 export const programSelectionRequest = z.object({
   itemCount: intIn(0, 1_000).optional(),
+  transactionSpendMinor: intIn(0, 1_000_000_000_000).optional(),
   spendMinor: intIn(0, 1_000_000_000_000).optional(),
   currency: spendCurrency.optional(),
 });

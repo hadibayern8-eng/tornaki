@@ -12,3 +12,5 @@ export * from './billing/compensation.js';
 export * from './billing/effective.js';
 export * from './billing/funding.js';
 export * from './programs/index.js';
+export * from './billing/history.js';
+export * from './billing/bank.js';

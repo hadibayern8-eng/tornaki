@@ -163,6 +163,49 @@ export const programsEn = {
   'error.mechanic_not_in_plan': 'Your plan does not include this loyalty mechanic.',
   'error.email_unavailable': 'Email codes cannot be sent right now. Try again later.',
   'error.contact_email_missing': 'Add a contact email first.',
+  // Template catalog and builder steps (phase 03 review corrections)
+  'prog.mechanic.visits': 'Visits for qualifying transactions',
+  'prog.template.title': 'Choose a template',
+  'prog.template.intro':
+    'Every plan includes these three Basic templates. Pick one, then set its conditions.',
+  'prog.template.item_stamp_card': 'Item Stamp Card',
+  'prog.template.item_stamp_card.summary': 'Reward qualifying item purchases.',
+  'prog.template.item_stamp_card.example':
+    'Buy ten coffees, get one free. Three cups on one receipt earn three stamps.',
+  'prog.template.visit_card': 'Visit Card',
+  'prog.template.visit_card.summary': 'Reward qualifying transactions.',
+  'prog.template.visit_card.example':
+    'Five purchases of at least $5 unlock a gift. Each qualifying receipt is one visit, however many items it has.',
+  'prog.template.spend_target': 'Spend Target',
+  'prog.template.spend_target.summary': 'Reward eligible spending.',
+  'prog.template.spend_target.example': 'One point per eligible dollar; 100 points unlock the reward.',
+  'prog.template.selected': 'Template: {template}',
+  'prog.template.change': 'Change template',
+  'prog.step.conditions': '1. Earning conditions',
+  'prog.step.reward': '2. Reward and participating shops',
+  'prog.step.schedule': '3. Dates and closing time',
+  'prog.step.preview':
+    'Check the preview, then save the draft. The owner publishes it from the program page.',
+  'prog.field.qualifyingItem': 'Qualifying item, as customers see it',
+  'prog.field.threshold.visits': 'Visits needed for the reward',
+  'prog.field.minSpend': 'Minimum spend in one transaction (in {currency})',
+  'prog.field.minSpendHint': 'A transaction of exactly this amount counts as a visit.',
+  'prog.preview.earn.stampsItem':
+    'Earn {perItem} stamp(s) for each {item}. Collect {threshold} stamps to get the reward.',
+  'prog.preview.earn.visits':
+    'Each purchase of at least {min} in one transaction counts as one visit, however many items it includes. Complete {threshold} visits to get the reward.',
+  'prog.preview.fullUnits':
+    'Only full {unit} amounts earn points. Points belong to this program and cannot be spent elsewhere.',
+  'prog.extend.outcome.shop_not_covered':
+    'A participating shop is no longer covered by your plan, so this program cannot be extended.',
+  'prog.extend.outcome.subscription_frozen': 'Plan benefits are paused. Renew to extend programs.',
+  'prog.extend.outcome.subscription_inactive': 'Your plan is not active.',
+  'tiles.earn.visits': '1 visit per purchase of {min} or more · reward at {threshold}',
+  'tiles.earn.stampsItem': '{perItem} stamp(s) per {item} · reward at {threshold}',
+  'tiles.input.item_quantity': 'Enter: number of {item}',
+  'tiles.input.transaction_spend': 'Enter: purchase total ({currency})',
+  'tiles.input.eligible_spend': 'Enter: eligible spend ({currency})',
+  'tiles.input.anyItem': 'qualifying items',
 } as const;
 
 export type ProgramsKey = keyof typeof programsEn;
@@ -319,4 +362,43 @@ export const programsAr: Record<ProgramsKey, string> = {
   'error.mechanic_not_in_plan': 'لا تشمل خطتك طريقة الكسب هذه.',
   'error.email_unavailable': 'لا يمكن إرسال رموز البريد الإلكتروني الآن. حاول لاحقًا.',
   'error.contact_email_missing': 'أضف بريدًا إلكترونيًا للتواصل أولًا.',
+  'prog.mechanic.visits': 'زيارات لعمليات الشراء المؤهَّلة',
+  'prog.template.title': 'اختر قالبًا',
+  'prog.template.intro': 'تتضمّن كل الباقات هذه القوالب الأساسية الثلاثة. اختر قالبًا ثم حدّد شروطه.',
+  'prog.template.item_stamp_card': 'بطاقة أختام المنتجات',
+  'prog.template.item_stamp_card.summary': 'كافئ شراء المنتجات المؤهَّلة.',
+  'prog.template.item_stamp_card.example':
+    'اشترِ عشرة أكواب قهوة واحصل على واحد مجانًا. ثلاثة أكواب في إيصال واحد تمنح ثلاثة أختام.',
+  'prog.template.visit_card': 'بطاقة الزيارات',
+  'prog.template.visit_card.summary': 'كافئ عمليات الشراء المؤهَّلة.',
+  'prog.template.visit_card.example':
+    'خمس عمليات شراء بقيمة 5 دولارات على الأقل تفتح هدية. كل إيصال مؤهَّل زيارة واحدة مهما كان عدد منتجاته.',
+  'prog.template.spend_target': 'هدف الإنفاق',
+  'prog.template.spend_target.summary': 'كافئ الإنفاق المؤهَّل.',
+  'prog.template.spend_target.example': 'نقطة واحدة لكل دولار مؤهَّل؛ 100 نقطة تفتح المكافأة.',
+  'prog.template.selected': 'القالب: {template}',
+  'prog.template.change': 'تغيير القالب',
+  'prog.step.conditions': '1. شروط الكسب',
+  'prog.step.reward': '2. المكافأة والمتاجر المشاركة',
+  'prog.step.schedule': '3. التواريخ ووقت الإغلاق',
+  'prog.step.preview': 'راجع المعاينة ثم احفظ المسودة. ينشرها المالك من صفحة البرنامج.',
+  'prog.field.qualifyingItem': 'المنتج المؤهَّل كما يراه العملاء',
+  'prog.field.threshold.visits': 'عدد الزيارات اللازمة للمكافأة',
+  'prog.field.minSpend': 'الحد الأدنى للإنفاق في عملية واحدة (بـ{currency})',
+  'prog.field.minSpendHint': 'العملية التي تساوي هذا المبلغ تمامًا تُحتسب زيارة.',
+  'prog.preview.earn.stampsItem':
+    'اكسب {perItem} ختم/أختام عن كل {item}. اجمع {threshold} ختمًا للحصول على المكافأة.',
+  'prog.preview.earn.visits':
+    'كل عملية شراء بقيمة {min} على الأقل في عملية واحدة تُحتسب زيارة واحدة، مهما كان عدد المنتجات. أكمل {threshold} زيارات للحصول على المكافأة.',
+  'prog.preview.fullUnits':
+    'لا تُحتسب إلا المبالغ الكاملة من {unit}. النقاط خاصة بهذا البرنامج ولا تُصرف في مكان آخر.',
+  'prog.extend.outcome.shop_not_covered': 'متجر مشارك لم يعد مشمولًا بباقتك، لذلك لا يمكن تمديد هذا البرنامج.',
+  'prog.extend.outcome.subscription_frozen': 'مزايا الباقة متوقفة مؤقتًا. جدّد لتتمكّن من تمديد البرامج.',
+  'prog.extend.outcome.subscription_inactive': 'باقتك غير نشطة.',
+  'tiles.earn.visits': 'زيارة واحدة لكل عملية شراء بقيمة {min} أو أكثر · المكافأة عند {threshold}',
+  'tiles.earn.stampsItem': '{perItem} ختم/أختام لكل {item} · المكافأة عند {threshold}',
+  'tiles.input.item_quantity': 'أدخِل: عدد {item}',
+  'tiles.input.transaction_spend': 'أدخِل: إجمالي عملية الشراء ({currency})',
+  'tiles.input.eligible_spend': 'أدخِل: الإنفاق المؤهَّل ({currency})',
+  'tiles.input.anyItem': 'المنتجات المؤهَّلة',
 };

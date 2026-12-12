@@ -229,6 +229,33 @@ test('owner: verify contact email, build with the terms preview, publish, extend
   await expect(contact.getByText('Not verified', { exact: true })).toHaveCount(0);
 
   await page.getByRole('button', { name: 'New program' }).click();
+  // Step 1: choose one of the three Basic templates; advanced templates are not offered.
+  const picker = page.getByRole('group', { name: 'Choose a template' });
+  await expect(picker.getByRole('radio')).toHaveCount(3);
+  await expect(picker.getByText('Reward qualifying transactions.')).toBeVisible();
+  await expect(picker.getByText(/Five purchases of at least \$5 unlock a gift\./)).toBeVisible();
+  await capture(page, 'en-desktop-templates');
+  await picker.getByRole('radio', { name: /^Visit Card/ }).click();
+  // A visit card asks only for its own conditions: currency, the inclusive minimum and the visits.
+  await expect(page.getByLabel('Minimum spend in one transaction (in USD)')).toHaveValue('5');
+  await expect(page.getByText('A transaction of exactly this amount counts as a visit.')).toBeVisible();
+  await expect(page.getByLabel('Stamps per qualifying item')).toHaveCount(0);
+  await expect(
+    page
+      .getByRole('region', { name: 'Customer terms preview' })
+      .getByText(
+        'Each purchase of at least $5 in one transaction counts as one visit, however many items it includes. Complete 5 visits to get the reward.',
+      ),
+  ).toBeVisible();
+  await capture(page, 'en-desktop-visit-card');
+  await page.getByRole('button', { name: 'Change template' }).click();
+  await page
+    .getByRole('group', { name: 'Choose a template' })
+    .getByRole('radio', { name: /^Item Stamp Card/ })
+    .click();
+  await expect(page.getByText('Template: Item Stamp Card')).toBeVisible();
+  await expect(page.getByLabel(/Minimum spend/)).toHaveCount(0);
+  await page.getByLabel('Qualifying item, as customers see it').fill('coffee cup');
   await page.getByLabel('Program name').fill('Cedar coffee card');
   await page.getByLabel('Description for customers').fill('Ten coffees, the next one on us.');
   await page.getByLabel('Reward as customers see it').fill('Free coffee');
@@ -240,7 +267,7 @@ test('owner: verify contact email, build with the terms preview, publish, extend
   ).toBeVisible();
   const preview = page.getByRole('region', { name: 'Customer terms preview' });
   await expect(
-    preview.getByText('Earn 1 stamp(s) for each qualifying item. Collect 10 stamps to get the reward.'),
+    preview.getByText('Earn 1 stamp(s) for each coffee cup. Collect 10 stamps to get the reward.'),
   ).toBeVisible();
   // Dates, time and zone are wrapped in Unicode isolates so they never reorder in Arabic.
   const iso = (value: string) => `⁦${value}⁩`;
@@ -287,6 +314,11 @@ test('manager (Arabic, RTL): prepares a draft for their shop and cannot publish'
   // Managers do not see the owner's contact card.
   await expect(page.getByRole('region', { name: 'بيانات التواصل' })).toHaveCount(0);
   await page.getByRole('button', { name: 'برنامج جديد' }).click();
+  const picker = page.getByRole('group', { name: 'اختر قالبًا' });
+  await expect(picker.getByRole('radio')).toHaveCount(3);
+  await capture(page, 'ar-mobile-templates');
+  await picker.getByRole('radio', { name: /^بطاقة الزيارات/ }).click();
+  await expect(page.getByText('القالب: بطاقة الزيارات')).toBeVisible();
   // Only the manager's own shop is offered.
   await expect(page.getByLabel('Cedar Cup · Shop 1')).toBeVisible();
   await expect(page.getByLabel('Cedar Cup · Shop 2')).toHaveCount(0);
@@ -296,6 +328,7 @@ test('manager (Arabic, RTL): prepares a draft for their shop and cannot publish'
   await page.getByLabel('تاريخ الانتهاء', { exact: true }).fill(plusDays(today, 10));
   const preview = page.getByRole('region', { name: 'معاينة الشروط كما يراها العملاء' });
   await expect(preview.getByText('مكافأة واحدة لكل عميل في هذا البرنامج.')).toBeVisible();
+  await expect(preview).toContainText('تُحتسب زيارة واحدة');
   await capture(page, 'ar-mobile-builder');
   await page.getByRole('button', { name: 'حفظ المسودة' }).click();
   await expect(page.getByText('مسودة', { exact: true })).toBeVisible();

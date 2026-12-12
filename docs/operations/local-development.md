@@ -1,4 +1,4 @@
-﻿# Local development
+# Local development
 
 This is the authoritative list of local commands, environment variables and fakes. It covers implementation phase 00 (local foundation and CI) and phase 01 (identity, tenants and permissions). Toolchain choices are in [0002](../decisions/0002-workspace-and-toolchain.md), database access in [0003](../decisions/0003-database-access-and-migrations.md) and test tooling in [0004](../decisions/0004-testing-and-quality-tooling.md).
 
@@ -198,15 +198,16 @@ Start from a verified paid retailer, as in the phase 02 demonstration above. In 
 
 1. Open **Loyalty programs** at `http://localhost:3001/en/dashboard/programs/`. Under **Contact details**, choose **Send a code**; the MFA prompt accepts `000000`. Read the code from the newest JSON file in the `mailbox` volume: `docker compose exec worker sh -c 'cat /home/node/mailbox/$(ls -t /home/node/mailbox | head -1)'`. Then enter it.
 2. The owner's mobile number must be verified on their account: phase 01's `POST /v1/me/phone/challenges` and `…/{id}/verify`, with the code from the `codes` volume. Without it, publication answers `contact_verification_required`.
-3. Choose **New program**:
-   - Name it, pick the brand and its shops, and set the earning rule, reward, sharing and return policy.
+3. Choose **New program**, then one of the three template cards: **Item Stamp Card**, **Visit Card** or **Spend Target**. The form shows only that template's conditions (the qualifying item; the minimum spend of one transaction, where exactly the minimum counts; or the spend per earning unit). **Change template** goes back.
+   - Name it, pick the brand and its shops, and set the reward, sharing and return policy.
    - Set dates within the latest allowed end date shown under the form.
    - The customer terms preview updates as you type. Choose **Save draft**, then **Publish**.
 4. On the published program, enter a later end date, choose **Review the new deadline** to compare the old and new deadlines, then **Confirm extension**. A date before the current end, or beyond the paid term, is refused.
 5. As a manager (invite one from **Staff**), the builder offers only that manager's shops, and there is no **Publish** button.
-6. Cashier tiles: run the Expo app (`pnpm --filter @tornaki/mobile start`) and sign in as a cashier of a shop in the program. The tiles list only live programs at the chosen shop. Purchase QR codes arrive in phase 04.
+6. Cashier tiles: run the Expo app (`pnpm --filter @tornaki/mobile start`) and sign in as a cashier of a shop in the program. The tiles list only live programs at the chosen shop, each with what the cashier will enter (items, the purchase total, or the eligible spend). Purchase QR codes arrive in phase 04.
+7. Bank transfer (decision 14): in the platform console, a finance operator proposes a transfer against a quarterly or annual invoice reference with the bank's value date, and a different finance approver approves it. The term starts at the value date's midnight in Beirut; benefits start at the approval.
 
-There is no route that grants loyalty credit. The ledger is exercised through `apps/api/test/programs.int.test.ts`, with synthetic sources only.
+There is no route that grants loyalty credit. The ledger is exercised through `apps/api/test/programs.int.test.ts`, `ledger-integrity.int.test.ts` and `templates.int.test.ts`, with synthetic sources only.
 
 An existing local database upgrades to `0006_programs_ledger` with `pnpm db:migrate` (or on the next `pnpm local:up`); the API refuses readiness until it has.
 

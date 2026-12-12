@@ -75,3 +75,61 @@ describe('tile view', () => {
     });
   });
 });
+
+describe('tiles for the three Basic templates', () => {
+  it('reads a visit card with its inclusive minimum and asks for the purchase total', () => {
+    const view = tileView(
+      tile({
+        template: 'visit_card',
+        earning: { mechanic: 'visits', threshold: 5, currency: 'USD', minSpendMinor: 500 },
+        input: {
+          kind: 'transaction_spend',
+          fields: ['transactionSpendMinor', 'currency'],
+          currency: 'USD',
+          minSpendMinor: 500,
+        },
+      }),
+      'en',
+    );
+    expect(view.earning).toBe('1 visit per purchase of $5 or more · reward at 5');
+    expect(view.input).toBe('Enter: purchase total (USD)');
+    const arabic = tileView(
+      tile({
+        earning: { mechanic: 'visits', threshold: 5, currency: 'USD', minSpendMinor: 500 },
+        input: { kind: 'transaction_spend', fields: [], currency: 'USD', minSpendMinor: 500 },
+      }),
+      'ar',
+    );
+    expect(arabic.earning).toContain('زيارة واحدة');
+    expect(arabic.input).toBe('أدخِل: إجمالي عملية الشراء (USD)');
+  });
+
+  it('names the qualifying item of an item stamp card and the eligible spend of a spend target', () => {
+    const stamps = tileView(
+      tile({
+        earning: { mechanic: 'stamps', threshold: 10, stampsPerItem: 1, qualifyingItem: 'coffee cup' },
+        input: { kind: 'item_quantity', fields: ['itemCount'], qualifyingItem: 'coffee cup' },
+      }),
+      'en',
+    );
+    expect(stamps).toMatchObject({
+      earning: '1 stamp(s) per coffee cup · reward at 10',
+      input: 'Enter: number of coffee cup',
+    });
+    const spend = tileView(
+      tile({
+        earning: { mechanic: 'points', threshold: 100, currency: 'USD', unitMinor: 100, pointsPerUnit: 1 },
+        input: {
+          kind: 'eligible_spend',
+          fields: ['spendMinor', 'currency'],
+          currency: 'USD',
+          unitMinor: 100,
+        },
+      }),
+      'en',
+    );
+    expect(spend.input).toBe('Enter: eligible spend (USD)');
+    // A tile from an older server, without input metadata, still renders.
+    expect(tileView(tile(), 'en').input).toBeNull();
+  });
+});

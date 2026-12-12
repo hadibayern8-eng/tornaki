@@ -388,13 +388,39 @@ export class RetailService {
   ): Promise<void> {
     await this.db.transaction().execute(async (trx) => {
       const retailer = await this.ownerGuard(trx, principal, retailerId, 'retailer.manage');
+      // Contact-email lock order: the retailer row, then its challenges (CONTACT_EMAIL_LOCK_ORDER).
+      const current = await trx
+        .selectFrom('retailers')
+        .select('billing_email')
+        .where('id', '=', retailer.id)
+        .forUpdate()
+        .executeTakeFirstOrThrow();
       const changes: Record<string, unknown> = {};
+      const emailChanged =
+        input.billingEmail !== undefined &&
+        input.billingEmail.toLowerCase() !== (current.billing_email ?? '').toLowerCase();
       if (input.billingEmail !== undefined) changes.billing_email = input.billingEmail;
+      if (emailChanged) {
+        // A new contact email must be verified again before any program goes live, even if it was
+        // verified once before (business flow: the platform verifies the contact email).
+        changes.contact_email_verified_at = null;
+        changes.contact_email_verified_address = null;
+      }
       if (input.whatsappBillingOptIn !== undefined)
         changes.whatsapp_billing_opt_in = input.whatsappBillingOptIn;
       if (input.taxRegistered !== undefined) changes.tax_registered = input.taxRegistered;
       if (Object.keys(changes).length === 0) return;
       await trx.updateTable('retailers').set(changes).where('id', '=', retailer.id).execute();
+      if (emailChanged) {
+        // A code sent to the old address can no longer verify anything.
+        await trx
+          .updateTable('contact_email_challenges')
+          .set({ superseded_at: this.clock.now() })
+          .where('retailer_id', '=', retailer.id)
+          .where('consumed_at', 'is', null)
+          .where('superseded_at', 'is', null)
+          .execute();
+      }
       await writeAudit(trx, this.clock, {
         action: 'retailer.updated',
         actorUserId: principal.userId,

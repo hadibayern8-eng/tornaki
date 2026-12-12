@@ -1,51 +1,67 @@
+import { createHash } from 'node:crypto';
 import { sql, type Transaction, type Kysely } from 'kysely';
-import { insertAuditEvent, type Database } from '@tornaki/db';
-import { loadEffectiveEntitlement } from '@tornaki/billing';
-import { earnedUnits, programPhase, type EarningInputs } from '@tornaki/domain';
-import { termsOf } from './program-rows.js';
+import { insertAuditEvent, safeInteger, type Database } from '@tornaki/db';
+import { loadHistoricalEntitlement } from '@tornaki/billing';
+import { PROGRAM_LIMITS, earnedUnits, type EarningInputs, type EarningRefusalReason } from '@tornaki/domain';
+import { resolveProgramVersionAt } from './program-versions.js';
 
 /**
- * The loyalty ledger foundation (business flow: "Maintain a ledger of earning, redemption,
- * reversal and correction entries ... derive progress from the ledger"; data and API: ledger
- * aggregate). Phase 03 provides the transactional core only. There is deliberately no public
- * endpoint: purchases (QR claims) arrive in phase 04, returns and collection in phase 05. Tests
- * and later phases call these functions inside their own transaction.
+ * The loyalty ledger (business flow: "Maintain a ledger of earning, redemption, reversal and
+ * correction entries ... derive progress from the ledger"; docs/decisions/0014 and 0015). There
+ * is deliberately no public endpoint: purchases (QR claims) arrive in phase 04, returns and
+ * collection in phase 05. Callers run these functions inside their own transaction, after their
+ * own authorization; a refusal means the transaction must be rolled back.
  *
  * Invariants:
  * - Entries are immutable signed integer deltas (database trigger); mistakes are corrected with
  *   linked reversals or adjustments.
- * - One earning entry per originating transaction and program (unique index).
+ * - One earning entry per originating transaction and program (unique index), forever.
+ * - A purchase is judged at its original instant: under the program version in force then, and
+ *   with the plan benefits and shop coverage that were actually live then (historical
+ *   entitlement), never under today's state.
  * - Progress is updated in the entry's transaction; its balance always equals the sum of the
- *   customer's entries in the program (`reconcileProgress` checks it).
+ *   customer's entries in the program (`reconcileProgress` checks it). Quantities and balances
+ *   are exact integers within ±(2^53 - 1); a write past that bound is refused, never truncated.
+ * - Every operation stores the result it committed (`ledger_operations`). A retry of the same
+ *   operation returns that original result before anything mutable is evaluated again; the same
+ *   identity with different inputs is refused.
  * - Completion happens once per customer and program (`completed_at` set once; one reward row).
+ *
+ * Lock order: program (share), then the customer's progress row. Billing facts are read, never
+ * locked: they are append-only history (migration 0007).
  */
 type Trx = Transaction<Database>;
 
+export type LedgerRefusalCode =
+  | 'program_not_found'
+  | 'program_not_published'
+  | 'program_not_active'
+  | 'before_publication'
+  | 'version_snapshot_invalid'
+  | 'shop_not_participating'
+  | 'customer_unknown'
+  | 'earning_not_allowed'
+  | 'entitlement_unresolved'
+  | 'source_already_credited'
+  | 'operation_conflict'
+  | 'original_result_unavailable'
+  | 'occurred_in_future'
+  | 'entry_not_found'
+  | 'entry_not_reversible'
+  | 'reversal_exceeds_entry'
+  | 'balance_negative'
+  | 'balance_out_of_range'
+  | EarningRefusalReason;
+
 export class LedgerRefusal extends Error {
   constructor(
-    readonly code:
-      | 'program_not_found'
-      | 'program_not_published'
-      | 'program_not_active'
-      | 'shop_not_participating'
-      | 'customer_unknown'
-      | 'earning_not_allowed'
-      | 'source_already_credited'
-      | 'occurred_in_future'
-      | 'entry_not_found'
-      | 'entry_not_reversible'
-      | 'reversal_exceeds_entry'
-      | 'balance_negative'
-      | EarningRefusal,
+    readonly code: LedgerRefusalCode,
     message: string,
   ) {
     super(message);
     this.name = 'LedgerRefusal';
   }
 }
-
-type EarningRefusal =
-  'missing_item_count' | 'missing_spend' | 'currency_mismatch' | 'inputs_invalid' | 'nothing_earned';
 
 export interface EarnInput {
   programId: string;
@@ -55,20 +71,48 @@ export interface EarnInput {
   sourceKind: 'sale' | 'synthetic';
   sourceRef: string;
   inputs: EarningInputs;
-  /** The original purchase time: rules, coverage and expiry are judged at this time. */
+  /** The original purchase time: version, window, benefits and coverage are judged at it. */
   occurredAt: Date;
   actorUserId: string | null;
 }
 
+/**
+ * What an operation committed. For a retry (`duplicate: true`) these are the stored original
+ * values, not the customer's current progress (read that with `currentProgress`).
+ */
 export interface LedgerResult {
   entryId: string;
+  operation: 'earn' | 'reversal' | 'adjustment';
+  programId: string;
+  customerId: string;
+  shopId: string;
+  /** The published version the operation applied. */
+  programVersion: number;
   quantity: number;
+  /** The customer's balance in this program when the operation committed. */
   balance: number;
-  /** This entry completed the program for the customer (the first time only). */
+  /** This operation completed the program for the customer (the first time only). */
   completedNow: boolean;
   rewardId: string | null;
-  /** The same originating transaction was already recorded; nothing changed. */
+  recordedAt: Date;
+  /** The same operation was already committed: nothing changed, the original result is returned. */
   duplicate: boolean;
+}
+
+const LEDGER_MAX = PROGRAM_LIMITS.ledgerQuantityMax;
+
+function digest(parts: unknown[]): string {
+  return createHash('sha256').update(JSON.stringify(parts)).digest('hex');
+}
+
+/** The inputs that bind an earning operation, in a fixed order; unknown fields are ignored. */
+function canonicalInputs(inputs: EarningInputs) {
+  return [
+    inputs.itemCount ?? null,
+    inputs.transactionSpendMinor ?? null,
+    inputs.spendMinor ?? null,
+    inputs.currency ?? null,
+  ];
 }
 
 async function lockProgram(trx: Trx, programId: string) {
@@ -82,58 +126,97 @@ async function lockProgram(trx: Trx, programId: string) {
   return program;
 }
 
-async function currentResult(
+/**
+ * The stored original result of an operation already committed for this entry. Only the
+ * customer it belongs to gets it, and only for the same inputs.
+ */
+async function replay(
   trx: Trx,
-  entryId: string,
-  programId: string,
+  entry: { id: string; customer_id: string },
   customerId: string,
-  quantity: number,
+  requestDigest: string,
 ): Promise<LedgerResult> {
-  const progress = await trx
-    .selectFrom('program_progress')
-    .select(['balance'])
-    .where('program_id', '=', programId)
-    .where('customer_id', '=', customerId)
+  if (entry.customer_id !== customerId) {
+    throw new LedgerRefusal('source_already_credited', 'This purchase already credited another customer');
+  }
+  const stored = await trx
+    .selectFrom('ledger_operations')
+    .selectAll()
+    .where('entry_id', '=', entry.id)
     .executeTakeFirst();
-  const reward = await trx
-    .selectFrom('program_rewards')
-    .select(['id', 'earned_entry_id'])
-    .where('program_id', '=', programId)
-    .where('customer_id', '=', customerId)
-    .executeTakeFirst();
+  if (!stored) {
+    throw new LedgerRefusal(
+      'original_result_unavailable',
+      'This operation was recorded before original results were kept; nothing was changed',
+    );
+  }
+  if (stored.request_digest !== requestDigest) {
+    throw new LedgerRefusal(
+      'operation_conflict',
+      'This operation was already recorded with different inputs',
+    );
+  }
   return {
-    entryId,
-    quantity,
-    balance: progress?.balance ?? 0,
-    completedNow: reward?.earned_entry_id === entryId,
-    rewardId: reward?.id ?? null,
+    entryId: stored.entry_id,
+    operation: stored.operation_kind,
+    programId: stored.program_id,
+    customerId: stored.customer_id,
+    shopId: stored.shop_id,
+    programVersion: stored.program_version,
+    quantity: safeInteger(stored.quantity),
+    balance: safeInteger(stored.balance_after),
+    completedNow: stored.completed_now,
+    rewardId: stored.reward_id,
+    recordedAt: stored.recorded_at,
     duplicate: true,
   };
 }
 
+/** A database refusal of a progress or entry write, as a ledger refusal (the transaction is aborted). */
+function numericRefusal(error: unknown): LedgerRefusal | null {
+  const failure = error as { code?: string; constraint?: string };
+  if (failure.code === '22003')
+    return new LedgerRefusal('balance_out_of_range', 'The balance would exceed its range');
+  if (failure.code !== '23514') return null;
+  if (failure.constraint === 'program_progress_balance_check')
+    return new LedgerRefusal('balance_negative', 'Progress can never go below zero');
+  if (
+    failure.constraint === 'program_progress_balance_range_check' ||
+    failure.constraint === 'ledger_entries_quantity_range_check'
+  )
+    return new LedgerRefusal('balance_out_of_range', 'The balance would exceed its range');
+  return null;
+}
+
+interface AppliedEntry {
+  id: string;
+  kind: 'earn' | 'reversal' | 'adjustment';
+  retailerId: string;
+  programId: string;
+  programVersion: number;
+  customerId: string;
+  shopId: string;
+  quantity: number;
+  requestDigest: string;
+}
+
 /**
- * Apply one entry's delta to the customer's progress, in the entry's transaction. The upsert
- * serializes concurrent entries on the progress row; completion is claimed with a conditional
- * update so exactly one entry completes the program, and the reward row is unique.
+ * Apply one entry's delta to the customer's progress, in the entry's transaction, and store the
+ * operation's original result. The upsert serializes concurrent entries on the progress row;
+ * completion is claimed with a conditional update so exactly one entry completes the program,
+ * and the reward row is unique.
  */
 async function applyToProgress(
   trx: Trx,
   now: Date,
-  entry: {
-    id: string;
-    retailerId: string;
-    programId: string;
-    programVersion: number;
-    customerId: string;
-    quantity: number;
-  },
+  entry: AppliedEntry,
   threshold: number,
-): Promise<{ balance: number; completedNow: boolean; rewardId: string | null }> {
-  let progress: { balance: number } | undefined;
+): Promise<LedgerResult> {
+  let row: { balance: string } | undefined;
   try {
     // PostgreSQL checks CHECK constraints on the proposed insert row before resolving a conflict,
     // so a negative delta (a reversal or a negative adjustment) must update the existing row.
-    progress =
+    row =
       entry.quantity < 0
         ? await trx
             .updateTable('program_progress')
@@ -169,80 +252,139 @@ async function applyToProgress(
             .returning(['balance'])
             .executeTakeFirstOrThrow();
   } catch (error) {
-    if ((error as { code?: string }).code === '23514') {
-      throw new LedgerRefusal('balance_negative', 'Progress can never go below zero');
-    }
-    throw error;
+    throw numericRefusal(error) ?? error;
   }
   // A negative delta for a customer with no progress yet would go below zero.
-  if (!progress) throw new LedgerRefusal('balance_negative', 'Progress can never go below zero');
-  if (progress.balance < threshold) return { balance: progress.balance, completedNow: false, rewardId: null };
-  const completed = await trx
-    .updateTable('program_progress')
-    .set({ completed_at: now })
-    .where('program_id', '=', entry.programId)
-    .where('customer_id', '=', entry.customerId)
-    .where('completed_at', 'is', null)
-    .returning('program_id')
-    .executeTakeFirst();
-  if (!completed) return { balance: progress.balance, completedNow: false, rewardId: null };
-  const reward = await trx
-    .insertInto('program_rewards')
-    .values({
-      program_id: entry.programId,
-      retailer_id: entry.retailerId,
-      customer_id: entry.customerId,
-      program_version: entry.programVersion,
-      earned_entry_id: entry.id,
-      earned_at: now,
-    })
-    .onConflict((conflict) => conflict.columns(['program_id', 'customer_id']).doNothing())
-    .returning('id')
-    .executeTakeFirst();
-  if (reward) {
-    // The reward-ready notice is delivered by a later phase; the event is recorded now.
-    await trx
-      .insertInto('outbox')
-      .values({
-        topic: 'loyalty.reward_earned',
-        payload: JSON.stringify({
-          rewardId: reward.id,
-          programId: entry.programId,
-          customerId: entry.customerId,
-        }),
-      })
-      .execute();
+  if (!row) throw new LedgerRefusal('balance_negative', 'Progress can never go below zero');
+  const balance = safeInteger(row.balance);
+  let rewardId: string | null = null;
+  if (balance >= threshold) {
+    const completed = await trx
+      .updateTable('program_progress')
+      .set({ completed_at: now })
+      .where('program_id', '=', entry.programId)
+      .where('customer_id', '=', entry.customerId)
+      .where('completed_at', 'is', null)
+      .returning('program_id')
+      .executeTakeFirst();
+    if (completed) {
+      const reward = await trx
+        .insertInto('program_rewards')
+        .values({
+          program_id: entry.programId,
+          retailer_id: entry.retailerId,
+          customer_id: entry.customerId,
+          program_version: entry.programVersion,
+          earned_entry_id: entry.id,
+          earned_at: now,
+        })
+        .onConflict((conflict) => conflict.columns(['program_id', 'customer_id']).doNothing())
+        .returning('id')
+        .executeTakeFirst();
+      if (reward) {
+        rewardId = reward.id;
+        // The reward-ready notice is delivered by a later phase; the event is recorded now, once.
+        await trx
+          .insertInto('outbox')
+          .values({
+            topic: 'loyalty.reward_earned',
+            payload: JSON.stringify({
+              rewardId: reward.id,
+              programId: entry.programId,
+              customerId: entry.customerId,
+            }),
+          })
+          .execute();
+      }
+    }
   }
-  return { balance: progress.balance, completedNow: reward !== undefined, rewardId: reward?.id ?? null };
+  await trx
+    .insertInto('ledger_operations')
+    .values({
+      entry_id: entry.id,
+      retailer_id: entry.retailerId,
+      program_id: entry.programId,
+      customer_id: entry.customerId,
+      shop_id: entry.shopId,
+      operation_kind: entry.kind,
+      request_digest: entry.requestDigest,
+      program_version: entry.programVersion,
+      quantity: entry.quantity,
+      balance_after: balance,
+      completed_now: rewardId !== null,
+      reward_id: rewardId,
+      recorded_at: now,
+    })
+    .execute();
+  return {
+    entryId: entry.id,
+    operation: entry.kind,
+    programId: entry.programId,
+    customerId: entry.customerId,
+    shopId: entry.shopId,
+    programVersion: entry.programVersion,
+    quantity: entry.quantity,
+    balance,
+    completedNow: rewardId !== null,
+    rewardId,
+    recordedAt: now,
+    duplicate: false,
+  };
 }
 
+async function findEarn(trx: Trx, programId: string, sourceKind: string, sourceRef: string) {
+  return trx
+    .selectFrom('ledger_entries')
+    .select(['id', 'customer_id'])
+    .where('program_id', '=', programId)
+    .where('source_kind', '=', sourceKind as 'sale')
+    .where('source_ref', '=', sourceRef)
+    .where('entry_kind', '=', 'earn')
+    .executeTakeFirst();
+}
+
+const VERSION_REFUSALS = {
+  program_not_found: ['program_not_found', 'No such program'],
+  program_not_published: ['program_not_published', 'The program is not published'],
+  before_publication: ['before_publication', 'The purchase happened before the program was published'],
+  not_started: ['program_not_active', 'The program was not open at the purchase time'],
+  expired: ['program_not_active', 'The program was not open at the purchase time'],
+  version_snapshot_invalid: ['version_snapshot_invalid', 'The published version cannot be read'],
+} as const;
+
 /**
- * Record what one purchase earns in one program. The rule, the program window and paid coverage
- * are judged at the original purchase time. A repeat for the same originating transaction returns
- * the recorded result and changes nothing.
+ * Record what one purchase earns in one program. A retry for the same originating transaction
+ * returns the original committed result without re-evaluating anything; otherwise the purchase
+ * is judged at its original instant.
  */
 export async function recordEarning(trx: Trx, now: Date, input: EarnInput): Promise<LedgerResult> {
+  if (Number.isNaN(input.occurredAt.getTime()))
+    throw new LedgerRefusal('inputs_invalid', 'The purchase time is not valid');
   if (input.occurredAt.getTime() > now.getTime())
     throw new LedgerRefusal('occurred_in_future', 'The purchase time is in the future');
+  const requestDigest = digest([
+    'earn',
+    input.programId,
+    input.customerId,
+    input.shopId,
+    input.sourceKind,
+    input.sourceRef,
+    input.occurredAt.toISOString(),
+    canonicalInputs(input.inputs),
+  ]);
+  // 1. A committed operation is recognized before any mutable condition is evaluated again.
+  const prior = await findEarn(trx, input.programId, input.sourceKind, input.sourceRef);
+  if (prior) return replay(trx, prior, input.customerId, requestDigest);
+
+  // 2. The version in force at the purchase instant, its window and its participating shops.
   const program = await lockProgram(trx, input.programId);
-  if (program.status !== 'published' || program.current_version === null) {
-    throw new LedgerRefusal('program_not_published', 'The program is not published');
+  const resolved = await resolveProgramVersionAt(trx, program.id, input.occurredAt);
+  if (!resolved.ok) {
+    const [code, message] = VERSION_REFUSALS[resolved.reason];
+    throw new LedgerRefusal(code, message);
   }
-  const phase = programPhase({
-    status: 'published',
-    startsAt: program.starts_at,
-    endsAt: program.ends_at,
-    now: input.occurredAt,
-  });
-  if (phase !== 'active')
-    throw new LedgerRefusal('program_not_active', 'The program was not open at the purchase time');
-  const participating = await trx
-    .selectFrom('program_shops')
-    .select('shop_id')
-    .where('program_id', '=', program.id)
-    .where('shop_id', '=', input.shopId)
-    .executeTakeFirst();
-  if (!participating)
+  const version = resolved.version;
+  if (!version.shopIds.includes(input.shopId))
     throw new LedgerRefusal('shop_not_participating', 'The shop does not participate in this program');
   const customer = await trx
     .selectFrom('users')
@@ -251,77 +393,87 @@ export async function recordEarning(trx: Trx, now: Date, input: EarnInput): Prom
     .where('status', '=', 'active')
     .executeTakeFirst();
   if (!customer) throw new LedgerRefusal('customer_unknown', 'No such active customer');
-  const entitlement = await loadEffectiveEntitlement(
+
+  // 3. Plan benefits and shop coverage as they actually were at the purchase instant.
+  const entitlement = await loadHistoricalEntitlement(
     trx,
     program.retailer_id,
     input.occurredAt,
     input.shopId,
   );
-  if (!entitlement.entitlements.earning || !entitlement.shopCovered) {
+  if (entitlement.status === 'unresolved') {
+    throw new LedgerRefusal(
+      'entitlement_unresolved',
+      'The records cannot establish whether benefits were active then; review it manually',
+    );
+  }
+  if (entitlement.status !== 'eligible') {
     throw new LedgerRefusal('earning_not_allowed', 'Plan benefits did not allow earning at this shop then');
   }
-  const earned = earnedUnits(termsOf(program).earning, input.inputs);
+
+  // 4. The earning rule of that version.
+  const earned = earnedUnits(version.earning, input.inputs);
   if (!earned.ok) throw new LedgerRefusal(earned.reason, 'The purchase earns nothing under this program');
 
-  const inserted = await trx
-    .insertInto('ledger_entries')
-    .values({
-      retailer_id: program.retailer_id,
-      program_id: program.id,
-      program_version: program.current_version,
-      customer_id: input.customerId,
-      shop_id: input.shopId,
-      entry_kind: 'earn',
-      quantity: earned.quantity,
-      source_kind: input.sourceKind,
-      source_ref: input.sourceRef,
-      earning_inputs: JSON.stringify(earned.inputs),
-      actor_user_id: input.actorUserId,
-      occurred_at: input.occurredAt,
-      recorded_at: now,
-    })
-    .onConflict((conflict) =>
-      conflict
-        .columns(['program_id', 'source_kind', 'source_ref'])
-        .where('entry_kind', '=', 'earn')
-        .doNothing(),
-    )
-    .returning(['id'])
-    .executeTakeFirst();
-  if (!inserted) {
-    const existing = await trx
-      .selectFrom('ledger_entries')
-      .select(['id', 'customer_id', 'quantity'])
-      .where('program_id', '=', program.id)
-      .where('source_kind', '=', input.sourceKind)
-      .where('source_ref', '=', input.sourceRef)
-      .where('entry_kind', '=', 'earn')
-      .executeTakeFirstOrThrow();
-    if (existing.customer_id !== input.customerId) {
-      throw new LedgerRefusal('source_already_credited', 'This purchase already credited another customer');
-    }
-    return currentResult(trx, existing.id, program.id, input.customerId, existing.quantity);
+  let inserted: { id: string } | undefined;
+  try {
+    inserted = await trx
+      .insertInto('ledger_entries')
+      .values({
+        retailer_id: program.retailer_id,
+        program_id: program.id,
+        program_version: version.version,
+        customer_id: input.customerId,
+        shop_id: input.shopId,
+        entry_kind: 'earn',
+        quantity: earned.quantity,
+        source_kind: input.sourceKind,
+        source_ref: input.sourceRef,
+        earning_inputs: JSON.stringify(earned.inputs),
+        actor_user_id: input.actorUserId,
+        occurred_at: input.occurredAt,
+        recorded_at: now,
+      })
+      .onConflict((conflict) =>
+        conflict
+          .columns(['program_id', 'source_kind', 'source_ref'])
+          .where('entry_kind', '=', 'earn')
+          .doNothing(),
+      )
+      .returning(['id'])
+      .executeTakeFirst();
+  } catch (error) {
+    throw numericRefusal(error) ?? error;
   }
-  const applied = await applyToProgress(
+  if (!inserted) {
+    // A concurrent identical operation committed first: return its original result.
+    const existing = await findEarn(trx, program.id, input.sourceKind, input.sourceRef);
+    if (!existing) throw new Error('Earning conflict without a committed entry');
+    return replay(trx, existing, input.customerId, requestDigest);
+  }
+  return applyToProgress(
     trx,
     now,
     {
       id: inserted.id,
+      kind: 'earn',
       retailerId: program.retailer_id,
       programId: program.id,
-      programVersion: program.current_version,
+      programVersion: version.version,
       customerId: input.customerId,
+      shopId: input.shopId,
       quantity: earned.quantity,
+      requestDigest,
     },
-    program.threshold,
+    version.earning.threshold,
   );
-  return { entryId: inserted.id, quantity: earned.quantity, ...applied, duplicate: false };
 }
 
 /**
  * Reverse part or all of an earning entry (a return or a void in later phases). The reversal
- * links to the original, never exceeds what remains of it, and is recorded once per source.
- * The completion badge and any reward stay; the published return policy applies in phase 05.
+ * links to the original, never exceeds what remains of it, and is recorded once per source; a
+ * retry returns the original result. The completion badge and any reward stay; the published
+ * return policy applies in phase 05.
  */
 export async function reverseEntry(
   trx: Trx,
@@ -335,6 +487,8 @@ export async function reverseEntry(
     actorUserId: string;
   },
 ): Promise<LedgerResult> {
+  if (!Number.isSafeInteger(input.quantity) || input.quantity <= 0)
+    throw new LedgerRefusal('inputs_invalid', 'Reverse a positive whole quantity');
   const original = await trx
     .selectFrom('ledger_entries')
     .selectAll()
@@ -343,8 +497,19 @@ export async function reverseEntry(
   if (!original) throw new LedgerRefusal('entry_not_found', 'No such ledger entry');
   if (original.entry_kind !== 'earn')
     throw new LedgerRefusal('entry_not_reversible', 'Only earning entries are reversed');
-  if (!Number.isInteger(input.quantity) || input.quantity <= 0)
-    throw new LedgerRefusal('inputs_invalid', 'Reverse a positive whole quantity');
+  const requestDigest = digest(['reversal', original.id, input.sourceKind, input.sourceRef, input.quantity]);
+  const findRepeat = () =>
+    trx
+      .selectFrom('ledger_entries')
+      .select(['id', 'customer_id'])
+      .where('reverses_entry_id', '=', original.id)
+      .where('source_kind', '=', input.sourceKind)
+      .where('source_ref', '=', input.sourceRef)
+      .where('entry_kind', '=', 'reversal')
+      .executeTakeFirst();
+  const prior = await findRepeat();
+  if (prior) return replay(trx, prior, original.customer_id, requestDigest);
+
   // Lock order everywhere: program (share), then the customer's progress row.
   const program = await lockProgram(trx, original.program_id);
   await trx
@@ -354,18 +519,17 @@ export async function reverseEntry(
     .where('customer_id', '=', original.customer_id)
     .forUpdate()
     .executeTakeFirstOrThrow();
+  // A concurrent identical reversal may have committed while this one waited for the lock.
+  const raced = await findRepeat();
+  if (raced) return replay(trx, raced, original.customer_id, requestDigest);
   const earlier = await trx
     .selectFrom('ledger_entries')
-    .select(['id', 'quantity', 'source_kind', 'source_ref'])
+    .select(['quantity'])
     .where('reverses_entry_id', '=', original.id)
     .execute();
-  const repeat = earlier.find(
-    (entry) => entry.source_kind === input.sourceKind && entry.source_ref === input.sourceRef,
-  );
-  if (repeat)
-    return currentResult(trx, repeat.id, original.program_id, original.customer_id, repeat.quantity);
-  const remaining = original.quantity + earlier.reduce((sum, entry) => sum + entry.quantity, 0);
-  if (input.quantity > remaining)
+  const remaining =
+    BigInt(original.quantity) + earlier.reduce((sum, entry) => sum + BigInt(entry.quantity), 0n);
+  if (BigInt(input.quantity) > remaining)
     throw new LedgerRefusal('reversal_exceeds_entry', 'More than what remains of the entry');
   const inserted = await trx
     .insertInto('ledger_entries')
@@ -387,16 +551,19 @@ export async function reverseEntry(
     })
     .returning('id')
     .executeTakeFirstOrThrow();
-  const applied = await applyToProgress(
+  const result = await applyToProgress(
     trx,
     now,
     {
       id: inserted.id,
+      kind: 'reversal',
       retailerId: original.retailer_id,
       programId: original.program_id,
       programVersion: original.program_version,
       customerId: original.customer_id,
+      shopId: original.shop_id,
       quantity: -input.quantity,
+      requestDigest,
     },
     program.threshold,
   );
@@ -408,10 +575,13 @@ export async function reverseEntry(
     shopId: original.shop_id,
     details: { entryId: inserted.id, reverses: original.id, quantity: input.quantity },
   });
-  return { entryId: inserted.id, quantity: -input.quantity, ...applied, duplicate: false };
+  return result;
 }
 
-/** A manager's correction with a reason: a signed delta, recorded once per source reference. */
+/**
+ * A manager's correction with a reason: a signed delta under the current version, recorded once
+ * per source reference; a retry returns the original result.
+ */
 export async function adjustProgress(
   trx: Trx,
   now: Date,
@@ -425,8 +595,29 @@ export async function adjustProgress(
     actorUserId: string;
   },
 ): Promise<LedgerResult> {
-  if (!Number.isInteger(input.quantity) || input.quantity === 0)
+  if (!Number.isSafeInteger(input.quantity) || input.quantity === 0 || Math.abs(input.quantity) > LEDGER_MAX)
     throw new LedgerRefusal('inputs_invalid', 'Adjust by a nonzero whole quantity');
+  const requestDigest = digest([
+    'adjustment',
+    input.programId,
+    input.customerId,
+    input.shopId,
+    input.sourceRef,
+    input.quantity,
+  ]);
+  const find = () =>
+    trx
+      .selectFrom('ledger_entries')
+      .select(['id', 'customer_id'])
+      .where('program_id', '=', input.programId)
+      .where('customer_id', '=', input.customerId)
+      .where('source_kind', '=', 'manager_correction')
+      .where('source_ref', '=', input.sourceRef)
+      .where('entry_kind', '=', 'adjustment')
+      .executeTakeFirst();
+  const prior = await find();
+  if (prior) return replay(trx, prior, input.customerId, requestDigest);
+
   const program = await lockProgram(trx, input.programId);
   if (program.status !== 'published' || program.current_version === null) {
     throw new LedgerRefusal('program_not_published', 'The program is not published');
@@ -439,53 +630,54 @@ export async function adjustProgress(
     .executeTakeFirst();
   if (!participating)
     throw new LedgerRefusal('shop_not_participating', 'The shop does not participate in this program');
-  const inserted = await trx
-    .insertInto('ledger_entries')
-    .values({
-      retailer_id: program.retailer_id,
-      program_id: program.id,
-      program_version: program.current_version,
-      customer_id: input.customerId,
-      shop_id: input.shopId,
-      entry_kind: 'adjustment',
-      quantity: input.quantity,
-      source_kind: 'manager_correction',
-      source_ref: input.sourceRef,
-      reason: input.reason,
-      actor_user_id: input.actorUserId,
-      occurred_at: now,
-      recorded_at: now,
-    })
-    .onConflict((conflict) =>
-      conflict
-        .columns(['program_id', 'customer_id', 'source_kind', 'source_ref'])
-        .where('entry_kind', '=', 'adjustment')
-        .doNothing(),
-    )
-    .returning('id')
-    .executeTakeFirst();
-  if (!inserted) {
-    const existing = await trx
-      .selectFrom('ledger_entries')
-      .select(['id', 'quantity'])
-      .where('program_id', '=', program.id)
-      .where('customer_id', '=', input.customerId)
-      .where('source_kind', '=', 'manager_correction')
-      .where('source_ref', '=', input.sourceRef)
-      .where('entry_kind', '=', 'adjustment')
-      .executeTakeFirstOrThrow();
-    return currentResult(trx, existing.id, program.id, input.customerId, existing.quantity);
+  let inserted: { id: string } | undefined;
+  try {
+    inserted = await trx
+      .insertInto('ledger_entries')
+      .values({
+        retailer_id: program.retailer_id,
+        program_id: program.id,
+        program_version: program.current_version,
+        customer_id: input.customerId,
+        shop_id: input.shopId,
+        entry_kind: 'adjustment',
+        quantity: input.quantity,
+        source_kind: 'manager_correction',
+        source_ref: input.sourceRef,
+        reason: input.reason,
+        actor_user_id: input.actorUserId,
+        occurred_at: now,
+        recorded_at: now,
+      })
+      .onConflict((conflict) =>
+        conflict
+          .columns(['program_id', 'customer_id', 'source_kind', 'source_ref'])
+          .where('entry_kind', '=', 'adjustment')
+          .doNothing(),
+      )
+      .returning('id')
+      .executeTakeFirst();
+  } catch (error) {
+    throw numericRefusal(error) ?? error;
   }
-  const applied = await applyToProgress(
+  if (!inserted) {
+    const existing = await find();
+    if (!existing) throw new Error('Adjustment conflict without a committed entry');
+    return replay(trx, existing, input.customerId, requestDigest);
+  }
+  const result = await applyToProgress(
     trx,
     now,
     {
       id: inserted.id,
+      kind: 'adjustment',
       retailerId: program.retailer_id,
       programId: program.id,
       programVersion: program.current_version,
       customerId: input.customerId,
+      shopId: input.shopId,
       quantity: input.quantity,
+      requestDigest,
     },
     program.threshold,
   );
@@ -497,21 +689,40 @@ export async function adjustProgress(
     shopId: input.shopId,
     details: { entryId: inserted.id, programId: program.id, quantity: input.quantity },
   });
-  return { entryId: inserted.id, quantity: input.quantity, ...applied, duplicate: false };
+  return result;
+}
+
+/** The customer's current progress in a program, distinct from any operation's original result. */
+export async function currentProgress(
+  db: Kysely<Database> | Trx,
+  programId: string,
+  customerId: string,
+): Promise<{ balance: number; entryCount: number; completedAt: Date | null } | null> {
+  const row = await db
+    .selectFrom('program_progress')
+    .select(['balance', 'entry_count', 'completed_at'])
+    .where('program_id', '=', programId)
+    .where('customer_id', '=', customerId)
+    .executeTakeFirst();
+  return row
+    ? { balance: safeInteger(row.balance), entryCount: row.entry_count, completedAt: row.completed_at }
+    : null;
 }
 
 export interface ProgressMismatch {
   programId: string;
   customerId: string;
-  balance: number | null;
-  ledgerSum: number;
+  /** Text, so a corrupted value outside the exact range is still reported exactly. */
+  balance: string | null;
+  ledgerSum: string;
   entryCount: number | null;
   ledgerCount: number;
 }
 
 /**
  * Reconcile derived progress against the ledger: every progress row must equal the sum and count
- * of its entries, and every customer with entries must have a progress row. Returns mismatches.
+ * of its entries, and every customer with entries must have a progress row. Exact (numeric)
+ * arithmetic in the database. Returns mismatches.
  */
 export async function reconcileProgress(
   db: Kysely<Database> | Trx,
@@ -520,7 +731,7 @@ export async function reconcileProgress(
   const { rows } = await sql<{
     program_id: string;
     customer_id: string;
-    balance: number | null;
+    balance: string | null;
     entry_count: number | null;
     ledger_sum: string;
     ledger_count: string;
@@ -533,7 +744,7 @@ export async function reconcileProgress(
     )
     SELECT coalesce(p.program_id, l.program_id) AS program_id,
            coalesce(p.customer_id, l.customer_id) AS customer_id,
-           p.balance, p.entry_count,
+           p.balance::text AS balance, p.entry_count,
            coalesce(l.ledger_sum, 0)::text AS ledger_sum,
            coalesce(l.ledger_count, 0)::text AS ledger_count
     FROM (
@@ -547,7 +758,7 @@ export async function reconcileProgress(
     programId: row.program_id,
     customerId: row.customer_id,
     balance: row.balance,
-    ledgerSum: Number(row.ledger_sum),
+    ledgerSum: row.ledger_sum,
     entryCount: row.entry_count,
     ledgerCount: Number(row.ledger_count),
   }));

@@ -1,4 +1,5 @@
 import { sql } from 'kysely';
+import { localDateText } from '@tornaki/db';
 import { CURRENT_CATALOG, fullTermQuote, termPrices, type PlanCode } from '@tornaki/domain';
 import { termOf, type BillingDeps, type Db } from './context.js';
 import { loadEffectiveEntitlement } from './effective.js';
@@ -406,7 +407,12 @@ export async function financeQueue(db: Db) {
       created_at: iso(row.created_at),
       proposed_at: iso(row.proposed_at),
     })),
-    bankTransfers: transfers.map((row) => ({ ...row, created_at: iso(row.created_at) })),
+    bankTransfers: transfers.map((row) => ({
+      ...row,
+      // A date-only bank value date, never shifted by the process time zone (R11).
+      value_date: localDateText(row.value_date),
+      created_at: iso(row.created_at),
+    })),
     compensations: compensations.map((row) => ({
       ...row,
       unavailable_from: iso(row.unavailable_from),

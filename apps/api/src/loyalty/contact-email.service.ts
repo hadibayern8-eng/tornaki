@@ -18,6 +18,14 @@ import { CONTACT_EMAIL_CONTEXT, type VerificationCodeKeyring } from '../identity
  * logged or written anywhere else. Email goes through the existing EmailSender port: a local file
  * mailbox in local and test, nothing otherwise (the real provider arrives with SES).
  */
+/**
+ * Every path that touches a retailer's contact email or its challenges (sending a code,
+ * confirming one, withdrawing an unsent one, changing the address in RetailService) locks the
+ * retailer row first and its challenge rows second, so none of them can deadlock another, and a
+ * confirmation sees any address change that committed before it.
+ */
+export const CONTACT_EMAIL_LOCK_ORDER = ['retailers', 'contact_email_challenges'] as const;
+
 export const CONTACT_EMAIL_POLICY = {
   codeTtlMs: 15 * 60 * 1000,
   maxAttempts: 5,
@@ -117,11 +125,16 @@ export class ContactEmailService {
         text: `Your Tornaki code is ${code}. It expires in 15 minutes. If you did not ask for it, ignore this email.`,
       });
     } catch {
-      await this.db
-        .updateTable('contact_email_challenges')
-        .set({ superseded_at: now })
-        .where('id', '=', challenge.id)
-        .execute();
+      // The provider failed: the unsent code is withdrawn, in the same lock order.
+      await this.db.transaction().execute(async (trx) => {
+        await trx.selectFrom('retailers').select('id').where('id', '=', retailerId).forUpdate().execute();
+        await trx
+          .updateTable('contact_email_challenges')
+          .set({ superseded_at: now })
+          .where('id', '=', challenge.id)
+          .where('consumed_at', 'is', null)
+          .execute();
+      });
       throw refuse(
         HttpStatus.SERVICE_UNAVAILABLE,
         'email_unavailable',
@@ -153,6 +166,13 @@ export class ContactEmailService {
     const outcome = await this.db.transaction().execute(async (trx) => {
       await this.authz.requireRetailer(principal, retailerId, 'retailer.manage', trx);
       if (!(await this.sessions.lockActive(trx, principal.sessionId))) throw unauthenticated();
+      // Lock order (CONTACT_EMAIL_LOCK_ORDER): the retailer row, then its challenges.
+      const retailer = await trx
+        .selectFrom('retailers')
+        .select('billing_email')
+        .where('id', '=', retailerId)
+        .forUpdate()
+        .executeTakeFirstOrThrow();
       const challenge = await trx
         .selectFrom('contact_email_challenges')
         .selectAll()
@@ -167,12 +187,6 @@ export class ContactEmailService {
       }
       if (challenge.attempts >= challenge.max_attempts)
         throw refuse(HttpStatus.GONE, 'challenge_locked', 'Ask for a new code');
-      const retailer = await trx
-        .selectFrom('retailers')
-        .select('billing_email')
-        .where('id', '=', retailerId)
-        .forUpdate()
-        .executeTakeFirstOrThrow();
       const ok =
         /^[0-9]{6}$/.test(digits) &&
         keys.canVerify(challenge.code_key_id) &&

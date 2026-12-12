@@ -243,6 +243,8 @@ export interface MarketsTable {
   tax_confirmed: boolean;
   bank_transfer_supported: boolean;
   verification_policy: string | null;
+  /** 0007: IANA zone that dates date-only bank records (bank value dates). */
+  time_zone: OptNull<string>;
 }
 
 export type PlatformRoleName =
@@ -564,7 +566,11 @@ export interface BankTransfersTable {
   amount_minor: number;
   currency: string;
   bank_reference: string;
-  value_date: ColumnType<string, string, string>;
+  /**
+   * A date column: pg returns a Date at local midnight of the Node process (or a string from other
+   * drivers). Read it with `localDateText`; written as "YYYY-MM-DD".
+   */
+  value_date: ColumnType<Date | string, string, string>;
   status: 'proposed' | 'approved' | 'rejected';
   proposed_by: string;
   approved_by: OptNull<string>;
@@ -753,7 +759,13 @@ export interface ContactEmailChallengesTable {
 }
 
 export type ProgramStatus = 'draft' | 'published';
-export type ProgramMechanicColumn = 'stamps' | 'points';
+export type ProgramMechanicColumn = 'stamps' | 'visits' | 'points';
+
+/**
+ * A bigint column. pg returns int8 as a string; convert it with `safeInteger` (@tornaki/db), which
+ * refuses a value JavaScript cannot represent exactly. Written as a number or string.
+ */
+export type Int8 = ColumnType<string, number | string | bigint, number | string | bigint>;
 
 export interface ProgramsTable {
   id: Generated<string>;
@@ -766,6 +778,10 @@ export interface ProgramsTable {
   mechanic: ProgramMechanicColumn;
   threshold: number;
   stamps_per_item: OptNull<number>;
+  /** 0007: the item stamp card's qualifying item; null on programs written before 0007. */
+  qualifying_item: OptNull<string>;
+  /** 0007 (bigint, string from pg): the Visit card's minimum qualifying transaction spend. */
+  min_spend_minor: ColumnType<string | null, number | string | null | undefined, number | string | null>;
   spend_currency: OptNull<'USD' | 'LBP'>;
   /** bigint: returned as a string by pg. */
   unit_minor: ColumnType<string | null, number | string | null | undefined, number | string | null>;
@@ -828,7 +844,8 @@ export interface LedgerEntriesTable {
   customer_id: string;
   shop_id: string;
   entry_kind: LedgerEntryKind;
-  quantity: number;
+  /** bigint since 0007. */
+  quantity: Int8;
   source_kind: LedgerSourceKind;
   source_ref: string;
   earning_inputs: Json;
@@ -843,7 +860,8 @@ export interface ProgramProgressTable {
   program_id: string;
   retailer_id: string;
   customer_id: string;
-  balance: number;
+  /** bigint since 0007. */
+  balance: Int8;
   entry_count: number;
   last_entry_id: string;
   completed_at: OptNull<Date>;
@@ -862,7 +880,27 @@ export interface ProgramRewardsTable {
   individual_collect_until: OptNull<Date>;
 }
 
+// 0007_loyalty_integrity
+
+/** The result each ledger operation returned when it committed (append-only). */
+export interface LedgerOperationsTable {
+  entry_id: string;
+  retailer_id: string;
+  program_id: string;
+  customer_id: string;
+  shop_id: string;
+  operation_kind: LedgerEntryKind;
+  request_digest: string;
+  program_version: number;
+  quantity: Int8;
+  balance_after: Int8;
+  completed_now: boolean;
+  reward_id: string | null;
+  recorded_at: Timestamp;
+}
+
 export interface Database {
+  ledger_operations: LedgerOperationsTable;
   contact_email_challenges: ContactEmailChallengesTable;
   programs: ProgramsTable;
   program_shops: ProgramShopsTable;

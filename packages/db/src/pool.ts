@@ -46,6 +46,35 @@ export function createDb(pool: pg.Pool): Kysely<Database> {
  * so the local calendar fields are the stored date whatever the process time zone.
  */
 export function localDateText(value: Date | string): string {
-  if (typeof value === 'string') return value.slice(0, 10);
+  if (typeof value === 'string') {
+    if (!/^\d{4}-\d{2}-\d{2}/.test(value)) throw new RangeError('Not a date-only value');
+    return value.slice(0, 10);
+  }
+  if (Number.isNaN(value.getTime())) throw new RangeError('Not a valid date');
   return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}`;
+}
+
+/** The largest integer JavaScript, JSON and the API carry exactly: 2^53 - 1. */
+export const MAX_EXACT_INTEGER = Number.MAX_SAFE_INTEGER;
+
+/**
+ * A bigint column (pg returns int8 as a string) as an exact JavaScript integer. Throws, never
+ * rounds, when the value is not an integer within ±(2^53 - 1): ledger quantities and balances are
+ * bounded to that range in the database too (docs/decisions/0015).
+ */
+export function safeInteger(value: string | number | bigint): number {
+  const big =
+    typeof value === 'bigint'
+      ? value
+      : typeof value === 'number'
+        ? Number.isInteger(value)
+          ? BigInt(value)
+          : null
+        : /^-?\d{1,20}$/.test(value)
+          ? BigInt(value)
+          : null;
+  if (big === null || big > BigInt(MAX_EXACT_INTEGER) || big < -BigInt(MAX_EXACT_INTEGER)) {
+    throw new RangeError('Not an exact integer within ±(2^53 - 1)');
+  }
+  return Number(big);
 }

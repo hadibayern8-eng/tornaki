@@ -27,7 +27,12 @@ import {
 const BEIRUT = 'Asia/Beirut';
 const at = (iso: string) => new Date(iso);
 
-const stamps: EarningRule = { mechanic: 'stamps', threshold: 10, stampsPerItem: 1 };
+const stamps: EarningRule = {
+  mechanic: 'stamps',
+  threshold: 10,
+  stampsPerItem: 1,
+  qualifyingItem: 'Coffee cup',
+};
 const points: EarningRule = {
   mechanic: 'points',
   threshold: 100,
@@ -251,7 +256,9 @@ describe('extension', () => {
 
 describe('earning arithmetic (integers only)', () => {
   it('stamps per item', () => {
-    expect(earnedUnits({ ...stamps, stampsPerItem: 2 }, { itemCount: 3 })).toEqual({
+    expect(
+      earnedUnits({ ...stamps, stampsPerItem: 2, qualifyingItem: 'Coffee cup' }, { itemCount: 3 }),
+    ).toEqual({
       ok: true,
       quantity: 6,
       inputs: { itemCount: 3 },

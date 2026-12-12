@@ -23,7 +23,7 @@
 3. **Versions.**
    - Version 1 is the publication. A content correction (name, description or emblem) and an extension each add a version.
    - Earning terms are identical in every version by construction, so existing participants keep the terms they joined under.
-   - Each ledger entry records the version in force.
+   - Each ledger entry records the version in force at the purchase instant (0015).
 4. **Lifecycle from the clock.**
    - A published program's phase (scheduled, active or expired) is computed from `starts_at`, `ends_at` and the injected clock. No worker has to run for a program to open or close at its local cutoff.
    - The window is local midnight on the start date to the published local cutoff on the end date, in one IANA zone. A local time that falls in a spring-forward gap moves to the first valid instant, which matters in Beirut, where clocks jump at midnight.
@@ -72,4 +72,5 @@
 
 - Phase 04 must create sales and call `recordEarning` inside the claim transaction, with the customer's selection already checked against `selectPrograms`.
 - Phase 05 implements returns through `reverseEntry` and applies each program's published return policy to `program_rewards`.
-- **Date columns.** `pg` returns `date` columns as `Date` objects at local midnight; use `localDateText` (`@tornaki/db`). The phase 02 `bank_transfers.value_date` handling has a related defect (see the [handover](../delivery/handover.md#known-issues-and-deferred-checks)).
+- **Date columns.** `pg` returns `date` columns as `Date` objects at local midnight; use `localDateText` (`@tornaki/db`). The phase 02 `bank_transfers.value_date` defect is fixed under owner decision 14 ([0015](0015-historical-entitlement-and-ledger-integrity.md), point 10).
+- **Amended by [0015](0015-historical-entitlement-and-ledger-integrity.md).** Earning is judged under the version in force at the purchase instant (not `current_version`) and against historical, not current, entitlement; ledger columns are bigint; the Visit card is a third mechanic; retries return stored original results.

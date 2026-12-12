@@ -259,6 +259,15 @@ export async function scheduleSlotRemoval(
       const from = input.keep ? 'removal_scheduled' : 'active';
       if (slot.status !== from)
         throw conflict('slot_state_changed', 'This shop is not in a state that allows this change');
+      // A removal that has taken effect is history: keeping the shop then would rewrite when it
+      // was covered (historical entitlement reads it). It can only be added again.
+      if (
+        input.keep &&
+        slot.removal_effective_at &&
+        slot.removal_effective_at.getTime() <= deps.clock.now().getTime()
+      ) {
+        throw conflict('removal_already_effective', 'This shop’s removal has already taken effect');
+      }
       // The removal date is fixed when it is scheduled: the current renewal date (R9). A later
       // extension never moves it, so a confirmed removal is never charged beyond it.
       const removalAt = input.keep ? null : sub.paid_through;

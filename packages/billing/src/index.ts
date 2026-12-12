@@ -16,3 +16,4 @@ export * from './renewals.js';
 export * from './settlement.js';
 export * from './subscriptions.js';
 export * from './webhooks.js';
+export * from './history.js';

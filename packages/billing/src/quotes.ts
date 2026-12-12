@@ -441,6 +441,10 @@ export async function commitQuote(
           .where('id', '=', removal.slotId)
           .where('subscription_id', '=', sub.id)
           .where('status', '=', 'removal_scheduled')
+          // Never after the removal took effect: that would rewrite the shop's coverage history.
+          .where((eb) =>
+            eb.or([eb('removal_effective_at', 'is', null), eb('removal_effective_at', '>', now)]),
+          )
           .executeTakeFirst();
         if (Number(kept.numUpdatedRows) !== 1) {
           throw conflict('quote_stale', 'The scheduled removal changed. Request a new quote.');

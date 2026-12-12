@@ -91,9 +91,16 @@ export async function settleAttempt(
     return invoice.paid_by_attempt_id === attempt.id ? 'already_applied' : 'duplicate';
   }
 
+  // resolved_at keeps the first definitive resolution (an attempt reported failed and later found
+  // captured): it bounds the confirmation grace in historical entitlement (migration 0007 guard).
   await trx
     .updateTable('payment_attempts')
-    .set({ status: 'succeeded', captured_at: payment.capturedAt, resolved_at: now, next_lookup_at: null })
+    .set({
+      status: 'succeeded',
+      captured_at: payment.capturedAt,
+      resolved_at: attempt.resolved_at ?? now,
+      next_lookup_at: null,
+    })
     .where('id', '=', attempt.id)
     .execute();
   await resolveCase(trx, attempt.id, now);
@@ -421,17 +428,19 @@ async function applyEffect(
  * proposes it and a different approver grants it before any credit exists. The same period is
  * never compensated twice, and the shared renewal date is not moved.
  */
-async function recordCompensation(
+export async function recordCompensation(
   trx: Trx,
   deps: BillingDeps,
   sub: SubscriptionRow,
   invoice: InvoiceRow,
   attempt: AttemptRow,
   unavailable: Interval[],
+  /** The paid service period; by default the renewal's, from its renewal date. */
+  service?: Interval,
 ): Promise<void> {
   const now = deps.clock.now();
-  const serviceStart = invoice.renewal_for ?? (unavailable[0] as Interval).from;
-  const serviceEnd = addMonths(serviceStart, invoice.term_months ?? sub.term_months);
+  const serviceStart = service?.from ?? invoice.renewal_for ?? (unavailable[0] as Interval).from;
+  const serviceEnd = service?.until ?? addMonths(serviceStart, invoice.term_months ?? sub.term_months);
   const net = Math.max(invoice.subtotal_minor - invoice.unused_credit_minor, 0);
   const result = compensationForIntervals({ netChargeMinor: net, serviceStart, serviceEnd, unavailable });
   if (result.overlapMs <= 0 || result.amountMinor <= 0) return;

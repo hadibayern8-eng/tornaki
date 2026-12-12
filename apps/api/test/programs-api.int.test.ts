@@ -161,7 +161,7 @@ const draft = (overrides: Record<string, unknown> = {}) => ({
   name: 'Cedar stamps',
   description: 'Ten coffees, the next one on us.',
   emblem: 'cup',
-  earning: { mechanic: 'stamps', threshold: 10, stampsPerItem: 1 },
+  earning: { mechanic: 'stamps', threshold: 10, stampsPerItem: 1, qualifyingItem: 'Coffee cup' },
   reward: { kind: 'item', description: 'Free coffee' },
   sharing: 'sharing',
   returnPolicy: 'honor_until_deadline',
@@ -225,7 +225,8 @@ describe('phase 03 through the API', () => {
     }>(base, 'GET', `/v1/retailers/${A.id}/program-builder`, { token: owner });
     expect(builder.status).toBe(200);
     expect(builder.body.contact).toMatchObject({ emailVerified: false, mobileVerified: true });
-    expect(builder.body.mechanics).toEqual(['stamps', 'points']);
+    // Every plan offers the three Basic templates (item stamp card, visit card, spend target).
+    expect(builder.body.mechanics).toEqual(['stamps', 'visits', 'points']);
 
     const created = await api<{ program: { id: string; status: string } }>(
       base,
@@ -326,7 +327,9 @@ describe('phase 03 through the API', () => {
     ]);
     const malformed = await api(base, 'POST', `/v1/retailers/${A.id}/programs`, {
       token: owner,
-      body: draft({ earning: { mechanic: 'stamps', threshold: 2.5, stampsPerItem: 1 } }),
+      body: draft({
+        earning: { mechanic: 'stamps', threshold: 2.5, stampsPerItem: 1, qualifyingItem: 'Coffee cup' },
+      }),
     });
     expect([malformed.status, code(malformed)]).toEqual([400, 'invalid_request']);
     const ownerB = await as('synthetic-owner-b');

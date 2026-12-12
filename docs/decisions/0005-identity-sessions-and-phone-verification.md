@@ -89,7 +89,7 @@ These lifetimes are technical defaults, not business rules. Change them by super
   - A service built without keys sends nothing and confirms nothing.
 - **Rotation.**
   1. Deploy with the new key first and the old one second (`new-id:<new>,old-id:<old>`). New challenges use the new key; outstanding ones still confirm with the old key.
-  2. After at least the 10-minute code lifetime, deploy without the old key.
+  2. Keep the old key until the longest outstanding challenge it signed has expired, then deploy without it. The same keyring signs WhatsApp codes (10 minutes) and retailer contact-email codes (15 minutes, phase 03), so the overlap is **at least 15 minutes**, not the phone lifetime alone (corrected December 12, 2026; a shorter overlap only forces re-sends, never a wrong acceptance).
   3. A challenge whose key has been removed, or one written before keyed digests (no key ID), answers `challenge_expired` without counting an attempt. The user requests a new code. Removing a key early therefore costs only re-sends, never a wrong acceptance.
   4. On suspected key exposure, skip step 1's overlap: deploy the new key alone, and outstanding codes simply expire.
 - Valid for 10 minutes. A new send supersedes the previous code. Five attempts per challenge. Comparison is constant-time.

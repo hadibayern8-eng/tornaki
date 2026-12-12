@@ -37,7 +37,10 @@ describe('0006_programs_ledger on a populated 0005 database', () => {
              (SELECT count(*)::int FROM users) AS users`;
     const before = (await pool.query(snapshot)).rows;
 
-    expect((await migrate(pool, MIGRATIONS_DIR)).applied).toEqual(['0006_programs_ledger']);
+    expect((await migrate(pool, MIGRATIONS_DIR)).applied).toEqual([
+      '0006_programs_ledger',
+      '0007_loyalty_integrity',
+    ]);
     expect((await pool.query(snapshot)).rows).toEqual(before);
     const columns = await pool.query(
       'SELECT contact_email_verified_at, contact_email_verified_address FROM retailers WHERE id = $1',

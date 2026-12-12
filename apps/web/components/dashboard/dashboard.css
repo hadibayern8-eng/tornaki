@@ -275,3 +275,129 @@
   font-weight: 600;
   color: var(--color-action-primary-background);
 }
+
+/* Template selection (phase 03 review corrections): three radio cards. */
+.template-picker {
+  border: none;
+}
+
+.template-picker > legend {
+  /* Inside the card, not on its border: a floated legend lays out like a heading. */
+  float: inline-start;
+  inline-size: 100%;
+  padding: 0;
+}
+
+.template-picker > legend + * {
+  clear: both;
+}
+
+.template-picker legend h2 {
+  margin: 0;
+}
+
+.template-grid {
+  display: grid;
+  gap: var(--space-4);
+  grid-template-columns: minmax(0, 1fr);
+  margin-block-start: var(--space-4);
+}
+
+@media (min-width: 48rem) {
+  .template-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.template-card {
+  position: relative;
+  display: grid;
+  gap: var(--space-2);
+  align-content: start;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-medium);
+  background: var(--color-surface-card);
+  cursor: pointer;
+  min-block-size: 44px;
+}
+
+.template-card:hover {
+  background: var(--color-action-secondary-hover);
+}
+
+.template-card.is-selected {
+  border: 2px solid var(--color-action-primary-background);
+}
+
+.template-card input {
+  position: absolute;
+  inset-block-start: var(--space-4);
+  inset-inline-end: var(--space-4);
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+  margin: 0;
+}
+
+.template-card:has(input:focus-visible) {
+  outline: 2px solid var(--color-focus-outer);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--color-focus-inner);
+}
+
+.template-icon {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  inline-size: 3rem;
+  block-size: 3rem;
+  border-radius: var(--radius-medium);
+  background: var(--color-surface-workspace);
+  color: var(--color-action-primary-background);
+}
+
+.template-icon svg {
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+}
+
+.template-badge {
+  position: absolute;
+  inset-block-end: -0.35rem;
+  inset-inline-end: -0.35rem;
+  display: inline-grid;
+  place-items: center;
+  inline-size: 1.4rem;
+  block-size: 1.4rem;
+  border-radius: 50%;
+  background: var(--color-surface-card);
+  border: 1px solid var(--color-border-decorative);
+}
+
+.template-badge svg {
+  inline-size: 0.9rem;
+  block-size: 0.9rem;
+}
+
+.template-name {
+  font-weight: 700;
+  font-size: var(--size-lead);
+  color: var(--color-text-primary);
+}
+
+.template-summary {
+  font-weight: 600;
+}
+
+.program-builder .builder-step {
+  display: grid;
+  gap: var(--space-4);
+  padding-block-start: var(--space-4);
+  border-block-start: 1px solid var(--color-border-decorative);
+}
+
+.program-builder .builder-step > legend {
+  font-weight: 700;
+  font-size: var(--size-lead);
+  padding: 0;
+}

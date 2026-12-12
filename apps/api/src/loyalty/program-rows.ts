@@ -1,11 +1,14 @@
 import type { Selectable, Transaction, Kysely } from 'kysely';
-import { localDateText, type Database, type ProgramsTable } from '@tornaki/db';
+import { localDateText, safeInteger, type Database, type ProgramsTable } from '@tornaki/db';
 import {
   coverageLimit,
   maxEndDate,
   programPhase,
   programWindow,
+  templateOf,
+  type EarningRule,
   type ProgramPhase,
+  type ProgramTemplateId,
   type ProgramTerms,
 } from '@tornaki/domain';
 
@@ -16,21 +19,39 @@ import {
 export type Db = Kysely<Database> | Transaction<Database>;
 export type ProgramRow = Selectable<ProgramsTable>;
 
+/** The earning rule stored on a program row (the database check guarantees each mechanic's fields). */
+export function earningOf(row: ProgramRow): EarningRule {
+  if (row.mechanic === 'stamps') {
+    return {
+      mechanic: 'stamps',
+      threshold: row.threshold,
+      stampsPerItem: row.stamps_per_item ?? 1,
+      ...(row.qualifying_item ? { qualifyingItem: row.qualifying_item } : {}),
+    };
+  }
+  if (row.mechanic === 'visits') {
+    return {
+      mechanic: 'visits',
+      threshold: row.threshold,
+      currency: row.spend_currency ?? 'USD',
+      minSpendMinor: safeInteger(row.min_spend_minor ?? '0'),
+    };
+  }
+  return {
+    mechanic: 'points',
+    threshold: row.threshold,
+    currency: row.spend_currency ?? 'USD',
+    unitMinor: safeInteger(row.unit_minor ?? '0'),
+    pointsPerUnit: row.points_per_unit ?? 1,
+  };
+}
+
 export function termsOf(row: ProgramRow): ProgramTerms {
   return {
     name: row.name,
     description: row.description,
     emblem: row.emblem as ProgramTerms['emblem'],
-    earning:
-      row.mechanic === 'stamps'
-        ? { mechanic: 'stamps', threshold: row.threshold, stampsPerItem: row.stamps_per_item ?? 1 }
-        : {
-            mechanic: 'points',
-            threshold: row.threshold,
-            currency: row.spend_currency ?? 'USD',
-            unitMinor: Number(row.unit_minor),
-            pointsPerUnit: row.points_per_unit ?? 1,
-          },
+    earning: earningOf(row),
     reward:
       row.reward_kind === 'item'
         ? { kind: 'item', description: row.reward_description }
@@ -65,7 +86,9 @@ export function columnsOf(terms: ProgramTerms) {
     mechanic: earning.mechanic,
     threshold: earning.threshold,
     stamps_per_item: earning.mechanic === 'stamps' ? earning.stampsPerItem : null,
-    spend_currency: earning.mechanic === 'points' ? earning.currency : null,
+    qualifying_item: earning.mechanic === 'stamps' ? (earning.qualifyingItem?.trim() ?? null) : null,
+    min_spend_minor: earning.mechanic === 'visits' ? earning.minSpendMinor : null,
+    spend_currency: earning.mechanic === 'stamps' ? null : earning.currency,
     unit_minor: earning.mechanic === 'points' ? earning.unitMinor : null,
     points_per_unit: earning.mechanic === 'points' ? earning.pointsPerUnit : null,
     reward_kind: reward.kind,
@@ -136,6 +159,8 @@ export interface ProgramView {
   brand: { id: string; name: string };
   status: 'draft' | 'published';
   phase: ProgramPhase;
+  /** The Basic template this program uses (item stamp card, visit card or spend target). */
+  template: ProgramTemplateId;
   draftRevision: number;
   currentVersion: number | null;
   terms: ProgramTerms;
@@ -159,6 +184,7 @@ export async function programView(db: Db, row: ProgramRow, now: Date): Promise<P
     brand,
     status: row.status,
     phase: programPhase({ status: row.status, startsAt: row.starts_at, endsAt: row.ends_at, now }),
+    template: templateOf(row.mechanic),
     draftRevision: row.draft_revision,
     currentVersion: row.current_version,
     terms: termsOf(row),

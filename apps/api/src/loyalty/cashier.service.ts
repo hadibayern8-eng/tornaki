@@ -2,7 +2,7 @@ import type { Kysely } from 'kysely';
 import type { z } from 'zod';
 import type { Database } from '@tornaki/db';
 import { loadEffectiveEntitlement } from '@tornaki/billing';
-import { selectPrograms, type SelectionCandidate } from '@tornaki/domain';
+import { earningInputFor, selectPrograms, templateOf, type SelectionCandidate } from '@tornaki/domain';
 import type { Clock } from '@tornaki/platform';
 import type { programSelectionRequest } from '@tornaki/contracts';
 import type { Principal } from '../auth/session.service.js';
@@ -64,6 +64,9 @@ export class CashierProgramsService {
           version: row.current_version,
           name: terms.name,
           emblem: terms.emblem,
+          template: templateOf(row.mechanic),
+          // What the cashier enters for this program (phase 04's purchase form reads it).
+          input: earningInputFor(terms.earning),
           earning: terms.earning,
           reward: terms.reward,
           sharing: terms.sharing,
@@ -107,8 +110,11 @@ export class CashierProgramsService {
       earningAllowed: effective.entitlements.earning && effective.shopCovered === true,
     }));
     const result = selectPrograms(candidates, inputs, now);
-    const names = new Map(rows.map((row) => [row.id, row.name]));
-    const named = (programId: string) => ({ programId, name: names.get(programId) ?? '' });
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    const named = (programId: string) => {
+      const row = byId.get(programId);
+      return { programId, name: row?.name ?? '', template: row ? templateOf(row.mechanic) : null };
+    };
     return {
       automatic: result.automatic,
       options: result.options.map((option) => ({

@@ -1,3 +1,5 @@
+import { localDateText } from '@tornaki/db';
+import { bankTransferCapture, unavailableWithin } from '@tornaki/domain';
 import {
   audit,
   conflict,
@@ -6,11 +8,14 @@ import {
   marketFor,
   notFound,
   notify,
+  unprocessable,
   type BillingDeps,
+  type Trx,
 } from './context.js';
+import { loadAvailability } from './history.js';
 import type { Guard } from './subscriptions.js';
-import { lockInvoice } from './invoices.js';
-import { failAttempt, settleAttempt } from './settlement.js';
+import { lockInvoice, type InvoiceRow } from './invoices.js';
+import { failAttempt, recordCompensation, settleAttempt } from './settlement.js';
 
 /**
  * Finance actions under dual control (business flow revision R3, rule 22): one finance actor
@@ -77,10 +82,20 @@ export async function approveResolution(
   const now = deps.clock.now();
   await deps.db.transaction().execute(async (trx) => {
     await input.guard?.(trx);
+    const head = await trx
+      .selectFrom('reconciliation_cases')
+      .select(['retailer_id'])
+      .where('id', '=', input.caseId)
+      .executeTakeFirst();
+    if (!head) throw notFound('case_not_found', 'No such reconciliation case');
+    // Settlement locks the subscription before it resolves a case: take the same order, then
+    // re-read the case, so a concurrent approval, rejection or provider callback decides it once.
+    if (head.retailer_id) await lockSubscription(trx, head.retailer_id);
     const found = await trx
       .selectFrom('reconciliation_cases')
       .selectAll()
       .where('id', '=', input.caseId)
+      .forUpdate()
       .executeTakeFirst();
     if (!found || !found.attempt_id) throw notFound('case_not_found', 'No such reconciliation case');
     if (found.status !== 'resolution_proposed')
@@ -152,8 +167,12 @@ export async function approveResolution(
 /**
  * Bank transfer matched to an invoice reference (business flow: unique reference and
  * cleared-funds reconciliation; quarterly and annual terms, or monthly only through a confirmed
- * low-cost domestic channel, which is not configured). Refused while another payment for the
- * invoice is open (R3, rule 12).
+ * low-cost domestic channel, which is not configured). One finance operator proposes it with the
+ * bank's value date; a different approver settles it (owner decision 14, revision R11).
+ *
+ * Refused: an invoice that is not open, a bank reference already recorded, a second transfer
+ * already proposed for the invoice, an invalid or future value date, and (at approval) while
+ * another payment for the invoice is open (R3, rule 12).
  */
 export async function proposeBankTransfer(
   deps: BillingDeps,
@@ -169,68 +188,138 @@ export async function proposeBankTransfer(
   const now = deps.clock.now();
   return deps.db.transaction().execute(async (trx) => {
     await input.guard?.(trx);
-    const invoice = await trx
+    const head = await trx
       .selectFrom('invoices')
-      .selectAll()
+      .select(['id', 'retailer_id'])
       .where('reference', '=', input.invoiceReference)
       .executeTakeFirst();
-    if (!invoice) throw notFound('invoice_not_found', 'No invoice with this reference');
-    if (invoice.status !== 'open') throw conflict('invoice_not_open', 'This invoice is not open');
-    const market = await marketFor(trx, invoice.retailer_id);
-    if (!market?.bank_transfer_supported)
-      throw conflict('bank_transfer_unsupported', 'Bank transfer is not offered in this market');
-    if (invoice.term_months !== 3 && invoice.term_months !== 12) {
-      throw conflict(
-        'bank_transfer_term_unsupported',
-        'Bank transfer applies to three-month and annual terms',
-      );
-    }
-    if (input.amountMinor !== invoice.total_minor)
-      throw conflict('amount_mismatch', 'The amount must equal the invoice total');
-    const transfer = await trx
-      .insertInto('bank_transfers')
-      .values({
-        retailer_id: invoice.retailer_id,
-        invoice_id: invoice.id,
-        amount_minor: input.amountMinor,
-        currency: invoice.currency,
-        bank_reference: input.bankReference,
-        value_date: input.valueDate,
-        status: 'proposed',
-        proposed_by: input.proposerUserId,
-        created_at: now,
-      })
-      .returning('id')
-      .executeTakeFirstOrThrow();
-    await audit(trx, now, 'billing.bank_transfer_proposed', invoice.retailer_id, input.proposerUserId, {
-      transferId: transfer.id,
-      invoiceId: invoice.id,
+    if (!head) throw notFound('invoice_not_found', 'No invoice with this reference');
+    // The billing lock order: subscription, invoice, then the invoice's transfers.
+    await lockSubscription(trx, head.retailer_id);
+    const invoice = await lockInvoice(trx, head.id);
+    if (!invoice || invoice.status !== 'open') throw conflict('invoice_not_open', 'This invoice is not open');
+    const market = await bankMarket(trx, invoice.retailer_id);
+    checkTransferTerms(invoice, input.amountMinor);
+    const capture = bankTransferCapture({
+      valueDate: input.valueDate,
+      timeZone: market.time_zone,
+      eligibleFrom: invoice.created_at,
+      now,
     });
-    return transfer.id;
+    if (!capture.ok) throw captureRefusal(capture.reason);
+    const reused = await trx
+      .selectFrom('bank_transfers')
+      .select('id')
+      .where('bank_reference', '=', input.bankReference)
+      .executeTakeFirst();
+    if (reused) throw conflict('bank_reference_duplicate', 'This bank reference was already recorded');
+    const pending = await trx
+      .selectFrom('bank_transfers')
+      .select('id')
+      .where('invoice_id', '=', invoice.id)
+      .where('status', '=', 'proposed')
+      .executeTakeFirst();
+    if (pending)
+      throw conflict('transfer_already_proposed', 'Another transfer for this invoice awaits a decision');
+    let transferId: string;
+    try {
+      const transfer = await trx
+        .insertInto('bank_transfers')
+        .values({
+          retailer_id: invoice.retailer_id,
+          invoice_id: invoice.id,
+          amount_minor: input.amountMinor,
+          currency: invoice.currency,
+          bank_reference: input.bankReference,
+          value_date: input.valueDate,
+          status: 'proposed',
+          proposed_by: input.proposerUserId,
+          created_at: now,
+        })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      transferId = transfer.id;
+    } catch (error) {
+      // The unique bank reference is the database's backstop against a concurrent duplicate.
+      if ((error as { constraint?: string }).constraint === 'bank_transfers_reference_key') {
+        throw conflict('bank_reference_duplicate', 'This bank reference was already recorded');
+      }
+      throw error;
+    }
+    await audit(trx, now, 'billing.bank_transfer_proposed', invoice.retailer_id, input.proposerUserId, {
+      transferId,
+      invoiceId: invoice.id,
+      valueDate: input.valueDate,
+    });
+    return transferId;
   });
 }
 
+async function bankMarket(trx: Trx, retailerId: string) {
+  const market = await marketFor(trx, retailerId);
+  if (!market?.bank_transfer_supported)
+    throw conflict('bank_transfer_unsupported', 'Bank transfer is not offered in this market');
+  return market;
+}
+
+function checkTransferTerms(invoice: InvoiceRow, amountMinor: number): void {
+  if (invoice.term_months !== 3 && invoice.term_months !== 12) {
+    throw conflict('bank_transfer_term_unsupported', 'Bank transfer applies to three-month and annual terms');
+  }
+  if (amountMinor !== invoice.total_minor)
+    throw conflict('amount_mismatch', 'The amount must equal the invoice total');
+}
+
+function captureRefusal(reason: 'value_date_invalid' | 'value_date_in_future' | 'bank_time_zone_missing') {
+  if (reason === 'bank_time_zone_missing')
+    return conflict(reason, 'This market has no time zone for bank value dates');
+  return unprocessable(
+    reason,
+    reason === 'value_date_in_future'
+      ? 'The value date is after today: the funds have not cleared yet'
+      : 'The value date is not a valid calendar date',
+  );
+}
+
+/**
+ * Settle (or reject) a proposed bank transfer. Under the billing locks (subscription, invoice,
+ * transfer, then the attempt) it rechecks the decision state, dual control, the invoice and the
+ * retailer's eligibility to pay it, and the value date, so concurrent approvals, a rejection or a
+ * card payment racing it settle the invoice exactly once.
+ *
+ * The payment is dated at the verified cleared-funds value date (`bankTransferCapture`), never at
+ * the approval; benefits start only now, at the approval. When that leaves paid service time
+ * without benefits (the value date before the approval), the R6 compensation for that time is
+ * recorded as a suggestion; a named finance proposer and a different approver decide it.
+ */
 export async function approveBankTransfer(
   deps: BillingDeps,
   input: { guard?: Guard; approverUserId: string; transferId: string; approve: boolean; reason?: string },
 ): Promise<void> {
   const now = deps.clock.now();
   await deps.db.transaction().execute(async (trx) => {
+    // The finance actor's role is rechecked (and held) inside this transaction.
     await input.guard?.(trx);
+    const head = await trx
+      .selectFrom('bank_transfers')
+      .select(['retailer_id', 'invoice_id'])
+      .where('id', '=', input.transferId)
+      .executeTakeFirst();
+    if (!head) throw notFound('transfer_not_found', 'No such bank transfer');
+    const sub = await lockSubscription(trx, head.retailer_id);
+    const invoice = await lockInvoice(trx, head.invoice_id);
     const transfer = await trx
       .selectFrom('bank_transfers')
       .selectAll()
       .where('id', '=', input.transferId)
-      .executeTakeFirst();
-    if (!transfer) throw notFound('transfer_not_found', 'No such bank transfer');
+      .forUpdate()
+      .executeTakeFirstOrThrow();
     if (transfer.status !== 'proposed')
       throw conflict('transfer_not_proposed', 'This transfer was already decided');
     if (transfer.proposed_by === input.approverUserId) {
       throw conflict('self_approval_forbidden', 'A different finance approver must approve this transfer');
     }
-    await lockSubscription(trx, transfer.retailer_id);
-    const invoice = await lockInvoice(trx, transfer.invoice_id);
-    if (!input.approve || !invoice) {
+    if (!input.approve) {
       await trx
         .updateTable('bank_transfers')
         .set({
@@ -246,6 +335,13 @@ export async function approveBankTransfer(
       });
       return;
     }
+    if (!sub || !invoice) throw notFound('invoice_not_found', 'No invoice for this transfer');
+    if (invoice.status !== 'open') {
+      throw conflict(
+        'invoice_not_open',
+        'This invoice is no longer open: reject the transfer and return the funds',
+      );
+    }
     const open = await trx
       .selectFrom('payment_attempts')
       .select('id')
@@ -257,8 +353,36 @@ export async function approveBankTransfer(
         'payment_confirmation_pending',
         'Another payment for this invoice is awaiting confirmation',
       );
-    const valueDate = new Date(`${transfer.value_date}T00:00:00.000Z`);
-    const capturedAt = valueDate.getTime() < now.getTime() ? valueDate : now;
+    // Eligibility to pay this invoice, now: an initial invoice only while the first term is
+    // unpaid; a renewal only for the current renewal date; a change invoice only for the
+    // subscription version it was priced on (a stale one would otherwise be voided and refunded).
+    const eligible =
+      invoice.kind === 'initial'
+        ? sub.status === 'awaiting_initial_payment'
+        : invoice.kind === 'renewal'
+          ? sub.paid_through !== null && invoice.renewal_for?.getTime() === sub.paid_through.getTime()
+          : invoice.base_subscription_version === null || invoice.base_subscription_version === sub.version;
+    if (!eligible) throw conflict('payment_not_eligible', 'This invoice can no longer be paid');
+    const market = await bankMarket(trx, transfer.retailer_id);
+    checkTransferTerms(invoice, transfer.amount_minor);
+    if (transfer.currency !== invoice.currency)
+      throw conflict('amount_mismatch', 'The currency must equal the invoice currency');
+    let valueDate: string;
+    try {
+      valueDate = localDateText(transfer.value_date);
+    } catch {
+      throw captureRefusal('value_date_invalid');
+    }
+    const capture = bankTransferCapture({
+      valueDate,
+      timeZone: market.time_zone,
+      eligibleFrom: invoice.created_at,
+      now,
+    });
+    if (!capture.ok) throw captureRefusal(capture.reason);
+    // When benefits were actually available before this settlement (for the compensation below).
+    const available = await loadAvailability(trx, transfer.retailer_id);
+
     const attempt = await trx
       .insertInto('payment_attempts')
       .values({
@@ -284,11 +408,44 @@ export async function approveBankTransfer(
       .set({ status: 'approved', approved_by: input.approverUserId, decided_at: now, attempt_id: attempt.id })
       .where('id', '=', transfer.id)
       .execute();
+    // The value date and the approval are kept apart: the date in bank_transfers.value_date, the
+    // approval in decided_at, and the dated payment in payment_attempts.captured_at.
     await audit(trx, now, 'billing.bank_transfer_approved', transfer.retailer_id, input.approverUserId, {
       transferId: transfer.id,
       attemptId: attempt.id,
+      valueDate,
+      valueInstant: capture.valueInstant.toISOString(),
+      capturedAt: capture.capturedAt.toISOString(),
+      captureBasis: capture.basis,
+      timeZone: market.time_zone,
     });
-    await settleAttempt(trx, deps, attempt.id, { capturedAt }, 'bank_transfer');
+    const settled = await settleAttempt(
+      trx,
+      deps,
+      attempt.id,
+      { capturedAt: capture.capturedAt },
+      'bank_transfer',
+    );
+    if (settled !== 'applied') throw conflict('payment_not_eligible', 'This invoice can no longer be paid');
+
+    if (invoice.kind === 'initial' || invoice.kind === 'renewal' || invoice.kind === 'upgrade') {
+      const after = await lockInvoice(trx, invoice.id);
+      const fresh = await lockSubscription(trx, transfer.retailer_id);
+      const row = await trx
+        .selectFrom('payment_attempts')
+        .selectAll()
+        .where('id', '=', attempt.id)
+        .executeTakeFirstOrThrow();
+      if (after?.service_start && after.service_end && fresh) {
+        const unavailable = unavailableWithin({ from: after.service_start, until: now }, available);
+        if (unavailable.length > 0) {
+          await recordCompensation(trx, deps, fresh, after, row, unavailable, {
+            from: after.service_start,
+            until: after.service_end,
+          });
+        }
+      }
+    }
   });
 }
 

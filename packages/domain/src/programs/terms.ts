@@ -15,15 +15,19 @@ import {
  * or a database; callers pass `now` and the coverage facts.
  */
 
-/** Launch mechanics. The wheel (Growth) and branch passports (Platinum) are pilot features. */
-export const PROGRAM_MECHANICS = ['stamps', 'points'] as const;
+/**
+ * Launch mechanics: the three Basic templates of the business flow's Program template catalog
+ * (item stamp card, visit card, spend target; see templates.ts). The wheel (Growth) and branch
+ * passports (Platinum) are pilot features and are not offered.
+ */
+export const PROGRAM_MECHANICS = ['stamps', 'visits', 'points'] as const;
 export type ProgramMechanic = (typeof PROGRAM_MECHANICS)[number];
 
-/** Mechanics each plan may publish at launch: every plan has stamps and threshold points. */
+/** Mechanics each plan may publish at launch: Growth and Platinum inherit the Basic templates. */
 export const PLAN_MECHANICS: Readonly<Record<PlanCode, readonly ProgramMechanic[]>> = {
-  basic: ['stamps', 'points'],
-  growth: ['stamps', 'points'],
-  platinum: ['stamps', 'points'],
+  basic: ['stamps', 'visits', 'points'],
+  growth: ['stamps', 'visits', 'points'],
+  platinum: ['stamps', 'visits', 'points'],
 };
 
 /** One supported spend currency per spend-based program (USD, or LBP where supported). */
@@ -42,11 +46,32 @@ export type ReturnPolicy = (typeof RETURN_POLICIES)[number];
 export const PROGRAM_EMBLEMS = ['cup', 'bag', 'gift', 'star', 'heart', 'leaf', 'scissors', 'book'] as const;
 export type ProgramEmblem = (typeof PROGRAM_EMBLEMS)[number];
 
-/** Stamps: each qualifying item earns `stampsPerItem` stamps; `threshold` stamps earn the reward. */
+/**
+ * Item stamp card: each qualifying item earns `stampsPerItem` stamps; `threshold` stamps earn the
+ * reward. Three qualifying items on one receipt earn three times as many stamps.
+ */
 export interface StampEarning {
   mechanic: 'stamps';
   threshold: number;
   stampsPerItem: number;
+  /**
+   * What counts as a qualifying item, shown in the terms and on the cashier tile ("Coffee cup").
+   * Required for new programs; absent only on programs published before it existed.
+   */
+  qualifyingItem?: string;
+}
+
+/**
+ * Visit card: one visit per qualifying transaction, whatever its item count. A transaction
+ * qualifies when its spend, in the program currency, is at least `minSpendMinor` (the published
+ * minimum is inclusive: spending exactly the minimum qualifies). Repeated transactions on the same
+ * day each count; a distinct-day rule is a separate (Growth) template.
+ */
+export interface VisitEarning {
+  mechanic: 'visits';
+  threshold: number;
+  currency: SpendCurrency;
+  minSpendMinor: number;
 }
 
 /**
@@ -61,7 +86,7 @@ export interface PointsEarning {
   pointsPerUnit: number;
 }
 
-export type EarningRule = StampEarning | PointsEarning;
+export type EarningRule = StampEarning | VisitEarning | PointsEarning;
 
 export type Reward =
   | { kind: 'item'; description: string }
@@ -99,7 +124,16 @@ export const PROGRAM_LIMITS = {
   unitMinorMax: 100_000_000,
   discountAmountMax: 100_000_000,
   itemCountMax: 1_000,
+  qualifyingItemMax: 60,
+  /** The largest purchase amount accepted, in minor units: 10^12 (for example 1,000,000,000,000 LBP). */
   spendMinorMax: 1_000_000_000_000,
+  minSpendMinorMax: 1_000_000_000_000,
+  /**
+   * Ledger quantities and balances are exact integers within ±(2^53 - 1), the range JavaScript,
+   * JSON and the API carry exactly; the database enforces the same bound (docs/decisions/0015).
+   * It is a representation limit, not a commercial one: no valid purchase reaches it.
+   */
+  ledgerQuantityMax: Number.MAX_SAFE_INTEGER,
   /** A program may not run longer than the longest paid term. */
   maxDays: 366,
 } as const;
@@ -112,6 +146,9 @@ export type TermsProblem =
   | 'mechanic_unknown'
   | 'threshold_invalid'
   | 'stamps_per_item_invalid'
+  | 'qualifying_item_required'
+  | 'qualifying_item_too_long'
+  | 'min_spend_invalid'
   | 'currency_unsupported'
   | 'unit_invalid'
   | 'points_per_unit_invalid'
@@ -150,6 +187,14 @@ export function termsProblems(terms: ProgramTerms): TermsProblem[] {
     if (earning.mechanic === 'stamps') {
       if (!isInt(earning.stampsPerItem, 1, PROGRAM_LIMITS.stampsPerItemMax))
         problems.push('stamps_per_item_invalid');
+      const item = trimmed(earning.qualifyingItem ?? '');
+      if (item.length === 0) problems.push('qualifying_item_required');
+      if (item.length > PROGRAM_LIMITS.qualifyingItemMax) problems.push('qualifying_item_too_long');
+    } else if (earning.mechanic === 'visits') {
+      if (!(SPEND_CURRENCIES as readonly string[]).includes(earning.currency))
+        problems.push('currency_unsupported');
+      if (!isInt(earning.minSpendMinor, 1, PROGRAM_LIMITS.minSpendMinorMax))
+        problems.push('min_spend_invalid');
     } else {
       if (!(SPEND_CURRENCIES as readonly string[]).includes(earning.currency))
         problems.push('currency_unsupported');
@@ -294,22 +339,35 @@ export function decideExtension(input: {
   return { kind: 'extend', newEndsAt };
 }
 
-/** What a cashier enters at checkout. All integers; spend in minor units. */
+/**
+ * What a cashier enters at checkout, validated on the server. All integers; amounts in minor units
+ * of `currency`. Each template reads its own field, so one purchase can carry what several sharing
+ * programs need (business flow: reuse the entered details, prompt only for missing fields):
+ * - `itemCount`: qualifying items (item stamp card);
+ * - `transactionSpendMinor`: the whole qualifying transaction's spend (visit card);
+ * - `spendMinor`: the eligible spend (spend target), which may be less than the transaction.
+ */
 export interface EarningInputs {
   itemCount?: number;
+  transactionSpendMinor?: number;
   spendMinor?: number;
   currency?: string;
 }
 
-export type EarningResult =
-  | { ok: true; quantity: number; inputs: EarningInputs }
-  | {
-      ok: false;
-      reason:
-        'missing_item_count' | 'missing_spend' | 'currency_mismatch' | 'inputs_invalid' | 'nothing_earned';
-    };
+export type EarningRefusalReason =
+  | 'missing_item_count'
+  | 'missing_transaction_spend'
+  | 'missing_spend'
+  | 'currency_mismatch'
+  | 'inputs_invalid'
+  | 'below_minimum_spend'
+  | 'nothing_earned'
+  | 'quantity_out_of_range';
 
-/** Units earned by one purchase under a rule. Integer arithmetic only; never floating point. */
+export type EarningResult =
+  { ok: true; quantity: number; inputs: EarningInputs } | { ok: false; reason: EarningRefusalReason };
+
+/** Units earned by one purchase under a rule. Exact integer arithmetic only; never floating point. */
 export function earnedUnits(rule: EarningRule, inputs: EarningInputs): EarningResult {
   if (rule.mechanic === 'stamps') {
     if (inputs.itemCount === undefined) return { ok: false, reason: 'missing_item_count' };
@@ -320,14 +378,31 @@ export function earnedUnits(rule: EarningRule, inputs: EarningInputs): EarningRe
       ? { ok: true, quantity, inputs: { itemCount: inputs.itemCount } }
       : { ok: false, reason: 'nothing_earned' };
   }
+  if (rule.mechanic === 'visits') {
+    if (inputs.transactionSpendMinor === undefined || inputs.currency === undefined)
+      return { ok: false, reason: 'missing_transaction_spend' };
+    if (!isInt(inputs.transactionSpendMinor, 0, PROGRAM_LIMITS.spendMinorMax))
+      return { ok: false, reason: 'inputs_invalid' };
+    if (inputs.currency !== rule.currency) return { ok: false, reason: 'currency_mismatch' };
+    // Inclusive: a transaction of exactly the published minimum qualifies.
+    if (inputs.transactionSpendMinor < rule.minSpendMinor)
+      return { ok: false, reason: 'below_minimum_spend' };
+    return {
+      ok: true,
+      quantity: 1,
+      inputs: { transactionSpendMinor: inputs.transactionSpendMinor, currency: inputs.currency },
+    };
+  }
   if (inputs.spendMinor === undefined || inputs.currency === undefined)
     return { ok: false, reason: 'missing_spend' };
   if (!isInt(inputs.spendMinor, 0, PROGRAM_LIMITS.spendMinorMax))
     return { ok: false, reason: 'inputs_invalid' };
   if (inputs.currency !== rule.currency) return { ok: false, reason: 'currency_mismatch' };
+  // Only whole earning units count (the published full-unit rule): integer division.
   const units = BigInt(inputs.spendMinor) / BigInt(rule.unitMinor);
   const quantity = units * BigInt(rule.pointsPerUnit);
-  if (quantity > BigInt(Number.MAX_SAFE_INTEGER)) return { ok: false, reason: 'inputs_invalid' };
+  if (quantity > BigInt(PROGRAM_LIMITS.ledgerQuantityMax))
+    return { ok: false, reason: 'quantity_out_of_range' };
   return quantity > 0n
     ? {
         ok: true,
@@ -335,6 +410,56 @@ export function earnedUnits(rule: EarningRule, inputs: EarningInputs): EarningRe
         inputs: { spendMinor: inputs.spendMinor, currency: inputs.currency },
       }
     : { ok: false, reason: 'nothing_earned' };
+}
+
+/**
+ * The earning rule recorded in a published version snapshot (`program_versions.terms`), read back
+ * exactly as it was published. Returns null for anything that is not a complete rule, so a
+ * damaged snapshot is never silently interpreted.
+ */
+export function earningRuleOf(value: unknown): EarningRule | null {
+  if (!value || typeof value !== 'object') return null;
+  const rule = value as Record<string, unknown>;
+  const threshold = rule.threshold;
+  if (!isInt(threshold, 1, PROGRAM_LIMITS.thresholdMax)) return null;
+  const currency = rule.currency;
+  const currencyOk =
+    typeof currency === 'string' && (SPEND_CURRENCIES as readonly string[]).includes(currency);
+  if (rule.mechanic === 'stamps') {
+    if (!isInt(rule.stampsPerItem, 1, PROGRAM_LIMITS.stampsPerItemMax)) return null;
+    const item = rule.qualifyingItem;
+    return {
+      mechanic: 'stamps',
+      threshold,
+      stampsPerItem: rule.stampsPerItem,
+      ...(typeof item === 'string' && item.trim().length > 0 ? { qualifyingItem: item } : {}),
+    };
+  }
+  if (rule.mechanic === 'visits') {
+    if (!currencyOk || !isInt(rule.minSpendMinor, 1, PROGRAM_LIMITS.minSpendMinorMax)) return null;
+    return {
+      mechanic: 'visits',
+      threshold,
+      currency: currency as SpendCurrency,
+      minSpendMinor: rule.minSpendMinor,
+    };
+  }
+  if (rule.mechanic === 'points') {
+    if (
+      !currencyOk ||
+      !isInt(rule.unitMinor, 1, PROGRAM_LIMITS.unitMinorMax) ||
+      !isInt(rule.pointsPerUnit, 1, PROGRAM_LIMITS.pointsPerUnitMax)
+    )
+      return null;
+    return {
+      mechanic: 'points',
+      threshold,
+      currency: currency as SpendCurrency,
+      unitMinor: rule.unitMinor,
+      pointsPerUnit: rule.pointsPerUnit,
+    };
+  }
+  return null;
 }
 
 /** Which fields may change after publication (business flow; phase 03 brief). */

@@ -1,0 +1,470 @@
+'use client';
+
+import { useMemo, useState, type FormEvent } from 'react';
+import { PROGRAM_EMBLEMS, maxEndDate, templateOf, type SpendCurrency } from '@tornaki/domain/programs';
+import type { MessageKey } from '@tornaki/i18n';
+import { useDashboard } from '../context';
+import { ErrorNote, useAction } from '../shell';
+import {
+  ltr,
+  requestOf,
+  termsOfForm,
+  type Builder,
+  type Detail,
+  type FormState,
+  type ProgramView,
+} from './model';
+import { TermsPreview } from './terms-preview';
+
+type Set = <K extends keyof FormState>(key: K, value: FormState[K]) => void;
+
+function NumberField({
+  form,
+  set,
+  field,
+  label,
+  params,
+  decimal = false,
+  hint,
+}: {
+  form: FormState;
+  set: Set;
+  field: keyof FormState;
+  label: MessageKey;
+  params?: Record<string, string>;
+  decimal?: boolean;
+  hint?: MessageKey;
+}) {
+  const { text } = useDashboard();
+  return (
+    <div className="field">
+      <label htmlFor={`prog-${field}`}>{text(label, params)}</label>
+      <input
+        id={`prog-${field}`}
+        type="text"
+        inputMode={decimal ? 'decimal' : 'numeric'}
+        dir="ltr"
+        required
+        pattern={decimal ? '[0-9]+([.][0-9]{1,2})?' : '[0-9]+'}
+        aria-describedby={hint ? `prog-${field}-hint` : undefined}
+        value={form[field] as string}
+        onChange={(event) => set(field, event.target.value as never)}
+      />
+      {hint && (
+        <p id={`prog-${field}-hint`} className="small muted">
+          {text(hint)}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function CurrencyField({ form, set, builder }: { form: FormState; set: Set; builder: Builder }) {
+  const { text } = useDashboard();
+  return (
+    <div className="field">
+      <label htmlFor="prog-currency">{text('prog.field.currency')}</label>
+      <select
+        id="prog-currency"
+        value={form.currency}
+        onChange={(event) => set('currency', event.target.value as SpendCurrency)}
+      >
+        {builder.currencies.map((currency) => (
+          <option key={currency} value={currency}>
+            {currency}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+/** Step 1: only the conditions of the chosen template. */
+function EarningFields({ form, set, builder }: { form: FormState; set: Set; builder: Builder }) {
+  const { text } = useDashboard();
+  if (form.mechanic === 'stamps') {
+    return (
+      <>
+        <div className="field">
+          <label htmlFor="prog-qualifyingItem">{text('prog.field.qualifyingItem')}</label>
+          <input
+            id="prog-qualifyingItem"
+            type="text"
+            required
+            maxLength={60}
+            value={form.qualifyingItem}
+            onChange={(event) => set('qualifyingItem', event.target.value)}
+          />
+        </div>
+        <NumberField form={form} set={set} field="stampsPerItem" label="prog.field.stampsPerItem" />
+        <NumberField form={form} set={set} field="threshold" label="prog.field.threshold.stamps" />
+      </>
+    );
+  }
+  if (form.mechanic === 'visits') {
+    return (
+      <>
+        <CurrencyField form={form} set={set} builder={builder} />
+        <NumberField
+          form={form}
+          set={set}
+          field="minSpend"
+          label="prog.field.minSpend"
+          params={{ currency: form.currency }}
+          decimal
+          hint="prog.field.minSpendHint"
+        />
+        <NumberField form={form} set={set} field="threshold" label="prog.field.threshold.visits" />
+      </>
+    );
+  }
+  return (
+    <>
+      <CurrencyField form={form} set={set} builder={builder} />
+      <NumberField
+        form={form}
+        set={set}
+        field="unit"
+        label="prog.field.unit"
+        params={{ currency: form.currency }}
+        decimal
+      />
+      <NumberField form={form} set={set} field="pointsPerUnit" label="prog.field.pointsPerUnit" />
+      <NumberField form={form} set={set} field="threshold" label="prog.field.threshold.points" />
+    </>
+  );
+}
+
+function Radios<T extends string>({
+  legend,
+  name,
+  value,
+  options,
+  onChange,
+}: {
+  legend: MessageKey;
+  name: string;
+  value: T;
+  options: readonly (readonly [T, MessageKey])[];
+  onChange: (value: T) => void;
+}) {
+  const { text } = useDashboard();
+  return (
+    <fieldset className="field">
+      <legend>{text(legend)}</legend>
+      {options.map(([option, label]) => (
+        <label key={option} className="checkbox">
+          <input type="radio" name={name} checked={value === option} onChange={() => onChange(option)} />
+          <span>{text(label)}</span>
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
+/** Step 2: the reward, how it combines with other programs, returns, and the shops. */
+function RewardAndShops({
+  form,
+  set,
+  setForm,
+  builder,
+}: {
+  form: FormState;
+  set: Set;
+  setForm: (next: (current: FormState) => FormState) => void;
+  builder: Builder;
+}) {
+  const { text } = useDashboard();
+  const brand = builder.brands.find((row) => row.id === form.brandId);
+  return (
+    <>
+      <Radios
+        legend="prog.field.rewardKind"
+        name="rewardKind"
+        value={form.rewardKind}
+        options={[
+          ['item', 'prog.reward.item'],
+          ['percent', 'prog.reward.percent'],
+          ['amount', 'prog.reward.amount'],
+        ]}
+        onChange={(value) => set('rewardKind', value)}
+      />
+      <div className="field">
+        <label htmlFor="prog-reward">{text('prog.field.rewardDescription')}</label>
+        <input
+          id="prog-reward"
+          type="text"
+          required
+          maxLength={80}
+          value={form.rewardDescription}
+          onChange={(event) => set('rewardDescription', event.target.value)}
+        />
+      </div>
+      {form.rewardKind === 'percent' && (
+        <NumberField form={form} set={set} field="percent" label="prog.field.percent" />
+      )}
+      {form.rewardKind === 'amount' && (
+        <>
+          {form.mechanic === 'stamps' && <CurrencyField form={form} set={set} builder={builder} />}
+          <NumberField
+            form={form}
+            set={set}
+            field="amount"
+            label="prog.field.amount"
+            params={{ currency: form.currency }}
+            decimal
+          />
+        </>
+      )}
+      <Radios
+        legend="prog.field.sharing"
+        name="sharing"
+        value={form.sharing}
+        options={[
+          ['sharing', 'prog.sharing.sharing'],
+          ['exclusive', 'prog.sharing.exclusive'],
+        ]}
+        onChange={(value) => set('sharing', value)}
+      />
+      <Radios
+        legend="prog.field.returnPolicy"
+        name="returnPolicy"
+        value={form.returnPolicy}
+        options={[
+          ['honor_until_deadline', 'prog.return.honor'],
+          ['pause_until_requalified', 'prog.return.pause'],
+        ]}
+        onChange={(value) => set('returnPolicy', value)}
+      />
+      <div className="field">
+        <label htmlFor="prog-brand">{text('prog.field.brand')}</label>
+        <select
+          id="prog-brand"
+          value={form.brandId}
+          onChange={(event) => {
+            const next = builder.brands.find((row) => row.id === event.target.value);
+            setForm((current) => ({
+              ...current,
+              brandId: event.target.value,
+              shopIds: next?.shops.map((shop) => shop.id) ?? [],
+            }));
+          }}
+        >
+          {builder.brands.map((row) => (
+            <option key={row.id} value={row.id}>
+              {row.name}
+            </option>
+          ))}
+        </select>
+      </div>
+      <fieldset className="field">
+        <legend>{text('prog.field.shops')}</legend>
+        <p className="small muted">{text('prog.field.shopsHint')}</p>
+        {(brand?.shops ?? []).map((shop) => (
+          <label key={shop.id} className="checkbox">
+            <input
+              type="checkbox"
+              checked={form.shopIds.includes(shop.id)}
+              onChange={(event) =>
+                set(
+                  'shopIds',
+                  event.target.checked
+                    ? [...form.shopIds, shop.id]
+                    : form.shopIds.filter((id) => id !== shop.id),
+                )
+              }
+            />
+            <span>
+              {shop.name}
+              {!shop.verified && <span className="small muted"> · {text('prog.field.shopUnverified')}</span>}
+            </span>
+          </label>
+        ))}
+      </fieldset>
+    </>
+  );
+}
+
+/** Step 3: the window in one explicit zone, the closing time, and the paid-coverage limit. */
+function Schedule({ form, set, latest }: { form: FormState; set: Set; latest: string | null }) {
+  const { text } = useDashboard();
+  return (
+    <>
+      <div className="field">
+        <label htmlFor="prog-zone">{text('prog.field.timeZone')}</label>
+        <input
+          id="prog-zone"
+          type="text"
+          dir="ltr"
+          required
+          value={form.timeZone}
+          onChange={(event) => set('timeZone', event.target.value)}
+        />
+      </div>
+      <div className="row">
+        <div className="field">
+          <label htmlFor="prog-start">{text('prog.field.startDate')}</label>
+          <input
+            id="prog-start"
+            type="date"
+            required
+            value={form.startDate}
+            onChange={(event) => set('startDate', event.target.value)}
+          />
+        </div>
+        <div className="field">
+          <label htmlFor="prog-end">{text('prog.field.endDate')}</label>
+          <input
+            id="prog-end"
+            type="date"
+            required
+            max={latest ?? undefined}
+            aria-describedby="prog-max-end"
+            value={form.endDate}
+            onChange={(event) => set('endDate', event.target.value)}
+          />
+        </div>
+        <div className="field">
+          <label htmlFor="prog-cutoff">{text('prog.field.cutoff')}</label>
+          <input
+            id="prog-cutoff"
+            type="time"
+            required
+            value={form.endCutoff}
+            onChange={(event) => set('endCutoff', event.target.value)}
+          />
+        </div>
+      </div>
+      <p id="prog-max-end" className="alert alert-info">
+        {latest ? text('prog.maxEnd', { date: ltr(latest) }) : text('prog.maxEnd.none')}
+      </p>
+    </>
+  );
+}
+
+export function ProgramForm({
+  builder,
+  initial,
+  editing,
+  onSaved,
+  onCancel,
+  onChangeTemplate,
+}: {
+  builder: Builder;
+  initial: FormState;
+  editing: ProgramView | null;
+  onSaved: (id: string) => void;
+  onCancel: () => void;
+  /** Back to the template step (new programs only). */
+  onChangeTemplate: (() => void) | null;
+}) {
+  const { text, call, retailerId } = useDashboard();
+  const save = useAction();
+  const [form, setForm] = useState<FormState>(initial);
+  const set: Set = (key, value) => setForm((current) => ({ ...current, [key]: value }));
+  const latest = useMemo(() => {
+    try {
+      return builder.paidThrough
+        ? maxEndDate(new Date(builder.paidThrough), form.timeZone, form.endCutoff)
+        : null;
+    } catch {
+      return null;
+    }
+  }, [builder.paidThrough, form.timeZone, form.endCutoff]);
+  const terms = termsOfForm(form);
+  const brand = builder.brands.find((row) => row.id === form.brandId);
+  const shopNames = (brand?.shops ?? [])
+    .filter((shop) => form.shopIds.includes(shop.id))
+    .map((shop) => shop.name);
+  const template = templateOf(form.mechanic);
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    void save.run(async () => {
+      const body = requestOf(form);
+      if (!body) throw { code: 'program_invalid' };
+      const result = editing
+        ? await call<Detail>('PUT', `/v1/retailers/${retailerId}/programs/${editing.id}`, {
+            ...body,
+            draftRevision: editing.draftRevision,
+          })
+        : await call<Detail>('POST', `/v1/retailers/${retailerId}/programs`, body);
+      onSaved(result.program.id);
+    });
+  };
+
+  return (
+    <div className="program-builder">
+      <form className="card stack" onSubmit={submit} aria-labelledby="builder-title">
+        <h2 id="builder-title">{text(editing ? 'prog.builder.edit' : 'prog.builder.title')}</h2>
+        <p className="row">
+          <span className="chip chip-info">
+            {text('prog.template.selected', { template: text(`prog.template.${template}` as MessageKey) })}
+          </span>
+          {onChangeTemplate && (
+            <button type="button" className="link-button" onClick={onChangeTemplate}>
+              {text('prog.template.change')}
+            </button>
+          )}
+        </p>
+        <div className="field">
+          <label htmlFor="prog-name">{text('prog.field.name')}</label>
+          <input
+            id="prog-name"
+            type="text"
+            required
+            maxLength={60}
+            value={form.name}
+            onChange={(event) => set('name', event.target.value)}
+          />
+        </div>
+        <div className="field">
+          <label htmlFor="prog-description">{text('prog.field.description')}</label>
+          <textarea
+            id="prog-description"
+            maxLength={400}
+            value={form.description}
+            onChange={(event) => set('description', event.target.value)}
+          />
+        </div>
+        <div className="field">
+          <label htmlFor="prog-emblem">{text('prog.field.emblem')}</label>
+          <select
+            id="prog-emblem"
+            value={form.emblem}
+            onChange={(event) => set('emblem', event.target.value as FormState['emblem'])}
+          >
+            {PROGRAM_EMBLEMS.map((emblem) => (
+              <option key={emblem} value={emblem}>
+                {text(`prog.emblem.${emblem}` as MessageKey)}
+              </option>
+            ))}
+          </select>
+        </div>
+        <fieldset className="builder-step">
+          <legend>{text('prog.step.conditions')}</legend>
+          <EarningFields form={form} set={set} builder={builder} />
+        </fieldset>
+        <fieldset className="builder-step">
+          <legend>{text('prog.step.reward')}</legend>
+          <RewardAndShops form={form} set={set} setForm={setForm} builder={builder} />
+        </fieldset>
+        <fieldset className="builder-step">
+          <legend>{text('prog.step.schedule')}</legend>
+          <Schedule form={form} set={set} latest={latest} />
+        </fieldset>
+        <p className="small muted">{text('prog.step.preview')}</p>
+        <ErrorNote error={save.error} />
+        <div className="row">
+          <button type="submit" className="button button-primary" disabled={save.busy}>
+            {text('prog.saveDraft')}
+          </button>
+          <button type="button" className="button button-secondary" onClick={onCancel}>
+            {text('prog.cancel')}
+          </button>
+        </div>
+      </form>
+      {terms && <TermsPreview terms={terms} shops={shopNames} />}
+    </div>
+  );
+}

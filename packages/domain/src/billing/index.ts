@@ -7,3 +7,5 @@ export * from './state.js';
 export * from './compensation.js';
 export * from './effective.js';
 export * from './funding.js';
+export * from './history.js';
+export * from './bank.js';

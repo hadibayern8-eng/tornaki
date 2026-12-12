@@ -2,6 +2,7 @@ import {
   earnedUnits,
   programPhase,
   type EarningInputs,
+  type EarningRefusalReason,
   type EarningRule,
   type SharingMode,
 } from './terms.js';
@@ -41,11 +42,7 @@ export type ExclusionReason =
   | 'expired'
   | 'shop_not_participating'
   | 'subscription_inactive'
-  | 'missing_item_count'
-  | 'missing_spend'
-  | 'currency_mismatch'
-  | 'inputs_invalid'
-  | 'nothing_earned';
+  | EarningRefusalReason;
 
 export interface CreditedProgram {
   programId: string;

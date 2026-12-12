@@ -127,7 +127,7 @@ export function CashierTiles({ locale, call }: { locale: Locale; call: Call }) {
           <View
             key={tile.key}
             accessible
-            accessibilityLabel={`${tile.title}. ${tile.status}. ${tile.earning}. ${tile.reward}`}
+            accessibilityLabel={`${tile.title}. ${tile.status}. ${tile.earning}. ${tile.input ? `${tile.input}. ` : ''}${tile.reward}`}
             accessibilityState={{ disabled: !tile.enabled }}
             style={[styles.tile, !tile.enabled && styles.tileDisabled]}
           >
@@ -149,6 +149,7 @@ export function CashierTiles({ locale, call }: { locale: Locale; call: Call }) {
               {tile.status}
             </Text>
             <Text style={[styles.body, align]}>{tile.earning}</Text>
+            {tile.input && <Text style={[styles.muted, align]}>{tile.input}</Text>}
             <Text style={[styles.body, align]}>{tile.reward}</Text>
             {tile.exclusive && <Text style={[styles.muted, align]}>{tile.exclusive}</Text>}
             <Text style={[styles.muted, align]}>{tile.endsAt}</Text>

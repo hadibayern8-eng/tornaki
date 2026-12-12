@@ -14,8 +14,16 @@ export interface Tile {
   version: number | null;
   name: string;
   emblem: string;
+  /** The Basic template (item stamp card, visit card or spend target). */
+  template?: 'item_stamp_card' | 'visit_card' | 'spend_target';
+  /** What the cashier enters for this program (phase 04 purchase form). */
+  input?:
+    | { kind: 'item_quantity'; fields: string[]; qualifyingItem: string | null }
+    | { kind: 'transaction_spend'; fields: string[]; currency: SpendCurrency; minSpendMinor: number }
+    | { kind: 'eligible_spend'; fields: string[]; currency: SpendCurrency; unitMinor: number };
   earning:
-    | { mechanic: 'stamps'; threshold: number; stampsPerItem: number }
+    | { mechanic: 'stamps'; threshold: number; stampsPerItem: number; qualifyingItem?: string }
+    | { mechanic: 'visits'; threshold: number; currency: SpendCurrency; minSpendMinor: number }
     | {
         mechanic: 'points';
         threshold: number;
@@ -73,6 +81,8 @@ export interface TileView {
   glyph: string;
   title: string;
   earning: string;
+  /** What to enter at checkout, when the server described it. */
+  input: string | null;
   reward: string;
   exclusive: string | null;
   endsAt: string;
@@ -83,17 +93,33 @@ export interface TileView {
 }
 
 export function tileView(tile: Tile, locale: Locale): TileView {
+  const rule = tile.earning;
   const earning =
-    tile.earning.mechanic === 'stamps'
-      ? t(locale, 'tiles.earn.stamps', {
-          perItem: tile.earning.stampsPerItem,
-          threshold: tile.earning.threshold,
+    rule.mechanic === 'stamps'
+      ? rule.qualifyingItem
+        ? t(locale, 'tiles.earn.stampsItem', {
+            perItem: rule.stampsPerItem,
+            item: rule.qualifyingItem,
+            threshold: rule.threshold,
+          })
+        : t(locale, 'tiles.earn.stamps', { perItem: rule.stampsPerItem, threshold: rule.threshold })
+      : rule.mechanic === 'visits'
+        ? t(locale, 'tiles.earn.visits', {
+            min: formatSpend(rule.minSpendMinor, rule.currency, locale),
+            threshold: rule.threshold,
+          })
+        : t(locale, 'tiles.earn.points', {
+            points: rule.pointsPerUnit,
+            unit: formatSpend(rule.unitMinor, rule.currency, locale),
+            threshold: rule.threshold,
+          });
+  const input = !tile.input
+    ? null
+    : tile.input.kind === 'item_quantity'
+      ? t(locale, 'tiles.input.item_quantity', {
+          item: tile.input.qualifyingItem ?? t(locale, 'tiles.input.anyItem'),
         })
-      : t(locale, 'tiles.earn.points', {
-          points: tile.earning.pointsPerUnit,
-          unit: formatSpend(tile.earning.unitMinor, tile.earning.currency, locale),
-          threshold: tile.earning.threshold,
-        });
+      : t(locale, `tiles.input.${tile.input.kind}`, { currency: tile.input.currency });
   const reward =
     tile.reward.kind === 'item'
       ? tile.reward.description
@@ -110,6 +136,7 @@ export function tileView(tile: Tile, locale: Locale): TileView {
     glyph: EMBLEM_GLYPH[tile.emblem] ?? '★',
     title: tile.name,
     earning,
+    input,
     reward: t(locale, 'tiles.reward', { reward }),
     exclusive: tile.sharing === 'exclusive' ? t(locale, 'tiles.exclusive') : null,
     endsAt: t(locale, 'tiles.endsAt', { date: ends }),

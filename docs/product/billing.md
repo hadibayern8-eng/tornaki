@@ -13,7 +13,7 @@ Publish versioned Basic/Growth/Platinum catalogs. The initial proposed base rate
 | Extend term | Append 3 or 12 months on same plan after resolving pending cancellation/downgrade. Reschedule renewal reminders. Owner can separately lengthen a live loyalty program through paid coverage without resetting progress |
 | Downgrade or remove | Schedule for next renewal, keep paid access and allow reversal before effective date. Preview settings trimmed and incompatible campaigns stopped |
 | Late payment | Freeze benefits immediately; automatic mode retries at 24h and 72h; manual mode only prompts. Restart paid term on successful late payment. Preserve history, complaints and collection access through valid deadlines |
-| Manual transfer | Unique reference and cleared-funds reconciliation. Quarterly/annual or qualified low-cost domestic monthly channel. Issue instructions early |
+| Manual transfer | Unique reference and cleared-funds reconciliation. Quarterly/annual or qualified low-cost domestic monthly channel. Issue instructions early. The term is dated at the cleared-funds value date; benefits start at the dual-control approval ([bank transfers, R11](#bank-transfers-revision-r11)) |
 
 The platform owns subscriptions and credit allocation; provider owns payment events; acquirer/network decides disputes; Odoo posts invoices and credit notes. A browser redirect is never sufficient evidence of payment. Webhook receiver verifies and records the raw-event digest, worker processes idempotently; daily reconciliation opens a finance exception for unmatched amounts. Default to local synthetic gateway. Release automatic variable-amount renewals only after contract and test evidence. Include the BRF six-shop example, two stacked periods, quote expiry, duplicate success and rejected-shop refund after upgrade in regression fixtures.
 
@@ -95,6 +95,35 @@ Each is enforced in PostgreSQL (constraint or unique index) or by one locked tra
 
 The 72 hours run from the renewal date (`paid_through`), both here and in the worker's freeze, so a late worker never lengthens the grace. Without a qualifying uncertain attempt there is no grace. An additional shop whose removal date has passed is not covered (`shopCovered`).
 
+## Historical entitlement
+
+Earning for a purchase is judged at the purchase instant, which may be long before the credit is posted (a pending claim, a retry, an outage receipt). `loadHistoricalEntitlement` (`packages/billing/src/history.ts`, pure policy `historicalEntitlementAt`) answers from durable facts only; [0015](../decisions/0015-historical-entitlement-and-ledger-integrity.md) explains the design and the phase 04 uses.
+
+| Fact | Counts as available |
+|---|---|
+| A covered period | From the later of its start and its invoice's settlement (`paid_at`) to its end, or to the upgrade that superseded it. A backdated period (an on-time renewal confirmed late, a bank transfer approved after its value date) is not evidence that benefits were live before the confirmation. |
+| An uncertain automatic renewal attempt | From when it became uncertain to its first definitive resolution, never past 72 hours from its renewal date. Earning there stays valid whatever the outcome. |
+| The current freeze | Nothing from `frozen_at` onwards. |
+| A shop slot | From `subscribed_at` until its removal took effect (`ended_at` or `removal_effective_at`, whichever is earlier); never before the shop's `activated_at`. A shop with no active slot today was still covered when its slot was. |
+
+A later renewal never covers an earlier unpaid gap. A missing fact (a covered period whose settlement is not recorded, a removed slot with no end date, a started subscription without covered periods) gives `unresolved`: the ledger refuses it (`entitlement_unresolved`) for manual review. Migration 0007 guards these facts against rewrites, and *Keep this shop* is refused once a removal has taken effect.
+
+## Bank transfers (revision R11)
+
+Owner decision 14. A finance operator proposes the transfer with the bank reference and value date; a different approver settles it.
+
+| Rule | Implementation |
+|---|---|
+| Date convention | The value date is a calendar day in the market's `markets.time_zone` (Asia/Beirut for Lebanon). The payment is dated at that day's 00:00 local (the first valid instant after a spring-forward gap), and terms are added with the existing calendar arithmetic. Cleared January 1, quarterly term: paid through April 1 (01:00 Beirut after the March clock change). `bankTransferCapture` in `packages/domain/src/billing/bank.ts`. |
+| Benefits | Only at the approval (the settlement time, `invoices.paid_at`). |
+| Kept apart | `bank_transfers.value_date` (the bank's date), `bank_transfers.decided_at` (the approval) and `payment_attempts.captured_at` (the dated payment); the approval audit records the value date, its instant, the dated payment, its basis and the zone. |
+| Refused | An invalid date (`value_date_invalid`, 422), a date after today in the market zone (`value_date_in_future`, 422), a market without a zone, a bank reference already recorded (`bank_reference_duplicate`), a second pending transfer for the invoice (`transfer_already_proposed`), a monthly term, an amount or currency that differs from the invoice. The approval time is never substituted. |
+| Eligibility | Never dated before the invoice was issued: for the initial invoice, the first shop's approval (basis `payment_eligibility`). At approval, under the billing locks: the transfer is still proposed, the approver is not the proposer, the invoice is open, no other payment for it is open, the initial invoice still awaits its first payment, a renewal invoice is still for the current renewal date, a change invoice still matches the subscription version. Otherwise `invoice_not_open`, `payment_confirmation_pending` or `payment_not_eligible`; finance then rejects the transfer and returns the funds outside the platform. |
+| Renewals, upgrades, extensions | Unchanged rules, applied to the dated payment: cleared on or before the renewal date keeps the renewal date; later starts a full term at the value date; an upgrade starts at the dated payment; an extension appends at the paid-through date. |
+| Compensation | The paid service time between the term start and the approval during which benefits were not actually available (historical entitlement) is recorded as an R6 suggestion for initial, renewal and upgrade invoices; a named finance proposer and a different approver decide whether the delay qualifies. Once per attempt. |
+| Concurrency | Lock order subscription → invoice → transfer → attempt. Concurrent approvals, a rejection and a card payment settle the invoice once; the others get `transfer_not_proposed` or `invoice_not_open`. Reconciliation-case approval takes the same order. |
+
+Final validation of the convention with finance and the bank provider is a [release-readiness](../delivery/release-readiness.md) item.
 ## Renewal timing (revision R3, Phase 02 closure)
 
 `renewalTermStart` and `unavailableAfterRenewal` (pure, `packages/domain/src/billing/compensation.ts`) apply R3 rules 9 to 11 and R6 when a renewal invoice settles. The settlement uses the provider's capture time, never the time the confirmation arrived.
@@ -104,7 +133,9 @@ The 72 hours run from the renewal date (`paid_through`), both here and in the wo
 | Any payment captured at or before the renewal date R | R | — |
 | The original automatic renewal attempt, captured within 72 hours of when the platform actually made it | R (a late worker is the platform's delay, not the retailer's) | For the time benefits were actually unavailable since R (below) |
 | The original attempt captured more than 72 hours after it was made | The capture (genuinely late) | None |
-| A retry, Pay now or bank transfer after R | The capture (late payment) | None |
+| A retry, Pay now or bank transfer after R | The capture (late payment; for a bank transfer, its dated value date) | None, except a bank transfer's approval delay ([R11](#bank-transfers-revision-r11)) |
+
+**Owner decision pending (15).** R3 says a payment *captured on the original renewal date* keeps that date. The second row reads "on time" as *captured within 72 hours of when the platform made the attempt*. That interpretation was introduced at the phase 02 closure and was not separately approved; it is a material reading of R3, not a mere clarification. It is kept unchanged until the owner decides (options in the [handover](../delivery/handover.md#outstanding-decisions-for-the-owner)). The confirmation grace stays anchored to R, a late worker never extends it, and a late confirmation never moves the capture time, whichever option is chosen.
 
 **Actual unavailable time** follows effective entitlement, not the stored status:
 - From R until the worker made the attempt. No qualifying attempt existed, so benefits had already lapsed.

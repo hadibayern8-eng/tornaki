@@ -8,6 +8,7 @@ import {
   PROGRAM_EMBLEMS,
   SPEND_CURRENCIES,
   decideExtension,
+  templatesForPlan,
   isPlanCode,
   localDateOf,
   maxEndDate,
@@ -159,6 +160,14 @@ export class ProgramsService {
       canPublish: scope.isOwner,
       brands: [...brands.values()],
       mechanics: plan ? PLAN_MECHANICS[plan] : [],
+      // The Basic template catalog this plan may publish; advanced templates are not offered.
+      templates: plan
+        ? templatesForPlan(plan).map((template) => ({
+            id: template.id,
+            mechanic: template.mechanic,
+            input: template.input,
+          }))
+        : [],
       currencies: SPEND_CURRENCIES,
       emblems: PROGRAM_EMBLEMS,
       paidThrough: iso(effective.paidThrough),
@@ -402,6 +411,80 @@ export class ProgramsService {
     return { email: retailer.billing_email, emailVerified, mobileVerified: phone !== undefined };
   }
 
+  /**
+   * Hold, until commit, the billing facts a coverage decision reads: the subscription, then the
+   * participating shops' slots, as share locks. Lock order for program writes: the actor's
+   * assignments and session, the program row, the subscription, the slots. Billing locks the
+   * subscription before slots and never locks programs, so the two cannot deadlock; a billing
+   * change (a freeze, a removal, an upgrade) either commits first and is seen, or waits for this.
+   */
+  async #lockCoverage(trx: Trx, retailerId: string, shopIds: string[]): Promise<void> {
+    const sub = await trx
+      .selectFrom('subscriptions')
+      .select('id')
+      .where('retailer_id', '=', retailerId)
+      .forShare()
+      .executeTakeFirst();
+    if (!sub || shopIds.length === 0) return;
+    await trx
+      .selectFrom('subscription_slots')
+      .select('id')
+      .where('subscription_id', '=', sub.id)
+      .where('shop_id', 'in', shopIds)
+      .orderBy('id')
+      .forShare()
+      .execute();
+  }
+
+  /**
+   * Whether an extension to `endDate` would be accepted now, with the facts that explain it. The
+   * preview and the commit share this, so the preview never offers an extension the server must
+   * refuse. Checks: active plan benefits; every participating shop covered now (a removed shop, or
+   * one whose removal took effect, refuses); confirmed paid coverage for the whole extended period,
+   * capped at the earliest scheduled removal; never shorter; never reopened; no future renewal.
+   */
+  async #extensionCheck(db: Kysely<Database> | Trx, row: ProgramRow, endDate: string, now: Date) {
+    const shopIds = (
+      await db.selectFrom('program_shops').select('shop_id').where('program_id', '=', row.id).execute()
+    ).map((shop) => shop.shop_id);
+    const schedule = termsOf(row).schedule;
+    const coverage = await coverageFacts(db, row.retailer_id, shopIds);
+    const facts = {
+      maxEndDate: maxEndDate(coverage.limit, schedule.timeZone, schedule.endCutoff),
+      uncoveredShopIds: [] as string[],
+    };
+    const effective = await loadEffectiveEntitlement(db, row.retailer_id, now);
+    if (!effective.entitlements.publishing) {
+      return {
+        outcome:
+          effective.state === 'frozen' || effective.state === 'lapsed'
+            ? ('subscription_frozen' as const)
+            : ('subscription_inactive' as const),
+        facts,
+        schedule,
+      };
+    }
+    for (const shopId of [...shopIds].sort()) {
+      const shop = await loadEffectiveEntitlement(db, row.retailer_id, now, shopId);
+      if (!shop.shopCovered) facts.uncoveredShopIds.push(shopId);
+    }
+    if (facts.uncoveredShopIds.length > 0) return { outcome: 'shop_not_covered' as const, facts, schedule };
+    const decision = decideExtension({
+      status: row.status,
+      schedule,
+      currentEndsAt: row.ends_at,
+      newEndDate: endDate,
+      now,
+      limit: coverage.limit,
+    });
+    return {
+      outcome: decision.kind === 'refused' ? decision.reason : decision.kind,
+      decision,
+      facts,
+      schedule,
+    };
+  }
+
   async #outbox(trx: Trx, topic: string, payload: Record<string, unknown>): Promise<void> {
     await trx
       .insertInto('outbox')
@@ -434,6 +517,8 @@ export class ProgramsService {
       const shopIds = (
         await trx.selectFrom('program_shops').select('shop_id').where('program_id', '=', row.id).execute()
       ).map((shop) => shop.shop_id);
+      // Coverage must still hold when this commits: hold the billing facts it reads.
+      await this.#lockCoverage(trx, retailerId, shopIds);
 
       const retailer = await trx
         .selectFrom('retailers')
@@ -662,25 +747,14 @@ export class ProgramsService {
       .execute();
   }
 
-  /** What an extension to `endDate` would do, shown before the owner confirms it. */
+  /** What an extension to `endDate` would do now, shown before the owner confirms it. */
   async previewExtension(principal: Principal, retailerId: string, programId: string, endDate: string) {
     const row = await this.#visible(principal, retailerId, programId);
     const scope = await this.#readerScope(principal, retailerId);
     if (!scope.isOwner) throw forbidden();
     const now = this.clock.now();
-    const shopIds = (
-      await this.db.selectFrom('program_shops').select('shop_id').where('program_id', '=', row.id).execute()
-    ).map((shop) => shop.shop_id);
-    const coverage = await coverageFacts(this.db, retailerId, shopIds);
-    const schedule = termsOf(row).schedule;
-    const decision = decideExtension({
-      status: row.status,
-      schedule,
-      currentEndsAt: row.ends_at,
-      newEndDate: endDate,
-      now,
-      limit: coverage.limit,
-    });
+    const check = await this.#extensionCheck(this.db, row, endDate, now);
+    const schedule = check.schedule;
     return {
       previousEndDate: schedule.endDate,
       previousEndsAt: row.ends_at.toISOString(),
@@ -688,58 +762,61 @@ export class ProgramsService {
       newEndsAt: zonedToUtc(endDate, schedule.endCutoff, schedule.timeZone).toISOString(),
       timeZone: schedule.timeZone,
       endCutoff: schedule.endCutoff,
-      maxEndDate: maxEndDate(coverage.limit, schedule.timeZone, schedule.endCutoff),
-      outcome: decision.kind === 'refused' ? decision.reason : decision.kind,
+      maxEndDate: check.facts.maxEndDate,
+      uncoveredShopIds: check.facts.uncoveredShopIds,
+      outcome: check.outcome,
     };
   }
 
   /**
    * Extend a live program within confirmed paid coverage. Same program ID; progress, rewards and
    * individual deadlines are untouched; never shorter; never reopened. Asking for the current end
-   * date again changes nothing (idempotent).
+   * date again changes nothing (idempotent). The owner, the program row and the billing facts are
+   * locked in that order (`#lockCoverage`) before the check, so nothing it relies on can change
+   * before this commits.
    */
   async extend(principal: Principal, retailerId: string, programId: string, endDate: string) {
     const now = this.clock.now();
     const result = await this.db.transaction().execute(async (trx) => {
       await this.#owner(trx, principal, retailerId);
       const row = await this.#lockPublished(trx, retailerId, programId);
-      const effective = await loadEffectiveEntitlement(trx, retailerId, now);
-      if (!effective.entitlements.publishing) {
-        throw conflict(
-          effective.state === 'frozen' || effective.state === 'lapsed'
-            ? 'subscription_frozen'
-            : 'subscription_inactive',
-          'Extending needs active plan benefits',
-        );
-      }
       const shopIds = (
         await trx.selectFrom('program_shops').select('shop_id').where('program_id', '=', row.id).execute()
       ).map((shop) => shop.shop_id);
-      const coverage = await coverageFacts(trx, retailerId, shopIds);
-      const schedule = termsOf(row).schedule;
-      const decision = decideExtension({
-        status: row.status,
-        schedule,
-        currentEndsAt: row.ends_at,
-        newEndDate: endDate,
-        now,
-        limit: coverage.limit,
-      });
-      if (decision.kind === 'unchanged') return { extended: false, previousEndsAt: row.ends_at };
-      if (decision.kind === 'refused') {
-        const details = { maxEndDate: maxEndDate(coverage.limit, schedule.timeZone, schedule.endCutoff) };
-        if (decision.reason === 'shortening')
+      await this.#lockCoverage(trx, retailerId, shopIds);
+      const check = await this.#extensionCheck(trx, row, endDate, now);
+      const schedule = check.schedule;
+      const details = { maxEndDate: check.facts.maxEndDate };
+      switch (check.outcome) {
+        case 'unchanged':
+          return { extended: false, previousEndsAt: row.ends_at };
+        case 'subscription_frozen':
+        case 'subscription_inactive':
+          throw conflict(check.outcome, 'Extending needs active plan benefits');
+        case 'shop_not_covered':
+          throw conflict('shop_not_covered', 'Every participating shop needs paid coverage', {
+            shopIds: check.facts.uncoveredShopIds,
+          });
+        case 'shortening':
           throw unprocessable('shortening_not_allowed', 'A published program is never shortened', details);
-        if (decision.reason === 'program_expired')
+        case 'program_expired':
           throw conflict('program_expired', 'An expired program is never reopened');
-        throw conflict(decision.reason, 'The new end date must be within confirmed paid coverage', details);
+        case 'program_not_published':
+          throw conflict('program_not_published', 'This program is a draft');
+        case 'beyond_paid_coverage':
+        case 'no_paid_coverage':
+          throw conflict(check.outcome, 'The new end date must be within confirmed paid coverage', details);
+        case 'extend':
+          break;
       }
+      if (check.decision?.kind !== 'extend') throw new Error('Unexpected extension decision');
+      const newEndsAt = check.decision.newEndsAt;
       const version = (row.current_version ?? 1) + 1;
       await trx
         .updateTable('programs')
         .set({
           end_date: endDate,
-          ends_at: decision.newEndsAt,
+          ends_at: newEndsAt,
           current_version: version,
           updated_by: principal.userId,
           updated_at: now,
@@ -748,7 +825,7 @@ export class ProgramsService {
         .execute();
       await this.#version(
         trx,
-        { ...row, end_date: endDate as unknown as Date, ends_at: decision.newEndsAt },
+        { ...row, end_date: endDate as unknown as Date, ends_at: newEndsAt },
         'extension',
         `End moved from ${schedule.endDate} to ${endDate}`,
         principal.userId,
@@ -762,7 +839,7 @@ export class ProgramsService {
           programId: row.id,
           version,
           previousEndsAt: row.ends_at.toISOString(),
-          newEndsAt: decision.newEndsAt.toISOString(),
+          newEndsAt: newEndsAt.toISOString(),
         },
       });
       // Existing contracts: the notification and expiry consumers arrive in later phases.
@@ -771,7 +848,7 @@ export class ProgramsService {
         retailerId,
         version,
         previousEndsAt: row.ends_at.toISOString(),
-        newEndsAt: decision.newEndsAt.toISOString(),
+        newEndsAt: newEndsAt.toISOString(),
       };
       await this.#outbox(trx, 'program.lifecycle', { kind: 'extended', ...payload });
       await this.#outbox(trx, 'program.expiry_rescheduled', payload);

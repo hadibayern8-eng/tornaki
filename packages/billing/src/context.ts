@@ -50,6 +50,7 @@ export class BillingError extends Error {
 }
 
 export const conflict = (code: string, message: string) => new BillingError(code, 409, message);
+export const unprocessable = (code: string, message: string) => new BillingError(code, 422, message);
 export const notFound = (code: string, message: string) => new BillingError(code, 404, message);
 
 /**
@@ -190,6 +191,7 @@ export async function marketFor(db: Db | Trx, retailerId: string) {
       'm.tax_rate_bps',
       'm.tax_confirmed',
       'm.bank_transfer_supported',
+      'm.time_zone',
     ])
     .where('r.id', '=', retailerId)
     .executeTakeFirst();

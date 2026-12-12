@@ -226,7 +226,7 @@ const draft = (overrides: Record<string, unknown> = {}) => ({
   name: 'Christmas Royal',
   description: 'Ten coffees, the next one on us.',
   emblem: 'cup' as const,
-  earning: { mechanic: 'stamps' as const, threshold: 10, stampsPerItem: 1 },
+  earning: { mechanic: 'stamps' as const, threshold: 10, stampsPerItem: 1, qualifyingItem: 'Coffee cup' },
   reward: { kind: 'item' as const, description: 'Free coffee' },
   sharing: 'sharing' as const,
   returnPolicy: 'honor_until_deadline' as const,
@@ -548,14 +548,16 @@ describe('paid coverage, local cutoff and lifecycle', () => {
           .where('program_id', '=', program.id)
           .executeTakeFirstOrThrow()
       ).balance,
-    ).toBe(4);
+    ).toBe('4'); // bigint, read as exact text
   });
 });
 
 describe('extension, corrections and immutability', () => {
   it('7-8. extends a live program without losing progress or duplicating awards; never shortens or reopens', async () => {
     await paidRetailerA(12);
-    const program = await published({ earning: { mechanic: 'stamps', threshold: 3, stampsPerItem: 1 } });
+    const program = await published({
+      earning: { mechanic: 'stamps', threshold: 3, stampsPerItem: 1, qualifyingItem: 'Coffee cup' },
+    });
     const owner = await as('synthetic-owner-a');
     for (const ref of ['s1', 's2', 's3']) await earn(program.id, CUSTOMER_1, CEDAR1, ref);
     expect(
@@ -660,7 +662,9 @@ describe('extension, corrections and immutability', () => {
 describe('ledger and derived progress', () => {
   it('10. ledger entries and derived progress reconcile after earns, reversals and adjustments', async () => {
     await paidRetailerA();
-    const program = await published({ earning: { mechanic: 'stamps', threshold: 10, stampsPerItem: 2 } });
+    const program = await published({
+      earning: { mechanic: 'stamps', threshold: 10, stampsPerItem: 2, qualifyingItem: 'Coffee cup' },
+    });
     const shared = await published({
       name: 'Points club',
       shopIds: [CEDAR1],
@@ -737,7 +741,7 @@ describe('ledger and derived progress', () => {
       .selectAll()
       .where('program_id', '=', program.id)
       .executeTakeFirstOrThrow();
-    expect(progress.balance).toBe(5); // 6 + 2 - 2 - 1
+    expect(progress.balance).toBe('5'); // 6 + 2 - 2 - 1 (bigint, read as exact text)
     expect(await reconcileProgress(db)).toEqual([]);
     // History is never edited.
     await expect(
@@ -752,13 +756,20 @@ describe('ledger and derived progress', () => {
       .where('program_id', '=', program.id)
       .execute();
     expect(await reconcileProgress(db, program.id)).toEqual([
-      expect.objectContaining({ programId: program.id, customerId: CUSTOMER_1, balance: 99, ledgerSum: 5 }),
+      expect.objectContaining({
+        programId: program.id,
+        customerId: CUSTOMER_1,
+        balance: '99',
+        ledgerSum: '5',
+      }),
     ]);
   });
 
   it('11. duplicate and concurrent earning never duplicates progress or completion', async () => {
     await paidRetailerA();
-    const program = await published({ earning: { mechanic: 'stamps', threshold: 10, stampsPerItem: 1 } });
+    const program = await published({
+      earning: { mechanic: 'stamps', threshold: 10, stampsPerItem: 1, qualifyingItem: 'Coffee cup' },
+    });
     // The same sale five times at once: one entry.
     const same = await Promise.all(
       Array.from({ length: 5 }, () => earn(program.id, CUSTOMER_1, CEDAR1, 'sale-x', { itemCount: 2 })),
@@ -781,7 +792,7 @@ describe('ledger and derived progress', () => {
       .selectAll()
       .where('program_id', '=', program.id)
       .executeTakeFirstOrThrow();
-    expect(progress.balance).toBe(14);
+    expect(progress.balance).toBe('14');
     expect(progress.entry_count).toBe(13);
     expect(progress.completed_at).not.toBeNull();
     expect(
@@ -807,7 +818,7 @@ describe('ledger and derived progress', () => {
       .select(['program_id', 'balance'])
       .where('customer_id', '=', CUSTOMER_1)
       .execute();
-    expect(Object.fromEntries(balances.map((row) => [row.program_id, row.balance]))).toEqual({
+    expect(Object.fromEntries(balances.map((row) => [row.program_id, Number(row.balance)]))).toEqual({
       [dior.id]: 2,
       [guerlain.id]: 1,
     });
