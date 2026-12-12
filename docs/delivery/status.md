@@ -475,6 +475,19 @@ ChatGPT reviewed `91db701` (CI [run 48981762298](https://github.com/hadibayern8-
 - `pnpm audit`: the 2 known moderate `minimatch` advisories through Expo; no dependency added.
 
 **CI.** [run 49011987680](https://github.com/hadibayern8-eng/tornaki/actions/runs/49011987680) on `54f80c2`: all five jobs succeeded on the first run (format, lint, type check and unit tests; PostgreSQL integration including the migration check through 0008; all builds; Compose boot with readiness on 0008; dependency and secret scanning). The commit recording this evidence is checked by its own run.
+### Phase 03 compensation edge case · December 12, 2026
+
+The review of `95dcc67` found that a genuinely late card renewal was never compensated, even for paid time after its capture that went without benefits because the confirmation came later. The renewal effect now always offers its own paid service period (from R on time, from the capture when late) to the existing availability-based calculation; the gap before a late capture stays outside it.
+
+| Scenario | Observed (`corrections.int.test.ts`) |
+|---|---|
+| Late capture, immediate confirmation (worker 5 days late; retry; manual payment) | No compensation |
+| Late automatic capture at R + 10 h, frozen at R + 72 h, confirmed at R + 90 h | Term from R + 10 h; one suggestion for R + 72 h to R + 90 h only (grace excluded); duplicate confirmation adds none |
+| Late manual payment captured at R + 96 h, confirmed at R + 100 h while frozen | One suggestion for R + 96 h to R + 100 h only; duplicate adds none |
+| On-time renewals and bank transfers | Unchanged results |
+
+Negative control: with the previous `onTime || bank` condition the two new scenarios fail; with the correction they pass. Local: billing integration files 43 passed; `pnpm test` 300 passed; format, lint and type check passed. CI is recorded in the [handover](handover.md).
+
 ## External qualification
 
 These checks depend on providers, accounts or devices and stay pending until observed. The full list and their owners are in [release readiness](release-readiness.md).

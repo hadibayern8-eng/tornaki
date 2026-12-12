@@ -1213,6 +1213,78 @@ describe('Phase 02 closure: renewal capture date and unavailable time', () => {
     expect(await compensations(id)).toHaveLength(0);
   });
 
+  it('a late automatic capture confirmed after the grace compensates only paid time after the capture', async () => {
+    const id = await activeRetailer(1);
+    const renewalAt = (await sub(id)).paid_through as Date;
+    gateway.queueCharges('timeout_after');
+    const lookupsBefore = gateway.calls.lookup;
+    gateway.queueLookups(...Array.from({ length: 30 }, () => 'error' as const));
+    for (const hours of [10, 11, 34, 80]) {
+      clock.set(at(renewalAt, hours)); // the worker first charges ten hours late; captured then
+      await runBillingCycle(deps);
+    }
+    expect((await sub(id)).status).toBe('frozen'); // grace from R ended at R + 72 h
+    while (gateway.calls.lookup < lookupsBefore + 30)
+      await gateway.lookup({ attemptId: 'drain', providerReference: null });
+    clock.set(at(renewalAt, 90));
+    const attempt = await renewalAttempt(id);
+    const reference = gateway.chargeForAttempt(attempt.id)?.reference as string;
+    await callback(reference, 'payment.succeeded');
+    const current = await sub(id);
+    // Late (R12): a full term from the capture at R + 10 h.
+    expect(current.term_started_at?.toISOString()).toBe(at(renewalAt, 10).toISOString());
+    expect(current.paid_through?.toISOString()).toBe(addMonths(at(renewalAt, 10), 1).toISOString());
+    // The gap before the capture and the grace after it are not counted: only R + 72 h to R + 90 h.
+    const [compensation, ...others] = await compensations(id);
+    expect(others).toHaveLength(0);
+    expect(compensation?.unavailable_intervals).toEqual([
+      { from: at(renewalAt, 72).toISOString(), until: at(renewalAt, 90).toISOString() },
+    ]);
+    expect(compensation?.service_start?.toISOString()).toBe(at(renewalAt, 10).toISOString());
+    expect(compensation?.suggested_amount_minor).toBe(
+      compensationFor({
+        netChargeMinor: 1_000,
+        serviceStart: at(renewalAt, 10),
+        serviceEnd: addMonths(at(renewalAt, 10), 1),
+        unavailableFrom: at(renewalAt, 72),
+        unavailableUntil: at(renewalAt, 90),
+      }).amountMinor,
+    );
+    expect(compensation?.status).toBe('suggested'); // finance dual control still decides it
+    // A duplicate confirmation adds nothing.
+    await callback(reference, 'payment.succeeded', 'dup-late');
+    expect(await compensations(id)).toHaveLength(1);
+  });
+
+  it('a late manual payment captured, then confirmed while still frozen, compensates the paid time after the capture', async () => {
+    const id = await activeRetailer(1, 'manual');
+    const renewalAt = (await sub(id)).paid_through as Date;
+    clock.set(renewalAt);
+    await runBillingCycle(deps);
+    expect((await sub(id)).status).toBe('frozen');
+    const invoice = await db
+      .selectFrom('invoices')
+      .select('id')
+      .where('retailer_id', '=', id)
+      .where('kind', '=', 'renewal')
+      .executeTakeFirstOrThrow();
+    clock.set(at(renewalAt, 96));
+    const start = await payInvoice(deps, { actorUserId: OWNER, retailerId: id, invoiceId: invoice.id });
+    const reference = await referenceOf(start.attemptId);
+    gateway.completeCheckout(reference, 'pay'); // captured at R + 96 h
+    clock.set(at(renewalAt, 100)); // confirmed four hours later; benefits stayed frozen meanwhile
+    await callback(reference, 'payment.succeeded');
+    const current = await sub(id);
+    expect(current.term_started_at?.toISOString()).toBe(at(renewalAt, 96).toISOString());
+    const [compensation, ...others] = await compensations(id);
+    expect(others).toHaveLength(0);
+    // Never the 96 unpaid hours before the capture.
+    expect(compensation?.unavailable_intervals).toEqual([
+      { from: at(renewalAt, 96).toISOString(), until: at(renewalAt, 100).toISOString() },
+    ]);
+    await callback(reference, 'payment.succeeded', 'dup-manual');
+    expect(await compensations(id)).toHaveLength(1);
+  });
   it('a manual renewal paid four days late starts its term on the payment date, without compensation', async () => {
     const id = await activeRetailer(1, 'manual');
     const renewalAt = (await sub(id)).paid_through as Date;

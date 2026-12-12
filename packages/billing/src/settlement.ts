@@ -268,9 +268,9 @@ interface Effect {
   /** The paid service period this settlement started (initial, renewal, extension, upgrade). */
   service?: Interval;
   /**
-   * Whether paid service time before this settlement may be compensated (revision R6): an
-   * on-time renewal (R12), or a bank transfer's approval delay (R11). Never a genuinely late
-   * card payment's unpaid gap.
+   * Whether paid service time before this settlement may be compensated (revision R6): any
+   * renewal, from its own service start (R when on time, the capture when late, R12), and a bank
+   * transfer's approval delay (R11). The gap before a late payment is outside its service period.
    */
   compensable: boolean;
 }
@@ -457,9 +457,11 @@ async function applyEffect(
         .where('id', '=', sub.id)
         .execute();
       await addCoveredPeriod(trx, sub, invoice, invoice.plan_id, term, start, end, 'renewal', calendar);
-      // Revision R6: paid on time, so time since R without benefits is compensable; a bank
-      // transfer's approval delay too (R11). A genuinely late card payment's gap is not.
-      return { service: { from: start, until: end }, compensable: onTime || bank };
+      // Revision R6 over the paid service period, which starts at R when on time and at the
+      // capture when late (R12): only paid time without benefits before this settlement counts.
+      // A late payment's earlier unpaid gap lies before its service period and is never counted;
+      // confirmation grace is available time and is never counted either.
+      return { service: { from: start, until: end }, compensable: true };
     }
   }
 }

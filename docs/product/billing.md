@@ -139,8 +139,8 @@ Owner decision 15 (option B), business-flow revision R12. `renewalTermStart` (pu
 |---|---|---|
 | Captured at or before R, confirmed at once | R | — |
 | Captured at or before R, confirmed later | R | For the time benefits were actually unavailable since R ([below](#compensation-revision-r6)) |
-| The original automatic attempt captured after R (a slow provider, or a platform worker that ran late) | The capture: a full term | None: the gap before a genuinely late payment is unpaid |
-| A retry after a definitive failure, or a late manual card payment (Pay now) | The capture | None |
+| The original automatic attempt captured after R (a slow provider, or a platform worker that ran late) | The capture: a full term | Never the unpaid gap before the capture. If the confirmation came later, the paid time after the capture without benefits (grace excluded) |
+| A retry after a definitive failure, or a late manual card payment (Pay now) | The capture | Never the unpaid gap before the capture. If the confirmation came later while benefits stayed frozen, that paid time after the capture |
 | A bank transfer whose value date's local midnight is at or before R | R | The approval delay, as for any on-time renewal (R11) |
 | A bank transfer with a later value date | The value date (00:00 local in the market zone) | The approval delay after the value date (R11) |
 | A renewal fully covered by account credit held at the deadline | R (no money moves; the credit pays at the deadline) | As for any on-time renewal |
@@ -199,7 +199,7 @@ At settlement, `allocateFunding` (pure, `packages/domain/src/billing/funding.ts`
 
 **Where the unavailable time comes from.** The settlement first reads when benefits were actually available, from the same facts and policy as [historical entitlement](#historical-entitlement) (`loadAvailability`, before anything changes), then counts the parts of the paid service period, from its start until this settlement restores benefits, that were not available. Grace time is available time and never counts; time before an attempt actually became uncertain does count (an attempt made at R that became uncertain at R + 2 h left R to R + 2 h without benefits); a definitive failure ends the grace; time outside the paid service period never counts.
 
-**When.** An on-time renewal (R12) confirmed late, whatever the channel; a bank transfer approved after its value date (initial, renewal or upgrade; R11). Never the unpaid gap before a genuinely late payment, and never an extension.
+**When.** Every renewal settlement, over its own paid service period: from R when on time, from the capture when genuinely late (R12), whatever the channel; and a bank transfer approved after its value date (initial, renewal or upgrade; R11). The unpaid gap before a late payment lies before its service period and is never counted; a capture confirmed at once leaves nothing to count; never an extension.
 
 **Record.** The suggestion keeps the net charge, the service period (the invoice's own dates), the span of the counted intervals in `unavailable_from` and `unavailable_until`, each counted interval in `unavailable_intervals` (migration 0008) and the audit event's interval list and total milliseconds. A new suggestion overlapping any counted interval of an earlier one for the subscription is refused; a disjoint interval inside an earlier span (for example in its uncompensated grace) is not an overlap. Suggestions from before 0008 have no interval list, and their span is used. One suggestion per attempt. A finance operator proposes it, a different approver grants it, and only then is noncash credit issued (with a `credit_issued` accounting event). Nothing is issued automatically.
 ## Extension with a scheduled shop removal (revision R9)
