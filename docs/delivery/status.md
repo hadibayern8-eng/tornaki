@@ -1,6 +1,6 @@
 # Delivery status
 
-Last updated: December 12, 2026. Product baseline: [business flow, revision (4)](../product/business-flow.md).
+Last updated: December 13, 2026 (Phase 03 closed by the owner). Product baseline: [business flow, revision (4)](../product/business-flow.md).
 
 This file tracks three things separately:
 
@@ -29,8 +29,8 @@ An approved requirement can still be unimplemented. Never mark anything verified
 | 00 | [Local foundation and CI](phases/00-foundation.md) | Yes, on `main` | Yes, December 10, 2026: locally and in CI (all five jobs green) | [Phase 00 evidence](#phase-00-evidence) |
 | 01 | [Identity, tenants and permissions](phases/01-identity.md) | Yes, on `main`, including the December 11 independent-review corrections | Yes, December 10, 2026, with fake providers: locally and in CI (all five jobs green). Review corrections: verified on December 11, locally and in CI ([run 48738835714](https://github.com/hadibayern8-eng/tornaki/actions/runs/48738835714), all five jobs green). Real Cognito, WhatsApp, MFA factor and devices: pending. | [Phase 01 evidence](#phase-01-evidence) |
 | 02 | [Retailer signup, verification and subscription](phases/02-retail.md) | Yes, on `main` (`b49efe2`), with the December 11 independent-review corrections and owner decisions 8 to 12 | Yes, December 11, 2026, with fake providers: locally and in CI ([run 48784622866](https://github.com/hadibayern8-eng/tornaki/actions/runs/48784622866), all five jobs green). Review corrections: verified on December 11, locally and in CI ([run 48835989252](https://github.com/hadibayern8-eng/tornaki/actions/runs/48835989252) on `b17e6ad`, all five jobs green; [evidence](#independent-review-corrections--december-11-2026-phase-02)). Landing visual refinement: verified locally and in CI ([run 48852738869](https://github.com/hadibayern8-eng/tornaki/actions/runs/48852738869) on `5b2920e`, all five jobs green; [evidence](#landing-visual-refinement--december-11-2026-phase-02)). NetCommerce, Odoo, S3, malware scanner, legal validation and devices: pending. | [Phase 02 evidence](#phase-02-evidence) |
-| 03 | [Programs, entitlements and loyalty ledger](phases/03-programs.md) | Yes, on `main` (`33b111c`, build fix `bc96737`); independent-review corrections and owner decision 14 in `de4b058` ([evidence](#phase-03-independent-review-corrections--december-12-2026)); final corrections and owner decisions 15 and 16 ([evidence](#phase-03-final-corrections--december-12-2026)). **Final technical acceptance pending** the owner's independent final review | Locally and in CI ([run 48954189715](https://github.com/hadibayern8-eng/tornaki/actions/runs/48954189715) on `bc96737`, all five jobs green), December 12, 2026, with fake providers: unit, real PostgreSQL integration (fake clock), the built API, Chromium journeys in English and Arabic. Cashier tiles on iOS and Android devices, real email (SES) and WhatsApp delivery: pending. | [Phase 03 evidence](#phase-03-evidence) |
-| 04 | [Checkout, web claim and settlement](phases/04-checkout.md) | Not started | — | — |
+| 03 | [Programs, entitlements and loyalty ledger](phases/03-programs.md) | Yes, on `main` (`33b111c`, build fix `bc96737`); independent-review corrections and owner decision 14 in `de4b058` ([evidence](#phase-03-independent-review-corrections--december-12-2026)); final corrections and owner decisions 15 and 16 ([evidence](#phase-03-final-corrections--december-12-2026)); compensation edge case `752ac1b`. **Closed and accepted by the project owner on December 13, 2026** at `34e0587` ([closure](#phase-03-closure--december-13-2026)) | Yes. Final: CI [run 49014454293](https://github.com/hadibayern8-eng/tornaki/actions/runs/49014454293) on `34e0587`, all five jobs green, independently verified: 300 unit, 263 PostgreSQL integration, 40 browser passed (4 documented skips). Earlier: locally and in CI ([run 48954189715](https://github.com/hadibayern8-eng/tornaki/actions/runs/48954189715) on `bc96737`, all five jobs green), December 12, 2026, with fake providers: unit, real PostgreSQL integration (fake clock), the built API, Chromium journeys in English and Arabic. Cashier tiles on iOS and Android devices, real email (SES) and WhatsApp delivery: pending. | [Phase 03 evidence](#phase-03-evidence) |
+| 04 | [Checkout, web claim and settlement](phases/04-checkout.md) | **Not started; on hold** pending separate owner authorization | — | — |
 | 05 | [Returns, rewards, complaints and wallet](phases/05-rewards.md) | Not started | — | — |
 | 06 | [Discovery, campaigns and reporting](phases/06-campaigns.md) | Not started | — | — |
 | 07 | [Deployment, monitoring and recovery](phases/07-operations.md) | Not started | — | — |
@@ -487,6 +487,22 @@ The review of `95dcc67` found that a genuinely late card renewal was never compe
 | On-time renewals and bank transfers | Unchanged results |
 
 Negative control: with the previous `onTime || bank` condition the two new scenarios fail; with the correction they pass. Local: billing integration files 43 passed; `pnpm test` 300 passed; format, lint and type check passed. CI: [run 49013895174](https://github.com/hadibayern8-eng/tornaki/actions/runs/49013895174) on `752ac1b`, all five jobs green.
+
+### Phase 03 closure · December 13, 2026
+
+The project owner formally closed and accepted Phase 03 after ChatGPT's independent technical review. This section closes Phase 03.
+
+| Item | Recorded |
+|---|---|
+| Accepted baseline | `34e0587dd443e9b57b1466c62ab44caab8494735` |
+| Independent review outcome | Accepted: all independent-review Phase 03 corrections (the [review corrections](#phase-03-independent-review-corrections--december-12-2026), the [final corrections](#phase-03-final-corrections--december-12-2026) and the [compensation edge case](#phase-03-compensation-edge-case--december-12-2026)); migration 0008 accepted with its documented compatibility and rollback limits; no secret leak detected |
+| Owner decisions | 1 to 16 recorded ([December 10](#owner-decisions--december-10-2026), [December 11](#owner-decisions--december-11-2026), [December 12](#owner-decisions--december-12-2026)); business-flow revisions R1 to R13 unchanged ([baseline](../product/baseline.md#approved-revisions)) |
+| Final CI | [Run 49014454293](https://github.com/hadibayern8-eng/tornaki/actions/runs/49014454293) on `34e0587`: all five jobs succeeded, independently verified |
+| Final test counts | Unit **300** passed; PostgreSQL integration **263** passed; browser **40** passed with **4** documented skips (the capture steps and the project-specific programs journeys); **603** passing in total |
+
+Unchanged by the closure: every production release blocker (including interrupted refund recovery) and external qualification gate in [release readiness](release-readiness.md) and [below](#external-qualification); the R12 renewal-date drift confirmation before real automatic renewals; finance and bank validation of the R11 conventions; cashier tiles on iOS and Android devices, real email (SES) and WhatsApp delivery, which stay pending until observed.
+
+**Phase 04 is not started and on hold** until the owner separately authorizes it. Mobile design approval and the Android and iOS development and testing environment are separate upcoming assignments, not started.
 
 ## External qualification
 

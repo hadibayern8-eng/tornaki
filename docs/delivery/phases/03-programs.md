@@ -1,5 +1,7 @@
 # Phase 03 · Programs, entitlements and loyalty ledger
 
+**Status.** Closed and accepted by the project owner on December 13, 2026, at `34e0587` ([status: phase 03 closure](../status.md#phase-03-closure--december-13-2026)).
+
 **Entry condition.** A verified paid retailer can manage shops.
 
 **Read first.** [CLAUDE.md](../../../CLAUDE.md), the applicable active sections of the [product baseline](../../product/business-flow.md), [status](../status.md), [handover](../handover.md) and these domain contracts: [billing](../../product/billing.md), [data and API contract](../../architecture/data-api.md), [checkout rules](../../product/checkout-rules.md), [screens](../../ux/screens.md) (with [colors](../../ux/colors.md) and [UI patterns](../../ux/ui-patterns.md)).

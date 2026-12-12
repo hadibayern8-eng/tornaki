@@ -2,17 +2,17 @@
 
 This is the one current handover. Replace the **Current state** section at each phase boundary or session handover. Link to specs instead of copying them. Git history keeps earlier versions.
 
-## Current state · December 12, 2026 (final phase 03 corrections)
+## Current state · December 13, 2026 (phase 03 closed)
 
 | Item | Value |
 |---|---|
-| Active phase | **Implementation phase 03 · Programs, entitlements and loyalty ledger**, with the independent-review corrections, owner decision 14 and the **final corrections with owner decisions 15 and 16** ([status: final corrections](status.md#phase-03-final-corrections--december-12-2026)). Implemented and verified locally with fake providers. **Final Phase 03 closure is the owner's, after an independent final review.** Stopped at the phase 03 boundary: **phase 04 is on hold** until separately authorized; mobile design and device-environment work are not started. |
+| Active phase | **None in progress.** Implementation phase 03 · Programs, entitlements and loyalty ledger is **closed and accepted by the project owner** (December 13, 2026) after ChatGPT's independent technical review, at `34e0587` ([status: phase 03 closure](status.md#phase-03-closure--december-13-2026)). **Phase 04 is not started and on hold** pending separate owner authorization. Mobile design approval and the Android and iOS development and testing environment are separate upcoming assignments, not started. |
 | Phase naming | *Phase 0* is documentation and planning (closed). *Implementation phase 00* is local foundation and CI (closed). Phases 01 to 08 follow the roadmap. |
-| Branch and commits | `main`, tracking `origin/main` at `github.com/hadibayern8-eng/tornaki`. Phase 03: `33b111c`, `bc96737`, `8195093`; review corrections `de4b058` with evidence `91db701` (CI [run 48981762298](https://github.com/hadibayern8-eng/tornaki/actions/runs/48981762298)). Final corrections: `54f80c2` (CI [run 49011987680](https://github.com/hadibayern8-eng/tornaki/actions/runs/49011987680), all five jobs green) and evidence `95dcc67` (CI [run 49012565553](https://github.com/hadibayern8-eng/tornaki/actions/runs/49012565553), all five jobs green). Compensation edge case ([status](status.md#phase-03-compensation-edge-case--december-12-2026)): `752ac1b` (CI [run 49013895174](https://github.com/hadibayern8-eng/tornaki/actions/runs/49013895174), all five jobs green); this evidence is the commit after it, checked by its own run. |
+| Branch and commits | `main`, tracking `origin/main` at `github.com/hadibayern8-eng/tornaki`. Phase 03: `33b111c`, `bc96737`, `8195093`; review corrections `de4b058` with evidence `91db701` (CI [run 48981762298](https://github.com/hadibayern8-eng/tornaki/actions/runs/48981762298)). Final corrections: `54f80c2` (CI [run 49011987680](https://github.com/hadibayern8-eng/tornaki/actions/runs/49011987680), all five jobs green) and evidence `95dcc67` (CI [run 49012565553](https://github.com/hadibayern8-eng/tornaki/actions/runs/49012565553), all five jobs green). Compensation edge case ([status](status.md#phase-03-compensation-edge-case--december-12-2026)): `752ac1b` (CI [run 49013895174](https://github.com/hadibayern8-eng/tornaki/actions/runs/49013895174), all five jobs green) and evidence `34e0587` (CI [run 49014454293](https://github.com/hadibayern8-eng/tornaki/actions/runs/49014454293), all five jobs green, independently verified). **Accepted baseline: `34e0587dd443e9b57b1466c62ab44caab8494735`.** The closure record is the documentation-only commit after it, checked by its own run. |
 | Product baseline | [business-flow.md](../product/business-flow.md), revision (4) with owner revisions **R1** to **R13** ([baseline](../product/baseline.md#approved-revisions)). R12 (decision 15): renewal timing by the actual successful payment date. R13 (decision 16): inclusive Visit card minimum. |
 | Owner decisions recorded | 1 to 16 closed ([status: owner decisions](status.md#owner-decisions--december-12-2026)). None open. |
 | Scope completed in this session | R12 and R13; market-calendar bank terms; program-specific selection inputs and tile metadata; slot benefit activation, shop activation evidence and one-snapshot historical reads; compensation from actual availability with per-interval records; complete snapshot guards and fail-closed legacy reads. Design: [0015, migration 0008](../decisions/0015-historical-entitlement-and-ledger-integrity.md#final-corrections-migration-0008). Excluded, as instructed: QR issuance, claims, checkout, outage receipts, returns, collection, wallet, campaigns, advanced templates, real providers, emulators, mobile redesign. |
-| Last verified milestone | December 12, 2026, locally: unit 300; integration 261; browser 40 passed, 4 skipped; format, lint, type check, builds; Compose upgrade to 0008 with readiness; the 0007 release's API on 0008; negative controls failing on `91db701` and passing now. CI: [run 49011987680](https://github.com/hadibayern8-eng/tornaki/actions/runs/49011987680) on `54f80c2`, all five jobs green. |
+| Last verified milestone | Phase 03 closure baseline `34e0587`: CI [run 49014454293](https://github.com/hadibayern8-eng/tornaki/actions/runs/49014454293), all five jobs green and independently verified: unit **300** passed; PostgreSQL integration **263** passed; browser **40** passed, **4** documented skips; **603** passing in total; no secret leak detected. Earlier local evidence (December 12): format, lint, type check, builds; Compose upgrade to 0008 with readiness; the 0007 release's API on 0008; negative controls failing on `91db701` and on the previous compensation gate. |
 | Demonstration | `pnpm local:up`, then `pnpm --filter @tornaki/web dev -- --port 3001`; [local development: programs demonstration](../operations/local-development.md#programs-demonstration-phase-03) (step 8: the new selection input shape). Billing behaviors: `packages/billing/test/{corrections,history,bank-transfer}.int.test.ts`; loyalty: `apps/api/test/{ledger-integrity,templates}.int.test.ts`; schema: `packages/db/test/phase03-closure-schema.int.test.ts`. No route grants credit. |
 | Module structure | Unchanged layout. New pure helpers: `addMonthsInZone` (`zoned-time.ts`), `addTermMonths` (`billing/dates.ts`), `programEarningInputs` and `PurchaseInputs` (`programs/selection.ts`), `acceptedEarningInputs` (`terms.ts`), `snapshotProblems` (`versions.ts`); `boundaryCalendar` (`billing/context.ts`); `loadHistoricalEntitlement` rewritten as one statement. `unavailableAfterRenewal` removed. No new package or dependency. |
 | Migrations | **`0008_phase03_closure`**, forward-only; 0001 to 0007 untouched. `covered_periods.calendar_zone`, `subscription_slots.activated_at` (reliable backfill only), `entitlement_compensations.unavailable_intervals`, `program_terms_snapshot` and the strengthened version guards. Readiness requires 0008. **Rollback:** `91db701` runs on 0008 but keeps its defects; roll forward ([status](status.md#phase-03-final-corrections--december-12-2026)). Nothing is deployed. |
@@ -20,7 +20,7 @@ This is the one current handover. Replace the **Current state** section at each 
 | Environment variables | No new variable. |
 | Provider modes | All local fakes or disabled. No real charge, message, document or cloud resource. |
 | Running services, credentials | Only the local Compose stack with synthetic secrets. |
-| Next concrete task | 1. The owner's independent final review of phase 03.<br>2. Only with separate authorization: phase 04 ([phases/04-checkout.md](phases/04-checkout.md); entry points in [0015: how phase 04 uses this](../decisions/0015-historical-entitlement-and-ledger-integrity.md#how-phase-04-uses-this)). Mobile design and the Android and iOS environments are the owner's separate tracks. |
+| Next concrete task | None authorized. Upcoming, each only on its own owner assignment: mobile design approval; the Android and iOS development and testing environment; then phase 04 ([phases/04-checkout.md](phases/04-checkout.md); entry points in [0015: how phase 04 uses this](../decisions/0015-historical-entitlement-and-ledger-integrity.md#how-phase-04-uses-this)). |
 
 ### Questions for the owner
 
@@ -51,8 +51,9 @@ Values still owed by finance or advisers: the Lebanese tax rate, a holiday calen
 
 ### Outstanding decisions for the owner
 
-- **Phase 03 closure**: after the independent final review.
-- **Phase 04**: on hold until separately authorized.
+- ~~Phase 03 closure~~: closed and accepted by the owner on December 13, 2026.
+- **Phase 04**: not started; on hold until separately authorized.
+- **Mobile design approval** and **the Android and iOS development and testing environment**: separate upcoming assignments.
 
 ### Technical choices to settle by ADR during implementation
 
@@ -74,7 +75,7 @@ The Launch, Growth and Scale architecture is unchanged. No new service, package 
 
 ### Blockers
 
-None for the phase 03 boundary. Paid launch still depends on the external gates in [status](status.md#external-qualification).
+None for the phase 03 closure. The production release blockers in [release readiness](release-readiness.md#production-release-blockers) remain open. Paid launch still depends on the external gates in [status](status.md#external-qualification).
 
 ## Session-end checklist
 

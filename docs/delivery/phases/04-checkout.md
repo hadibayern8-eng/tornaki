@@ -1,5 +1,7 @@
 # Phase 04 · Checkout, web claim and settlement
 
+**Status.** Not started; on hold pending separate owner authorization ([status](../status.md#implementation-phases)).
+
 **Entry condition.** Program publication and transactional progress pass.
 
 **Read first.** [CLAUDE.md](../../../CLAUDE.md), the applicable active sections of the [product baseline](../../product/business-flow.md), [status](../status.md), [handover](../handover.md) and these domain contracts: [checkout rules](../../product/checkout-rules.md), [security and privacy](../../security/security-privacy.md), [data and API contract](../../architecture/data-api.md), [screens](../../ux/screens.md) (with [colors](../../ux/colors.md) and [UI patterns](../../ux/ui-patterns.md)).
