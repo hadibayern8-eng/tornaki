@@ -1,6 +1,6 @@
 # Delivery status
 
-Last updated: December 13, 2026 (Phase 03 closed by the owner). Product baseline: [business flow, revision (4)](../product/business-flow.md).
+Last updated: December 13, 2026 (Phase 03 closed by the owner; Logo A brand assets imported, owner decision 17). Product baseline: [business flow, revision (4)](../product/business-flow.md).
 
 This file tracks three things separately:
 
@@ -105,6 +105,12 @@ All four were approved in full and are closed.
 | 14. Bank-transfer payment date: terms from the verified cleared-funds value date, not the approval; benefits only after dual-control finance approval; value date and approval kept apart; invalid or future dates rejected; never before payment eligibility; renewal, upgrade and extension rules unchanged; one settlement per bank reference; R6 compensation for administrative delay | Yes | Revision R11 ([baseline](../product/baseline.md#approved-revisions)); [billing: bank transfers](../product/billing.md#bank-transfers-revision-r11); [0015](../decisions/0015-historical-entitlement-and-ledger-integrity.md) | Phase 03 corrections. The date convention (local midnight in `markets.time_zone`) awaits finance and bank validation ([release readiness](release-readiness.md)) |
 | 15. Renewal timing (option B): the verified successful payment date decides; captured at or before the original renewal deadline keeps it (even with late confirmation); captured after it, by anyone's delay, starts a full term at the capture; bank payments by their value date; grace governs availability only | Yes | Revision R12 ([baseline](../product/baseline.md#approved-revisions)); [billing: renewal timing](../product/billing.md#renewal-timing-revision-r12); [0015](../decisions/0015-historical-entitlement-and-ledger-integrity.md#final-corrections-migration-0008) | Phase 03 final corrections |
 | 16. The Visit card minimum is inclusive (spend greater than or equal to the published minimum) | Yes | Revision R13; [business flow: program template catalog](../product/business-flow.md) | Already implemented; wording and metadata made explicit in the final corrections |
+
+## Owner decisions · December 13, 2026
+
+| Decision | Approved | Recorded in | Implemented |
+|---|---|---|---|
+| 17. Brand identity: **Logo A, "The Return"**, by Astra. It covers the supplied master symbol and outlined wordmark, the existing color palette (no token change), the brand asset organization, and the cross-platform usage directions. **Not approved:** mobile UI font changes, the full mobile design, new navigation, application development, any early phase 04 work, a production release. | Yes | [brand README](../brand/README.md); [brand guidelines](../brand/guidelines.md); [asset manifest](../brand/asset-manifest.csv) | Assets imported ([below](#brand-asset-import--december-13-2026)). **No surface uses them yet:** the landing page, dashboard, mobile app and emails still render the earlier typeset "tornaki." wordmark until each integration is authorized. |
 ## Phase 01 evidence
 
 Observed on December 10, 2026, on Windows 10 with Docker Desktop, Node 24.16, pnpm 10.34.9 and PostgreSQL 17 (Compose). All providers were the local fakes; no real message, charge or cloud call was possible. Commands are in [local development](../operations/local-development.md).
@@ -504,6 +510,23 @@ Unchanged by the closure: every production release blocker (including interrupte
 
 **Phase 04 is not started and on hold** until the owner separately authorizes it. Mobile design approval and the Android and iOS development and testing environment are separate upcoming assignments, not started.
 
+## Brand asset import · December 13, 2026
+
+A separate branding assignment, not a roadmap phase. Phase 03 stays closed and phase 04 is on hold. Starting commit: `f9e0854`. It covers [owner decision 17](#owner-decisions--december-13-2026).
+
+| Item | State | Evidence |
+|---|---|---|
+| Archive safety and inventory | Verified locally | `Tornaki-Logo-A.zip`, extracted outside the repository. 296 entries under `Tornaki-A/`, none of them directories. No absolute or `..` paths, no links, no encrypted entries, no executables. Every entry's CRC passed. 62 SVG, 231 PNG, 1 ICO, 1 PDF, 1 CSV, exactly as expected. Astra's `Asset-index.csv` lists all 294 assets, plus the PDF and itself; every listed PNG size matches the file. |
+| Byte-for-byte import | Verified locally | All 296 files are under [docs/brand/](../brand/README.md). There are 26 more copies: 9 mobile runtime files, 2 store icons, and 15 web runtime files (10 logo SVGs and 5 favicon files). The SHA-256 of every destination equals its source, as recorded in [asset-manifest.csv](../brand/asset-manifest.csv). |
+| SVG checks (62) | Verified locally | All parse as XML. Each has a `viewBox` and a width and height matching its canvas. None has scripts, `on*` handlers, external `href`, `url()`, `@import`, `foreignObject` or embedded raster images. None has `<text>`: the lettering is outlined paths. The only colors are `#492341`, `#FFAB78`, `#FFF8F1`, `#FFFFFF` and `#000000`. |
+| PNG checks (231) | Verified locally | Every chunk CRC and image stream decodes. Each size matches its filename and the CSV. 171 are RGBA. The 60 RGB files are exactly the ones the CSV calls opaque: iOS, Android legacy, Play, adaptive backgrounds, Apple touch, PWA, email backgrounds and social. |
+| Platform files | Verified locally (sizes, alpha and pixel extent only) | iOS icon 1024 × 1024 opaque, square, no baked-in mask. Play icon 512 × 512 opaque. Adaptive foreground and monochrome 1024 × 1024 transparent with matching extents; background opaque plum. Splash candidate: the transparent primary symbol, 1024 × 1024. Headers 564 × 122 and launch art 1280 × 936, transparent. Favicon ICO with 16, 32, 48 and 64 px images. **Not observed:** launcher, adaptive mask, themed icon or splash on any simulator, emulator or device; any store review. |
+| Repository configuration | One line added to `.gitattributes` | `docs/brand/Asset-index.csv -text` keeps Astra's CRLF file unchanged. For all 325 added files, the staged blob equals `git hash-object --no-filters`. `*.zip` was already ignored, so no ignore rule was added. |
+| Unchanged | Confirmed by `git diff` | `apps/mobile/app.json`, every application source file, fonts, `packages/tokens`, migrations, billing, authentication, the landing page and the dashboard |
+| CI | Runs on the pushed commit | No new code or test. The result is reported with the assignment, not claimed here. |
+
+Questionable but not invalid: the native splash candidate nearly fills its canvas (about 4.5% padding top and bottom), so it needs an inset under the Android 12 and later circular splash mask ([brand README](../brand/README.md#mobile-runtime-files)).
+
 ## External qualification
 
 These checks depend on providers, accounts or devices and stay pending until observed. The full list and their owners are in [release readiness](release-readiness.md).
@@ -515,3 +538,5 @@ These checks depend on providers, accounts or devices and stay pending until obs
 | Cognito Lite proof of concept (four sign-in methods, WhatsApp challenge, MFA recovery) | Pending. The API side (token verification, mapping, platform sessions) is built and tested with local keys only. |
 | EU readiness (Article 3 assessment, Article 27 representative) | Pending: no representative appointed |
 | Physical-device QR, deep link, push and geofence tests | Pending |
+| Brand: trademark clearance, written copyright assignment from Astra, and the commercial-use terms of the typeface behind the outlined wordmark | Pending: nothing on file ([brand README](../brand/README.md#outstanding-qualification)) |
+| Brand: iOS and Android launcher, adaptive and themed icon, and native splash rendering; store icon review | Pending: not integrated, not observed |

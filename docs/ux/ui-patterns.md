@@ -7,7 +7,7 @@ Start with the interactions that help a retailer publish the right program, a ca
 
 ## How to use this guide
 
-During Phase 0, import this file and link it from the documentation index. When implementing a screen, use the approved business flow for eligibility, expiry, permissions and billing, and `docs/ux/colors.md` for visual tokens. Keep this guide as the home for interaction decisions. **Launch** means recommended when the associated feature ships. **Selective** applies only to the scenario described. **Later** and **Skip** are outside the proposed launch work.
+During Phase 0, import this file and link it from the documentation index. When implementing a screen, use the approved business flow for eligibility, expiry, permissions and billing, and `docs/ux/colors.md` for visual tokens. Take logo artwork and its usage from [the brand guidelines](../brand/guidelines.md) (Logo A, owner decision 17). Never mirror the logo in Arabic layouts. Keep this guide as the home for interaction decisions. **Launch** means recommended when the associated feature ships. **Selective** applies only to the scenario described. **Later** and **Skip** are outside the proposed launch work.
 
 ## 1. Forms and inputs
 

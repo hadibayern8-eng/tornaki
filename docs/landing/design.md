@@ -2,6 +2,8 @@
 
 **Status:** Approved by the owner on December 11, 2026 (owner decision 6): the modern retail editorial direction below, and the hero copy. Implemented in phase 02 (`apps/web/components/landing/`). Visually refined in phase 02 on the owner's request (December 11, 2026): photographic hero, self-hosted editorial typography, tactile feature cards; see [Visual refinement](#visual-refinement--december-11-2026). The [business flow](../product/business-flow.md) still governs every product claim.
 
+**New brand identity, not yet applied.** On December 13, 2026 the owner approved Logo A, "The Return" (owner decision 17): a symbol and an outlined "tornaki." wordmark. See the [brand guidelines](../brand/guidelines.md) and the [brand assets](../brand/README.md). The intended direction is horizontal primary in the header and horizontal reverse in the footer. **The landing page still renders the earlier identity**: the "tornaki." wordmark typeset in Libre Baskerville, described below. That stays until the owner authorizes the logo integration. The prepared SVGs are in `apps/web/public/images/brand/`, unreferenced.
+
 ## Direction
 
 Modern retail editorial: combine the Stampwork reference's tactile stamps, receipt/ticket details, editorial typography and real merchant photography with premium minimalism, restrained bento grids and warm human imagery. Avoid generic SaaS gradients, decorative dashboard clutter and invented claims. The concept should feel like a retail brand supported by technology.

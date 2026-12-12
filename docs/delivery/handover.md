@@ -2,15 +2,16 @@
 
 This is the one current handover. Replace the **Current state** section at each phase boundary or session handover. Link to specs instead of copying them. Git history keeps earlier versions.
 
-## Current state · December 13, 2026 (phase 03 closed)
+## Current state · December 13, 2026 (phase 03 closed; brand assets imported)
 
 | Item | Value |
 |---|---|
 | Active phase | **None in progress.** Implementation phase 03 · Programs, entitlements and loyalty ledger is **closed and accepted by the project owner** (December 13, 2026) after ChatGPT's independent technical review, at `34e0587` ([status: phase 03 closure](status.md#phase-03-closure--december-13-2026)). **Phase 04 is not started and on hold** pending separate owner authorization. Mobile design approval and the Android and iOS development and testing environment are separate upcoming assignments, not started. |
+| Branding assignment (separate, not a phase) | **Logo A, "The Return"**, approved as owner decision 17 ([status](status.md#owner-decisions--december-13-2026)). Astra's package has been imported unchanged into [docs/brand/](../brand/README.md): the canonical master SVGs, the mobile, dashboard and landing exports, store icons, email and social files, and the [manifest](../brand/asset-manifest.csv) with checksums. Prepared runtime copies are in `apps/mobile/assets/brand/` and `apps/web/public/images/brand/`, but **nothing references them**. The app, site, dashboard and emails still show the earlier typeset wordmark. `app.json`, metadata, fonts and tokens are unchanged. Evidence: [status: brand asset import](status.md#brand-asset-import--december-13-2026). Logo integration needs its own authorization. |
 | Phase naming | *Phase 0* is documentation and planning (closed). *Implementation phase 00* is local foundation and CI (closed). Phases 01 to 08 follow the roadmap. |
 | Branch and commits | `main`, tracking `origin/main` at `github.com/hadibayern8-eng/tornaki`. Phase 03: `33b111c`, `bc96737`, `8195093`; review corrections `de4b058` with evidence `91db701` (CI [run 48981762298](https://github.com/hadibayern8-eng/tornaki/actions/runs/48981762298)). Final corrections: `54f80c2` (CI [run 49011987680](https://github.com/hadibayern8-eng/tornaki/actions/runs/49011987680), all five jobs green) and evidence `95dcc67` (CI [run 49012565553](https://github.com/hadibayern8-eng/tornaki/actions/runs/49012565553), all five jobs green). Compensation edge case ([status](status.md#phase-03-compensation-edge-case--december-12-2026)): `752ac1b` (CI [run 49013895174](https://github.com/hadibayern8-eng/tornaki/actions/runs/49013895174), all five jobs green) and evidence `34e0587` (CI [run 49014454293](https://github.com/hadibayern8-eng/tornaki/actions/runs/49014454293), all five jobs green, independently verified). **Accepted baseline: `34e0587dd443e9b57b1466c62ab44caab8494735`.** The closure record is the documentation-only commit after it, checked by its own run. |
 | Product baseline | [business-flow.md](../product/business-flow.md), revision (4) with owner revisions **R1** to **R13** ([baseline](../product/baseline.md#approved-revisions)). R12 (decision 15): renewal timing by the actual successful payment date. R13 (decision 16): inclusive Visit card minimum. |
-| Owner decisions recorded | 1 to 16 closed ([status: owner decisions](status.md#owner-decisions--december-12-2026)). None open. |
+| Owner decisions recorded | 1 to 17 closed ([status: owner decisions](status.md#owner-decisions--december-13-2026)). None open. |
 | Scope completed in this session | R12 and R13; market-calendar bank terms; program-specific selection inputs and tile metadata; slot benefit activation, shop activation evidence and one-snapshot historical reads; compensation from actual availability with per-interval records; complete snapshot guards and fail-closed legacy reads. Design: [0015, migration 0008](../decisions/0015-historical-entitlement-and-ledger-integrity.md#final-corrections-migration-0008). Excluded, as instructed: QR issuance, claims, checkout, outage receipts, returns, collection, wallet, campaigns, advanced templates, real providers, emulators, mobile redesign. |
 | Last verified milestone | Phase 03 closure baseline `34e0587`: CI [run 49014454293](https://github.com/hadibayern8-eng/tornaki/actions/runs/49014454293), all five jobs green and independently verified: unit **300** passed; PostgreSQL integration **263** passed; browser **40** passed, **4** documented skips; **603** passing in total; no secret leak detected. Earlier local evidence (December 12): format, lint, type check, builds; Compose upgrade to 0008 with readiness; the 0007 release's API on 0008; negative controls failing on `91db701` and on the previous compensation gate. |
 | Demonstration | `pnpm local:up`, then `pnpm --filter @tornaki/web dev -- --port 3001`; [local development: programs demonstration](../operations/local-development.md#programs-demonstration-phase-03) (step 8: the new selection input shape). Billing behaviors: `packages/billing/test/{corrections,history,bank-transfer}.int.test.ts`; loyalty: `apps/api/test/{ledger-integrity,templates}.int.test.ts`; schema: `packages/db/test/phase03-closure-schema.int.test.ts`. No route grants credit. |
@@ -20,7 +21,7 @@ This is the one current handover. Replace the **Current state** section at each 
 | Environment variables | No new variable. |
 | Provider modes | All local fakes or disabled. No real charge, message, document or cloud resource. |
 | Running services, credentials | Only the local Compose stack with synthetic secrets. |
-| Next concrete task | None authorized. Upcoming, each only on its own owner assignment: mobile design approval; the Android and iOS development and testing environment; then phase 04 ([phases/04-checkout.md](phases/04-checkout.md); entry points in [0015: how phase 04 uses this](../decisions/0015-historical-entitlement-and-ledger-integrity.md#how-phase-04-uses-this)). |
+| Next concrete task | None authorized. ChatGPT is independently verifying the brand import. Upcoming, each only on its own owner assignment: logo integration (website, dashboard, mobile `app.json` icons and splash, favicon); mobile design approval; the Android and iOS development and testing environment; then phase 04 ([phases/04-checkout.md](phases/04-checkout.md); entry points in [0015: how phase 04 uses this](../decisions/0015-historical-entitlement-and-ledger-integrity.md#how-phase-04-uses-this)). |
 
 ### Questions for the owner
 
@@ -37,6 +38,7 @@ Values still owed by finance or advisers: the Lebanese tax rate, a holiday calen
 | Ledger entries written before 0007 have no stored original result | A retry of one is refused (`original_result_unavailable`); only local databases hold such entries | None needed before production; recheck if any 0006 data is ever promoted |
 | Lebanese document names and legal validity; representative-ID collection | Shown as provisional (`pending_legal_validation`) | Legal advisers before paid launch |
 | Evidence retention sweep (90 days after closure) not implemented | Evidence is kept | After legal confirmation ([0011](../decisions/0011-verification-evidence-storage.md)) |
+| Logo A: no trademark clearance, written copyright assignment or wordmark-typeface licence confirmation on file; launcher, adaptive and themed icon, and splash not observed on devices; the splash symbol needs an inset under the Android 12 and later circular mask | Assets prepared but not used, so no user-visible impact | Owner (legal) before public use; device checks at logo integration ([brand README](../brand/README.md#outstanding-qualification)) |
 | Landing imagery is AI-generated, and its usage terms are not yet reviewed | Both heroes show the captioned generated image | Owner ([landing design](../landing/design.md#remaining-asset-needs)) |
 | Public-site fonts and the dashboard tested in Chromium only | Safari, Firefox, iOS and Android rendering unobserved | Phase 07 device checks |
 | Map search, invitation QR, mobile invitation and shift screens | Manual coordinates; link and user-ID invitations on the web only | Phases 04 and 06 |
@@ -54,6 +56,7 @@ Values still owed by finance or advisers: the Lebanese tax rate, a holiday calen
 - ~~Phase 03 closure~~: closed and accepted by the owner on December 13, 2026.
 - **Phase 04**: not started; on hold until separately authorized.
 - **Mobile design approval** and **the Android and iOS development and testing environment**: separate upcoming assignments.
+- **Logo A integration**: approved identity (decision 17); integration on each surface still to be authorized.
 
 ### Technical choices to settle by ADR during implementation
 

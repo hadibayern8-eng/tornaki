@@ -1,2 +1,4 @@
 * text=auto eol=lf
 *.zip binary
+# Astra's original asset index keeps its CRLF line endings byte for byte (docs/brand/README.md)
+docs/brand/Asset-index.csv -text
