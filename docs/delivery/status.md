@@ -474,7 +474,7 @@ ChatGPT reviewed `91db701` (CI [run 48981762298](https://github.com/hadibayern8-
 - `pnpm test:e2e`: **40 passed, 4 skipped** (the capture steps and the project-specific journeys, unchanged).
 - `pnpm audit`: the 2 known moderate `minimatch` advisories through Expo; no dependency added.
 
-**CI.** Recorded in the [handover](handover.md) once observed for the implementation commit; the commit recording this evidence is checked by its own run.
+**CI.** [run 49011987680](https://github.com/hadibayern8-eng/tornaki/actions/runs/49011987680) on `54f80c2`: all five jobs succeeded on the first run (format, lint, type check and unit tests; PostgreSQL integration including the migration check through 0008; all builds; Compose boot with readiness on 0008; dependency and secret scanning). The commit recording this evidence is checked by its own run.
 ## External qualification
 
 These checks depend on providers, accounts or devices and stay pending until observed. The full list and their owners are in [release readiness](release-readiness.md).
