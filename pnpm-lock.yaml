@@ -14,9 +14,6 @@ importers:
       '@playwright/test':
         specifier: 1.65.2
         version: 1.65.2
-      '@tornaki/billing':
-        specifier: workspace:*
-        version: link:packages/billing
       '@tornaki/contracts':
         specifier: workspace:*
         version: link:packages/contracts
@@ -145,6 +142,15 @@ importers:
         specifier: 19.3.0
         version: 19.3.0(react@19.3.0)
     devDependencies:
+      '@tornaki/billing':
+        specifier: workspace:*
+        version: link:../../packages/billing
+      '@tornaki/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@tornaki/platform':
+        specifier: workspace:*
+        version: link:../../packages/platform
       '@types/react':
         specifier: 19.3.3
         version: 19.3.3

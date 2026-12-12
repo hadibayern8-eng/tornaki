@@ -17,6 +17,9 @@
     "react-dom": "19.3.0"
   },
   "devDependencies": {
+    "@tornaki/billing": "workspace:*",
+    "@tornaki/db": "workspace:*",
+    "@tornaki/platform": "workspace:*",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0"
   }
