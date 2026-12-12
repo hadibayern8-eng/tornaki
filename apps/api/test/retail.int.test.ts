@@ -551,14 +551,16 @@ describe('server-side denial: cashiers and managers cannot publish programs or c
         }),
       ),
     ).toBe('mfa_required');
-    // Retailer A has no subscription: publishing needs active benefits.
+    // Since phase 03 an unknown program is answered before any entitlement check (the stub of
+    // phase 02 answered subscription_inactive first). Real publication refusals, including
+    // subscription_frozen, are covered in programs.int.test.ts and programs-api.int.test.ts.
     expect(
       code(
         await api(base, 'POST', `/v1/retailers/${A.id}/programs/${program}/publish`, {
           token: await as('synthetic-owner-a'),
         }),
       ),
-    ).toBe('subscription_inactive');
+    ).toBe('program_not_found');
     expect(
       code(
         await api(base, 'POST', `/v1/retailers/${retailerId}/programs/${program}/publish`, {

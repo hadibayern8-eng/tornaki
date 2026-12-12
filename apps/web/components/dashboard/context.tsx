@@ -11,7 +11,7 @@ import {
   type ReactNode,
 } from 'react';
 import { errorMessage, t, type Locale, type MessageKey } from '@tornaki/i18n';
-import { browserSessionClient, type SessionClient } from '../../lib/session-client';
+import { browserSessionClient, type ApiFailure, type SessionClient } from '../../lib/session-client';
 
 export const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://localhost:3000';
 
@@ -75,7 +75,17 @@ export function DashboardProvider({ locale, children }: { locale: Locale; childr
     [locale],
   );
   const errorText = useCallback(
-    (failure: unknown) => errorMessage(locale, (failure as { code?: string })?.code ?? undefined),
+    (failure: unknown) => {
+      const body = (failure ?? {}) as ApiFailure;
+      // Simple facts from the refusal fill the message's placeholders, e.g. {maxEndDate}.
+      const params: Record<string, string | number> = {};
+      for (const [key, value] of Object.entries(body.details ?? {})) {
+        if (typeof value === 'string' || typeof value === 'number') params[key] = value;
+      }
+      if (body.retryAfterSeconds !== undefined) params.seconds = body.retryAfterSeconds;
+      if (body.attemptsRemaining !== undefined) params.attempts = body.attemptsRemaining;
+      return errorMessage(locale, body.code ?? undefined, params);
+    },
     [locale],
   );
 

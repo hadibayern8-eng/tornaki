@@ -135,8 +135,8 @@ The migration also inserts the provisional plan catalog (version 1) and the mark
 | `HOUSEKEEPING_INTERVAL_MS` | worker | 60000 to 86400000 | `3600000` |
 | `NEXT_PUBLIC_API_BASE_URL` | web build | API base URL | `http://localhost:3000` |
 | `EXPO_PUBLIC_API_BASE_URL` | mobile | API base URL | `http://127.0.0.1:3000` |
-| `EMAIL_MODE` | worker | `local` (local and test only), `disabled` | `disabled` |
-| `LOCAL_MAILBOX_DIR` | worker | folder | `.local/mailbox` |
+| `EMAIL_MODE` | worker; API since phase 03 (contact-email codes, which need `VERIFICATION_CODE_KEYS`) | `local` (local and test only), `disabled` | `disabled` |
+| `LOCAL_MAILBOX_DIR` | worker, API | folder (Compose: the shared `mailbox` volume) | `.local/mailbox` |
 | `MIGRATIONS_DIR`, `SEEDS_DIR` | db CLI | folder | `db/migrations`, `db/seeds` (set to `/app/db/...` in the image) |
 | `PAYMENT_GATEWAY_MODE` | API and worker | `fake` (local and test only), `disabled` | `disabled` |
 | `LOCAL_GATEWAY_DIR` | API and worker, fake gateway | folder shared by both | `.local/gateway` |
@@ -191,6 +191,24 @@ With `pnpm local:up` running, start the web app: `pnpm --filter @tornaki/web dev
 Synthetic gateway state lives in the `gateway` volume, and evidence in the `evidence` volume. `pnpm local:reset` clears everything.
 
 An existing local database at `0004_retail_billing` upgrades to `0005_billing_corrections` with `pnpm db:migrate` (or on the next `pnpm local:up`); the API refuses readiness until it has. Tests script the fake gateway with `queueCharges` (`succeed`, `decline`, `timeout_before`, `timeout_after`, `throw_after`), `queueCheckouts` (`create`, `reject`, `unavailable`, `timeout_after_create`, `throw`), `queueLookups` and `queueRefunds`.
+
+## Programs demonstration (phase 03)
+
+Start from a verified paid retailer, as in the phase 02 demonstration above. In that demonstration the owner is the account you registered as Synthetic Applicant 1.
+
+1. Open **Loyalty programs** at `http://localhost:3001/en/dashboard/programs/`. Under **Contact details**, choose **Send a code**; the MFA prompt accepts `000000`. Read the code from the newest JSON file in the `mailbox` volume: `docker compose exec worker sh -c 'cat /home/node/mailbox/$(ls -t /home/node/mailbox | head -1)'`. Then enter it.
+2. The owner's mobile number must be verified on their account: phase 01's `POST /v1/me/phone/challenges` and `…/{id}/verify`, with the code from the `codes` volume. Without it, publication answers `contact_verification_required`.
+3. Choose **New program**:
+   - Name it, pick the brand and its shops, and set the earning rule, reward, sharing and return policy.
+   - Set dates within the latest allowed end date shown under the form.
+   - The customer terms preview updates as you type. Choose **Save draft**, then **Publish**.
+4. On the published program, enter a later end date, choose **Review the new deadline** to compare the old and new deadlines, then **Confirm extension**. A date before the current end, or beyond the paid term, is refused.
+5. As a manager (invite one from **Staff**), the builder offers only that manager's shops, and there is no **Publish** button.
+6. Cashier tiles: run the Expo app (`pnpm --filter @tornaki/mobile start`) and sign in as a cashier of a shop in the program. The tiles list only live programs at the chosen shop. Purchase QR codes arrive in phase 04.
+
+There is no route that grants loyalty credit. The ledger is exercised through `apps/api/test/programs.int.test.ts`, with synthetic sources only.
+
+An existing local database upgrades to `0006_programs_ledger` with `pnpm db:migrate` (or on the next `pnpm local:up`); the API refuses readiness until it has.
 
 ## Health endpoints
 

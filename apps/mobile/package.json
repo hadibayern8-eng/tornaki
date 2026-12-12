@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@tornaki/domain": "workspace:*",
     "@tornaki/i18n": "workspace:*",
     "@tornaki/tokens": "workspace:*",
     "expo": "58.1.2",

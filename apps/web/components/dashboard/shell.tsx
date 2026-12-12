@@ -1,14 +1,15 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { direction, type Locale, type MessageKey } from '@tornaki/i18n';
 import { DashboardProvider, useDashboard } from './context';
 
-export type Section = 'overview' | 'shops' | 'subscription' | 'staff' | 'admin';
+export type Section = 'overview' | 'shops' | 'programs' | 'subscription' | 'staff' | 'admin';
 
 const NAV: { section: Section; path: string; key: MessageKey }[] = [
   { section: 'overview', path: 'dashboard/', key: 'dash.nav.overview' },
   { section: 'shops', path: 'dashboard/shops/', key: 'dash.nav.shops' },
+  { section: 'programs', path: 'dashboard/programs/', key: 'dash.nav.programs' },
   { section: 'subscription', path: 'dashboard/subscription/', key: 'dash.nav.subscription' },
   { section: 'staff', path: 'dashboard/staff/', key: 'dash.nav.staff' },
   { section: 'admin', path: 'admin/', key: 'dash.nav.admin' },
@@ -19,6 +20,13 @@ function ShellFrame({ section, children }: { section: Section; children: ReactNo
     useDashboard();
   const [search, setSearch] = useState('');
   useEffect(() => setSearch(window.location.search), [retailerId]);
+  // On narrow screens the navigation is a horizontal strip: keep the current section in view.
+  const nav = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    nav.current
+      ?.querySelector('[aria-current="page"]')
+      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [section]);
   const other: Locale = locale === 'ar' ? 'en' : 'ar';
   const here = NAV.find((item) => item.section === section)?.path ?? 'dashboard/';
   return (
@@ -71,7 +79,7 @@ function ShellFrame({ section, children }: { section: Section; children: ReactNo
         </div>
       </header>
       <div className="container workspace-body">
-        <nav className="side-nav" aria-label={text('dash.title')}>
+        <nav ref={nav} className="side-nav" aria-label={text('dash.title')}>
           {NAV.map((item) => (
             <a
               key={item.section}

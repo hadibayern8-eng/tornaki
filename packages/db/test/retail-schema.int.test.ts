@@ -42,6 +42,7 @@ describe('0004_retail_billing on a populated 0003 database', () => {
     expect((await migrate(pool, MIGRATIONS_DIR)).applied).toEqual([
       '0004_retail_billing',
       '0005_billing_corrections',
+      '0006_programs_ledger',
     ]);
     const after = await pool.query(
       `SELECT (SELECT count(*)::int FROM retailers) AS retailers, (SELECT count(*)::int FROM shops) AS shops,
@@ -138,7 +139,10 @@ describe('0005_billing_corrections on a populated 0004 database', () => {
                              (SELECT count(*)::int FROM renewal_retries) AS retries`;
     const before = (await pool.query(balances)).rows;
 
-    expect((await migrate(pool, MIGRATIONS_DIR)).applied).toEqual(['0005_billing_corrections']);
+    expect((await migrate(pool, MIGRATIONS_DIR)).applied).toEqual([
+      '0005_billing_corrections',
+      '0006_programs_ledger',
+    ]);
     expect((await pool.query(balances)).rows).toEqual(before);
     const refunds = await pool.query('SELECT id, status, approval_basis FROM refunds');
     const byId = new Map(refunds.rows.map((row) => [row.id, row]));

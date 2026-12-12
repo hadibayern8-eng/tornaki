@@ -42,7 +42,7 @@ export class RetailService {
     trx: Trx,
     principal: Principal,
     retailerId: string,
-    capability: 'retailer.manage' | 'subscription.manage' | 'program.publish',
+    capability: 'retailer.manage' | 'subscription.manage',
   ) {
     const retailer = await this.authz.requireRetailer(principal, retailerId, capability, trx);
     if (!(await this.sessions.lockActive(trx, principal.sessionId))) throw unauthenticated();
@@ -535,27 +535,6 @@ export class RetailService {
         })
         .where('id', '=', shop.id)
         .execute();
-    });
-  }
-
-  /**
-   * Program publishing is owner-only with MFA and blocked while benefits are frozen (business
-   * flow). Programs themselves arrive in phase 03: after authorization and the entitlement check
-   * this answers program_not_found.
-   */
-  async publishProgram(principal: Principal, retailerId: string, _programId: string): Promise<never> {
-    return this.db.transaction().execute(async (trx) => {
-      const retailer = await this.ownerGuard(trx, principal, retailerId, 'program.publish');
-      const effective = await loadEffectiveEntitlement(trx, retailer.id, this.clock.now());
-      if (!effective.entitlements.publishing) {
-        throw conflict(
-          effective.state === 'frozen' || effective.state === 'lapsed'
-            ? 'subscription_frozen'
-            : 'subscription_inactive',
-          'Publishing needs active plan benefits',
-        );
-      }
-      throw notFound('program_not_found', 'No such program');
     });
   }
 }

@@ -39,12 +39,15 @@ Phase 01 implements these scopes as named capabilities in `packages/domain/src/p
 | Invite cashiers | No | Own shop | Any shop, with MFA |
 | Invite managers | No | No | Any shop, with MFA |
 | Revoke a cashier's assignment at the shop | No | Own shop, with a reason (revision R4) | Any shop, with MFA |
-| Prepare program drafts, record returns and corrections, review outage claims, first dispute response | No | Yes | No |
+| Prepare program drafts (phase 03) | No | For own shops only; every participating shop must be in scope | Any shop, with MFA |
+| Record returns and corrections, review outage claims, first dispute response | No | Yes | No |
+| See the program tiles and the selection preview at the selected shop (phase 03) | Assigned shop | Own shop | No (not a cashier) |
 | View the shop's staff assignments | No | Own shop | Yes |
 | View all retailer assignments, revoke a manager's or cashier's assignment | No | No | Yes, with MFA |
 | Read the retailer overview and subscription | No | No | Yes (read-only, no MFA) |
 | Manage brands, shops and verification evidence | No | No | Yes, with MFA |
-| Publish programs, change the subscription, pay | No | No | Yes, with MFA (programs arrive in phase 03) |
+| Publish, correct and extend programs; change the subscription; pay | No | No | Yes, with MFA |
+| Verify the retailer's contact email (phase 03) | No | No | Yes, with MFA |
 
 **Shop-manager revocation: resolved.** The owner approved it on December 11, 2026 (owner decision 7, business-flow revision R4). A manager revokes only cashier assignments, only at a shop where the manager is actively assigned, always with a reason, and the revocation is audited. A manager never revokes another manager or the owner, and never acts at another shop or retailer. Revocation applies to every device at the next protected request. A protected write already running either commits before the revocation or is denied (row locks, [0006](../decisions/0006-tenant-isolation.md)). History keeps the original cashier, and other assignments stay active. The business flow is silent on whether the owner may act as a cashier without a shop role, so the owner gets no cashier capability by default.
 

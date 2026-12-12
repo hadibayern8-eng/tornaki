@@ -31,7 +31,7 @@ Start every task here. Then read the [current status](delivery/status.md), the [
 
 | Topic | Authoritative file | What belongs there |
 |---|---|---|
-| Screens and states | [ux/screens.md](ux/screens.md) | Required screens per role, interaction states, Arabic and English, and the handoff rules between them. |
+| Screens and states | [ux/screens.md](ux/screens.md) | Required screens per role, interaction states, Arabic and English, and the handoff rules between them. Phase 03 states: [ux/phase-03-states.md](ux/phase-03-states.md). |
 | Colors | [ux/colors.md](ux/colors.md) | The single source of truth for color tokens and their use on web and mobile; use it for the shared design tokens. |
 | Interaction patterns | [ux/ui-patterns.md](ux/ui-patterns.md) | Which UI patterns to use, where, and at what priority; product rules still come from the business flow. |
 | Landing page design | [landing/design.md](landing/design.md) | The approved (owner decision 6) editorial direction, hero copy, sections as implemented, deliberate deviations from the [concept image](landing/landing-concept.png), and screenshots. Behavior comes from the business flow, screens from [screens](ux/screens.md), and colors from [colors](ux/colors.md). |

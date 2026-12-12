@@ -61,10 +61,14 @@ services:
       MALWARE_SCAN_MODE: fake
       PUBLIC_WEB_BASE_URL: http://localhost:3001
       API_PUBLIC_BASE_URL: http://127.0.0.1:3000
+      # Phase 03: contact-email codes go to the local mailbox volume shared with the worker.
+      EMAIL_MODE: local
+      LOCAL_MAILBOX_DIR: /home/node/mailbox
     volumes:
       - codes:/home/node/codes
       - gateway:/home/node/gateway
       - evidence:/home/node/evidence
+      - mailbox:/home/node/mailbox
     ports:
       - '127.0.0.1:${API_HOST_PORT:-3000}:3000'
     depends_on:

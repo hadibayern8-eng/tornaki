@@ -33,6 +33,8 @@ export const errorResponse = z.object({
   message: z.string(),
   retryAfterSeconds: z.number().int().nonnegative().optional(),
   attemptsRemaining: z.number().int().nonnegative().optional(),
+  /** Safe, client-facing facts that explain a refusal (billing since phase 02, programs since phase 03). */
+  details: z.record(z.string(), z.unknown()).optional(),
 });
 export type ErrorResponse = z.infer<typeof errorResponse>;
 
@@ -348,3 +350,84 @@ export const grantPlatformRoleRequest = z.object({
 });
 
 export const fakeCheckoutRequest = z.object({ outcome: z.enum(['pay', 'decline']) });
+
+// ---------------------------------------------------------------------------------------
+// Loyalty programs, ledger foundation and cashier tiles (phase 03)
+// ---------------------------------------------------------------------------------------
+
+const localDate = z.iso.date();
+const localTime = z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/);
+const spendCurrency = z.enum(['USD', 'LBP']);
+const intIn = (min: number, max: number) => z.number().int().min(min).max(max);
+
+export const programEarning = z.discriminatedUnion('mechanic', [
+  z.object({ mechanic: z.literal('stamps'), threshold: intIn(1, 1_000_000), stampsPerItem: intIn(1, 10) }),
+  z.object({
+    mechanic: z.literal('points'),
+    threshold: intIn(1, 1_000_000),
+    currency: spendCurrency,
+    unitMinor: intIn(1, 100_000_000),
+    pointsPerUnit: intIn(1, 1_000),
+  }),
+]);
+
+export const programReward = z.union([
+  z.object({ kind: z.literal('item'), description: text(80) }),
+  z.object({ kind: z.literal('discount'), description: text(80), percent: intIn(1, 100) }),
+  z.object({
+    kind: z.literal('discount'),
+    description: text(80),
+    amountMinor: intIn(1, 100_000_000),
+    currency: spendCurrency,
+  }),
+]);
+
+/**
+ * POST /v1/retailers/{id}/programs (create a draft) and PUT …/programs/{programId} (edit a draft,
+ * with the draft revision last read). Owner with MFA, or a manager for shops in their scope.
+ */
+export const programDraftRequest = z.object({
+  brandId: z.uuid(),
+  shopIds: z.array(z.uuid()).min(1).max(200),
+  name: text(60),
+  description: z.string().max(400).default(''),
+  emblem: z.enum(['cup', 'bag', 'gift', 'star', 'heart', 'leaf', 'scissors', 'book']),
+  earning: programEarning,
+  reward: programReward,
+  sharing: z.enum(['sharing', 'exclusive']),
+  returnPolicy: z.enum(['honor_until_deadline', 'pause_until_requalified']),
+  schedule: z.object({
+    timeZone: z.string().min(1).max(64),
+    startDate: localDate,
+    endDate: localDate,
+    endCutoff: localTime,
+  }),
+});
+export type ProgramDraftRequest = z.infer<typeof programDraftRequest>;
+
+export const updateProgramDraftRequest = programDraftRequest.extend({ draftRevision: intIn(1, 1_000_000) });
+
+/** POST …/programs/{programId}/corrections: name, description or emblem of a published program. */
+export const programCorrectionRequest = z
+  .object({
+    name: text(60).optional(),
+    description: z.string().max(400).optional(),
+    emblem: z.enum(['cup', 'bag', 'gift', 'star', 'heart', 'leaf', 'scissors', 'book']).optional(),
+    reason: text(300),
+  })
+  .refine((body) => body.name !== undefined || body.description !== undefined || body.emblem !== undefined, {
+    message: 'Change at least one of name, description or emblem',
+  });
+
+/** POST …/programs/{programId}/extension-preview and …/extend. */
+export const programExtensionRequest = z.object({ endDate: localDate });
+
+/** POST /v1/retailers/{id}/contact-email/verify. */
+export const contactEmailCodeRequest = z.object({ code: z.string().min(1).max(20) });
+
+/** POST /v1/shops/{shopId}/program-selection: which programs a purchase could credit (preview). */
+export const programSelectionRequest = z.object({
+  itemCount: intIn(0, 1_000).optional(),
+  spendMinor: intIn(0, 1_000_000_000_000).optional(),
+  currency: spendCurrency.optional(),
+});

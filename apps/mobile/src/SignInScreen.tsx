@@ -10,6 +10,7 @@ import {
   type MessageKey,
 } from '@tornaki/i18n';
 import { roles } from '@tornaki/tokens';
+import { CashierTiles } from './CashierTiles';
 import { createSessionRefresher, type Http } from './refresh';
 import { clearSession, loadSession, saveSession, type StoredSession } from './session';
 
@@ -100,6 +101,24 @@ export function SignInScreen() {
     textAlign: rtl ? ('right' as const) : ('left' as const),
     writingDirection: direction(locale),
   };
+
+  // Authenticated calls for the signed-in screens: one refresh on an expired access token.
+  const sessionToken = step.kind === 'done' ? step.session.accessToken : null;
+  const authed = useCallback(
+    async <T,>(method: string, path: string): Promise<T> => {
+      if (!sessionToken) throw { code: 'unauthenticated' } satisfies ApiError;
+      try {
+        return await call<T>(method, path, undefined, sessionToken);
+      } catch (failure) {
+        if ((failure as ApiError).code !== 'session_expired') throw failure;
+        const outcome = await refresher.refresh();
+        if (outcome.kind !== 'ok') throw failure;
+        setStep({ kind: 'done', session: outcome.session });
+        return call<T>(method, path, undefined, outcome.session.accessToken);
+      }
+    },
+    [sessionToken],
+  );
 
   const showError = useCallback(
     (failure: unknown) => {
@@ -359,6 +378,7 @@ export function SignInScreen() {
               <Text accessibilityRole="text" style={[styles.alert, styles.success, align]}>
                 {text('signIn.done.as', { name: step.session.displayName ?? text('signIn.done.unnamed') })}
               </Text>
+              <CashierTiles locale={locale} call={authed} />
               <Pressable
                 accessibilityRole="button"
                 disabled={busy}

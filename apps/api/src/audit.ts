@@ -45,7 +45,18 @@ export type AuditAction =
   | 'invitation.revoked'
   | 'platform_staff.granted'
   | 'platform_staff.revoked'
-  | 'platform.access_denied';
+  | 'platform.access_denied'
+  // Phase 03
+  | 'contact_email.code_sent'
+  | 'contact_email.verified'
+  | 'program.draft_created'
+  | 'program.draft_updated'
+  | 'program.published'
+  | 'program.publish_refused'
+  | 'program.corrected'
+  | 'program.extended'
+  | 'ledger.reversed'
+  | 'ledger.adjusted';
 
 export interface AuditEvent {
   action: AuditAction;

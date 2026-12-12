@@ -37,3 +37,4 @@ To change an accepted decision, write a new record that supersedes it and update
 | [0011](0011-verification-evidence-storage.md) | Verification evidence storage, uploads and scanning | Accepted (phase 02); S3 adapter and scanner pending |
 | [0012](0012-web-typography-and-spacing-tokens.md) | Web typography and spacing tokens; system stacks for the dashboard and app, self-hosted OFL fonts for the public website | Accepted (phase 02); amended for the landing refinement |
 | [0013](0013-billing-corrections.md) | Billing corrections: effective entitlement, invoice-line funding, durable retries, gateway outcomes, named dual control | Accepted (phase 02 review corrections); supersedes points 3 and 7 of 0010 |
+| [0014](0014-programs-and-loyalty-ledger.md) | Loyalty programs, versions and the ledger foundation: schema guards, lifecycle from the clock, ledger semantics, selection, contact-email verification | Accepted (phase 03) |

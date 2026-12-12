@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
-import { CODE_SINK_DIR } from './e2e/paths';
+import { CODE_SINK_DIR, MAILBOX_DIR } from './e2e/paths';
 
 /**
  * Browser journeys for the web sign-in screens (docs/decisions/0004). Runs the built static
@@ -61,6 +61,9 @@ export default defineConfig({
         LOCAL_EVIDENCE_DIR: join(tmpdir(), 'tornaki-e2e-evidence'),
         MALWARE_SCAN_MODE: 'fake',
         PUBLIC_WEB_BASE_URL: `http://localhost:${WEB_PORT}`,
+        // Phase 03: contact-email codes go to a local mailbox folder the journeys read.
+        EMAIL_MODE: 'local',
+        LOCAL_MAILBOX_DIR: MAILBOX_DIR,
         API_PUBLIC_BASE_URL: `http://localhost:${API_PORT}`,
       },
     },

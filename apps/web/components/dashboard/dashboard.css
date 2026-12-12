@@ -208,3 +208,70 @@
   direction: ltr;
   text-align: start;
 }
+
+/* Loyalty programs (phase 03): builder beside the live customer-terms preview. */
+.program-builder {
+  display: grid;
+  gap: var(--space-5);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (min-width: 64rem) {
+  .program-builder {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    align-items: start;
+  }
+  .program-builder .preview-terms {
+    position: sticky;
+    inset-block-start: var(--space-5);
+  }
+}
+
+.program-builder fieldset {
+  border: none;
+  padding: 0;
+  margin: 0;
+}
+
+.preview-terms ul {
+  margin: 0;
+  padding-inline-start: var(--space-5);
+  display: grid;
+  gap: var(--space-2);
+}
+
+.preview-name {
+  font-weight: 700;
+  font-size: var(--size-lead);
+  margin-block-end: var(--space-2);
+}
+
+.program-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: var(--space-3);
+}
+
+.program-link {
+  all: unset;
+  cursor: pointer;
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  justify-content: space-between;
+  inline-size: 100%;
+  min-block-size: 44px;
+}
+
+.program-link:focus-visible {
+  outline: 2px solid var(--color-focus-outer);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--color-focus-inner);
+}
+
+.program-name {
+  font-weight: 600;
+  color: var(--color-action-primary-background);
+}

@@ -1,0 +1,435 @@
+import { mkdtemp, readdir, readFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  DEFAULT_SETTINGS,
+  FakePaymentGateway,
+  commitQuote,
+  createQuote,
+  payInvoice,
+  processWebhookEvents,
+  receiveWebhook,
+  selectPlan,
+  startFirstTerm,
+  type BillingDeps,
+} from '@tornaki/billing';
+import { createDb, SYNTHETIC_PERSONAS, SYNTHETIC_TENANTS } from '@tornaki/db';
+import { addLocalDays, localDateOf } from '@tornaki/domain';
+import { SystemClock } from '@tornaki/platform';
+import {
+  api,
+  freePort,
+  resetTestDatabase,
+  startNode,
+  TEST_CODE_KEYS,
+  testDatabaseUrl,
+  testPool,
+  waitFor,
+  type ApiResult,
+  type RunningProcess,
+} from '../../../tests/support/integration.js';
+
+/**
+ * Phase 03 through the API's normal entry points: the built API, real PostgreSQL, the fake
+ * identity provider and MFA, and the local mailbox for the contact-email code. Clock-driven rules
+ * (local cutoff, grace, expiry) are in programs.int.test.ts with a fake clock.
+ */
+const API = 'apps/api/dist/main.js';
+const SECRET = 'synthetic-test-only-webhook-secret-p03h';
+const BEIRUT = 'Asia/Beirut';
+const pool = testPool();
+const db = createDb(testPool(4));
+const A = SYNTHETIC_TENANTS.retailerA;
+const B = SYNTHETIC_TENANTS.retailerB;
+const CEDAR = A.brands.cedarCup.id;
+const CEDAR1 = A.brands.cedarCup.shops.one.id;
+const CEDAR2 = A.brands.cedarCup.shops.two.id;
+const OLIVE1 = A.brands.oliveCrumb.shops.one.id;
+const OWNER_A = SYNTHETIC_PERSONAS['synthetic-owner-a'].userId;
+const REVIEWER = SYNTHETIC_PERSONAS['synthetic-reviewer'].userId;
+
+let apiProcess: RunningProcess;
+let base: string;
+let mailboxDir: string;
+let deps: BillingDeps;
+let gateway: FakePaymentGateway;
+const today = localDateOf(new Date(), BEIRUT);
+
+const tokens = new Map<string, string>();
+const code = (result: ApiResult) => (result.body as { code?: string }).code;
+const detailsOf = (result: ApiResult) => (result.body as { details?: Record<string, unknown> }).details;
+
+async function as(persona: string, mfa = true): Promise<string> {
+  const key = `${persona}:${mfa}`;
+  const cached = tokens.get(key);
+  if (cached) return cached;
+  const signIn = await api<{ accessToken: string }>(base, 'POST', '/v1/auth/sessions', {
+    body: { credential: ['fake', persona].join('-'), client: 'mobile' },
+  });
+  expect(signIn.status, JSON.stringify(signIn.body)).toBe(201);
+  if (mfa) {
+    const verified = await api(base, 'POST', '/v1/auth/mfa/verify', {
+      token: signIn.body.accessToken,
+      body: { code: '000000' },
+    });
+    expect(verified.status).toBe(200);
+  }
+  tokens.set(key, signIn.body.accessToken);
+  return signIn.body.accessToken;
+}
+
+async function payByCard(invoiceId: string) {
+  const start = await payInvoice(deps, { actorUserId: OWNER_A, retailerId: A.id, invoiceId });
+  if (start.status === 'succeeded') return;
+  const { provider_reference: reference } = await db
+    .selectFrom('payment_attempts')
+    .select('provider_reference')
+    .where('id', '=', start.attemptId)
+    .executeTakeFirstOrThrow();
+  gateway.completeCheckout(reference as string, 'pay');
+  const event = gateway.signedEvent(reference as string, 'payment.succeeded');
+  await receiveWebhook(deps, Buffer.from(event.body), event.headers);
+  await processWebhookEvents(deps);
+}
+
+/** Retailer A on a paid annual Basic plan with three paid shops, business and brands verified. */
+async function paidRetailerA() {
+  await db
+    .updateTable('retailers')
+    .set({ country_code: 'LB', billing_email: 'owner-a@example.invalid', registered_at: new Date() })
+    .where('id', '=', A.id)
+    .execute();
+  await selectPlan(deps, {
+    actorUserId: OWNER_A,
+    retailerId: A.id,
+    plan: 'basic',
+    term: 12,
+    renewalMode: 'manual',
+  });
+  await payByCard((await db.transaction().execute((trx) => startFirstTerm(trx, deps, A.id))) as string);
+  const quote = await createQuote(deps, { actorUserId: OWNER_A, retailerId: A.id, kind: 'addon', count: 2 });
+  await payByCard(
+    (await commitQuote(deps, { actorUserId: OWNER_A, retailerId: A.id, quoteId: quote.quoteId })).invoiceId,
+  );
+  const slots = await db
+    .selectFrom('subscription_slots')
+    .select('id')
+    .where('retailer_id', '=', A.id)
+    .orderBy('kind', 'desc')
+    .orderBy('created_at')
+    .execute();
+  for (const [index, shopId] of [CEDAR1, CEDAR2, OLIVE1].entries()) {
+    await db
+      .updateTable('subscription_slots')
+      .set({ shop_id: shopId })
+      .where('id', '=', slots[index]?.id as string)
+      .execute();
+  }
+  for (const [subject, brandId] of [
+    ['business', null],
+    ['brand', CEDAR],
+  ] as const) {
+    await db
+      .insertInto('verification_cases')
+      .values({
+        retailer_id: A.id,
+        subject_kind: subject,
+        brand_id: brandId,
+        policy: 'LB-v1',
+        status: 'approved',
+        created_at: new Date(),
+        decided_at: new Date(),
+        decided_by: REVIEWER,
+      })
+      .execute();
+  }
+  await db
+    .insertInto('verified_phones')
+    .values({
+      user_id: OWNER_A,
+      e164: '+12025550111',
+      verified_via: 'whatsapp_code',
+      verified_at: new Date(),
+    })
+    .execute();
+}
+
+const draft = (overrides: Record<string, unknown> = {}) => ({
+  brandId: CEDAR,
+  shopIds: [CEDAR1, CEDAR2],
+  name: 'Cedar stamps',
+  description: 'Ten coffees, the next one on us.',
+  emblem: 'cup',
+  earning: { mechanic: 'stamps', threshold: 10, stampsPerItem: 1 },
+  reward: { kind: 'item', description: 'Free coffee' },
+  sharing: 'sharing',
+  returnPolicy: 'honor_until_deadline',
+  schedule: { timeZone: BEIRUT, startDate: today, endDate: addLocalDays(today, 30), endCutoff: '22:00' },
+  ...overrides,
+});
+
+beforeAll(async () => {
+  await resetTestDatabase(pool);
+  const gatewayDir = await mkdtemp(join(tmpdir(), 'tornaki-p03-api-gw-'));
+  mailboxDir = await mkdtemp(join(tmpdir(), 'tornaki-p03-mailbox-'));
+  const port = await freePort();
+  apiProcess = startNode(API, {
+    PORT: String(port),
+    APP_ENV: 'test',
+    AUTH_MODE: 'fake',
+    WHATSAPP_MODE: 'disabled',
+    MFA_MODE: 'fake',
+    VERIFICATION_CODE_KEYS: TEST_CODE_KEYS,
+    TRUST_PROXY_HOPS: '1',
+    DATABASE_URL: testDatabaseUrl(),
+    PAYMENT_GATEWAY_MODE: 'fake',
+    LOCAL_GATEWAY_DIR: gatewayDir,
+    PAYMENT_WEBHOOK_SECRET: SECRET,
+    EMAIL_MODE: 'local',
+    LOCAL_MAILBOX_DIR: mailboxDir,
+  });
+  base = `http://127.0.0.1:${port}`;
+  await waitFor(async () => ((await fetch(`${base}/v1/health/ready`)).ok ? true : undefined), {
+    what: `API ready. Output:\n${apiProcess.output()}`,
+  });
+  const clock = new SystemClock();
+  gateway = new FakePaymentGateway(gatewayDir, clock, 'test', SECRET);
+  deps = { db, clock, gateway, settings: DEFAULT_SETTINGS };
+  await paidRetailerA();
+});
+
+afterAll(async () => {
+  await apiProcess?.stop();
+  await db.destroy();
+  await pool.end();
+});
+
+async function latestCode(): Promise<string> {
+  const files = (await readdir(mailboxDir)).sort();
+  const message = JSON.parse(await readFile(join(mailboxDir, files.at(-1) as string), 'utf8')) as {
+    text: string;
+  };
+  return /\b(\d{6})\b/.exec(message.text)?.[1] as string;
+}
+
+describe('phase 03 through the API', () => {
+  let programId: string;
+
+  it('verifies the contact email by code, then the owner creates, publishes, corrects and extends', async () => {
+    const owner = await as('synthetic-owner-a');
+    const builder = await api<{
+      contact: { emailVerified: boolean; mobileVerified: boolean };
+      mechanics: string[];
+      brands: { id: string }[];
+    }>(base, 'GET', `/v1/retailers/${A.id}/program-builder`, { token: owner });
+    expect(builder.status).toBe(200);
+    expect(builder.body.contact).toMatchObject({ emailVerified: false, mobileVerified: true });
+    expect(builder.body.mechanics).toEqual(['stamps', 'points']);
+
+    const created = await api<{ program: { id: string; status: string } }>(
+      base,
+      'POST',
+      `/v1/retailers/${A.id}/programs`,
+      {
+        token: owner,
+        body: draft(),
+      },
+    );
+    expect(created.status, JSON.stringify(created.body)).toBe(201);
+    programId = created.body.program.id;
+
+    // Publication waits for the contact email.
+    const blocked = await api(base, 'POST', `/v1/retailers/${A.id}/programs/${programId}/publish`, {
+      token: owner,
+    });
+    expect(blocked.status).toBe(409);
+    expect(code(blocked)).toBe('contact_verification_required');
+    expect(detailsOf(blocked)).toEqual({ emailVerified: false, mobileVerified: true });
+
+    const challenge = await api<{ sentTo: string }>(
+      base,
+      'POST',
+      `/v1/retailers/${A.id}/contact-email/challenges`,
+      { token: owner },
+    );
+    expect(challenge.status).toBe(201);
+    expect(challenge.body.sentTo).toBe('o***@example.invalid');
+    const verified = await api(base, 'POST', `/v1/retailers/${A.id}/contact-email/verify`, {
+      token: owner,
+      body: { code: await latestCode() },
+    });
+    expect(verified.status).toBe(200);
+    const stored = await db.selectFrom('contact_email_challenges').select('code_digest').execute();
+    expect(stored.every((row) => /^[0-9a-f]{64}$/.test(row.code_digest))).toBe(true);
+
+    const published = await api<{ program: { status: string; currentVersion: number } }>(
+      base,
+      'POST',
+      `/v1/retailers/${A.id}/programs/${programId}/publish`,
+      { token: owner },
+    );
+    expect(published.status, JSON.stringify(published.body)).toBe(200);
+    expect(published.body.program).toMatchObject({ status: 'published', currentVersion: 1 });
+
+    const corrected = await api<{ program: { terms: { name: string } } }>(
+      base,
+      'POST',
+      `/v1/retailers/${A.id}/programs/${programId}/corrections`,
+      { token: owner, body: { name: 'Cedar stamp card', reason: 'Clearer name' } },
+    );
+    expect(corrected.status).toBe(200);
+    expect(corrected.body.program.terms.name).toBe('Cedar stamp card');
+
+    const newEnd = addLocalDays(today, 60);
+    const preview = await api<{ previousEndDate: string; newEndDate: string; outcome: string }>(
+      base,
+      'POST',
+      `/v1/retailers/${A.id}/programs/${programId}/extension-preview`,
+      { token: owner, body: { endDate: newEnd } },
+    );
+    expect(preview.body).toMatchObject({
+      previousEndDate: addLocalDays(today, 30),
+      newEndDate: newEnd,
+      outcome: 'extend',
+    });
+    const extended = await api<{ extended: boolean; program: { currentVersion: number } }>(
+      base,
+      'POST',
+      `/v1/retailers/${A.id}/programs/${programId}/extend`,
+      { token: owner, body: { endDate: newEnd } },
+    );
+    expect(extended.body).toMatchObject({ extended: true, program: { currentVersion: 3 } });
+    const shorter = await api(base, 'POST', `/v1/retailers/${A.id}/programs/${programId}/extend`, {
+      token: owner,
+      body: { endDate: addLocalDays(today, 45) },
+    });
+    expect([shorter.status, code(shorter)]).toEqual([422, 'shortening_not_allowed']);
+    const beyond = await api(base, 'POST', `/v1/retailers/${A.id}/programs/${programId}/extend`, {
+      token: owner,
+      body: { endDate: addLocalDays(today, 500) },
+    });
+    expect([beyond.status, code(beyond)]).toEqual([409, 'beyond_paid_coverage']);
+    expect(detailsOf(beyond)?.maxEndDate).toEqual(expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/));
+  });
+
+  it('refuses cross-brand shops with details, malformed bodies, and other retailers', async () => {
+    const owner = await as('synthetic-owner-a');
+    const crossBrand = await api(base, 'POST', `/v1/retailers/${A.id}/programs`, {
+      token: owner,
+      body: draft({ shopIds: [CEDAR1, OLIVE1] }),
+    });
+    expect([crossBrand.status, code(crossBrand), detailsOf(crossBrand)]).toEqual([
+      422,
+      'cross_brand_shops',
+      { shopIds: [OLIVE1] },
+    ]);
+    const malformed = await api(base, 'POST', `/v1/retailers/${A.id}/programs`, {
+      token: owner,
+      body: draft({ earning: { mechanic: 'stamps', threshold: 2.5, stampsPerItem: 1 } }),
+    });
+    expect([malformed.status, code(malformed)]).toEqual([400, 'invalid_request']);
+    const ownerB = await as('synthetic-owner-b');
+    expect((await api(base, 'GET', `/v1/retailers/${A.id}/programs`, { token: ownerB })).status).toBe(403);
+    expect(
+      (await api(base, 'GET', `/v1/retailers/${A.id}/programs/${programId}`, { token: ownerB })).status,
+    ).toBe(403);
+    // The same 403 whether another retailer's program exists or not (no existence oracle).
+    const missing = '00000000-0000-4000-8000-00000000f00d';
+    for (const id of [programId, missing]) {
+      const update = await api(base, 'PUT', `/v1/retailers/${A.id}/programs/${id}`, {
+        token: ownerB,
+        body: { ...draft(), draftRevision: 1 },
+      });
+      expect([update.status, code(update)]).toEqual([403, 'forbidden']);
+    }
+    expect(
+      (
+        await api(base, 'POST', `/v1/retailers/${A.id}/programs/${programId}/extend`, {
+          token: ownerB,
+          body: { endDate: today },
+        })
+      ).status,
+    ).toBe(403);
+  });
+
+  it('lets a manager draft at their own shop only, never publish; cashiers cannot draft', async () => {
+    const manager = await as('synthetic-manager-a', false);
+    const own = await api<{ program: { id: string } }>(base, 'POST', `/v1/retailers/${A.id}/programs`, {
+      token: manager,
+      body: draft({ shopIds: [CEDAR1], name: 'Manager draft' }),
+    });
+    expect(own.status).toBe(201);
+    expect(
+      (await api(base, 'POST', `/v1/retailers/${A.id}/programs`, { token: manager, body: draft() })).status,
+    ).toBe(403);
+    expect(
+      (
+        await api(base, 'POST', `/v1/retailers/${A.id}/programs/${own.body.program.id}/publish`, {
+          token: manager,
+        })
+      ).status,
+    ).toBe(403);
+    const cashier = await as('synthetic-cashier-a', false);
+    expect(
+      (
+        await api(base, 'POST', `/v1/retailers/${A.id}/programs`, {
+          token: cashier,
+          body: draft({ shopIds: [CEDAR1] }),
+        })
+      ).status,
+    ).toBe(403);
+    expect((await api(base, 'GET', `/v1/retailers/${A.id}/programs`, { token: cashier })).status).toBe(403);
+  });
+
+  it('shows cashier tiles and the selection preview only at an assigned shop', async () => {
+    const cashier = await as('synthetic-cashier-a', false);
+    const tiles = await api<{
+      tiles: { programId: string; status: string; name: string }[];
+      operationalStatus: string;
+    }>(base, 'GET', `/v1/shops/${CEDAR1}/program-tiles`, { token: cashier });
+    expect(tiles.status).toBe(200);
+    expect(tiles.body.operationalStatus).toBe('active');
+    expect(tiles.body.tiles).toEqual([
+      expect.objectContaining({ programId, status: 'available', name: 'Cedar stamp card' }),
+    ]);
+    expect((await api(base, 'GET', `/v1/shops/${OLIVE1}/program-tiles`, { token: cashier })).status).toBe(
+      403,
+    );
+    expect(
+      (
+        await api(base, 'GET', `/v1/shops/${B.brands.harborPages.shops.one.id}/program-tiles`, {
+          token: cashier,
+        })
+      ).status,
+    ).toBe(403);
+    // Owners are not cashiers.
+    expect(
+      (await api(base, 'GET', `/v1/shops/${CEDAR1}/program-tiles`, { token: await as('synthetic-owner-a') }))
+        .status,
+    ).toBe(403);
+    const preview = await api<{
+      automatic: boolean;
+      options: { kind: string; programs: { programId: string; quantity: number }[] }[];
+    }>(base, 'POST', `/v1/shops/${CEDAR1}/program-selection`, { token: cashier, body: { itemCount: 3 } });
+    expect(preview.status).toBe(200);
+    expect(preview.body).toEqual(
+      expect.objectContaining({
+        automatic: true,
+        options: [{ kind: 'sharing_set', programs: [expect.objectContaining({ programId, quantity: 3 })] }],
+      }),
+    );
+  });
+
+  it('exposes no route that grants loyalty credit', async () => {
+    const cashier = await as('synthetic-cashier-a', false);
+    for (const path of [
+      `/v1/programs/${programId}/earn`,
+      `/v1/shops/${CEDAR1}/ledger`,
+      `/v1/ledger/entries`,
+    ]) {
+      expect((await api(base, 'POST', path, { token: cashier, body: { itemCount: 100 } })).status).toBe(404);
+    }
+    expect(await db.selectFrom('ledger_entries').select('id').execute()).toEqual([]);
+  });
+});

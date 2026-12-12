@@ -68,7 +68,20 @@ Migration `0005_billing_corrections` (phase 02 review corrections; [billing](../
 
 Backfill, in the same transaction: a `pending_approval` refund without a proposer becomes `suggested` (a system calculation was never a proposal); refunds with a proposer become `dual_control`, the rest `automatic_rule`; open compensations become `suggested`; `threshold_at` = `due_at`; a scheduled removal gets the current paid-through date. No amount, balance or row count changes. The new checks only bind rows whose new columns are set, so the phase 02 release (`b49efe2`) can still write during a rollback window; see [status](../delivery/status.md) for its limits. Readiness now requires `0005_billing_corrections`.
 
-Programs and the ledger arrive with their phases. Scope relationships with composite tenant keys wherever a record references another tenant-owned entity.
+Migration `0006_programs_ledger` (phase 03; [0014](../decisions/0014-programs-and-loyalty-ledger.md)) is forward-only and additive. It changes no existing row, and 0001 to 0005 are untouched.
+- **`shops`** gains the unique key `(retailer_id, brand_id, id)`, so a program's shops can be proven to share its brand and retailer.
+- **`retailers`** gains `contact_email_verified_at` and `contact_email_verified_address` (set together, or both null).
+- **`contact_email_challenges`** holds keyed code digests only, with attempts, expiry, and consumed or superseded times.
+- **`programs`** has one retailer and one brand, a status of `draft` or `published`, the earning rule, reward, sharing and return policy, one IANA zone, local start and end dates and cutoff, the UTC window, a draft revision and the current version. Checks tie mechanic and reward fields together. A trigger makes published terms immutable and refuses any shortening.
+- **`program_shops`** has composite keys to the program and the shop on `(retailer_id, brand_id, …)`. A trigger fixes the shops once the program is published.
+- **`program_versions`** is append-only: version 1 is the publication, then each content correction or extension, each with the terms snapshot, shop IDs and end.
+- **`ledger_entries`** is append-only: signed integer deltas of kind `earn`, `reversal` or `adjustment`, with the program version, participating shop, originating source, inputs, actor, original time and recorded time. Unique indexes allow one earning per program and source, one reversal per entry and source, and one adjustment per customer, program and source. A reversal stays in its original's program and customer.
+- **`program_progress`** has one row per customer and program; the balance is never negative and the completion time is set once.
+- **`program_rewards`** has one row per customer and program, linked to the completing entry. `individual_collect_until` is reserved for later phases and is never shortened by an extension.
+
+Readiness requires `0006_programs_ledger`. The phase 02 release (`b1d95c7`) requires 0005 and accepts a later schema, and it writes no phase 03 column. Rollback means deploying that release over 0006; it ignores programs and the ledger.
+
+Scope relationships with composite tenant keys wherever a record references another tenant-owned entity.
 
 | Aggregate and initial tables | Keys and invariants |
 |---|---|
@@ -130,7 +143,6 @@ Phase 02, implemented. Request schemas are in `packages/contracts`. Owner writes
 | `POST /v1/retailers/{id}/profile`, `/brands`, `/shops`, `/shops/{shopId}/name` | Owner, MFA | Errors: `activation_not_supported`, `plan_required`, `shop_slot_required`, `brand_not_found`, `shop_name_locked` |
 | `POST /v1/retailers/{id}/cases/{caseId}/evidence` | Owner, MFA; 60 per hour; 8 MB body | Errors: `evidence_type_mismatch`, `evidence_type_unsupported`, `evidence_invalid` (422); `evidence_too_large` (413); `case_locked`, `requirement_unknown`. Returns the scan status. |
 | `POST /v1/retailers/{id}/cases/{caseId}/submit`, `/reopen` | Owner, MFA | Errors: `evidence_missing`, `shop_location_missing` (422); `case_not_reopenable` |
-| `POST /v1/retailers/{id}/programs/{programId}/publish` | Owner, MFA | `subscription_frozen` or `subscription_inactive` (409); otherwise `program_not_found` until phase 03 |
 | `GET /v1/retailers/{id}/subscription` | Owner (no MFA) | Plan, term, shops (with `removalEffectiveAt`), paid-through, `effectiveState` and `benefitsUntil`, entitlements, renewal, banners (`paymentPendingConfirmation`, `frozen`, `payNowOnly`), invoices, payments, refunds, credit, comparison |
 | `POST …/subscription/plan`, `/quotes`, `/downgrade`, `/keep-plan`, `/cancel`, `/keep`, `/renewal-mode`, `/slots/{slotId}/{remove,keep}` | Owner, MFA | Errors: `quote_expired`, `quote_stale`, `payment_confirmation_pending`, `subscription_frozen`, `pending_change_must_be_resolved`, `automatic_renewal_unavailable`, `payment_method_required`, `not_an_upgrade`. An extension quote while a shop removal is scheduled needs `keepScheduledRemovals`; without it: `removal_choice_required` (409) with `details: {scheduledRemovals, extensionStart}`. Extension quotes return `extensionStart`, `coveredSlotIds`, `scheduledRemovals` and `removalChoice` (revision R9). |
 | `POST …/subscription/changes` `{quoteId}`; `POST …/invoices/{invoiceId}/pay` | Owner, MFA; `Idempotency-Key` required | Commit and start hosted checkout. A replay returns the recorded response; the same key with another body gives `idempotency_key_reused`. The provider rejecting or never receiving the request gives `payment_unavailable` (503) and the owner may retry; an ambiguous answer gives `payment_confirmation_pending` (409) and nothing new may start until it is resolved. |
@@ -143,6 +155,24 @@ Phase 02, implemented. Request schemas are in `packages/contracts`. Owner writes
 | `GET /v1/platform/moderation/shops`; `POST …/{shopId}/decision` | Moderator, MFA | |
 | `GET /v1/platform/finance`; `POST …/cases/{id}/{propose,approve}`, `…/refunds/{id}/{propose,approve}`, `…/adjustments`, `…/bank-transfers[/{id}/approve]`, `…/compensations/{id}/{propose,approve}` | Finance operator proposes, a different finance approver approves; MFA; roles rechecked inside the transaction | `proposal_required` (a system suggestion must be proposed by a named operator first), `self_approval_forbidden`, `amount_differs_from_formula` (compensation amounts are fixed by revision R6), `bank_transfer_term_unsupported`, `amount_mismatch` |
 | `GET`, `POST /v1/platform/staff`; `POST …/staff/{id}/revoke` | Platform administrator, MFA | `self_grant_forbidden`, `dual_control_conflict`, `role_already_granted` |
+
+### Programs, contact details and cashier tiles API
+
+Phase 03, implemented ([0014](../decisions/0014-programs-and-loyalty-ledger.md)). Request schemas are in `packages/contracts`. Refusals use the `{code, message}` body, plus `details` where a fact helps the caller decide (for example `maxEndDate`). An unknown program, and a program outside a manager's shops, answer `program_not_found` (404). Another retailer's staff get `forbidden` (403), whether the program exists or not.
+
+| Route | Who | Notes and error codes |
+|---|---|---|
+| `GET /v1/retailers/{id}/program-builder` | Owner (no MFA) or a manager of the retailer | Brands with the shops in the actor's scope (verified flag and zone), plan mechanics, currencies, emblems, paid-through and effective state, and contact status (owner only) |
+| `GET /v1/retailers/{id}/programs`; `GET …/programs/{programId}` | Owner (all), or a manager (programs with one of their shops) | Program views with `phase` (draft, scheduled, active, expired) from the clock; the detail adds `maxEndDate`, `paidThrough` and the version history |
+| `POST /v1/retailers/{id}/programs`; `PUT …/programs/{programId}` `{…, draftRevision}` | `program.draft` at every chosen shop: a manager at their own shops, or the owner with MFA | Errors: `cross_brand_shops` (422, `details.shopIds`), `brand_not_found`, `program_invalid` (422, `details.problems`), `draft_stale` (409), `program_published` (409) |
+| `POST …/programs/{programId}/publish` | Owner, MFA | A repeat returns the published program. Errors, in order: `program_invalid`; `contact_verification_required` (409, email and mobile flags); `verification_required` (409, business, brand and unverified shops); `mechanic_not_in_plan`; `subscription_frozen` or `subscription_inactive` (409); `shop_not_covered` (409); `start_in_past` (422); `beyond_paid_coverage` or `no_paid_coverage` (409, `maxEndDate`) |
+| `POST …/programs/{programId}/corrections` `{name?, description?, emblem?, reason}` | Owner, MFA | A new version. Errors: `program_not_published`, `program_expired` |
+| `POST …/programs/{programId}/extension-preview` `{endDate}`; `POST …/extend` | Owner (the preview without MFA, the extension with MFA) | The preview returns the previous and new deadlines, `maxEndDate` and the outcome. `extend` with the current end returns `extended: false`. Errors: `shortening_not_allowed` (422), `program_expired`, `beyond_paid_coverage`, `subscription_frozen` |
+| `POST /v1/retailers/{id}/contact-email/challenges`; `POST …/contact-email/verify` `{code}` | Owner, MFA; 5 codes per retailer per hour | Masked address. Errors: `invalid_code` (400, `attemptsRemaining`), `challenge_expired`, `challenge_locked` (410), `contact_email_missing`, `email_unavailable` (503), `rate_limited` |
+| `GET /v1/shops/{shopId}/program-tiles` | Active cashier or manager assignment at the shop (`qr.purchase.issue`) | Live programs at the shop (published, inside their window) with status `available`, `frozen` or `inactive` from effective entitlement for the shop; `operationalStatus` |
+| `POST /v1/shops/{shopId}/program-selection` `{itemCount?, spendMinor?, currency?}` | Same | Preview of the sharing set and exclusive choices, with quantities and excluded programs with reasons. Nothing is recorded |
+
+No route records loyalty credit. Phase 04 claims call the ledger inside their own transaction.
 
 `staff-context` and `shift` responses gain `operationalStatus` (active, payment pending, frozen or inactive), as revision R3 asks for cashiers. It comes from the time-aware effective entitlement, never from the stored status alone.
 
@@ -191,9 +221,9 @@ The uniqueness constraints are required: the business flow names unique claim id
 | Replay a retried command | Unique `(actor_id, command, idempotency_key)` | 04 |
 | Long-poll status read | Primary key on `sales(id)` with a tenant-scoped composite key `(retailer_id, id)` | 04 |
 | Assignment check on every cashier operation | Partial unique `role_assignments(user_id, shop_id)` where active | 01 |
-| Tiles: active programs at the selected shop | `participating_shops(shop_id, program_id)`; program date window | 03 |
-| Customer progress within a program | Unique `progress(program_id, customer_id)`; unique `rewards(program_id, customer_id)` (one reward per named program) | 03 |
-| Earn once per sale and program; find entries for reversal | Unique `ledger_entries(sale_id, program_id, entry_kind)` for earning entries; index on `sale_id` | 03 |
+| Tiles: active programs at the selected shop | `program_shops(shop_id, program_id)` index; program window filter on `programs(starts_at, ends_at)` | 03 (implemented) |
+| Customer progress within a program | Primary key `program_progress(program_id, customer_id)`; unique `program_rewards(program_id, customer_id)` (one reward per named program) | 03 (implemented) |
+| Earn once per sale and program; find entries for reversal | Unique `ledger_entries(program_id, source_kind, source_ref)` where `entry_kind = 'earn'` (a sale is `source_kind = 'sale'`); index on `(source_kind, source_ref)` | 03 (implemented) |
 | Customer history | `ledger_entries(customer_id, created_at, id)` | 05 |
 | Capped offer once per verified number | Partial unique `redemptions(offer_id, verified_phone_id)` where approved or settled | 04 |
 | Offer stock | One `offer_inventory` row per offer and branch allocation, with a nonnegative check | 04 |

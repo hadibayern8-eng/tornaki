@@ -65,6 +65,9 @@ export const apiConfigSchema = z
     LOCAL_EVIDENCE_DIR: z.string().min(1).default('.local/evidence'),
     // Malware scanning of quarantined uploads: fake (local and test only) or disabled.
     MALWARE_SCAN_MODE: z.enum(['fake', 'disabled']).default('disabled'),
+    // Phase 03: contact-email codes. local writes messages to LOCAL_MAILBOX_DIR; disabled sends nothing.
+    EMAIL_MODE: z.enum(['local', 'disabled']).default('disabled'),
+    LOCAL_MAILBOX_DIR: z.string().min(1).default('.local/mailbox'),
     // Where hosted checkout returns the retailer, and where the fake hosted page lives.
     PUBLIC_WEB_BASE_URL: z.string().url().default('http://localhost:3001'),
     API_PUBLIC_BASE_URL: z.string().url().default('http://127.0.0.1:3000'),
@@ -78,9 +81,17 @@ export const apiConfigSchema = z
         message: `fake gateway is not allowed when APP_ENV=${config.APP_ENV}`,
       });
     }
+    if (config.EMAIL_MODE === 'local' && !config.VERIFICATION_CODE_KEYS) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['VERIFICATION_CODE_KEYS'],
+        message: 'required when EMAIL_MODE=local (contact-email codes are stored as keyed digests)',
+      });
+    }
     for (const [key, value] of [
       ['EVIDENCE_STORE_MODE', config.EVIDENCE_STORE_MODE === 'local'],
       ['MALWARE_SCAN_MODE', config.MALWARE_SCAN_MODE === 'fake'],
+      ['EMAIL_MODE', config.EMAIL_MODE === 'local'],
     ] as const) {
       if (value && !local)
         ctx.addIssue({

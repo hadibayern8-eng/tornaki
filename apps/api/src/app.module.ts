@@ -16,6 +16,7 @@ import {
   FakeMalwareScanner,
   FakeVerificationSender,
   LocalEvidenceStore,
+  LocalFileMailbox,
   SystemClock,
   type Clock,
   type EvidenceStore,
@@ -52,6 +53,10 @@ import { StaffController } from './authorization/staff.controller.js';
 import { StaffService } from './authorization/staff.service.js';
 import type { ApiConfig } from './config.js';
 import { HealthController } from './controllers.js';
+import { CashierProgramsService } from './loyalty/cashier.service.js';
+import { ContactEmailService } from './loyalty/contact-email.service.js';
+import { ProgramsController } from './loyalty/programs.controller.js';
+import { ProgramsService } from './loyalty/programs.service.js';
 import { IdentityService } from './identity/identity.service.js';
 import { MeController } from './identity/me.controller.js';
 import { PhoneVerificationService } from './identity/phone.service.js';
@@ -60,7 +65,9 @@ import {
   API_CONFIG,
   AUTHORIZATION_SERVICE,
   BILLING,
+  CASHIER_PROGRAMS_SERVICE,
   CLOCK,
+  CONTACT_EMAIL_SERVICE,
   DB,
   EVIDENCE_STORE,
   IDENTITY_PROVIDER,
@@ -72,6 +79,7 @@ import {
   PHONE_SERVICE,
   PLATFORM_AUTHZ,
   PLATFORM_STAFF_SERVICE,
+  PROGRAMS_SERVICE,
   RATE_LIMITER,
   RECOVERY_ADAPTER,
   RETAIL_SERVICE,
@@ -116,6 +124,7 @@ export class AppModule {
         WebhookController,
         FakeCheckoutController,
         PlatformController,
+        ProgramsController,
       ],
       providers: [
         { provide: API_CONFIG, useValue: config },
@@ -295,6 +304,33 @@ export class AppModule {
           useFactory: (db: AnyDb, clock: Clock, platform: PlatformAuthorizationService) =>
             new PlatformStaffService(db, clock, platform),
           inject: [DB, CLOCK, PLATFORM_AUTHZ],
+        },
+        {
+          provide: PROGRAMS_SERVICE,
+          useFactory: (db: AnyDb, clock: Clock, authz: AuthorizationService, sessions: SessionService) =>
+            new ProgramsService(db, clock, authz, sessions),
+          inject: [DB, CLOCK, AUTHORIZATION_SERVICE, SESSION_SERVICE],
+        },
+        {
+          provide: CASHIER_PROGRAMS_SERVICE,
+          useFactory: (db: AnyDb, clock: Clock, authz: AuthorizationService) =>
+            new CashierProgramsService(db, clock, authz),
+          inject: [DB, CLOCK, AUTHORIZATION_SERVICE],
+        },
+        {
+          provide: CONTACT_EMAIL_SERVICE,
+          useFactory: (db: AnyDb, clock: Clock, authz: AuthorizationService, sessions: SessionService) =>
+            config.EMAIL_MODE === 'local' && config.VERIFICATION_CODE_KEYS
+              ? new ContactEmailService(
+                  db,
+                  clock,
+                  authz,
+                  sessions,
+                  new LocalFileMailbox(config.LOCAL_MAILBOX_DIR, clock, config.APP_ENV),
+                  config.VERIFICATION_CODE_KEYS,
+                )
+              : new ContactEmailService(db, clock, authz, sessions, null, null),
+          inject: [DB, CLOCK, AUTHORIZATION_SERVICE, SESSION_SERVICE],
         },
         { provide: APP_FILTER, useClass: BillingErrorFilter },
         // Deny by default: every route needs a session unless marked @Public().

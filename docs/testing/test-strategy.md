@@ -13,6 +13,30 @@ The phase 02 review corrections (revisions R5 to R9, findings 3 to 5; [0013](../
 - `packages/db/test/retail-schema.int.test.ts`: migration 0005 over a populated 0004 database (backfill, balances, rerun, previous-release writes).
 - BILL-02 now checks that the rejected shop's value returns to each original payment, and BILL-04 that both thresholds passing during uncertainty leave one overdue retry and then Pay now.
 
+Phase 03 ([0014](../decisions/0014-programs-and-loyalty-ledger.md)) adds:
+
+- `packages/domain/test/programs.test.ts`: zones, DST gaps and fall-back, local cutoffs, terms validation, the coverage limit and the BRF example, extension decisions, integer earning, spend parsing, and sharing/exclusive selection, including the required three-program case.
+- `packages/domain/test/renewal-timing.test.ts` (Phase 02 closure): on-time and late renewal captures and unavailable intervals.
+- `apps/api/test/programs.int.test.ts` (PostgreSQL, fake clock, fake gateway, seeded tenants):
+  - drafts, manager scope and owner-only publication with MFA
+  - cross-brand shops (service and database)
+  - contact and verification gates
+  - publication beyond paid coverage
+  - the local cutoff to the millisecond
+  - grace and freeze with the worker stopped
+  - extension without lost progress or duplicate rewards, and no shortening or reopening
+  - corrections and immutability triggers
+  - ledger reconciliation, duplicate and concurrent earning
+  - brand isolation, cashier tiles with revocation, and the three-program preview
+- `apps/api/test/programs-api.int.test.ts`: the same rules through the built API, including the contact-email code from the local mailbox, error details, no existence oracle across retailers, and no route that grants credit.
+- `packages/db/test/programs-schema.int.test.ts`: 0006 over a populated 0005 database.
+- `apps/mobile/test/cashier-tiles.test.ts`: the tile view in English and Arabic.
+- `apps/web/e2e/programs.spec.ts`:
+  - **English owner, desktop:** contact email and mobile verified by code, the builder's terms preview, publication, extension with the deadline comparison.
+  - **Arabic manager, Pixel 7, RTL:** a draft for their own shop, with no Publish button.
+
+React Native component tests and Maestro flows stay in phase 04, with the scanner screens ([0004](../decisions/0004-testing-and-quality-tooling.md)).
+
 Phase ownership of the scenarios added by the technical pattern review: QR-04 and DB-01 in phase 04 (DB-01 index checks extend to each phase's migrations), BILL-04 in phase 02, PRV-01 in phases 01 and 04, OPS-02 locally in phase 07 and again on each stage's infrastructure before that stage goes live. Real-provider behavior stays pending until observed in a sandbox or live check.
 
 | ID | Test through normal entry points | Pass condition |

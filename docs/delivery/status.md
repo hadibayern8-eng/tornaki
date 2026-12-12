@@ -29,7 +29,7 @@ An approved requirement can still be unimplemented. Never mark anything verified
 | 00 | [Local foundation and CI](phases/00-foundation.md) | Yes, on `main` | Yes, December 10, 2026: locally and in CI (all five jobs green) | [Phase 00 evidence](#phase-00-evidence) |
 | 01 | [Identity, tenants and permissions](phases/01-identity.md) | Yes, on `main`, including the December 11 independent-review corrections | Yes, December 10, 2026, with fake providers: locally and in CI (all five jobs green). Review corrections: verified on December 11, locally and in CI ([run 48738835714](https://github.com/hadibayern8-eng/tornaki/actions/runs/48738835714), all five jobs green). Real Cognito, WhatsApp, MFA factor and devices: pending. | [Phase 01 evidence](#phase-01-evidence) |
 | 02 | [Retailer signup, verification and subscription](phases/02-retail.md) | Yes, on `main` (`b49efe2`), with the December 11 independent-review corrections and owner decisions 8 to 12 | Yes, December 11, 2026, with fake providers: locally and in CI ([run 48784622866](https://github.com/hadibayern8-eng/tornaki/actions/runs/48784622866), all five jobs green). Review corrections: verified on December 11, locally and in CI ([run 48835989252](https://github.com/hadibayern8-eng/tornaki/actions/runs/48835989252) on `b17e6ad`, all five jobs green; [evidence](#independent-review-corrections--december-11-2026-phase-02)). Landing visual refinement: verified locally and in CI ([run 48852738869](https://github.com/hadibayern8-eng/tornaki/actions/runs/48852738869) on `5b2920e`, all five jobs green; [evidence](#landing-visual-refinement--december-11-2026-phase-02)). NetCommerce, Odoo, S3, malware scanner, legal validation and devices: pending. | [Phase 02 evidence](#phase-02-evidence) |
-| 03 | [Programs, entitlements and loyalty ledger](phases/03-programs.md) | Not started | — | — |
+| 03 | [Programs, entitlements and loyalty ledger](phases/03-programs.md) | Yes, on `main` (commit recorded in the [handover](handover.md)) | Locally, December 12, 2026, with fake providers: unit, real PostgreSQL integration (fake clock), the built API, Chromium journeys in English and Arabic. CI: recorded in the [handover](handover.md). Cashier tiles on iOS and Android devices, real email (SES) and WhatsApp delivery: pending. | [Phase 03 evidence](#phase-03-evidence) |
 | 04 | [Checkout, web claim and settlement](phases/04-checkout.md) | Not started | — | — |
 | 05 | [Returns, rewards, complaints and wallet](phases/05-rewards.md) | Not started | — | — |
 | 06 | [Discovery, campaigns and reporting](phases/06-campaigns.md) | Not started | — | — |
@@ -336,7 +336,7 @@ The five PostgreSQL scenarios in `corrections.int.test.ts`:
 - `vitest run --project integration packages/billing`: **39 passed** (34 before).
 - `vitest run --project unit packages/domain/test/renewal-timing.test.ts`: **16 passed**.
 
-The full local totals and the closure commit's CI are recorded in the handover.
+**Closure CI.** [Run 48880988096](https://github.com/hadibayern8-eng/tornaki/actions/runs/48880988096) on `b1d95c7`: all five jobs succeeded on the first run.
 
 ### Deferred phase 02 items
 
@@ -351,6 +351,49 @@ The full local totals and the closure commit's CI are recorded in the handover.
 | Map search and geocoding (Amazon Location) | Manual coordinates | Phase 06; no geospatial extension needed in phase 02 |
 | OpenAPI and generated clients | Still zod contracts | Before the first external client |
 | Disputes and chargebacks simulation | Not simulated | Phase 05 or finance qualification |
+
+## Phase 03 evidence
+
+Implementation phase 03, December 12, 2026. Fakes only and synthetic data. Design: [0014](../decisions/0014-programs-and-loyalty-ledger.md). Contracts: [data and API](../architecture/data-api.md#programs-contact-details-and-cashier-tiles-api), [roles](../product/roles-permissions.md), [screen states](../ux/phase-03-states.md).
+
+| Acceptance (phase brief and owner instructions) | Implemented | Observed evidence |
+|---|---|---|
+| 1. A verified paid retailer creates a program | Yes | `programs.int.test.ts` (1-3): the retailer is paid through the fake gateway, with three shops on paid slots. `programs-api.int.test.ts` and the English browser journey do the same through the API and the dashboard. |
+| 2. A manager prepares an authorized draft | Yes | The manager drafts at Cedar Cup Shop 1 without MFA. Refused (403): a shop outside their scope, widening an existing draft, publishing. A cashier cannot draft. The Arabic browser journey shows only the manager's shop and no Publish button. |
+| 3. Only the owner publishes, with MFA | Yes | Without MFA: `mfa_required`. A repeat publish returns the program with one version and one audit row. |
+| 4. Cross-brand shop selection is rejected | Yes | `cross_brand_shops` (422, `details.shopIds`). A direct database insert is refused by `program_shops_shop_fkey`. Another retailer's shop: 403. |
+| 5. Publication beyond paid coverage is rejected | Yes | A monthly term paid through July 1, 10:00 Beirut: `beyond_paid_coverage` with `maxEndDate 2027-06-30`, then a publish on June 30 succeeds. A start date in the past: `start_in_past`. |
+| 6. Local cutoff with a controlled clock | Yes | Opens at 00:00 Beirut (21:00 UTC the day before). Earning at 21:59:59.999 local succeeds; at 22:00 it is refused (`program_not_active`) and the tile disappears. A purchase made before the cutoff and posted after it is judged at its original time. Domain tests cover DST gaps (Beirut at midnight, London at 01:30) and fall-back. |
+| 7. Live extension without lost progress or duplicate awards | Yes | After completion (one reward), two concurrent identical extensions plus a repeat give exactly one new version. Earning continues after the old end without a second reward. Outbox: `program.lifecycle` twice, `program.expiry_rescheduled` once. The browser journey shows both deadlines before confirming. |
+| 8. Shortening and reopening are rejected | Yes | `shortening_not_allowed`, `beyond_paid_coverage`, `program_expired`. A direct SQL shortening is refused by `programs_never_shortened`. |
+| 9. Three programs: sharing A and B, exclusive C | Yes | The options are exactly the A+B sharing set and C alone. A+B+C, A+C and A alone are not offered choices. Each program keeps its own quantity (A 2, B 20, C 2). Also tested: all sharing (automatic), all exclusive, expired, scheduled, draft, non-participating, missing inputs, frozen. |
+| 10. Ledger and derived progress reconcile | Yes | Earns at two shops, a partial reversal (recorded once per source), a refused over-reversal, an adjustment and a refused negative balance: progress 5 equals the ledger sum. `reconcileProgress` reports none, then catches a tampered row. Ledger history is append-only (trigger). |
+| 11. Duplicate and concurrent earning | Yes | The same sale five times at once gives one entry. The same sale for another customer is refused (`source_already_credited`). Twelve concurrent sales crossing the threshold give an exact balance of 14, 13 entries, one completion, one reward and one reward event. |
+| 12. Cashier tiles show only authorized, available programs | Yes | Only the live program at the cashier's shop. Drafts, scheduled programs and other shops' programs are hidden. Another shop, another retailer and an owner: 403. A revoked assignment: 403 on the next request. Mobile view tests run in English and Arabic. |
+| 13. Expiry and grace without the worker | Yes | An uncertain automatic renewal gives `payment_pending` until 72 h − 1 ms, then `frozen` at 72 h, with the stored status still stale. Publication and extension are then refused (`subscription_frozen`). A frozen subscription freezes tiles and earning, and earned progress stays. |
+| Contact details before going live | Yes | `contact_verification_required` until the email code (keyed digest only; a wrong code counts an attempt) and the owner's mobile are verified. The browser journey verifies both through the dashboard. |
+| Versions and corrections | Yes | A name correction adds a version. Changing a published threshold, removing a published shop or rewriting a version is refused by triggers. |
+
+**Reviews.**
+- **Data.** Composite tenant and brand keys on every new reference. Unique earning, reversal, adjustment, progress and reward. Integer and bigint arithmetic only. 0006 tested on an empty database and over a populated 0005 database (existing rows unchanged, no-op rerun, phase 02 writes accepted). **Not run:** the phase 02 API process itself against 0006. Draft creation has no idempotency key; a double submit makes two drafts, which is harmless.
+- **Security.** One finding, fixed: `updateDraft` looked up the program before authorizing the actor, so another retailer's user could tell an existing program ID from a missing one (404 vs 403). It now checks retailer staff scope first; tested for both IDs.
+- **UX** (Chromium; desktop 1280 px, English; Pixel 7 profile, Arabic). Two findings, both fixed:
+  - ISO dates in Arabic text were reordered (2026-12-22 read as 22-12-2026). Dates, times and zones are now wrapped in Unicode isolates.
+  - The current section could be scrolled out of view in the narrow navigation strip; it now scrolls into view.
+
+  The web had no way for an owner to verify the mobile number, so a contact-card form now uses the phase 01 endpoints. Pending: Safari, Firefox, and iOS and Android hardware.
+
+**Found while testing.**
+- **Ledger bug, fixed.** A reversal through `INSERT … ON CONFLICT DO UPDATE` failed: PostgreSQL checks CHECK constraints on the proposed insert row before resolving the conflict. Negative deltas now update.
+- **Pre-existing phase 02 defect, not changed.** `pg` returns `date` columns as `Date`, so `bank_transfers.value_date` is not a string at run time and the approved bank transfer's value date is ignored (see the handover).
+
+**Commands and results (local).**
+- `pnpm format:check`, `pnpm lint`, `pnpm typecheck`: passed.
+- `pnpm test`: **254 passed** in 19 files (227 after the Phase 02 closure).
+- `pnpm test:integration`: **198 passed** in 16 files (178 after the Phase 02 closure).
+- `pnpm test:e2e` with `CAPTURE_PHASE03=1`: **40 passed, 4 skipped**. The skips are the landing capture step and the two project-specific programs journeys.
+- Screenshots: [docs/ux/screenshots/phase-03](../ux/screenshots/phase-03/).
+- The lockfile was verified with the pinned pnpm 10.34.9 using `--frozen-lockfile`.
 
 ## External qualification
 

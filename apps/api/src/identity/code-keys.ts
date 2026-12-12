@@ -20,6 +20,8 @@ export const MIN_SECRET_LENGTH = 32;
 export const SYNTHETIC_KEY_PREFIX = 'synthetic-';
 
 const DIGEST_CONTEXT = 'tornaki/phone-code/v1';
+/** Retailer contact-email codes (phase 03): a separate context, so a phone digest never verifies an email code. */
+export const CONTACT_EMAIL_CONTEXT = 'tornaki/contact-email-code/v1';
 
 export type CodeKeyProblem = 'empty' | 'malformed' | 'duplicate_id' | 'too_short' | 'synthetic_outside_local';
 
@@ -97,8 +99,8 @@ export class VerificationCodeKeyring {
   }
 
   /** Digest a code for a new challenge with the active key. */
-  sign(challengeId: string, code: string): { keyId: string; digest: string } {
-    return { keyId: this.activeKeyId, digest: this.#digest(this.activeKeyId, challengeId, code) };
+  sign(challengeId: string, code: string, context = DIGEST_CONTEXT): { keyId: string; digest: string } {
+    return { keyId: this.activeKeyId, digest: this.#digest(this.activeKeyId, challengeId, code, context) };
   }
 
   /**
@@ -110,17 +112,23 @@ export class VerificationCodeKeyring {
   }
 
   /** Constant-time comparison of a submitted code against the stored digest. */
-  matches(keyId: string, challengeId: string, code: string, storedDigest: string): boolean {
+  matches(
+    keyId: string,
+    challengeId: string,
+    code: string,
+    storedDigest: string,
+    context = DIGEST_CONTEXT,
+  ): boolean {
     if (!this.#secrets.has(keyId) || !/^[0-9a-f]{64}$/.test(storedDigest)) return false;
     const expected = Buffer.from(storedDigest, 'hex');
-    const actual = Buffer.from(this.#digest(keyId, challengeId, code), 'hex');
+    const actual = Buffer.from(this.#digest(keyId, challengeId, code, context), 'hex');
     return expected.length === actual.length && timingSafeEqual(expected, actual);
   }
 
-  #digest(keyId: string, challengeId: string, code: string): string {
+  #digest(keyId: string, challengeId: string, code: string, context: string): string {
     const secret = this.#secrets.get(keyId);
     if (!secret) throw new Error('unknown verification code key');
-    return createHmac('sha256', secret).update(`${DIGEST_CONTEXT}:${challengeId}:${code}`).digest('hex');
+    return createHmac('sha256', secret).update(`${context}:${challengeId}:${code}`).digest('hex');
   }
 
   /** Never serialize or print secret material. */

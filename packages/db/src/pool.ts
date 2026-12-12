@@ -40,3 +40,12 @@ export function createPool(options: PoolOptions): pg.Pool {
 export function createDb(pool: pg.Pool): Kysely<Database> {
   return new Kysely<Database>({ dialect: new PostgresDialect({ pool }) });
 }
+
+/**
+ * A `date` column as "YYYY-MM-DD". pg parses dates to a Date at local midnight of this process,
+ * so the local calendar fields are the stored date whatever the process time zone.
+ */
+export function localDateText(value: Date | string): string {
+  if (typeof value === 'string') return value.slice(0, 10);
+  return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}`;
+}

@@ -2,8 +2,9 @@
  * Locale catalogs shared by the web and mobile clients. Launch languages are English and
  * Arabic with full right-to-left support; French is deferred (owner decision, December 10,
  * 2026). Phase 01 covers the sign-in journey; phase 02 adds the landing page, retailer dashboard and
- * platform console (retail.ts). Brand and provider names stay in Latin script.
+ * platform console (retail.ts); phase 03 adds loyalty programs and cashier tiles (programs.ts). Brand and provider names stay in Latin script.
  */
+import { programsAr, programsEn } from './programs.js';
 import { retailAr, retailEn } from './retail.js';
 
 export const LOCALES = ['en', 'ar'] as const;
@@ -78,7 +79,7 @@ const signInEn = {
   'error.generic': 'Something went wrong. Try again.',
 } as const;
 
-const en = { ...signInEn, ...retailEn } as const;
+const en = { ...signInEn, ...retailEn, ...programsEn } as const;
 
 export type MessageKey = keyof typeof en;
 
@@ -127,7 +128,7 @@ const signInAr: Record<keyof typeof signInEn, string> = {
   'error.generic': 'حدث خطأ ما. حاول مجددًا.',
 };
 
-const ar: Record<MessageKey, string> = { ...signInAr, ...retailAr };
+const ar: Record<MessageKey, string> = { ...signInAr, ...retailAr, ...programsAr };
 
 export const CATALOGS: Readonly<Record<Locale, Readonly<Record<MessageKey, string>>>> = { en, ar };
 

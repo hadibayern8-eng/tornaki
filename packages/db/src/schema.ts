@@ -33,6 +33,9 @@ export interface RetailersTable {
   tax_registered: OptNull<boolean>;
   created_by: OptNull<string>;
   registered_at: OptNull<Date>;
+  // 0006_programs_ledger
+  contact_email_verified_at: OptNull<Date>;
+  contact_email_verified_address: OptNull<string>;
 }
 
 export interface BrandsTable {
@@ -732,7 +735,141 @@ export interface InvoiceLineFundingTable {
   created_at: Timestamp;
 }
 
+// 0006_programs_ledger
+
+export interface ContactEmailChallengesTable {
+  id: Generated<string>;
+  retailer_id: string;
+  email: string;
+  requested_by: string;
+  code_digest: string;
+  code_key_id: string;
+  attempts: Generated<number>;
+  max_attempts: number;
+  created_at: Timestamp;
+  expires_at: Timestamp;
+  consumed_at: OptNull<Date>;
+  superseded_at: OptNull<Date>;
+}
+
+export type ProgramStatus = 'draft' | 'published';
+export type ProgramMechanicColumn = 'stamps' | 'points';
+
+export interface ProgramsTable {
+  id: Generated<string>;
+  retailer_id: string;
+  brand_id: string;
+  status: Generated<ProgramStatus>;
+  name: string;
+  description: Opt<string>;
+  emblem: string;
+  mechanic: ProgramMechanicColumn;
+  threshold: number;
+  stamps_per_item: OptNull<number>;
+  spend_currency: OptNull<'USD' | 'LBP'>;
+  /** bigint: returned as a string by pg. */
+  unit_minor: ColumnType<string | null, number | string | null | undefined, number | string | null>;
+  points_per_unit: OptNull<number>;
+  reward_kind: 'item' | 'discount';
+  reward_description: string;
+  reward_percent: OptNull<number>;
+  reward_amount_minor: ColumnType<string | null, number | string | null | undefined, number | string | null>;
+  reward_currency: OptNull<'USD' | 'LBP'>;
+  sharing: 'sharing' | 'exclusive';
+  return_policy: 'honor_until_deadline' | 'pause_until_requalified';
+  time_zone: string;
+  /**
+   * date columns: pg returns a Date at local midnight of the Node process; convert with
+   * `localDateText` (@tornaki/db), never toISOString. Written as "YYYY-MM-DD".
+   */
+  start_date: ColumnType<Date, string, string>;
+  end_date: ColumnType<Date, string, string>;
+  end_cutoff: string;
+  starts_at: Timestamp;
+  ends_at: Timestamp;
+  draft_revision: Generated<number>;
+  current_version: OptNull<number>;
+  created_by: string;
+  created_at: Timestamp;
+  updated_by: string;
+  updated_at: Timestamp;
+  published_by: OptNull<string>;
+  published_at: OptNull<Date>;
+}
+
+export interface ProgramShopsTable {
+  program_id: string;
+  retailer_id: string;
+  brand_id: string;
+  shop_id: string;
+}
+
+export interface ProgramVersionsTable {
+  program_id: string;
+  retailer_id: string;
+  version: number;
+  change_kind: 'publication' | 'content_correction' | 'extension';
+  terms: Json;
+  shop_ids: ColumnType<string[], string[], string[]>;
+  ends_at: Timestamp;
+  reason: OptNull<string>;
+  created_by: string;
+  created_at: Timestamp;
+}
+
+export type LedgerEntryKind = 'earn' | 'reversal' | 'adjustment';
+export type LedgerSourceKind = 'sale' | 'manager_correction' | 'synthetic';
+
+export interface LedgerEntriesTable {
+  id: Generated<string>;
+  retailer_id: string;
+  program_id: string;
+  program_version: number;
+  customer_id: string;
+  shop_id: string;
+  entry_kind: LedgerEntryKind;
+  quantity: number;
+  source_kind: LedgerSourceKind;
+  source_ref: string;
+  earning_inputs: Json;
+  reverses_entry_id: OptNull<string>;
+  reason: OptNull<string>;
+  actor_user_id: OptNull<string>;
+  occurred_at: Timestamp;
+  recorded_at: Timestamp;
+}
+
+export interface ProgramProgressTable {
+  program_id: string;
+  retailer_id: string;
+  customer_id: string;
+  balance: number;
+  entry_count: number;
+  last_entry_id: string;
+  completed_at: OptNull<Date>;
+  updated_at: Timestamp;
+}
+
+export interface ProgramRewardsTable {
+  id: Generated<string>;
+  program_id: string;
+  retailer_id: string;
+  customer_id: string;
+  program_version: number;
+  earned_entry_id: string;
+  earned_at: Timestamp;
+  status: Generated<'earned'>;
+  individual_collect_until: OptNull<Date>;
+}
+
 export interface Database {
+  contact_email_challenges: ContactEmailChallengesTable;
+  programs: ProgramsTable;
+  program_shops: ProgramShopsTable;
+  program_versions: ProgramVersionsTable;
+  ledger_entries: LedgerEntriesTable;
+  program_progress: ProgramProgressTable;
+  program_rewards: ProgramRewardsTable;
   invoice_line_funding: InvoiceLineFundingTable;
   schema_migrations: SchemaMigrationsTable;
   markets: MarketsTable;

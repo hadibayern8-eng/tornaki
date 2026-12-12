@@ -28,6 +28,8 @@ export interface ApiFailure {
   code?: string;
   retryAfterSeconds?: number;
   attemptsRemaining?: number;
+  /** Safe facts explaining a refusal, such as the latest allowed end date (phase 03). */
+  details?: Record<string, unknown>;
 }
 
 export interface TransportResponse {

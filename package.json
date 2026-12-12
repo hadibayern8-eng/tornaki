@@ -27,6 +27,7 @@
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "@playwright/test": "1.65.2",
+    "@tornaki/billing": "workspace:*",
     "@tornaki/contracts": "workspace:*",
     "@tornaki/db": "workspace:*",
     "@tornaki/domain": "workspace:*",

@@ -150,14 +150,4 @@ export class RetailController {
   ) {
     return this.verification.reopen(principal, requireUuid(retailerId), requireUuid(caseId));
   }
-
-  /** Owner-only with MFA; blocked while frozen. Programs arrive in phase 03. */
-  @Post('retailers/:retailerId/programs/:programId/publish')
-  publish(
-    @CurrentPrincipal() principal: Principal,
-    @Param('retailerId') retailerId: string,
-    @Param('programId') programId: string,
-  ) {
-    return this.retail.publishProgram(principal, requireUuid(retailerId), requireUuid(programId));
-  }
 }
