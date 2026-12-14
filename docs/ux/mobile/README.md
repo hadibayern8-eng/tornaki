@@ -98,7 +98,7 @@ Start-Process "E:\Tornaki-Design\Revisions\01\07-Prototypes\Open.html"
 Start-Process "E:\Tornaki-Design\Revisions\01\01-Design-System\components\Index.html"
 ```
 
-The script verifies every original and revision file by SHA-256, builds and validates in a staging folder, and replaces only an earlier assembly it made itself (add `-Force` to rebuild). See the [revision README](revisions/01/README.md) for the safety rules and the one-time move of an assembly made before ownership markers existed.
+The script verifies every original and revision file by SHA-256, builds and validates in a staging folder, and replaces only an earlier assembly it made itself and that is unchanged, file by file (add `-Force` to rebuild). See the [revision README](revisions/01/README.md) for the safety rules and the one-time move of an assembly made before ownership markers existed.
 
 ## Viewing Astra's original package on Windows
 

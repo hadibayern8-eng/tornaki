@@ -50,7 +50,7 @@ Headless Chromium 159 in an isolated context with no profile. Every non-`file:` 
 | Every view | 1,402 of 1,402 rendered at 780 px wide and twice the frame height; hotspot counts match; direction correct per language |
 | Hotspots | 3,474, all inside their frames and at least 48 × 48. **All 3,474 clicked with real mouse events**: none covered, every one reached its destination. |
 | Journeys | All 42 walked with Next and Back in iOS English and Android Arabic: 84 walks, no errors. Journey A: … Review purchase > Confirming claim > Purchase settled. Journey G: … Confirm POS payment > Confirming payment > Waiting for the shop > Sale settled > Offer settled. AL, AM and AN as designed. |
-| Targeted interactions (real clicks) | Lunch result opens history (iOS English, Android Arabic) and the web receipt (web Arabic). Scenario R sets Arabic at 150%; moving to scenario A restores English at 0; a text scale the user chose while in R is kept. Mobile-web Arabic back controls are named "رجوع". The corrected choice screen has back, Sharing group, Exclusive · Breakfast and Exclusive · Lunch, with no shortcut buttons. |
+| Targeted interactions (real clicks) | Lunch result opens history (iOS English, Android Arabic) and the web receipt (web Arabic). *Native behavior superseded by closure R01-02: Done returns to the phase 04 quick entry; see the closure amendment.* Scenario R sets Arabic at 150%; moving to scenario A restores English at 0; a text scale the user chose while in R is kept. Mobile-web Arabic back controls are named "رجوع". The corrected choice screen has back, Sharing group, Exclusive · Breakfast and Exclusive · Lunch, with no shortcut buttons. |
 | Reading mode | 375 records at 150% and 200%, English and Arabic: paragraph and action counts match, no overflow, "Off" clears it |
 | Earning exercise | 4.99 → 0 visits; 5, 5.00, 5.01 → 1; Arabic-Indic input gives the same results; invalid input refused |
 | Local operation | 6,119 requests, all `file:` in the package; no storage, cookies, console or page errors; no overflow at 390 px |
@@ -175,3 +175,23 @@ Decisions 21 to 23 are recorded in status, baseline (R14), the business flow, no
 ### Not verified
 
 Unchanged from above: native devices, device fonts, accessibility technology, camera. The Arabic runtime alignment and monetary parsing defects are recorded, not fixed.
+
+## Follow-up · assembly replacement safety (final closure review)
+
+Only `assemble.ps1` and the revision documentation changed; no design asset was regenerated. The test suite reran in full under `E:\Tornaki-Design\Tests\asm` (36 cases): the 22 cases above, all passing again, plus 14 new cases. Every edited assembly below started as an unmodified copy of a verified one, so each refusal is caused only by the stated change.
+
+| Case | Result |
+|---|---|
+| Control: an unmodified copy of a verified assembly, with `-Force` | Replaced; no staging or previous folder left |
+| A listed file edited with the size unchanged | Refused (checksum differs); the edit kept |
+| A listed file edited with the size changed | Refused (size differs); the edit kept |
+| A listed file deleted | Refused (missing); the rest kept |
+| An empty folder added | Refused; the folder kept |
+| A file added in a new folder | Refused; the file kept |
+| A junction inside the assembly | Refused before traversal; the junction and its target untouched |
+| Asset-Manifest.csv with a duplicated path, a case-colliding path, `../` or a path that is also a folder, with the marker re-signed to match | Refused each time |
+| A marker belonging to another tool | Refused |
+| A destination that appears while the script runs (no `-Force`, absent at start; a verified assembly renamed into place) | Refused at the swap; the new folder byte-identical; no staging folder left |
+| A verified destination edited while the script runs (`-Force`) | Refused at the swap; the edit kept; no staging or previous folder left |
+
+The default assembly at `E:\Tornaki-Design\Revisions\01` was verified file by file and rebuilt with `-Force` (177 s: 3,233 files match, 417 references resolve).

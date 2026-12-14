@@ -22,7 +22,7 @@ The revision holds only the files that changed, so it is assembled with the orig
    powershell -ExecutionPolicy Bypass -File "E:\Tornaki\docs\ux\mobile\revisions\01\assemble.ps1"
    ```
 
-   It writes `E:\Tornaki-Design\Revisions\01\`, or the folder given with `-Destination <folder>` (outside the repository). To rebuild later, add `-Force`: it replaces **only** a folder this script made, identified by its `.tornaki-assembly.json` marker and containing only files listed in its own `Asset-Manifest.csv`. The new package is built and fully validated in a staging folder first, so a failed run leaves the previous assembly as it was.
+   It writes `E:\Tornaki-Design\Revisions\01\`, or the folder given with `-Destination <folder>` (outside the repository). To rebuild later, add `-Force`: it replaces **only** an unmodified folder this script made: its `.tornaki-assembly.json` marker must match its own `Asset-Manifest.csv`, every listed file must be present with its recorded size and SHA-256, and there must be no other file or folder (empty ones included) and no junction or link. A folder you edited by hand is refused and left as it is; move it aside or choose another `-Destination`. A destination that appears while the script runs is never replaced. The new package is built and fully validated in a staging folder first, so a failed run leaves the previous assembly as it was.
 
    The script refuses, before writing anything: drive roots, network paths, the repository and anything inside it or above it, Windows, program, profile and temporary system folders, paths through junctions or symbolic links, any existing folder it did not make, unsafe or duplicate manifest paths, files whose checksums do not match, and references that leave the package.
 
@@ -56,7 +56,7 @@ The revision holds only the files that changed, so it is assembled with the orig
 | F-05 | "Cedar Cup" kept as published in every Arabic frame, study, specimen and catalog. |
 | F-06 | Phase 04 scans from the quick-entry screen; the separate Scan control arrives with the customer shell in phase 05. |
 | F-07 | Breakfast and Lunch are exclusive Visit cards on the Gemmayzeh tiles (inclusive US$4 minimum). Purchase D offers the sharing group and both exclusive cards. |
-| F-08 | The lunch result opens history (native) or the web receipt; scenario R no longer leaves Arabic at 150% after you move to another scenario; Arabic web back controls are named "رجوع". |
+| F-08 | The native Lunch confirmation ends with **Done**, returning to the phase 04 quick entry `CUS-04-088`; the mobile-web result still opens its web receipt (closure R01-02; at `3f3790e` the native result opened history, now superseded). Scenario R no longer leaves Arabic at 150% after you move to another scenario; Arabic web back controls are named "رجوع". |
 | F-09 | All 74 component specifications rewritten per component, with each measurement marked as approved token, measured from the design, proposed, or pending decision. The viewer shows them. |
 | F-10 | `viewBox` added to the 113 component specimens and role-flow diagrams. |
 | F-11 | New Lebanese pound checkout at Harbor Pages, in English and Arabic: inputs, currency mismatch, preview, QR and confirmed result, with the exact inclusive minimum. |

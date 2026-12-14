@@ -105,6 +105,7 @@ Status values: **Resolved** means the visual correction and the behavioural chec
 
 - **Correction.**
   - The Lunch result opens history (native, "View history"; its sibling Breakfast result does the same) or the web receipt (web, "View receipt"), instead of sign-in.
+    *Superseded for the native result by closure R01-02 (below): the native Lunch and Breakfast confirmations now end with **Done**, returning to the phase 04 quick entry `CUS-04-088`. The web result still opens its web receipt. This entry records the behavior at `3f3790e`.*
   - Scenario R still switches to Arabic at 150%, but moving to another scenario restores the previous language and text scale, unless you changed them yourself while in R.
   - Mobile-web Arabic back hotspots are named "رجوع".
 - **Evidence.** Real clicks in Chromium (validation report).
@@ -182,6 +183,16 @@ Findings from ChatGPT's independent review of `3f3790e`, resolved in the final a
   - A pre-marker assembly is never adopted or deleted. The script prints a non-destructive migration (rename it aside), which was applied to the existing `E:\Tornaki-Design\Revisions\01`, kept as `01.legacy-20261214`.
 - **Affected paths.** `revisions/01/assemble.ps1`, `README.md`, `docs/ux/mobile/README.md`.
 - **Evidence.** 22 positive and negative cases in isolated fixtures (validation report).
+- **Follow-up correction (final closure review).** The ownership check above compared the manifest checksum and file names but not the content of the files, and it ignored folders. `-Force` could therefore discard hand-edited files inside a previous assembly. Now:
+  - Every listed file is checked against its recorded size and SHA-256 before replacement.
+  - A missing listed file, an unlisted file or an unlisted folder (empty ones included) causes refusal.
+  - An unsafe, duplicated, case-colliding or file-versus-folder manifest path causes refusal.
+  - Every entry is checked for a reparse point before it is entered.
+  - Destination safety and ownership are checked again immediately before the swap.
+  - A destination that did not exist when the run began is never replaced.
+  - After the swap, the previous assembly is deleted only if it still verifies.
+  
+  A refused or failed run removes only its own staging folder. Evidence: the follow-up section of the [validation report](validation-report.md).
 
 ### R01-02 · Phase 04 confirmation navigation
 
