@@ -1,6 +1,6 @@
 # Delivery status
 
-Last updated: December 14, 2026 (mobile design revision 01 closure and owner decisions 21 to 23; design acceptance pending). Earlier the same day: mobile design revision 01. Earlier the same day: owner decisions 18 to 20 recorded; Astra's final mobile design package archived and technically reviewed. Earlier the same day: Astra's Stage A and B mobile design references archived. Earlier: December 13, 2026 (Phase 03 closed by the owner; Logo A brand assets imported, owner decision 17). Product baseline: [business flow, revision (4)](../product/business-flow.md).
+Last updated: December 14, 2026 (mobile development and testing infrastructure: owner decisions 24 to 26; decision 24 deferred). Earlier the same day: mobile design revision 01 closure and owner decisions 21 to 23 (design acceptance pending). Earlier the same day: mobile design revision 01. Earlier the same day: owner decisions 18 to 20 recorded; Astra's final mobile design package archived and technically reviewed. Earlier the same day: Astra's Stage A and B mobile design references archived. Earlier: December 13, 2026 (Phase 03 closed by the owner; Logo A brand assets imported, owner decision 17). Product baseline: [business flow, revision (4)](../product/business-flow.md).
 
 This file tracks three things separately:
 
@@ -124,6 +124,9 @@ Decisions 18 to 20 were approved by the project owner through ChatGPT after Astr
 | 21. Original asset preservation: keep both scoped `.gitattributes` exceptions, `docs/brand/Asset-index.csv -text` and `docs/ux/mobile/final-design/**/*.csv -text`, whose sole purpose is to keep imported CSV assets byte for byte. The repository-wide line-ending policy is unchanged; no broader exception and no renormalization; newly authored revision files use repository-standard line endings. | Yes | `.gitattributes` (unchanged); [brand README](../brand/README.md); [mobile README](../ux/mobile/README.md) | Already in place; no change needed |
 | 22. Numeral convention: Western digits 0-9 for every displayed number in English and Arabic (amounts, quantities and progress, totals, eligible spend, dates and times, countdowns, verification codes, phone numbers, receipt references, transaction identifiers). Arabic-Indic digits accepted as input and normalized before exact validation and minor-unit conversion; meaningful leading zeros kept; bidirectional isolation; locale separators only where parsing stays unambiguous under the currency contracts; ambiguous input never silently reinterpreted; merchant names as published. **Does not approve the current monetary parser** and authorizes no runtime change. | Yes | [screens](../ux/screens.md); revision 01 `Patterns.md` ([revision 01](../ux/mobile/revisions/01/README.md)) | Design: revision 01 frames comply. Runtime: formatters already use Latin digits (`ar-LB-u-nu-latn`); the Arabic separator parsing risks stay open ([handover known issues](handover.md#known-issues-and-deferred-checks)) |
 | 23. Marketing consent for reminders: brand-specific consent, off by default, for every nontransactional message (promotional and campaign, inactivity, progress-based and near-completion, nearby shop and program reminders, unsolicited pickup and collection nudges); authentication and verification, factual receipts, factual reward-earned confirmations, requested pickup confirmations and complaint responses are separate and carry no promotional content. | Yes | Business-flow revision R14 ([baseline](../product/baseline.md#approved-revisions)); [notifications](../product/notifications.md) | **Not implemented** (phase 06, not started) |
+| 24. Change the repository visibility from public to private | **Deferred** by the owner the same day: keep the repository public until further authorization. The GitHub billing safeguards could not be verified with the available token, and the owner chose not to grant billing permissions. | [0016](../decisions/0016-mobile-end-to-end-testing.md) | Not applied; the repository is public |
+| 25. Adopt GitHub Actions macOS runners for iOS testing (standard runners, free on a public repository; no paid service) | Yes | [0016](../decisions/0016-mobile-end-to-end-testing.md); [local development](../operations/local-development.md#ios-simulator-github-actions-manual) | Manual workflow `ios-simulator.yml` ([evidence](#mobile-development-and-testing-infrastructure--december-14-2026)) |
+| 26. Adopt Maestro for mobile end-to-end testing (free CLI) | Yes | [0016](../decisions/0016-mobile-end-to-end-testing.md); [0004](../decisions/0004-testing-and-quality-tooling.md) (amended) | Maestro 2.13.0; shared smoke flow ([evidence](#mobile-development-and-testing-infrastructure--december-14-2026)) |
 
 ## Phase 01 evidence
 
@@ -618,6 +621,20 @@ The final amendment to revision 01, after ChatGPT's independent review of `3f379
 | Implementation backlog | Open, unchanged | Arabic runtime alignment; `parseSpend` Arabic separators ([handover](handover.md#known-issues-and-deferred-checks)) |
 | Design acceptance | **Pending** the owner after ChatGPT's final review | — |
 | CI | Runs on the pushed commit | Reported with the assignment, not claimed here |
+
+## Mobile development and testing infrastructure · December 14, 2026
+
+This is a separate infrastructure assignment, not a roadmap phase. It covers owner decisions 24 to 26 ([0016](../decisions/0016-mobile-end-to-end-testing.md)). It started at `81b903a`. No application source, `app.json`, dependency, lockfile or existing CI job changed. Phase 03 stays closed; phase 04 stays not started and on hold.
+
+| Item | State | Evidence |
+|---|---|---|
+| Repository visibility | Public. Decision 24 deferred. | `gh repo view --json visibility` |
+| Maestro smoke flow, shared | Implemented: `apps/mobile/e2e/smoke.yaml` and `scripts/mobile/run-maestro.mjs` | — |
+| Android: Tornaki in Expo Go 58.0.7 | **Verified locally** on emulator `Tornaki_Pixel_7` (Android 16, API 36, x86_64, WHPX), Windows 10. Smoke flow **passed** (2 min 40 s, including the first bundle): English header, Arabic RTL header, back to English. Reload from the developer menu served a new bundle. | `.local/maestro/android/` (not committed) |
+| Android first attempts | Two failures, investigated before the pass, neither caused by the app: (1) the flow's original `stopApp` then `openLink` raced Android's close transition, leaving the home screen in front; fixed with `launchApp: stopApp: true`. (2) After the host slept, Maestro's device server died with `device offline` until a cold boot. Recorded in [mobile troubleshooting](../operations/local-development.md#mobile-troubleshooting). | Maestro logs and device logcat |
+| iOS: Tornaki in Expo Go 58.0.9 on the iOS Simulator | Workflow implemented; first manual run recorded below | — |
+| Static checks | Prettier and ESLint on the new files; YAML parsed; `bash -n` on the shell script | Local |
+| Fast Refresh on file edits | Not verified: it needs an application edit, which is out of scope | — |
 
 ## External qualification
 

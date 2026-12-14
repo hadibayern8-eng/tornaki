@@ -55,7 +55,89 @@ Run from the repository root.
 | API | `pnpm --filter @tornaki/api build`, then `pnpm --filter @tornaki/api start` | Needs the variables below in the environment |
 | Worker | `pnpm --filter @tornaki/worker build`, then `pnpm --filter @tornaki/worker start` | As above |
 | Web | `pnpm --filter @tornaki/web dev -- --port 3001` (development server), or `... build` (static export to `apps/web/out`) | Open `http://localhost:3001/en/sign-in/` with the local stack running. The Compose API allows the `http://localhost:3001` origin. `NEXT_PUBLIC_API_BASE_URL` selects the API (default `http://localhost:3000`). |
-| Mobile | `pnpm --filter @tornaki/mobile start` (Expo development server) or `... build` (Android and iOS JavaScript bundles in `apps/mobile/dist`) | `EXPO_PUBLIC_API_BASE_URL` selects the API (default `http://127.0.0.1:3000`; an Android emulator reaches the host at `10.0.2.2`). Native builds and physical devices are not exercised yet. |
+| Mobile | `pnpm --filter @tornaki/mobile start` (Expo development server) or `... build` (Android and iOS JavaScript bundles in `apps/mobile/dist`) | `EXPO_PUBLIC_API_BASE_URL` selects the API (default `http://127.0.0.1:3000`; an Android emulator reaches the host at `10.0.2.2`). On the Android emulator and the iOS Simulator it runs in Expo Go ([mobile end-to-end tests](#mobile-end-to-end-tests-maestro)). Native builds and physical devices are not exercised yet. |
+
+## Mobile end-to-end tests (Maestro)
+
+Adopted under owner decisions 25 and 26 ([0016](../decisions/0016-mobile-end-to-end-testing.md)). The app runs in **Expo Go**: no development build, signing, Apple account or EAS service. One Maestro flow, `apps/mobile/e2e/smoke.yaml`, runs on both platforms through `scripts/mobile/run-maestro.mjs <android|ios>`. The script:
+
+- sets Expo Go's app ID and `exp://127.0.0.1:8081`
+- waits up to 120 s for Metro
+- on Android, runs `adb reverse tcp:8081 tcp:8081`
+
+Output goes to `.local/maestro/<platform>/`: JUnit, screenshots and the hierarchy on failure.
+
+**Tested versions** (December 14, 2026):
+
+| Area | Versions |
+|---|---|
+| Common | Expo 58.1.2, React Native 0.88.2, Node 24, pnpm 10.34.9, Maestro CLI 2.13.0 |
+| Android | Expo Go 58.0.7; emulator 37.3.10; system image `system-images;android-36;google_apis;x86_64` (Android 16), Pixel 7 profile, 2 vCPU, 2 GB; JDK 17; WHPX on Windows |
+| iOS (workflow) | Expo Go 58.0.9 simulator build; `macos-26` runner; Xcode 26.6; iOS 26.5; iPhone 17 |
+
+### Android emulator (local)
+
+One-time setup:
+
+1. Install JDK 17 and set `JAVA_HOME`.
+2. Install the Android SDK, and set `ANDROID_HOME` and the PATH entries for `platform-tools`, `emulator` and `cmdline-tools/latest/bin`.
+3. Install the image: `sdkmanager "system-images;android-36;google_apis;x86_64"`.
+4. Create the AVD on an SSD, not a slow hard disk: `avdmanager create avd -n Tornaki_Pixel_7 -k "system-images;android-36;google_apis;x86_64" -d pixel_7`.
+5. Install the matching Expo Go, which is `androidClientUrl` for SDK 58 in `https://api.expo.dev/v2/versions/latest`: `adb install -r Expo-Go-58.0.7.apk`.
+6. Install Maestro from `https://github.com/mobile-dev-inc/maestro/releases/download/cli-2.13.0/maestro.zip`. Its SHA-256 is `ccc536679ed35e3a84b7e9e5c364f2371204c291fb331fec8c00e3e496dda5ff`. Put its `bin` folder on PATH.
+7. Optionally opt out of telemetry with `MAESTRO_CLI_NO_ANALYTICS=true`.
+
+Each session:
+
+```sh
+emulator -avd Tornaki_Pixel_7 -no-boot-anim        # quick boot about 6 s; first boot about 2 min
+adb wait-for-device
+pnpm --filter @tornaki/mobile start --localhost     # Metro on 127.0.0.1:8081 only; own terminal
+node scripts/mobile/run-maestro.mjs android         # MAESTRO_DEVICE=emulator-5554 picks a device
+adb -s emulator-5554 emu kill                       # graceful stop; saves the quick-boot snapshot
+```
+
+To try the app against the local API: `pnpm local:up`, then start Metro with `EXPO_PUBLIC_API_BASE_URL=http://10.0.2.2:3000`.
+
+Reload: open the Expo Go developer menu (Ctrl+M, or `adb shell input keyevent 82`) and choose Reload. Fast Refresh on file changes needs Metro without `CI=1`; in CI mode Metro does not watch files.
+
+### iOS Simulator (GitHub Actions, manual)
+
+The workflow `.github/workflows/ios-simulator.yml` ("iOS simulator smoke") runs only when dispatched. Steps:
+
+1. Boot the pinned simulator.
+2. Download Expo Go 58.0.9 and check its SHA-256.
+3. Install Maestro 2.13.0 and check its SHA-256.
+4. Start Metro on loopback.
+5. Run the same flow.
+6. Keep the evidence for 3 days, then delete the simulator.
+
+The job is limited to 45 minutes. Only one run at a time is allowed.
+
+```sh
+gh workflow run ios-simulator.yml --ref main
+gh run watch "$(gh run list --workflow ios-simulator.yml --limit 1 --json databaseId --jq '.[0].databaseId')"
+gh run download <run-id> -n ios-simulator-smoke -D .local/ios-simulator-smoke
+```
+
+**Cost check before dispatching.** Standard GitHub-hosted runners are free and unlimited while the repository is **public**: `gh repo view --json visibility`. The privacy change (owner decision 24) is deferred. If the repository becomes private, macOS minutes ($0.062 per minute) draw on the account's included Actions usage. Before dispatching:
+
+- check GitHub → Settings → Billing and licensing → Usage, or `gh api /users/<user>/settings/billing/usage`, which needs a token with the `user` scope
+- confirm that no payment method is on file, or that a $0 budget with "Stop usage" exists, so exhausting the allowance blocks the run instead of charging
+
+### Limits of Expo Go and simulators
+
+- Expo Go only runs JavaScript and the Expo SDK modules it bundles. Custom native code, the app's own icon, splash, permissions text and URL scheme need a development build. Push, background limits, geofencing and the camera scanner need physical devices.
+- The flow uses visible text as selectors until phase 04 adds `testID`s. `adb shell input text` is ASCII only; Maestro `inputText` typed Arabic-Indic digits on Android.
+
+### Mobile troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| `device offline` or `Device server died` in Maestro while `adb shell` works (seen after the host slept) | Restart the emulator with a **cold boot** (`emulator -avd Tornaki_Pixel_7 -no-snapshot-load`). A quick boot restores the same state. |
+| The home screen covers Expo Go right after a restart | The flow starts with `launchApp: stopApp: true`, which waits for Expo Go before `openLink`. A bare `stopApp` immediately followed by `openLink` raced the force-stop transition. |
+| Expo Go shows "Failed to download remote update" | Metro is not reachable. Check `http://127.0.0.1:8081/status`, and on Android re-run `adb reverse tcp:8081 tcp:8081` (lost when adb restarts). |
+| "We cannot reach Tornaki" in the app | The API is not running or `EXPO_PUBLIC_API_BASE_URL` is wrong. Use `10.0.2.2` on the Android emulator and `127.0.0.1` on the iOS Simulator. The smoke flow does not need the API. |
 
 ## Database
 

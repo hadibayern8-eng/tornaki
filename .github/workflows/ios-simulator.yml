@@ -1,0 +1,104 @@
+# Manual iOS Simulator smoke test (owner decisions 25 and 26): Tornaki in the official Expo Go
+# simulator build on a standard GitHub-hosted macOS runner, driven by the shared Maestro flow
+# apps/mobile/e2e/smoke.yaml. No signing, Apple account, EAS service or native project.
+#
+# Manual dispatch only. Standard runners are free on a public repository; on a private one each
+# run draws on the account's included Actions usage. Check before dispatching:
+# docs/operations/local-development.md#mobile-end-to-end-tests-maestro
+name: iOS simulator smoke
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-simulator
+  cancel-in-progress: false
+
+env:
+  XCODE_VERSION: '26.6'
+  SIMULATOR_RUNTIME: iOS 26.5
+  SIMULATOR_DEVICE: iPhone 17
+  EXPO_GO_VERSION: 58.0.9
+  EXPO_GO_SHA256: e3771d2c77a66582058b527ff8a2378b6b35e85ccd4912e543858daa9aa8bed7
+  MAESTRO_VERSION: 2.13.0
+  MAESTRO_SHA256: ccc536679ed35e3a84b7e9e5c364f2371204c291fb331fec8c00e3e496dda5ff
+  EXPO_NO_TELEMETRY: '1'
+  MAESTRO_CLI_NO_ANALYTICS: 'true'
+  MAESTRO_DISABLE_UPDATE_CHECK: 'true'
+  OUT: .local/ci
+
+jobs:
+  smoke:
+    name: Tornaki in Expo Go on the iOS Simulator (Maestro)
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      - name: Select Xcode and record the toolchain
+        run: |
+          sudo xcode-select -s "/Applications/Xcode_${XCODE_VERSION}.app"
+          sw_vers
+          xcodebuild -version
+          node --version
+          java -version
+
+      - name: Create and boot the simulator
+        timeout-minutes: 8
+        run: bash scripts/mobile/ios-simulator.sh boot
+
+      - name: Install Expo Go (checksum verified)
+        timeout-minutes: 6
+        run: bash scripts/mobile/ios-simulator.sh install-expo-go
+
+      - name: Install Maestro (checksum verified)
+        timeout-minutes: 4
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/maestro.zip" \
+            "https://github.com/mobile-dev-inc/maestro/releases/download/cli-$MAESTRO_VERSION/maestro.zip"
+          echo "$MAESTRO_SHA256  $RUNNER_TEMP/maestro.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/maestro/bin" >> "$GITHUB_PATH"
+
+      - name: Start Metro on loopback
+        run: |
+          nohup pnpm --filter @tornaki/mobile start --localhost >"$OUT/metro.log" 2>&1 &
+          echo $! >"$OUT/metro.pid"
+
+      - name: Maestro smoke flow
+        timeout-minutes: 15
+        run: |
+          maestro --version
+          MAESTRO_DEVICE="$(cat "$OUT/simulator-udid")" MAESTRO_OUTPUT=.local/maestro/ios \
+            node scripts/mobile/run-maestro.mjs ios
+
+      - name: Collect simulator evidence
+        if: always()
+        run: bash scripts/mobile/ios-simulator.sh collect
+
+      - name: Keep the evidence (3 days)
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ios-simulator-smoke
+          path: |
+            .local/maestro/ios
+            .local/ci/*.log
+            .local/ci/*.png
+          retention-days: 3
+          if-no-files-found: ignore
+
+      - name: Stop Metro and remove the simulator
+        if: always()
+        run: |
+          kill "$(cat "$OUT/metro.pid" 2>/dev/null)" 2>/dev/null || true
+          bash scripts/mobile/ios-simulator.sh cleanup

@@ -52,7 +52,16 @@ Phase 03 final corrections ([0015, migration 0008](../decisions/0015-historical-
 - `packages/db/test/phase03-closure-schema.int.test.ts`: 0008 over a populated 0007 database (values unchanged, activations backfilled only from settling invoices, rerun, the 0007 release's writes); every contradicted snapshot field refused by direct SQL; missing current version, wrong order, backdating, silent content changes, rewrites and deletions refused; valid templates, legacy, correction, extension and concurrent versions accepted.
 - Negative control: the same scenarios run against the reviewed baseline `91db701` reproduce each defect (late worker on time, May 29 01:00, the sandwich card credited, shop coverage before activation, no unavailable time before uncertainty, a contradictory snapshot accepted) and pass now ([status](../delivery/status.md#phase-03-final-corrections--december-12-2026)).
 
-React Native component tests and Maestro flows stay in phase 04, with the scanner screens ([0004](../decisions/0004-testing-and-quality-tooling.md)).
+React Native component tests stay in phase 04, with the scanner screens ([0004](../decisions/0004-testing-and-quality-tooling.md)).
+
+Maestro mobile flows were adopted on December 14, 2026 (owner decisions 25 and 26; [0016](../decisions/0016-mobile-end-to-end-testing.md)).
+
+- **The flow:** `apps/mobile/e2e/smoke.yaml` opens Tornaki in Expo Go, asserts its own sign-in header in English, switches to Arabic (RTL title) and back. It needs no backend.
+- **Platforms:** the same flow runs on the Android emulator locally and on an iOS Simulator in the manual `iOS simulator smoke` workflow.
+- **Not covered:** native features, push, deep links into a standalone app, and physical-device behavior (release checks above). Expo Go and simulators do not stand in for them.
+- **Phase 04:** adds cashier and scan flows with `testID` selectors.
+
+Commands: [local development](../operations/local-development.md#mobile-end-to-end-tests-maestro).
 
 Phase ownership of the scenarios added by the technical pattern review: QR-04 and DB-01 in phase 04 (DB-01 index checks extend to each phase's migrations), BILL-04 in phase 02, PRV-01 in phases 01 and 04, OPS-02 locally in phase 07 and again on each stage's infrastructure before that stage goes live. Real-provider behavior stays pending until observed in a sandbox or live check.
 

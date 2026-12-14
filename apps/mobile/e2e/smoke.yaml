@@ -1,0 +1,34 @@
+# Mobile smoke flow (owner decision 26), shared by Android and iOS.
+# Tornaki opens in Expo Go and renders its own sign-in header, then switches to Arabic and back.
+# These elements render before the API answers, so the flow needs no backend.
+# Run it through scripts/mobile/run-maestro.mjs, which sets APP_ID and APP_URL for the platform.
+appId: ${APP_ID}
+name: Tornaki smoke (sign-in header, English and Arabic)
+tags:
+  - smoke
+---
+# Restart Expo Go and wait until it is in the foreground before opening the project. A bare
+# stopApp followed at once by openLink raced the force-stop's close transition on Android, which
+# brought the home screen back over Expo Go.
+- launchApp:
+    stopApp: true
+- openLink: ${APP_URL}
+# iOS asks once whether to open the exp:// link in Expo Go.
+- tapOn:
+    text: Open
+    optional: true
+- extendedWaitUntil:
+    visible: Sign in to Tornaki|You are signed in
+    timeout: 180000
+- assertVisible: العربية
+- takeScreenshot: smoke-en
+- tapOn: العربية
+- extendedWaitUntil:
+    visible: تسجيل الدخول إلى Tornaki|تم تسجيل دخولك
+    timeout: 15000
+- assertVisible: English
+- takeScreenshot: smoke-ar
+- tapOn: English
+- extendedWaitUntil:
+    visible: Sign in to Tornaki|You are signed in
+    timeout: 15000

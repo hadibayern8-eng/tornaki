@@ -26,7 +26,7 @@
 | Secret scanning | gitleaks 8.30.1 over the full Git history, with reviewed false positives in `.gitleaks.toml` | Phase 00 (CI) | CI job `security` |
 | Web journeys | Playwright 1.65 (Chromium; desktop and narrow-mobile viewports) against the built static export and the built API | Phase 01, with the first web journey (the sign-in screens). Planned for phase 02; it moved earlier because the first web journey did. | `pnpm test:e2e` |
 | React Native component tests | React Native Testing Library | Phase 04, with Maestro and the cashier screens. Planned for phase 01; see the note below. | — |
-| Mobile flows | Maestro | Phase 04, with the cashier and scan flows | — |
+| Mobile flows | Maestro 2.13.0 (free CLI), in Expo Go on an Android emulator and on an iOS Simulator | December 14, 2026, ahead of phase 04 (owner decision 26; [0016](0016-mobile-end-to-end-testing.md)). Not an npm dependency: pinned per machine and per CI job. | `node scripts/mobile/run-maestro.mjs android` (or `ios`); manual workflow `iOS simulator smoke` |
 | Load | k6 | Phase 07, for the baseline load exercise | — |
 
 Integration tests fail, rather than skip, when `TEST_DATABASE_URL` is missing, so a green run always means PostgreSQL was exercised.

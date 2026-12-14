@@ -72,7 +72,7 @@ The same container images, standard PostgreSQL and IaC are used at every stage, 
 | Technology | Status |
 |---|---|
 | Amazon Rekognition moderation labels | Candidate for the image screening queue |
-| Playwright, React Native component tests, Maestro or equivalent, k6, a TypeScript unit runner | Selected in [0004](0004-testing-and-quality-tooling.md). Vitest is adopted in phase 00; each other tool is pinned in the phase that first uses it. |
+| Playwright, React Native component tests, Maestro or equivalent, k6, a TypeScript unit runner | Selected in [0004](0004-testing-and-quality-tooling.md). Vitest is adopted in phase 00; each other tool is pinned in the phase that first uses it. Maestro 2.13.0 was adopted on December 14, 2026 (owner decision 26), with Expo Go on an Android emulator and on an iOS Simulator on standard GitHub-hosted macOS runners (owner decision 25; [0016](0016-mobile-end-to-end-testing.md)). |
 
 ## Unresolved
 
