@@ -1,0 +1,287 @@
+﻿journey,step,role,ID,key,phase,event or trigger,next key,diagram
+A Ordinary checkout,1,CSH,CSH-04-007,tiles,04 + 05,Simulated event or role change to Coffee card,single,02-Information-Architecture/role-flows/A.svg
+A Ordinary checkout,2,CSH,CSH-04-009,single,04,Review purchase,review,02-Information-Architecture/role-flows/A.svg
+A Ordinary checkout,3,CSH,CSH-04-015,review,04,Generate QR,issuing,02-Information-Architecture/role-flows/A.svg
+A Ordinary checkout,4,CSH,CSH-04-019,issuing,04,Check status,qr,02-Information-Architecture/role-flows/A.svg
+A Ordinary checkout,5,CSH,CSH-04-020,qr,04,Simulated event or role change to Scan purchase,scan,02-Information-Architecture/role-flows/A.svg
+A Ordinary checkout,6,CUS,CUS-04-027,scan,04,Code detected,check,02-Information-Architecture/role-flows/A.svg
+A Ordinary checkout,7,CUS,CUS-04-028,check,04,Simulated event or role change to Scan registered,registered,02-Information-Architecture/role-flows/A.svg
+A Ordinary checkout,8,CSH,CSH-04-024,registered,04,Simulated event or role change to Review purchase,claim,02-Information-Architecture/role-flows/A.svg
+A Ordinary checkout,9,CUS,CUS-04-029,claim,04,Claim purchase,pending,02-Information-Architecture/role-flows/A.svg
+A Ordinary checkout,10,CUS,CUS-04-033,pending,04,Check status,confirmed,02-Information-Architecture/role-flows/A.svg
+A Ordinary checkout,11,CUS,CUS-04-034,confirmed,04,View reward,earned,02-Information-Architecture/role-flows/A.svg
+A Ordinary checkout,12,CUS,CUS-05-050,earned,05,End,,02-Information-Architecture/role-flows/A.svg
+B Independent inputs,1,CSH,CSH-04-007,tiles,04 + 05,Simulated event or role change to Purchase details,multi,02-Information-Architecture/role-flows/B.svg
+B Independent inputs,2,CSH,CSH-04-010,multi,04,Review programs,preview,02-Information-Architecture/role-flows/B.svg
+B Independent inputs,3,CSH,CSH-04-016,preview,04,Generate QR,multiqr,02-Information-Architecture/role-flows/B.svg
+B Independent inputs,4,CSH,CSH-04-021,multiqr,04,Check scan,registeredmulti,02-Information-Architecture/role-flows/B.svg
+B Independent inputs,5,CSH,CSH-04-061,registeredmulti,04,Simulated event or role change to Choose your credit,choose,02-Information-Architecture/role-flows/B.svg
+B Independent inputs,6,CUS,CUS-04-030,choose,04,Sharing group,shared,02-Information-Architecture/role-flows/B.svg
+B Independent inputs,7,CUS,CUS-04-031,shared,04,Confirm group,multipending,02-Information-Architecture/role-flows/B.svg
+B Independent inputs,8,CUS,CUS-04-035,multipending,04,Check status,multidone,02-Information-Architecture/role-flows/B.svg
+B Independent inputs,9,CUS,CUS-04-036,multidone,04,End,,02-Information-Architecture/role-flows/B.svg
+C Five-dollar minimum,1,CSH,CSH-04-007,tiles,04 + 05,Simulated event or role change to Bakery visits,visitinput,02-Information-Architecture/role-flows/C.svg
+C Five-dollar minimum,2,CSH,CSH-04-011,visitinput,04,Review programs,visitpreview,02-Information-Architecture/role-flows/C.svg
+C Five-dollar minimum,3,CSH,CSH-04-017,visitpreview,04,Generate QR,visitqr,02-Information-Architecture/role-flows/C.svg
+C Five-dollar minimum,4,CSH,CSH-04-022,visitqr,04,Check scan,registeredvisit,02-Information-Architecture/role-flows/C.svg
+C Five-dollar minimum,5,CSH,CSH-04-062,registeredvisit,04,Simulated event or role change to Visit recorded,onevisit,02-Information-Architecture/role-flows/C.svg
+C Five-dollar minimum,6,CUS,CUS-04-083,onevisit,04,End,,02-Information-Architecture/role-flows/C.svg
+D Exclusive choice,1,CSH,CSH-04-010,multi,04,Review programs,preview,02-Information-Architecture/role-flows/D.svg
+D Exclusive choice,2,CSH,CSH-04-016,preview,04,Generate QR,multiqr,02-Information-Architecture/role-flows/D.svg
+D Exclusive choice,3,CSH,CSH-04-021,multiqr,04,Simulated event or role change to Choose your credit,choose,02-Information-Architecture/role-flows/D.svg
+D Exclusive choice,4,CUS,CUS-04-030,choose,04,Exclusive · Breakfast,exclusive,02-Information-Architecture/role-flows/D.svg
+D Exclusive choice,5,CUS,CUS-04-032,exclusive,04,Confirm exclusive,expending,02-Information-Architecture/role-flows/D.svg
+D Exclusive choice,6,CUS,CUS-04-037,expending,04,Check status,exdone,02-Information-Architecture/role-flows/D.svg
+D Exclusive choice,7,CUS,CUS-04-038,exdone,04,End,,02-Information-Architecture/role-flows/D.svg
+E Edit before scan,1,CSH,CSH-04-009,single,04,Review purchase,review,02-Information-Architecture/role-flows/E.svg
+E Edit before scan,2,CSH,CSH-04-015,review,04,Simulated event or role change to Purchase QR,qr,02-Information-Architecture/role-flows/E.svg
+E Edit before scan,3,CSH,CSH-04-020,qr,04,Edit purchase,edit,02-Information-Architecture/role-flows/E.svg
+E Edit before scan,4,CSH,CSH-04-025,edit,04,Issue corrected QR,fresh,02-Information-Architecture/role-flows/E.svg
+E Edit before scan,5,CSH,CSH-04-027,fresh,04,Check scan,registered,02-Information-Architecture/role-flows/E.svg
+E Edit before scan,6,CSH,CSH-04-024,registered,04,End,,02-Information-Architecture/role-flows/E.svg
+F Private web signup,1,CSH,CSH-04-020,qr,04,Check scan,registered,02-Information-Architecture/role-flows/F.svg
+F Private web signup,2,CSH,CSH-04-024,registered,04,Simulated event or role change to Claim your purchase,web,02-Information-Architecture/role-flows/F.svg
+F Private web signup,3,WEB,WEB-04-001,web,04,Continue in browser,weblogin,02-Information-Architecture/role-flows/F.svg
+F Private web signup,4,WEB,WEB-04-002,weblogin,04,Create account,websignup,02-Information-Architecture/role-flows/F.svg
+F Private web signup,5,WEB,WEB-04-003,websignup,04,Continue,webphone,02-Information-Architecture/role-flows/F.svg
+F Private web signup,6,WEB,WEB-04-004,webphone,04,Send code,webcode,02-Information-Architecture/role-flows/F.svg
+F Private web signup,7,WEB,WEB-04-005,webcode,04,Verify,webresume,02-Information-Architecture/role-flows/F.svg
+F Private web signup,8,WEB,WEB-04-007,webresume,04,Review purchase,webclaim,02-Information-Architecture/role-flows/F.svg
+F Private web signup,9,WEB,WEB-04-008,webclaim,04,Claim purchase,webpending,02-Information-Architecture/role-flows/F.svg
+F Private web signup,10,WEB,WEB-04-009,webpending,04,Refresh status,webdone,02-Information-Architecture/role-flows/F.svg
+F Private web signup,11,WEB,WEB-04-010,webdone,04,View receipt,webreceipt,02-Information-Architecture/role-flows/F.svg
+F Private web signup,12,WEB,WEB-04-011,webreceipt,04,End,,02-Information-Architecture/role-flows/F.svg
+G Capped offer,1,CSH,CSH-04-014,offerinput,04,Issue offer QR,offerqr,02-Information-Architecture/role-flows/G.svg
+G Capped offer,2,CSH,CSH-04-029,offerqr,04,Check scan,waiting,02-Information-Architecture/role-flows/G.svg
+G Capped offer,3,CSH,CSH-04-030,waiting,04,Simulated event or role change to Sign in for this offer,identity,02-Information-Architecture/role-flows/G.svg
+G Capped offer,4,CUS,CUS-04-039,identity,04,Sign in,offerlogin,02-Information-Architecture/role-flows/G.svg
+G Capped offer,5,CUS,CUS-04-040,offerlogin,04,Verify,eligible,02-Information-Architecture/role-flows/G.svg
+G Capped offer,6,CUS,CUS-04-041,eligible,04,Check availability,held,02-Information-Architecture/role-flows/G.svg
+G Capped offer,7,CUS,CUS-04-042,held,04,Simulated event or role change to Offer approved,approved,02-Information-Architecture/role-flows/G.svg
+G Capped offer,8,CSH,CSH-04-031,approved,04,Check paid receipt,pay,02-Information-Architecture/role-flows/G.svg
+G Capped offer,9,CSH,CSH-04-039,pay,04,Confirm paid,paid,02-Information-Architecture/role-flows/G.svg
+G Capped offer,10,CSH,CSH-04-040,paid,04,Simulated event or role change to Waiting for the shop,paidcustomer,02-Information-Architecture/role-flows/G.svg
+G Capped offer,11,CUS,CUS-04-043,paidcustomer,04,Simulated event or role change to Sale settled,settled,02-Information-Architecture/role-flows/G.svg
+G Capped offer,12,CSH,CSH-04-041,settled,04,Simulated event or role change to Offer settled,promodone,02-Information-Architecture/role-flows/G.svg
+G Capped offer,13,CUS,CUS-04-044,promodone,04,End,,02-Information-Architecture/role-flows/G.svg
+H Park and resume,1,CSH,CSH-04-030,waiting,04,Park sale,park,02-Information-Architecture/role-flows/H.svg
+H Park and resume,2,CSH,CSH-04-035,park,04,POS suspended,parked,02-Information-Architecture/role-flows/H.svg
+H Park and resume,3,CSH,CSH-04-036,parked,04,Start another sale,tiles,02-Information-Architecture/role-flows/H.svg
+H Park and resume,4,CSH,CSH-04-007,tiles,04 + 05,Simulated event or role change to Coffee card,single,02-Information-Architecture/role-flows/H.svg
+H Park and resume,5,CSH,CSH-04-009,single,04,Review purchase,review,02-Information-Architecture/role-flows/H.svg
+H Park and resume,6,CSH,CSH-04-015,review,04,Simulated event or role change to Purchase QR,qr,02-Information-Architecture/role-flows/H.svg
+H Park and resume,7,CSH,CSH-04-020,qr,04,Check scan,registered,02-Information-Architecture/role-flows/H.svg
+H Park and resume,8,CSH,CSH-04-024,registered,04,Simulated event or role change to Parked sales,queue,02-Information-Architecture/role-flows/H.svg
+H Park and resume,9,CSH,CSH-04-037,queue,04,Resume CC-2091,resume,02-Information-Architecture/role-flows/H.svg
+H Park and resume,10,CSH,CSH-04-038,resume,04,Refresh approval,approved,02-Information-Architecture/role-flows/H.svg
+H Park and resume,11,CSH,CSH-04-031,approved,04,End,,02-Information-Architecture/role-flows/H.svg
+I Lost acknowledgement,1,CSH,CSH-04-031,approved,04,Check paid receipt,pay,02-Information-Architecture/role-flows/I.svg
+I Lost acknowledgement,2,CSH,CSH-04-039,pay,04,Simulated event or role change to Settlement pending,lost,02-Information-Architecture/role-flows/I.svg
+I Lost acknowledgement,3,CSH,CSH-04-042,lost,04,Recover status,recovered,02-Information-Architecture/role-flows/I.svg
+I Lost acknowledgement,4,CSH,CSH-04-043,recovered,04,Next purchase,tiles,02-Information-Architecture/role-flows/I.svg
+I Lost acknowledgement,5,CSH,CSH-04-007,tiles,04 + 05,End,,02-Information-Architecture/role-flows/I.svg
+J Void before settlement,1,CSH,CSH-04-031,approved,04,Payment failed,failed,02-Information-Architecture/role-flows/J.svg
+J Void before settlement,2,CSH,CSH-04-044,failed,04,Review void,void,02-Information-Architecture/role-flows/J.svg
+J Void before settlement,3,CSH,CSH-04-045,void,04,Void unpaid sale,voided,02-Information-Architecture/role-flows/J.svg
+J Void before settlement,4,CSH,CSH-04-046,voided,04,New purchase,tiles,02-Information-Architecture/role-flows/J.svg
+J Void before settlement,5,CSH,CSH-04-007,tiles,04 + 05,End,,02-Information-Architecture/role-flows/J.svg
+J2 Settlement wins,1,CSH,CSH-04-044,failed,04,Review void,void,02-Information-Architecture/role-flows/J2.svg
+J2 Settlement wins,2,CSH,CSH-04-045,void,04,Simulated event or role change to Already settled,void-race,02-Information-Architecture/role-flows/J2.svg
+J2 Settlement wins,3,CSH,CSH-04-045,void-race,04,Manager review,manager,02-Information-Architecture/role-flows/J2.svg
+J2 Settlement wins,4,CSH,CSH-04-047,manager,05,End,,02-Information-Architecture/role-flows/J2.svg
+K Outage recovery,1,CSH,CSH-04-049,outage,04,Receipt instructions,instructions,02-Information-Architecture/role-flows/K.svg
+K Outage recovery,2,CSH,CSH-04-050,instructions,04,Simulated event or role change to Claim a receipt,outclaim,02-Information-Architecture/role-flows/K.svg
+K Outage recovery,3,CUS,CUS-04-045,outclaim,04,Start claim,evidence,02-Information-Architecture/role-flows/K.svg
+K Outage recovery,4,CUS,CUS-04-046,evidence,04,Attach proof,proofreceipt,02-Information-Architecture/role-flows/K.svg
+K Outage recovery,5,CUS,CUS-04-047,proofreceipt,04,Submit receipt,underreview,02-Information-Architecture/role-flows/K.svg
+K Outage recovery,6,CUS,CUS-04-048,underreview,04,Simulated event or role change to Receipt matched,reviewhandoff,02-Information-Architecture/role-flows/K.svg
+K Outage recovery,7,CUS,CUS-04-092,reviewhandoff,04,Check posting,posted,02-Information-Architecture/role-flows/K.svg
+K Outage recovery,8,CUS,CUS-04-049,posted,04,View pickup deadline,special,02-Information-Architecture/role-flows/K.svg
+K Outage recovery,9,CUS,CUS-05-055,special,05,End,,02-Information-Architecture/role-flows/K.svg
+L Earn and collect,1,CUS,CUS-04-034,confirmed,04,View reward,earned,02-Information-Architecture/role-flows/L.svg
+L Earn and collect,2,CUS,CUS-05-050,earned,05,Show pickup code,short,02-Information-Architecture/role-flows/L.svg
+L Earn and collect,3,CUS,CUS-05-051,short,05,Simulated event or role change to Reward program,verifyprogram,02-Information-Architecture/role-flows/L.svg
+L Earn and collect,4,CSH,CSH-05-052,verifyprogram,05,Coffee card,verify,02-Information-Architecture/role-flows/L.svg
+L Earn and collect,5,CSH,CSH-05-053,verify,05,Verify code,verifying,02-Information-Architecture/role-flows/L.svg
+L Earn and collect,6,CSH,CSH-05-054,verifying,05,Check result,handover,02-Information-Architecture/role-flows/L.svg
+L Earn and collect,7,CSH,CSH-05-055,handover,05,Coffee handed over,collectqr,02-Information-Architecture/role-flows/L.svg
+L Earn and collect,8,CSH,CSH-05-056,collectqr,05,Simulated event or role change to Confirm receipt,collectscan,02-Information-Architecture/role-flows/L.svg
+L Earn and collect,9,CUS,CUS-05-052,collectscan,05,Code detected,collectpending,02-Information-Architecture/role-flows/L.svg
+L Earn and collect,10,CUS,CUS-05-053,collectpending,05,Simulated event or role change to Collection confirmed,done,02-Information-Architecture/role-flows/L.svg
+L Earn and collect,11,CSH,CSH-05-059,done,05,Simulated event or role change to Coffee collected,collected,02-Information-Architecture/role-flows/L.svg
+L Earn and collect,12,CUS,CUS-05-054,collected,05,View history,history,02-Information-Architecture/role-flows/L.svg
+L Earn and collect,13,CUS,CUS-05-057,history,05,End,,02-Information-Architecture/role-flows/L.svg
+M Expired pickup code,1,CSH,CSH-05-055,handover,05,Coffee handed over,collectqr,02-Information-Architecture/role-flows/M.svg
+M Expired pickup code,2,CSH,CSH-05-056,collectqr,05,Simulated event or role change to Code expired,collectexpired,02-Information-Architecture/role-flows/M.svg
+M Expired pickup code,3,CSH,CSH-05-057,collectexpired,05,Reissue QR,collectnew,02-Information-Architecture/role-flows/M.svg
+M Expired pickup code,4,CSH,CSH-05-058,collectnew,05,Simulated event or role change to Confirm receipt,collectscan,02-Information-Architecture/role-flows/M.svg
+M Expired pickup code,5,CUS,CUS-05-052,collectscan,05,Code detected,collectpending,02-Information-Architecture/role-flows/M.svg
+M Expired pickup code,6,CUS,CUS-05-053,collectpending,05,Simulated event or role change to Collection confirmed,done,02-Information-Architecture/role-flows/M.svg
+M Expired pickup code,7,CSH,CSH-05-059,done,05,End,,02-Information-Architecture/role-flows/M.svg
+N Partial return,1,CUS,CUS-05-058,receipt,05,View changes,partial,02-Information-Architecture/role-flows/N.svg
+N Partial return,2,CUS,CUS-05-059,partial,05,Review reward,paused,02-Information-Architecture/role-flows/N.svg
+N Partial return,3,CUS,CUS-05-060,paused,05,End,,02-Information-Architecture/role-flows/N.svg
+N2 Honor policy,1,CUS,CUS-05-058,receipt,05,View changes,partial,02-Information-Architecture/role-flows/N2.svg
+N2 Honor policy,2,CUS,CUS-05-059,partial,05,Simulated event or role change to Reward honored,honored,02-Information-Architecture/role-flows/N2.svg
+N2 Honor policy,3,CUS,CUS-05-061,honored,05,Show pickup code,short,02-Information-Architecture/role-flows/N2.svg
+N2 Honor policy,4,CUS,CUS-05-051,short,05,End,,02-Information-Architecture/role-flows/N2.svg
+O Refusal and transfer,1,CUS,CUS-05-050,earned,05,Report refusal,refuse,02-Information-Architecture/role-flows/O.svg
+O Refusal and transfer,2,CUS,CUS-05-063,refuse,05,Send report,case,02-Information-Architecture/role-flows/O.svg
+O Refusal and transfer,3,CUS,CUS-05-064,case,05,Simulated event or role change to Support took over,transfer,02-Information-Architecture/role-flows/O.svg
+O Refusal and transfer,4,CUS,CUS-05-067,transfer,05,View case,support,02-Information-Architecture/role-flows/O.svg
+O Refusal and transfer,5,CUS,CUS-05-066,support,05,Check decision,upheld,02-Information-Architecture/role-flows/O.svg
+O Refusal and transfer,6,CUS,CUS-05-068,upheld,05,View pickup notice,special,02-Information-Architecture/role-flows/O.svg
+O Refusal and transfer,7,CUS,CUS-05-055,special,05,Show pickup code,specialcode,02-Information-Architecture/role-flows/O.svg
+O Refusal and transfer,8,CUS,CUS-05-056,specialcode,05,End,,02-Information-Architecture/role-flows/O.svg
+P Revocation,1,CSH,CSH-03-004,shops,03,Start in Gemmayzeh,tiles,02-Information-Architecture/role-flows/P.svg
+P Revocation,2,CSH,CSH-04-007,tiles,04 + 05,Simulated event or role change to Coffee card,single,02-Information-Architecture/role-flows/P.svg
+P Revocation,3,CSH,CSH-04-009,single,04,Simulated event or role change to Shop access removed,revoked,02-Information-Architecture/role-flows/P.svg
+P Revocation,4,CSH,CSH-04-051,revoked,04,Open Hamra,hamra,02-Information-Architecture/role-flows/P.svg
+P Revocation,5,CSH,CSH-03-005,hamra,03,End,,02-Information-Architecture/role-flows/P.svg
+Q Marketing muted,1,CUS,CUS-01-069,profile,01 + 05 + 06,Simulated event or role change to Messages from shops,marketing,02-Information-Architecture/role-flows/Q.svg
+Q Marketing muted,2,CUS,CUS-06-080,marketing,06,Simulated event or role change to Brand offers enabled,brand-enabled,02-Information-Architecture/role-flows/Q.svg
+Q Marketing muted,3,CUS,CUS-06-081,brand-enabled,06,Mute marketing,muted,02-Information-Architecture/role-flows/Q.svg
+Q Marketing muted,4,CUS,CUS-06-082,muted,06,View wallet,wallet,02-Information-Architecture/role-flows/Q.svg
+Q Marketing muted,5,CUS,CUS-05-021,wallet,05,Simulated event or role change to Coffee card,coffee,02-Information-Architecture/role-flows/Q.svg
+Q Marketing muted,6,CUS,CUS-05-023,coffee,05,Scan purchase,camera,02-Information-Architecture/role-flows/Q.svg
+Q Marketing muted,7,CUS,CUS-04-026,camera,04,Simulated event or role change to Scan purchase,scan,02-Information-Architecture/role-flows/Q.svg
+Q Marketing muted,8,CUS,CUS-04-027,scan,04,Simulated event or role change to Review purchase,claim,02-Information-Architecture/role-flows/Q.svg
+Q Marketing muted,9,CUS,CUS-04-029,claim,04,Claim purchase,pending,02-Information-Architecture/role-flows/Q.svg
+Q Marketing muted,10,CUS,CUS-04-033,pending,04,Check status,confirmed,02-Information-Architecture/role-flows/Q.svg
+Q Marketing muted,11,CUS,CUS-04-034,confirmed,04,View reward,earned,02-Information-Architecture/role-flows/Q.svg
+Q Marketing muted,12,CUS,CUS-05-050,earned,05,Show pickup code,short,02-Information-Architecture/role-flows/Q.svg
+Q Marketing muted,13,CUS,CUS-05-051,short,05,End,,02-Information-Architecture/role-flows/Q.svg
+R Arabic checkout,1,CSH,CSH-04-007,tiles,04 + 05,Simulated event or role change to Purchase details,multi,02-Information-Architecture/role-flows/R.svg
+R Arabic checkout,2,CSH,CSH-04-010,multi,04,Review programs,preview,02-Information-Architecture/role-flows/R.svg
+R Arabic checkout,3,CSH,CSH-04-016,preview,04,Generate QR,multiqr,02-Information-Architecture/role-flows/R.svg
+R Arabic checkout,4,CSH,CSH-04-021,multiqr,04,Simulated event or role change to Choose your credit,choose,02-Information-Architecture/role-flows/R.svg
+R Arabic checkout,5,CUS,CUS-04-030,choose,04,Sharing group,shared,02-Information-Architecture/role-flows/R.svg
+R Arabic checkout,6,CUS,CUS-04-031,shared,04,Confirm group,multipending,02-Information-Architecture/role-flows/R.svg
+R Arabic checkout,7,CUS,CUS-04-035,multipending,04,Check status,multidone,02-Information-Architecture/role-flows/R.svg
+R Arabic checkout,8,CUS,CUS-04-036,multidone,04,End,,02-Information-Architecture/role-flows/R.svg
+S Authentication,1,CUS,CUS-01-001,launch,01,"Simulated event or role change to One wallet, many shops",welcome,02-Information-Architecture/role-flows/S.svg
+S Authentication,2,CUS,CUS-01-002,welcome,01,Simulated event or role change to Language,language,02-Information-Architecture/role-flows/S.svg
+S Authentication,3,CUS,CUS-01-003,language,01,Simulated event or role change to Sign in to Tornaki,login,02-Information-Architecture/role-flows/S.svg
+S Authentication,4,CUS,CUS-01-004,login,01,Mobile number,phone,02-Information-Architecture/role-flows/S.svg
+S Authentication,5,CUS,CUS-01-007,phone,01,Change country,country,02-Information-Architecture/role-flows/S.svg
+S Authentication,6,CUS,CUS-01-008,country,01,Use Lebanon (+961),phone,02-Information-Architecture/role-flows/S.svg
+S Authentication,7,CUS,CUS-01-007,phone,01,Send code on WhatsApp,otp,02-Information-Architecture/role-flows/S.svg
+S Authentication,8,CUS,CUS-01-009,otp,01,Verify and sign in,home,02-Information-Architecture/role-flows/S.svg
+S Authentication,9,CUS,CUS-05-013,home,05 + 06,End,,02-Information-Architecture/role-flows/S.svg
+T Staff invitation,1,CSH,CSH-02-001,invite,02,Scan invitation,inviteqr,02-Information-Architecture/role-flows/T.svg
+T Staff invitation,2,CSH,CSH-02-002,inviteqr,02,Check invitation,accept,02-Information-Architecture/role-flows/T.svg
+T Staff invitation,3,CSH,CSH-02-003,accept,02,Accept invitation,shops,02-Information-Architecture/role-flows/T.svg
+T Staff invitation,4,CSH,CSH-03-004,shops,03,Start in Gemmayzeh,tiles,02-Information-Architecture/role-flows/T.svg
+T Staff invitation,5,CSH,CSH-04-007,tiles,04 + 05,Simulated event or role change to Cashier account,staff,02-Information-Architecture/role-flows/T.svg
+T Staff invitation,6,CSH,CSH-03-006,staff,03,End,,02-Information-Architecture/role-flows/T.svg
+U Escalation,1,CUS,CUS-05-063,refuse,05,Send report,case,02-Information-Architecture/role-flows/U.svg
+U Escalation,2,CUS,CUS-05-064,case,05,View case,reply,02-Information-Architecture/role-flows/U.svg
+U Escalation,3,CUS,CUS-05-065,reply,05,Escalate to support,support,02-Information-Architecture/role-flows/U.svg
+U Escalation,4,CUS,CUS-05-066,support,05,Check decision,upheld,02-Information-Architecture/role-flows/U.svg
+U Escalation,5,CUS,CUS-05-068,upheld,05,View pickup notice,special,02-Information-Architecture/role-flows/U.svg
+U Escalation,6,CUS,CUS-05-055,special,05,End,,02-Information-Architecture/role-flows/U.svg
+V Discovery,1,CUS,CUS-05-013,home,05 + 06,Simulated event or role change to Shops near you,nearby,02-Information-Architecture/role-flows/V.svg
+V Discovery,2,CUS,CUS-06-015,nearby,06,Browse manually,area,02-Information-Architecture/role-flows/V.svg
+V Discovery,3,CUS,CUS-06-016,area,06,Show Gemmayzeh,discover,02-Information-Architecture/role-flows/V.svg
+V Discovery,4,CUS,CUS-06-014,discover,06,Simulated event or role change to Cedar Cup,shop,02-Information-Architecture/role-flows/V.svg
+V Discovery,5,CUS,CUS-06-017,shop,06,Simulated event or role change to Morning coffee,offer,02-Information-Architecture/role-flows/V.svg
+V Discovery,6,CUS,CUS-06-019,offer,06,Review eligibility,criteria,02-Information-Architecture/role-flows/V.svg
+V Discovery,7,CUS,CUS-06-020,criteria,06,Simulated event or role change to Cedar Cup messages,brand,02-Information-Architecture/role-flows/V.svg
+V Discovery,8,CUS,CUS-06-081,brand,06,Simulated event or role change to Messages from shops,marketing,02-Information-Architecture/role-flows/V.svg
+V Discovery,9,CUS,CUS-06-080,marketing,06,Save preferences,muted,02-Information-Architecture/role-flows/V.svg
+V Discovery,10,CUS,CUS-06-082,muted,06,End,,02-Information-Architecture/role-flows/V.svg
+W Account deletion,1,CUS,CUS-01-069,profile,01 + 05 + 06,Simulated event or role change to Privacy & permissions,privacy,02-Information-Architecture/role-flows/W.svg
+W Account deletion,2,CUS,CUS-01-071,privacy,01 + 05,Delete account,delete,02-Information-Architecture/role-flows/W.svg
+W Account deletion,3,CUS,CUS-05-076,delete,05,Verify identity,reauth,02-Information-Architecture/role-flows/W.svg
+W Account deletion,4,CUS,CUS-05-077,reauth,05,Verify and continue,deleteconfirm,02-Information-Architecture/role-flows/W.svg
+W Account deletion,5,CUS,CUS-05-078,deleteconfirm,05,Submit request,deletestatus,02-Information-Architecture/role-flows/W.svg
+W Account deletion,6,CUS,CUS-05-079,deletestatus,05,End,,02-Information-Architecture/role-flows/W.svg
+X No discount,1,CSH,CSH-04-030,waiting,04,Simulated event or role change to Cannot suspend bill,waiting-nopark,02-Information-Architecture/role-flows/X.svg
+X No discount,2,CSH,CSH-04-030,waiting-nopark,04,Complete without offer?,without,02-Information-Architecture/role-flows/X.svg
+X No discount,3,CSH,CSH-04-032,without,04,Close offer,fulldue,02-Information-Architecture/role-flows/X.svg
+X No discount,4,CSH,CSH-04-033,fulldue,04,Check payment,fullpaid,02-Information-Architecture/role-flows/X.svg
+X No discount,5,CSH,CSH-04-034,fullpaid,04,End,,02-Information-Architecture/role-flows/X.svg
+Y Ordinary failure,1,CSH,CSH-04-020,qr,04,Simulated event or role change to Scan window ended,expiredqr,02-Information-Architecture/role-flows/Y.svg
+Y Ordinary failure,2,CSH,CSH-04-028,expiredqr,04,Issue again,qr,02-Information-Architecture/role-flows/Y.svg
+Y Ordinary failure,3,CSH,CSH-04-020,qr,04,Simulated event or role change to Checking original issue,qr-interrupted,02-Information-Architecture/role-flows/Y.svg
+Y Ordinary failure,4,CSH,CSH-04-020,qr-interrupted,04,Recover original,qr,02-Information-Architecture/role-flows/Y.svg
+Y Ordinary failure,5,CSH,CSH-04-020,qr,04,Check scan,registered,02-Information-Architecture/role-flows/Y.svg
+Y Ordinary failure,6,CSH,CSH-04-024,registered,04,End,,02-Information-Architecture/role-flows/Y.svg
+Z Offer unavailable,1,CSH,CSH-04-029,offerqr,04,Simulated event or role change to Sign in for this offer,identity,02-Information-Architecture/role-flows/Z.svg
+Z Offer unavailable,2,CUS,CUS-04-039,identity,04,Sign in,offerlogin,02-Information-Architecture/role-flows/Z.svg
+Z Offer unavailable,3,CUS,CUS-04-040,offerlogin,04,Verify,eligible,02-Information-Architecture/role-flows/Z.svg
+Z Offer unavailable,4,CUS,CUS-04-041,eligible,04,Simulated event or role change to Offer fully claimed,eligible-soldout,02-Information-Architecture/role-flows/Z.svg
+Z Offer unavailable,5,CUS,CUS-04-041,eligible-soldout,04,Simulated event or role change to Complete without offer?,without,02-Information-Architecture/role-flows/Z.svg
+Z Offer unavailable,6,CSH,CSH-04-032,without,04,Close offer,fulldue,02-Information-Architecture/role-flows/Z.svg
+Z Offer unavailable,7,CSH,CSH-04-033,fulldue,04,Check payment,fullpaid,02-Information-Architecture/role-flows/Z.svg
+Z Offer unavailable,8,CSH,CSH-04-034,fullpaid,04,End,,02-Information-Architecture/role-flows/Z.svg
+AA Web deletion,1,WEB,WEB-05-012,webdelete,05,Verify identity,webdeleteconfirm,02-Information-Architecture/role-flows/AA.svg
+AA Web deletion,2,WEB,WEB-05-013,webdeleteconfirm,05,Submit request,webdeleted,02-Information-Architecture/role-flows/AA.svg
+AA Web deletion,3,WEB,WEB-05-014,webdeleted,05,End,,02-Information-Architecture/role-flows/AA.svg
+AB Existing account,1,WEB,WEB-04-001,web,04,Continue in browser,weblogin,02-Information-Architecture/role-flows/AB.svg
+AB Existing account,2,WEB,WEB-04-002,weblogin,04,Simulated event or role change to Resume purchase,webresume,02-Information-Architecture/role-flows/AB.svg
+AB Existing account,3,WEB,WEB-04-007,webresume,04,Review purchase,webclaim,02-Information-Architecture/role-flows/AB.svg
+AB Existing account,4,WEB,WEB-04-008,webclaim,04,Claim purchase,webpending,02-Information-Architecture/role-flows/AB.svg
+AB Existing account,5,WEB,WEB-04-009,webpending,04,Refresh status,webdone,02-Information-Architecture/role-flows/AB.svg
+AB Existing account,6,WEB,WEB-04-010,webdone,04,End,,02-Information-Architecture/role-flows/AB.svg
+AF Already paid,1,CSH,CSH-04-031,approved,04,Check paid receipt,pay,02-Information-Architecture/role-flows/AF.svg
+AF Already paid,2,CSH,CSH-04-039,pay,04,Simulated event or role change to Already confirmed,pay-duplicate,02-Information-Architecture/role-flows/AF.svg
+AF Already paid,3,CSH,CSH-04-039,pay-duplicate,04,Recover result,recovered,02-Information-Architecture/role-flows/AF.svg
+AF Already paid,4,CSH,CSH-04-043,recovered,04,End,,02-Information-Architecture/role-flows/AF.svg
+AG Collected reward return,1,CUS,CUS-05-058,receipt,05,View changes,partial,02-Information-Architecture/role-flows/AG.svg
+AG Collected reward return,2,CUS,CUS-05-059,partial,05,Simulated event or role change to Collected reward in review,partial-collected,02-Information-Architecture/role-flows/AG.svg
+AG Collected reward return,3,CUS,CUS-05-059,partial-collected,05,Simulated event or role change to Manager review closed,partial-resolved,02-Information-Architecture/role-flows/AG.svg
+AG Collected reward return,4,CUS,CUS-05-059,partial-resolved,05,Your history,history,02-Information-Architecture/role-flows/AG.svg
+AG Collected reward return,5,CUS,CUS-05-057,history,05,End,,02-Information-Architecture/role-flows/AG.svg
+AH Confirmation conflict,1,CSH,CSH-04-031,approved,04,Check paid receipt,pay,02-Information-Architecture/role-flows/AH.svg
+AH Confirmation conflict,2,CSH,CSH-04-039,pay,04,Simulated event or role change to Sale changed,pay-conflict,02-Information-Architecture/role-flows/AH.svg
+AH Confirmation conflict,3,CSH,CSH-04-039,pay-conflict,04,Settlement pending,lost,02-Information-Architecture/role-flows/AH.svg
+AH Confirmation conflict,4,CSH,CSH-04-042,lost,04,Recover status,recovered,02-Information-Architecture/role-flows/AH.svg
+AH Confirmation conflict,5,CSH,CSH-04-043,recovered,04,End,,02-Information-Architecture/role-flows/AH.svg
+AI Nonintegrated failure,1,CSH,CSH-04-031,approved,04,Payment failed,failed,02-Information-Architecture/role-flows/AI.svg
+AI Nonintegrated failure,2,CSH,CSH-04-044,failed,04,Review void,void,02-Information-Architecture/role-flows/AI.svg
+AI Nonintegrated failure,3,CSH,CSH-04-045,void,04,Void unpaid sale,voided,02-Information-Architecture/role-flows/AI.svg
+AI Nonintegrated failure,4,CSH,CSH-04-046,voided,04,Simulated event or role change to Purchase voided,held-voided,02-Information-Architecture/role-flows/AI.svg
+AI Nonintegrated failure,5,CUS,CUS-04-042,held-voided,04,End,,02-Information-Architecture/role-flows/AI.svg
+AC Web offer,1,WEB,WEB-04-022,webidentity,04,Sign in,webofferlogin,02-Information-Architecture/role-flows/AC.svg
+AC Web offer,2,WEB,WEB-04-023,webofferlogin,04,Verify,webeligible,02-Information-Architecture/role-flows/AC.svg
+AC Web offer,3,WEB,WEB-04-024,webeligible,04,Check availability,webheld,02-Information-Architecture/role-flows/AC.svg
+AC Web offer,4,WEB,WEB-04-025,webheld,04,Check payment,webpaidcustomer,02-Information-Architecture/role-flows/AC.svg
+AC Web offer,5,WEB,WEB-04-026,webpaidcustomer,04,Check status,webpromodone,02-Information-Architecture/role-flows/AC.svg
+AC Web offer,6,WEB,WEB-04-027,webpromodone,04,End,,02-Information-Architecture/role-flows/AC.svg
+AD Web exclusive choice,1,WEB,WEB-04-007,webresume,04,Simulated event or role change to Choose your credit,webchoose,02-Information-Architecture/role-flows/AD.svg
+AD Web exclusive choice,2,WEB,WEB-04-015,webchoose,04,Exclusive · Breakfast,webexclusive,02-Information-Architecture/role-flows/AD.svg
+AD Web exclusive choice,3,WEB,WEB-04-017,webexclusive,04,Confirm exclusive,webexpending,02-Information-Architecture/role-flows/AD.svg
+AD Web exclusive choice,4,WEB,WEB-04-020,webexpending,04,Check status,webexdone,02-Information-Architecture/role-flows/AD.svg
+AD Web exclusive choice,5,WEB,WEB-04-021,webexdone,04,End,,02-Information-Architecture/role-flows/AD.svg
+AE Sign in and resume,1,CUS,CUS-04-029,claim-signin,04,Sign in to Tornaki,login,02-Information-Architecture/role-flows/AE.svg
+AE Sign in and resume,2,CUS,CUS-01-004,login,01,Mobile number,phone,02-Information-Architecture/role-flows/AE.svg
+AE Sign in and resume,3,CUS,CUS-01-007,phone,01,Send code on WhatsApp,otp,02-Information-Architecture/role-flows/AE.svg
+AE Sign in and resume,4,CUS,CUS-01-009,otp,01,Simulated event or role change to Private claim restored,claim-restart,02-Information-Architecture/role-flows/AE.svg
+AE Sign in and resume,5,CUS,CUS-04-029,claim-restart,04,Try again,claim,02-Information-Architecture/role-flows/AE.svg
+AE Sign in and resume,6,CUS,CUS-04-029,claim,04,Claim purchase,pending,02-Information-Architecture/role-flows/AE.svg
+AE Sign in and resume,7,CUS,CUS-04-033,pending,04,Check status,confirmed,02-Information-Architecture/role-flows/AE.svg
+AE Sign in and resume,8,CUS,CUS-04-034,confirmed,04,End,,02-Information-Architecture/role-flows/AE.svg
+AJ All exclusive,1,CUS,CUS-04-030,choose-allexclusive,04,Lunch · 1 visit,choose-lunchreview,02-Information-Architecture/role-flows/AJ.svg
+AJ All exclusive,2,CUS,CUS-04-030,choose-lunchreview,04,Confirm lunch,choose-lunchpending,02-Information-Architecture/role-flows/AJ.svg
+AJ All exclusive,3,CUS,CUS-04-030,choose-lunchpending,04,Check status,choose-lunch,02-Information-Architecture/role-flows/AJ.svg
+AJ All exclusive,4,CUS,CUS-04-030,choose-lunch,04,End,,02-Information-Architecture/role-flows/AJ.svg
+AK Automatic sharing,1,CUS,CUS-04-030,choose-allsharing,04,Claim group,multipending,02-Information-Architecture/role-flows/AK.svg
+AK Automatic sharing,2,CUS,CUS-04-035,multipending,04,Check status,multidone,02-Information-Architecture/role-flows/AK.svg
+AK Automatic sharing,3,CUS,CUS-04-036,multidone,04,End,,02-Information-Architecture/role-flows/AK.svg
+AL LBP checkout,1,CSH,CSH-04-066,lbpinput,04,Simulated event or role change to Currency mismatch,lbpinput-wrongcurrency,02-Information-Architecture/role-flows/AL.svg
+AL LBP checkout,2,CSH,CSH-04-066,lbpinput-wrongcurrency,04,Simulated event or role change to Eligible programs,lbppreview,02-Information-Architecture/role-flows/AL.svg
+AL LBP checkout,3,CSH,CSH-04-067,lbppreview,04,Generate QR,lbpqr,02-Information-Architecture/role-flows/AL.svg
+AL LBP checkout,4,CSH,CSH-04-068,lbpqr,04,Check scan,lbpdone,02-Information-Architecture/role-flows/AL.svg
+AL LBP checkout,5,CUS,CUS-04-093,lbpdone,04,End,,02-Information-Architecture/role-flows/AL.svg
+AM Colleague resumes a parked sale,1,CSH,CSH-04-037,queue-colleague,04,Resume CC-2091,resume-colleague,02-Information-Architecture/role-flows/AM.svg
+AM Colleague resumes a parked sale,2,CSH,CSH-04-038,resume-colleague,04,Refresh approval,approved,02-Information-Architecture/role-flows/AM.svg
+AM Colleague resumes a parked sale,3,CSH,CSH-04-031,approved,04,Check paid receipt,pay,02-Information-Architecture/role-flows/AM.svg
+AM Colleague resumes a parked sale,4,CSH,CSH-04-039,pay,04,Confirm paid,paid,02-Information-Architecture/role-flows/AM.svg
+AM Colleague resumes a parked sale,5,CSH,CSH-04-040,paid,04,Check status,settled,02-Information-Architecture/role-flows/AM.svg
+AM Colleague resumes a parked sale,6,CSH,CSH-04-041,settled,04,End,,02-Information-Architecture/role-flows/AM.svg
+AN Resume refused or overtaken,1,CSH,CSH-04-037,queue-colleague,04,Simulated event or role change to Cannot resume here,resume-denied,02-Information-Architecture/role-flows/AN.svg
+AN Resume refused or overtaken,2,CSH,CSH-04-038,resume-denied,04,Simulated event or role change to Shop access removed,resume-revoked,02-Information-Architecture/role-flows/AN.svg
+AN Resume refused or overtaken,3,CSH,CSH-04-038,resume-revoked,04,Simulated event or role change to Sale from another shop,resume-othershop,02-Information-Architecture/role-flows/AN.svg
+AN Resume refused or overtaken,4,CSH,CSH-04-038,resume-othershop,04,Simulated event or role change to Sale already changed,resume-changed,02-Information-Architecture/role-flows/AN.svg
+AN Resume refused or overtaken,5,CSH,CSH-04-038,resume-changed,04,End,,02-Information-Architecture/role-flows/AN.svg

@@ -17,8 +17,9 @@ Where a design differs from these, the repository governs.
 | Item | Where | State |
 |---|---|---|
 | Owner decisions 17 to 20 | [Below](#approved-owner-decisions) | Approved and recorded |
-| Final design candidate (December 14, 2026) | [final-design/](final-design/) | **Received and archived. Design acceptance pending** owner and ChatGPT review |
-| Independent technical review of the final candidate | [final-review.md](final-review.md) | Done; conclusion "ready subject to limited corrections" |
+| **Corrected candidate: revision 01** (December 14, 2026) | [revisions/01/](revisions/01/README.md) | **Current review entry point.** Claude's technical correction of F-01 to F-11 and the parked-sale gap, as replacement and added files over the unchanged originals. **Awaiting** ChatGPT's independent review and the owner's acceptance |
+| Final design candidate, Astra's original (December 14, 2026) | [final-design/](final-design/) | Received and archived unchanged; corrected by revision 01 |
+| Independent technical review of the original candidate | [final-review.md](final-review.md) | Historical; its findings are resolved in the [revision 01 register](revisions/01/finding-resolution.md) |
 | Import manifest for the final candidate | [import-manifest.csv](import-manifest.csv) | One row per original file, with checksums |
 | Stage A and B exploration (December 12, 2026) | [stages-a-b/](stages-a-b/), [asset-manifest.csv](asset-manifest.csv), [review-notes.md](review-notes.md) | Historical; archived unchanged |
 
@@ -28,6 +29,8 @@ docs/ux/mobile/
 ├── final-review.md       independent technical review of the final candidate
 ├── import-manifest.csv   every final-design file: source, destination, size, SHA-256, category
 ├── final-design/         Astra's final package, unchanged (3,143 files)
+├── revisions/01/         revision 01: README, change manifest, finding register, validation report,
+│                         assemble.ps1 and files/ (only replaced and added files)
 ├── review-notes.md       Stage A and B against the repository (historical)
 ├── asset-manifest.csv    Stage A and B files (historical)
 └── stages-a-b/           Stage A and B package, unchanged (historical)
@@ -48,7 +51,7 @@ Recorded in [status](../../delivery/status.md#owner-decisions--december-14-2026)
 
 Astra delivered `Tornaki-Mobile-Design-Final.zip` (130,719,708 bytes) on December 14, 2026, prepared against `dbe60a358726b3eb964ae8eef9c8fb09e28ded3d`. It was archived unchanged in [final-design/](final-design/): 3,143 files, 155,909,973 bytes. The ZIP stays outside Git. Every file is in [import-manifest.csv](import-manifest.csv) and in Astra's own [Asset-Manifest.csv](final-design/Asset-Manifest.csv). Integrity and validation results are in the [review](final-review.md#validation-results).
 
-**Status: a candidate, not approved.** Every screen reads "Pending owner review". The [review](final-review.md#conclusion) recommends limited corrections from Astra before the affected frames guide phase 04.
+**Status: a candidate, not approved.** Every screen reads "Pending owner review". The corrections the [review](final-review.md#conclusion) recommended were made in [revision 01](revisions/01/README.md) instead of by Astra; review the corrected, assembled package rather than these originals.
 
 | Folder | Contents |
 |---|---|
@@ -85,7 +88,19 @@ Everything in `final-design/` is a design reference:
 - Runtime brand files stay in `apps/mobile/assets/brand/`; canonical artwork in [docs/brand/masters/](../../brand/masters/); the web fonts in `apps/web/public/fonts/`.
 - The six brand SVGs in `01-Design-System/brand/` are byte-identical to the masters, and the splash inset is a proposal. Neither is a runtime asset.
 
-## Viewing the final package on Windows
+## Viewing the corrected package (revision 01)
+
+The revision holds only changed and added files. Assemble the complete corrected package outside the repository, then open it:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File "E:\Tornaki\docs\ux\mobile\revisions\01\assemble.ps1" -Force
+Start-Process "E:\Tornaki-Design\Revisions\01\07-Prototypes\Open.html"
+Start-Process "E:\Tornaki-Design\Revisions\01\01-Design-System\components\Index.html"
+```
+
+The script verifies every original and revision file by SHA-256 before writing, and checks the result; see the [revision README](revisions/01/README.md).
+
+## Viewing Astra's original package on Windows
 
 No Docker, Expo, backend or network is needed. Everything opens from the local files in a current desktop browser with JavaScript enabled.
 
@@ -116,7 +131,8 @@ Use your own clone path if it differs. If scripts are blocked, use [Journey-map.
 
 | Item | State |
 |---|---|
-| Final design acceptance | **Pending** the owner, after ChatGPT's independent review. Recommended Astra corrections: [review conclusion](final-review.md#conclusion) |
+| Final design acceptance | **Pending** the owner, after ChatGPT's independent review of [revision 01](revisions/01/README.md) |
+| Arabic numeral display convention; reminder consent policy; `.gitattributes` exception | Pending owner decisions ([revision 01](revisions/01/README.md#pending-owner-decisions)) |
 | Astra's open decisions (deletion wording, identity providers by market, POS parking and settlement capability, replay retention, exceptional pickup cutoff, wordmark licence and trademark, photography rights, device classes and native appearance, proximity pilot markets) | Open; classified in the [review](final-review.md#outstanding-decisions). Not decided here. |
 | Proposed mobile measurements (`proposed.json`), typography sizes | Engineering review; `packages/tokens` unchanged |
 | Mobile fonts (decision 20) | Approved direction; native TTF or OTF files, licensing, checksums and device rendering are future tasks ([0012, section 4](../../decisions/0012-web-typography-and-spacing-tokens.md)) |

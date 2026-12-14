@@ -1,0 +1,155 @@
+# Revision 01 · finding resolution register
+
+The [original review](../../final-review.md) stays as the historical record. This register records how each of its findings, plus the parked-sale handoff gap, was resolved in revision 01. Paths are package paths: the files are in [files/](files/), and every one is listed with checksums in [change-manifest.csv](change-manifest.csv). Evidence is summarised here and detailed in [validation-report.md](validation-report.md).
+
+Status values: **Resolved** means the visual correction and the behavioural check are both complete. **Resolved, provisional** means resolved, but the convention it uses still needs an owner decision. **Pending** means not resolved.
+
+## Summary
+
+| ID | Finding | Status | Owner approval needed |
+|---|---|---|---|
+| F-01 | Ordinary purchase shown with a separate settlement wait | Resolved | No |
+| F-02 | Paid-but-unsettled state after Confirm paid | Resolved | No |
+| F-03 | Reflow studies drop critical content | Resolved | No |
+| F-04 | Mixed numeral systems in Arabic | Resolved, provisional | Yes: numeral display convention |
+| F-05 | Merchant name transliterated | Resolved | No (a retailer-published localized name would be a separate field) |
+| F-06 | Scan phase stated inconsistently | Resolved | No |
+| F-07 | Exclusive programs missing from tiles | Resolved | No |
+| F-08 | Prototype dead end and sticky reading mode | Resolved | No |
+| F-09 | Generic component specifications | Resolved | Proposed measurements stay proposals until approved |
+| F-10 | Reference SVGs without viewBox | Resolved | No |
+| F-11 | No LBP example | Resolved | No |
+| Gap | Same-shop parked-sale resumption not drawn | Resolved | No |
+
+## F-01 · Ordinary purchase settlement
+
+- **Original finding.** Ordinary claims showed "Claim recorded · Waiting for settlement" and a "Check status" step before the purchase settled. Cashier copy said "Settlement is separate".
+- **Root cause.** The ordinary path reused the promotional settlement vocabulary. In the contract ([data and API: checkout transactions](../../../../architecture/data-api.md#checkout-transactions)), an authenticated ordinary claim commits the purchase, claim, enrollment, progress and ledger entries in one transaction, with no settlement actor.
+- **Correction.** The sequence is now: scan registered (cashier released), then sign-in if needed (private claim held until the earlier of 24 hours or program end), then **Confirming claim** (one request in flight), then the confirmed result. An interrupted request recovers status by the original transaction (`claim-interrupted` → "Check status"). Changes:
+  - Titles: "Claim recorded" became "Confirming claim", "Group pending" became "Confirming group", and so on.
+  - Bodies: "Recording the purchase and its stamps together", with no usable credit before confirmation.
+  - Cashier copy: "Credit is added when they claim".
+  - Saved claims on Home now read "Finish claim CC-1042" and open the restored private claim.
+  - The history row became "Purchase settled", pointing to the confirmed result. History no longer lists an in-flight claim as a purchase.
+- **Affected paths.** `CUS-04-033 pending`, `CUS-04-035 multipending`, `CUS-04-037 expending`, `CUS-04-030 choose-lunchpending`, `CUS-04-029 claim-interrupted`, `CUS-05-013 home-saved`, `CUS-05-057 history` (each iOS and Android, English and Arabic); `WEB-04-008`, `WEB-04-009`, `WEB-04-018`, `WEB-04-020`, `WEB-04-015 webchoose-lunchpending` (web, English and Arabic); `CSH-04-024`, `CSH-04-062`, `CSH-04-063`. Data: `Screen-content.json`, `Screen-Specifications.json`, `Screen-State-Matrix.csv`, `Screen-Inventory.csv`, `Reusable-State-Rules.csv`, `English-Arabic.csv`, `Rendered-copy.json`, `Critical-actions.csv` (Finish signup row), `Recovery.md`, `Product-Compliance.md` (row A), role-flow diagrams for affected journeys, `Open.html`.
+- **Evidence.** Before/after renders for all 50 frames show visible changes confined to the edited copy. In the browser, journey A reads Review purchase > Confirming claim > Purchase settled. Journeys A, B, C, D, F, AD, AJ and AK were walked with Next and Back in two platform and language combinations without error.
+- **Remaining limitations.** None for the design. The pending-claim chip "Pending confirmation" on the review screen is unchanged (the claim has not been sent yet).
+
+## F-02 · Promotional sale settlement
+
+- **Original finding.** After a successful Confirm paid, `CSH-04-040` showed "Payment confirmed · Waiting for the final settlement record" with a "Check settlement" step. Customer and web frames showed "Settlement is still pending".
+- **Root cause.** A transient client moment was drawn as a resting server state. The contract settles in the Confirm paid transaction; "Settlement pending" exists only after a lost acknowledgement.
+- **Correction.**
+  - `CSH-04-040 paid` is repurposed (identifier kept) as **Confirming payment**: "One request records payment and settlement together. Keep the receipt. Do not charge again." It leads to the settled sale.
+  - `CSH-04-039 pay-integrated` now says the verified POS event settled the sale once, and goes straight to the settled sale.
+  - `CUS-04-043 paidcustomer` and `WEB-04-026 webpaidcustomer` are repurposed (identifiers kept) as **Waiting for the shop**: the offer is still approved and awaiting the shop's payment confirmation; do not pay again. This is a re-read of the approved state, not a new server state.
+  - `CSH-04-042 lost` (Settlement pending) is unchanged, as is its recovery by the original reference. Identity verification, eligibility, slot hold, provisional credit, version checks, idempotency, void restrictions and duplicate protection are untouched.
+- **Affected paths.** The four frames above (each platform and language), `Critical-actions.csv` (Confirm paid row), `Recovery.md`, `Product-Compliance.md` (row G), the data files listed under F-01, and journeys G and AC.
+- **Evidence.** Journey G reads Confirm POS payment > Confirming payment > Waiting for the shop > Sale settled > Offer settled. The integrated-POS hotspot leads to the settled sale (hotspot click test).
+- **Remaining limitations.** The `paid` and `paidcustomer` keys keep their original names for traceability; their meaning is documented here and in the specifications.
+
+## F-03 · Accessibility reflow studies
+
+- **Original finding.** In all 24 `choose` studies, the options were reduced to "3 + 1 + 4" and "1". The 24 `multiqr` studies omitted the program inputs.
+- **Root cause.** The studies were simplified compositions rather than reflowed screens.
+- **Correction.** All 48 studies were regenerated in the original visual language: same logo, QR artwork, colours, card and button geometry, and text-scale rules measured from Astra's studies (English line height 1.44, Arabic 1.75).
+  - **Choice studies** show the purchase reference and total, the sharing group with "3 coffee stamps / 1 bakery visit / 4 café points" and the zero-sandwich note, and the Breakfast and Lunch exclusive options with "Replaces all shared credit". The choice is made on the option rows, and the studies end with the instruction to tap an option.
+  - **Multi-QR studies** show the reference, the transaction total and currency, each program's input (including 0 sandwiches and US$4.50 eligible), the visit qualification, the countdown, the QR with its quiet zone, and both actions.
+  - Text never shrinks; frames grow vertically.
+- **Affected paths.** `06-System-States/accessibility/CUS-04-030-choose-{en,ar}-{320,390,460,768}-{100,150,200}` and `CSH-04-021-multiqr-…` (48 SVG and 48 PNG).
+- **Evidence.** All 48 were rendered and inspected, including every 320-wide 200% case in both languages. No clipping, no truncated or shrunk text, and every unit is present.
+- **Remaining limitations.** Static design studies; native Dynamic Type and Android font scaling are untested.
+
+## F-04 · Arabic numerals
+
+- **Original finding.** Arabic frames mixed Arabic-Indic digits in prose with Latin digits in fields.
+- **Root cause.** No numeral rule tied to the implemented formatter.
+- **Correction.** Every displayed number in Arabic uses Latin digits with the implemented `ar-LB-u-nu-latn` separators:
+  - amounts as `formatSpend` prints them: `9 US$`, `4,50 US$`, `450.000 ل.ل.`;
+  - dates `14 كانون الأول 2026`, times `10:20`, counts and countdowns in Latin digits;
+  - codes, phone numbers and references were already Latin.
+  
+  Bidirectional isolation is preserved. Converting Arabic-Indic digits (bidi class AN) to Latin digits (EN) would otherwise reorder runs such as `G-043 · 9 US$ · 3`, so every Latin run inside Arabic text (amount, reference, merchant name) is wrapped in U+2066 … U+2069, as `packages/i18n` `isolateLtr` does. Arabic-Indic input remains accepted (prototype exercise and `parseSpend`). Input fields keep their machine-entry values. The rule is recorded in `Patterns.md`.
+- **Affected paths.** 287 Arabic frames, 12 Arabic store proofs (re-rendered because they embed corrected screens), 9 component specimens, the Arabic strings of every catalog and specification, and `Patterns.md`.
+- **Evidence.** Rendered Arabic frames were inspected: amounts and references read in the correct order. The first pass showed "$US 9" and a scrambled reference run, and that is what led to the isolation rule. No paragraph needed more lines after conversion. The cashier header widens by 11 px within its 358 px bar.
+- **Remaining limitations.** **Provisional pending the owner's numeral decision.** Two implementation risks are recorded for phase 04 and are not changed here, because runtime code is out of scope:
+  - `parseSpend` strips "," as grouping, so an Arabic user typing the displayed decimal comma (`4,50`) would enter 450.
+  - The Arabic formatter groups LBP with "." (`450.000`), which `parseSpend` rejects for LBP.
+
+## F-05 · Merchant naming
+
+- **Original finding.** Arabic frames transliterated "Cedar Cup" as "سيدر كب"; Arabic studies used a translated descriptor.
+- **Correction.** The published name "Cedar Cup" is used everywhere, isolated in Arabic text. The studies use the published long name "Cedar Cup Coffee and Artisan Bakery". Brand artwork is never mirrored.
+- **Affected paths.** 299 Arabic frames, the 24 Arabic multi-input and lost-acknowledgement studies (shop line only; the content below moves up or down accordingly), the regenerated studies, catalogs and specifications.
+- **Evidence.** No "سيدر كب" remains in the assembled package (search in validation report).
+- **Remaining limitations.** A retailer-published localized name would need its own data field; none exists today.
+
+## F-06 · Scan phase mapping
+
+- **Correction.** `Structure.md`: phase 04 scans from the quick-entry screen `CUS-04-088` (a primary button, no shell); phase 05 adds the customer shell with the separate Scan action (C02) above the bar. `Component-use.csv` (C02) says the same. The phase lists, roadmap and feature availability are unchanged.
+- **Evidence.** Text review against decision 19 and the phase mapping.
+
+## F-07 · Program candidate consistency
+
+- **Root cause.** The sample data never placed the Breakfast and Lunch programs at the shop; Lunch would also have qualified for purchase D.
+- **Correction.** Scenario model:
+  - Breakfast card and Lunch card are exclusive Visit cards at Cedar Cup · Gemmayzeh, each with an inclusive US$4 minimum.
+  - Purchase D (US$9.00) qualifies for the sharing group, Breakfast and Lunch, so the customer and web choice screens show three option rows and the cashier preview lists both exclusive cards.
+  - Purchase AJ (US$4.50, nothing else qualifying, below the Bakery visits US$5 minimum) offers only the two exclusive cards, as before.
+  - The cashier tiles (`CSH-04-007 tiles`, `CSH-04-064 checkout`) gain the two tiles, marked "Exclusive", and the scroll frames grow by 262.
+  - On the customer choice screens the two shortcut buttons were removed: "Use exclusive card" became ambiguous with two exclusive cards. The option rows are the controls, and a line explains that nothing is credited before confirmation.
+- **Affected paths.** `CUS-04-030 choose`, `WEB-04-015 webchoose`, `CSH-04-016 preview`, `CSH-04-007 tiles`, `CSH-04-064 checkout` (all variants), plus catalogs and specifications. The phase 03 read-only `tiles-baseline` is unchanged; it shows an earlier time.
+- **Evidence.** Rendered and inspected. In the browser, the Lunch row opens the lunch review.
+
+## F-08 · Prototype navigation
+
+- **Correction.**
+  - The Lunch result opens history (native, "View history"; its sibling Breakfast result does the same) or the web receipt (web, "View receipt"), instead of sign-in.
+  - Scenario R still switches to Arabic at 150%, but moving to another scenario restores the previous language and text scale, unless you changed them yourself while in R.
+  - Mobile-web Arabic back hotspots are named "رجوع".
+- **Evidence.** Real clicks in Chromium (validation report).
+
+## F-09 · Component specifications
+
+- **Correction.** All 74 components in `Library.json`, `Components.csv` and the component viewer now have their own specification fields:
+  - purpose, anatomy, layout and measurements, interaction area;
+  - sizing, large text and overflow;
+  - shape and token roles, typography;
+  - variants, states (interaction and server-driven);
+  - accessibility, focus, keyboard;
+  - RTL and bidirectional content, platform differences;
+  - phase availability, usage and authorization restrictions, and representative screens.
+
+  Every measurement is tagged: approved token [T], measured from the frames [D], proposed in `proposed.json` [P], or engineering decision pending [E]. The phase 04 components (tiles, steppers, total, eligible-spend and receipt fields, option rows, scanner, QR and countdown, reference cards, active and parked sale cards, banners, pending and recovery panels, permission and outage states) are specified from measured geometry. The specification also notes where the frames and `typography.json` disagree, and the Android pill button radius. Specimens that no frame uses are labelled "Specimen only". `packages/tokens` is unchanged.
+- **Evidence.** The viewer loads all 74 specimens and 370 references in Chromium.
+- **Remaining limitations.** [P] and [E] items are proposals and open engineering decisions, not approved tokens.
+
+## F-10 · SVG scalability
+
+- **Correction.** A `viewBox="0 0 W H"` taken from the existing width and height was added to the 74 component specimens and 39 role-flow diagrams. Diagrams regenerated for changed journeys carry it too.
+- **Evidence.** All parse, and geometry is untouched (only the root element changed).
+
+## F-11 · Lebanese pound checkout
+
+- **Correction.** A new scenario at Harbor Pages · Gemmayzeh, using the implemented currency rules (LBP has 0 minor digits) and formatter (`LBP 450,000`; Arabic `450.000 ل.ل.`):
+  - `CSH-04-066 lbpinput`: transaction total LBP 450,000, 2 notebooks, 0 bookmarks, Book points marked "USD program · Not for LBP sales", and "One reader visit qualifies · Minimum LBP 450,000 · Inclusive";
+  - `lbpinput-wrongcurrency`: recovery for a USD program, with no conversion;
+  - `CSH-04-067 lbppreview`: "Exact LBP 450,000 minimum met";
+  - `CSH-04-068 lbpqr`: summary with every input;
+  - `CUS-04-093 lbpdone`: the confirmed receipt.
+
+  All in iOS and Android, English and Arabic, added to the inventory, matrix, specifications, catalogs, phase mapping (04) and a new journey **AL**.
+- **Remaining limitations.** Synthetic programs (Notebook stamps, Bookmark card, Reader visits) exist only for this example.
+
+## Handoff gap · parked-sale resumption by a colleague
+
+- **Correction.** No new role, permission, endpoint or rule. "With permission at the same shop" is read as an active cashier or manager assignment at that shop. States:
+  - `CSH-04-037 queue-colleague`: the shop's parked sales from any cashier, with who parked each;
+  - `CSH-04-038 resume-colleague`: resume by reference, with the approval check before any discount;
+  - `resume-denied`: no active assignment there;
+  - `resume-revoked`: the assignment ended while the queue was open;
+  - `resume-othershop`: a sale from another shop;
+  - `resume-changed`: already settled; nothing to resume.
+
+  Parking stays conditional on POS capability. New journeys: **AM** (colleague resumes and settles) and **AN** (refused or overtaken). `Critical-actions.csv` (Park or resume) gains the assignment and shop conditions.
+- **Evidence.** Rendered, inspected and walked in the browser.

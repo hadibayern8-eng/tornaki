@@ -1,6 +1,6 @@
 # Delivery status
 
-Last updated: December 14, 2026 (owner decisions 18 to 20 recorded; Astra's final mobile design package archived and technically reviewed; design acceptance pending). Earlier the same day: Astra's Stage A and B mobile design references archived. Earlier: December 13, 2026 (Phase 03 closed by the owner; Logo A brand assets imported, owner decision 17). Product baseline: [business flow, revision (4)](../product/business-flow.md).
+Last updated: December 14, 2026 (mobile design revision 01: technical corrections of the final design candidate, awaiting independent review). Earlier the same day: owner decisions 18 to 20 recorded; Astra's final mobile design package archived and technically reviewed. Earlier the same day: Astra's Stage A and B mobile design references archived. Earlier: December 13, 2026 (Phase 03 closed by the owner; Logo A brand assets imported, owner decision 17). Product baseline: [business flow, revision (4)](../product/business-flow.md).
 
 This file tracks three things separately:
 
@@ -579,6 +579,25 @@ A separate design-reference and technical-review assignment, not a roadmap phase
 | Unchanged | Confirmed by `git diff` | Application source, `apps/mobile/app.json`, `apps/mobile/assets`, web fonts, brand assets, `packages/tokens`, `packages/i18n`, migrations, billing, authentication, CI configuration, and the Stage A and B originals and manifest |
 | Design acceptance | **Pending** | Owner decision after ChatGPT's independent review. Astra's open decisions stay open ([review](../ux/mobile/final-review.md#outstanding-decisions)). |
 | CI | Runs on the pushed commit | No code or test changed. The result is reported with the assignment, not claimed here. |
+
+## Mobile design revision 01 · December 14, 2026
+
+A design-correction assignment, not a roadmap phase and **not a design acceptance**. Starting commit: `d803ef9`. On the owner's instruction, Claude corrected the final design candidate instead of returning it to Astra. The corrections are in [docs/ux/mobile/revisions/01/](../ux/mobile/revisions/01/README.md) as replacement and added files; Astra's originals are unchanged. Phase 03 stays closed and phase 04 stays not started and on hold.
+
+| Item | State | Evidence |
+|---|---|---|
+| Findings F-01 to F-11 and the parked-sale gap | Resolved; F-04 provisional | [Finding register](../ux/mobile/revisions/01/finding-resolution.md) |
+| Revision contents | 1,236 package entries (1,145 replacements, 91 additions) | [change-manifest.csv](../ux/mobile/revisions/01/change-manifest.csv) |
+| New design and state records | 11 (LBP checkout 5, parked-sale resumption 6); 3 new journeys (AL, AM, AN) | 375 records, 1,402 views, 42 journeys |
+| Original package | Unchanged; all 3,143 files verified by SHA-256 on every assembly | `assemble.ps1` |
+| Assembly | Verified locally | 3,233 files match the combined manifest; 417 references resolve; tampered file and in-repository destination refused |
+| Visual regression | Verified locally (Chromium 159, the frames' OFL fonts) | 555 changed or new frames rendered and compared before and after; every change visible and localized; 48 reflow studies inspected |
+| Browser prototype | Verified locally (static simulation only) | 1,402 views rendered; 3,474 hotspots clicked; 42 journeys walked twice without error; targeted fixes confirmed by real clicks; local `file:` requests only |
+| Native devices, accessibility technology, device fonts | **Not verified** | Pending until observed |
+| Repository size | Measured | 1,241 files, 61.9 MB working tree, about 46.5 MB packed |
+| Unchanged | Confirmed by `git diff` | Application source, shared packages, brand assets, fonts, `.gitattributes`, CI, Stage A and B, original package, original review and import manifest |
+| Pending owner decisions | Open | Design acceptance; Arabic numeral convention; reminder consent policy; `.gitattributes` exception; the existing outstanding register ([revision README](../ux/mobile/revisions/01/README.md#pending-owner-decisions)) |
+| CI | Runs on the pushed commit | Reported with the assignment, not claimed here |
 
 ## External qualification
 
