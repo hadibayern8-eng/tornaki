@@ -87,6 +87,13 @@ One-time setup:
 6. Install Maestro from `https://github.com/mobile-dev-inc/maestro/releases/download/cli-2.13.0/maestro.zip`. Its SHA-256 is `ccc536679ed35e3a84b7e9e5c364f2371204c291fb331fec8c00e3e496dda5ff`. Put its `bin` folder on PATH.
 7. Optionally opt out of telemetry with `MAESTRO_CLI_NO_ANALYTICS=true`.
 
+Metro loads `@tornaki/i18n`, `@tornaki/tokens` and `@tornaki/domain` from their built `dist/` folders. After a fresh checkout, or after changing those packages, build them first:
+
+- **bash:** `pnpm --filter "@tornaki/mobile^..." run build`
+- **Windows PowerShell:** run `pnpm build`. The `cmd` shim behind `pnpm` and `corepack` swallows the `^`, so the filter would also run the app's own export.
+
+Without the build, Expo Go shows "Unable to resolve module @tornaki/i18n".
+
 Each session:
 
 ```sh
@@ -105,7 +112,7 @@ Reload: open the Expo Go developer menu (Ctrl+M, or `adb shell input keyevent 82
 
 The workflow `.github/workflows/ios-simulator.yml` ("iOS simulator smoke") runs only when dispatched. Steps:
 
-1. Boot the pinned simulator.
+1. Build the app's workspace packages, then boot the pinned simulator.
 2. Download Expo Go 58.0.9 and check its SHA-256.
 3. Install Maestro 2.13.0 and check its SHA-256.
 4. Start Metro on loopback.
@@ -136,6 +143,7 @@ gh run download <run-id> -n ios-simulator-smoke -D .local/ios-simulator-smoke
 |---|---|
 | `device offline` or `Device server died` in Maestro while `adb shell` works (seen after the host slept) | Restart the emulator with a **cold boot** (`emulator -avd Tornaki_Pixel_7 -no-snapshot-load`). A quick boot restores the same state. |
 | The home screen covers Expo Go right after a restart | The flow starts with `launchApp: stopApp: true`, which waits for Expo Go before `openLink`. A bare `stopApp` immediately followed by `openLink` raced the force-stop transition. |
+| Expo Go shows "Metro has encountered an error … `@tornaki/i18n` … could not be resolved" | The workspace packages are not built (`dist/` is gitignored). Build them, as above. This was seen on the first iOS workflow run, which then gained a build step. |
 | Expo Go shows "Failed to download remote update" | Metro is not reachable. Check `http://127.0.0.1:8081/status`, and on Android re-run `adb reverse tcp:8081 tcp:8081` (lost when adb restarts). |
 | "We cannot reach Tornaki" in the app | The API is not running or `EXPO_PUBLIC_API_BASE_URL` is wrong. Use `10.0.2.2` on the Android emulator and `127.0.0.1` on the iOS Simulator. The smoke flow does not need the API. |
 

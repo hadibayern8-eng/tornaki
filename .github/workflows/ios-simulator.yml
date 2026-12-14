@@ -43,6 +43,9 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # Metro resolves the workspace packages through their built dist/ entry points.
+      - name: Build the mobile app's workspace packages
+        run: pnpm --filter "@tornaki/mobile^..." run build
 
       - name: Select Xcode and record the toolchain
         run: |
