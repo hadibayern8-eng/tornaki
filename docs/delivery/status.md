@@ -1,6 +1,6 @@
 # Delivery status
 
-Last updated: December 14, 2026 (mobile design revision 01: technical corrections of the final design candidate, awaiting independent review). Earlier the same day: owner decisions 18 to 20 recorded; Astra's final mobile design package archived and technically reviewed. Earlier the same day: Astra's Stage A and B mobile design references archived. Earlier: December 13, 2026 (Phase 03 closed by the owner; Logo A brand assets imported, owner decision 17). Product baseline: [business flow, revision (4)](../product/business-flow.md).
+Last updated: December 14, 2026 (mobile design revision 01 closure and owner decisions 21 to 23; design acceptance pending). Earlier the same day: mobile design revision 01. Earlier the same day: owner decisions 18 to 20 recorded; Astra's final mobile design package archived and technically reviewed. Earlier the same day: Astra's Stage A and B mobile design references archived. Earlier: December 13, 2026 (Phase 03 closed by the owner; Logo A brand assets imported, owner decision 17). Product baseline: [business flow, revision (4)](../product/business-flow.md).
 
 This file tracks three things separately:
 
@@ -114,13 +114,16 @@ All four were approved in full and are closed.
 
 ## Owner decisions · December 14, 2026
 
-Approved by the project owner through ChatGPT after Astra's Stage A and B review. They approve directions for the mobile design. They do not approve every screen, component measurement, legal statement or implementation detail of Astra's final package, which stays under independent review ([final mobile design package](#final-mobile-design-package--december-14-2026)).
+Decisions 18 to 20 were approved by the project owner through ChatGPT after Astra's Stage A and B review; they approve directions for the mobile design. Decisions 21 to 23 were approved the same day after ChatGPT's review of mobile design revision 01. They do not approve every screen, component measurement, legal statement or implementation detail of Astra's final package, which stays under independent review ([final mobile design package](#final-mobile-design-package--december-14-2026)).
 
 | Decision | Approved | Recorded in | Implemented |
 |---|---|---|---|
 | 18. Hybrid creative direction: **A · Retail Editorial** is the dominant customer-facing experience; **B · Native Premium** covers the cashier, scanner, forms, transaction states and operational controls; **C · Tactile Loyalty** covers earned rewards, completion badges and selected reward treatments. Approximate creative emphasis 70% A, 20% B, 10% C; the percentages express visual direction, not mandatory engineering or screen allocations. | Yes | [Mobile README](../ux/mobile/README.md#approved-owner-decisions) | Design only; no app change |
 | 19. Customer navigation: the eventual persistent destinations are **Home, Discover, Wallet and Profile**. **Scan is a separate action.** Cashiers have their own role-specific workspace. Later-phase destinations become available only when the corresponding features are implemented and authorized. | Yes | [Mobile README](../ux/mobile/README.md#approved-owner-decisions) | Not implemented; no navigation library added |
 | 20. Mobile typography: **Libre Baskerville Bold** for selected English editorial headings; **Noto Naskh Arabic Bold** for selected Arabic editorial headings; native system typography for functional text; platform monospace where appropriate for codes and receipt references. Applies to mobile design and future mobile implementation; dashboard, console and public website typography unchanged. | Yes | [0012, section 4](../decisions/0012-web-typography-and-spacing-tokens.md) (amended) | **Not implemented.** No font downloaded, installed or bundled; the app still uses system fonts. Native TTF or OTF provenance, licences, checksums and device rendering are future tasks. |
+| 21. Original asset preservation: keep both scoped `.gitattributes` exceptions, `docs/brand/Asset-index.csv -text` and `docs/ux/mobile/final-design/**/*.csv -text`, whose sole purpose is to keep imported CSV assets byte for byte. The repository-wide line-ending policy is unchanged; no broader exception and no renormalization; newly authored revision files use repository-standard line endings. | Yes | `.gitattributes` (unchanged); [brand README](../brand/README.md); [mobile README](../ux/mobile/README.md) | Already in place; no change needed |
+| 22. Numeral convention: Western digits 0-9 for every displayed number in English and Arabic (amounts, quantities and progress, totals, eligible spend, dates and times, countdowns, verification codes, phone numbers, receipt references, transaction identifiers). Arabic-Indic digits accepted as input and normalized before exact validation and minor-unit conversion; meaningful leading zeros kept; bidirectional isolation; locale separators only where parsing stays unambiguous under the currency contracts; ambiguous input never silently reinterpreted; merchant names as published. **Does not approve the current monetary parser** and authorizes no runtime change. | Yes | [screens](../ux/screens.md); revision 01 `Patterns.md` ([revision 01](../ux/mobile/revisions/01/README.md)) | Design: revision 01 frames comply. Runtime: formatters already use Latin digits (`ar-LB-u-nu-latn`); the Arabic separator parsing risks stay open ([handover known issues](handover.md#known-issues-and-deferred-checks)) |
+| 23. Marketing consent for reminders: brand-specific consent, off by default, for every nontransactional message (promotional and campaign, inactivity, progress-based and near-completion, nearby shop and program reminders, unsolicited pickup and collection nudges); authentication and verification, factual receipts, factual reward-earned confirmations, requested pickup confirmations and complaint responses are separate and carry no promotional content. | Yes | Business-flow revision R14 ([baseline](../product/baseline.md#approved-revisions)); [notifications](../product/notifications.md) | **Not implemented** (phase 06, not started) |
 
 ## Phase 01 evidence
 
@@ -568,7 +571,7 @@ A separate design-reference and technical-review assignment, not a roadmap phase
 | Archive safety and inventory | Verified locally | `Tornaki-Mobile-Design-Final.zip`, 130,719,708 bytes, extracted outside the repository. 3,143 entries under one top folder, no directory entries. No absolute or `..` paths, unsafe Windows names, duplicates, case collisions, links, executables or encrypted entries. Every CRC passed. 1,622 SVG, 1,482 PNG, 13 MD, 12 CSV, 10 JSON, 2 PDF, 2 HTML; 155,909,973 bytes uncompressed. |
 | Checksums | Verified locally | Astra's `Asset-Manifest.csv`: 3,142 rows (every file but itself), all SHA-256 and sizes match |
 | Byte-for-byte import | Verified locally | All 3,143 files are in [docs/ux/mobile/final-design/](../ux/mobile/README.md#final-design-candidate), unchanged and unrenamed, each equal to its archive entry ([import manifest](../ux/mobile/import-manifest.csv)). For all 3,143, the staged blob equals `git hash-object --no-filters`. |
-| Repository configuration | One line added to `.gitattributes`, **for owner review** | `docs/ux/mobile/final-design/**/*.csv -text`: the package's 12 CSV files are CRLF with a BOM and would otherwise be normalized by `* text=auto eol=lf` (negative control recorded in the [review](../ux/mobile/final-review.md#archive-and-file-integrity)). No global change. |
+| Repository configuration | One line added to `.gitattributes`, **for owner review** (approved later the same day as owner decision 21) | `docs/ux/mobile/final-design/**/*.csv -text`: the package's 12 CSV files are CRLF with a BOM and would otherwise be normalized by `* text=auto eol=lf` (negative control recorded in the [review](../ux/mobile/final-review.md#archive-and-file-integrity)). No global change. |
 | SVG (1,622) and PNG (1,482) | Verified locally | All SVG parse; no scripts, handlers, `foreignObject`, external references or embedded images; all 44 relative image references resolve. 113 reference SVGs lack a `viewBox`. All PNG decode fully; screen PNGs are 2× their SVG canvas. |
 | Inventory | Verified locally | 192 base designs, 364 design and state records, 1,358 exports (iOS and Android 315 per language, web 49 per language); every referenced file and component exists; every key has a phase |
 | Browser prototype | Verified locally (headless Chromium 159 through the existing Playwright 1.65.2; static simulation only) | 1,358 views rendered; 3,356 hotspots in bounds, ≥ 48 × 48 and each clicked to its destination; 39 journeys walked with Next and Back in iOS English and Android Arabic with no errors; reading mode; the $5 exercise (4.99 → 0, 5.00 and 5.01 → 1); 5,243 requests, all local `file:`; no storage, cookies or console errors. Component viewer: 74 images, 370 references, all resolve. **No native device, simulator or emulator test.** |
@@ -586,7 +589,7 @@ A design-correction assignment, not a roadmap phase and **not a design acceptanc
 
 | Item | State | Evidence |
 |---|---|---|
-| Findings F-01 to F-11 and the parked-sale gap | Resolved; F-04 provisional | [Finding register](../ux/mobile/revisions/01/finding-resolution.md) |
+| Findings F-01 to F-11 and the parked-sale gap | Resolved; F-04 provisional at `3f3790e`, settled by owner decision 22 ([closure](#mobile-design-revision-01-closure--december-14-2026)) | [Finding register](../ux/mobile/revisions/01/finding-resolution.md) |
 | Revision contents | 1,236 package entries (1,145 replacements, 91 additions) | [change-manifest.csv](../ux/mobile/revisions/01/change-manifest.csv) |
 | New design and state records | 11 (LBP checkout 5, parked-sale resumption 6); 3 new journeys (AL, AM, AN) | 375 records, 1,402 views, 42 journeys |
 | Original package | Unchanged; all 3,143 files verified by SHA-256 on every assembly | `assemble.ps1` |
@@ -596,7 +599,24 @@ A design-correction assignment, not a roadmap phase and **not a design acceptanc
 | Native devices, accessibility technology, device fonts | **Not verified** | Pending until observed |
 | Repository size | Measured | 1,241 files, 61.9 MB working tree, about 46.5 MB packed |
 | Unchanged | Confirmed by `git diff` | Application source, shared packages, brand assets, fonts, `.gitattributes`, CI, Stage A and B, original package, original review and import manifest |
-| Pending owner decisions | Open | Design acceptance; Arabic numeral convention; reminder consent policy; `.gitattributes` exception; the existing outstanding register ([revision README](../ux/mobile/revisions/01/README.md#pending-owner-decisions)) |
+| Pending owner decisions | Open at `3f3790e`; numerals, reminder consent and `.gitattributes` decided later the same day (decisions 22, 23, 21) | Design acceptance; Arabic numeral convention; reminder consent policy; `.gitattributes` exception; the existing outstanding register ([revision README](../ux/mobile/revisions/01/README.md#pending-owner-decisions)) |
+| CI | Runs on the pushed commit | Reported with the assignment, not claimed here |
+
+## Mobile design revision 01 closure · December 14, 2026
+
+The final amendment to revision 01, after ChatGPT's independent review of `3f3790e`. Owner decisions 21 to 23 were recorded in the same change ([above](#owner-decisions--december-14-2026)). Not a design acceptance; phase 03 stays closed and phase 04 on hold.
+
+| Item | State | Evidence |
+|---|---|---|
+| R01-01 assembly script safety | Resolved; verified locally | 22 positive and negative cases in isolated fixtures; pre-marker assembly refused and migrated by rename ([validation report](../ux/mobile/revisions/01/validation-report.md#closure-amendment--december-14-2026)) |
+| R01-02 phase 04 confirmation navigation | Resolved; verified in Chromium | Six phase 04 claim confirmations end with Done to the phase 04 quick entry; history stays phase 05 |
+| R01-03 parked-sale refusal disclosure | Resolved; verified in Chromium | One identical non-disclosing "Sale unavailable" result; authorization by server-checked assignment and capability, no new permission |
+| R01-04 LBP eligible spend | Resolved; verified in Chromium | Stationery points: LBP 200,000 eligible, 4 points, separate from the LBP 450,000 total |
+| R01-05 numeral documentation | Resolved | `Patterns.md` and current documents follow decision 22 |
+| Revision contents | 1,252 entries | [change-manifest.csv](../ux/mobile/revisions/01/change-manifest.csv); 105 files changed since `3f3790e` (13 records, AN diagram) |
+| Prototype regression | Verified locally | 1,402 views; 3,474 hotspots clicked; 42 journeys walked twice without error |
+| Implementation backlog | Open, unchanged | Arabic runtime alignment; `parseSpend` Arabic separators ([handover](handover.md#known-issues-and-deferred-checks)) |
+| Design acceptance | **Pending** the owner after ChatGPT's final review | — |
 | CI | Runs on the pushed commit | Reported with the assignment, not claimed here |
 
 ## External qualification

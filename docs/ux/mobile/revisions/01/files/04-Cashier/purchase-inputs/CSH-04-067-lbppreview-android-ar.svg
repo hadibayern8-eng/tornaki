@@ -17,8 +17,9 @@
 <rect x="16" y="374" width="358" height="98" rx="12" fill="#F2EAF0" stroke="none" />
 <g transform="translate(344 423.0) scale(0.9166666666666666 0.9166666666666666) translate(-12 -12)"><path d="M3 8H17V14Q17 19 12 19H8Q3 19 3 14ZM17 9H19Q24 12 19 15H17M6 2V5M10 2V5M14 2V5M2 22H19" stroke="#492341" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" fill="none"/></g>
 <text direction="rtl" unicode-bidi="embed" x="318" y="403" text-anchor="start" font-family="Noto Sans Arabic" font-weight="700" font-size="15" fill="#251F24">المجموعة المشتركة</text>
-<text direction="rtl" unicode-bidi="embed" x="318" y="430" text-anchor="start" font-family="Noto Sans Arabic" font-weight="400" font-size="13" fill="#625761">ختما دفاتر · زيارة قارئ واحدة</text>
-<text direction="rtl" unicode-bidi="embed" x="369" y="495" text-anchor="start" font-family="Noto Sans Arabic" font-weight="400" font-size="14" fill="#625761">بلغ الحد الأدنى ‏450.000 ل.ل.‏ تمامًا · لا فواصل</text>
+<text direction="rtl" unicode-bidi="embed" x="318" y="430" text-anchor="start" font-family="Noto Sans Arabic" font-weight="400" font-size="13" fill="#625761">ختما دفاتر · زيارة قارئ واحدة · 4 نقاط</text>
+<text direction="rtl" unicode-bidi="embed" x="318" y="452" text-anchor="start" font-family="Noto Sans Arabic" font-weight="400" font-size="13" fill="#625761">قرطاسية</text>
+<text direction="rtl" unicode-bidi="embed" x="369" y="495" text-anchor="start" font-family="Noto Sans Arabic" font-weight="400" font-size="14" fill="#625761">بلغ حد الزيارة تمامًا · ‏200.000 ل.ل.‏ مؤهلة</text>
 <rect x="16" y="519" width="358" height="98" rx="12" fill="#FFFFFF" stroke="#DFD8DE" />
 <g transform="translate(344 568.0) scale(0.9166666666666666 0.9166666666666666) translate(-12 -12)"><path d="M12 2L15 9L22 10L17 15L18 22L12 18L6 22L7 15L2 10L9 9Z" stroke="#492341" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" fill="none"/></g>
 <text direction="rtl" unicode-bidi="embed" x="318" y="548" text-anchor="start" font-family="Noto Sans Arabic" font-weight="700" font-size="15" fill="#251F24">نقاط الكتب · برنامج بالدولار</text>

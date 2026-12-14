@@ -280,8 +280,8 @@ AM Colleague resumes a parked sale,3,CSH,CSH-04-031,approved,04,Check paid recei
 AM Colleague resumes a parked sale,4,CSH,CSH-04-039,pay,04,Confirm paid,paid,02-Information-Architecture/role-flows/AM.svg
 AM Colleague resumes a parked sale,5,CSH,CSH-04-040,paid,04,Check status,settled,02-Information-Architecture/role-flows/AM.svg
 AM Colleague resumes a parked sale,6,CSH,CSH-04-041,settled,04,End,,02-Information-Architecture/role-flows/AM.svg
-AN Resume refused or overtaken,1,CSH,CSH-04-037,queue-colleague,04,Simulated event or role change to Cannot resume here,resume-denied,02-Information-Architecture/role-flows/AN.svg
+AN Resume refused or overtaken,1,CSH,CSH-04-037,queue-colleague,04,Simulated event or role change to Sale unavailable,resume-denied,02-Information-Architecture/role-flows/AN.svg
 AN Resume refused or overtaken,2,CSH,CSH-04-038,resume-denied,04,Simulated event or role change to Shop access removed,resume-revoked,02-Information-Architecture/role-flows/AN.svg
-AN Resume refused or overtaken,3,CSH,CSH-04-038,resume-revoked,04,Simulated event or role change to Sale from another shop,resume-othershop,02-Information-Architecture/role-flows/AN.svg
+AN Resume refused or overtaken,3,CSH,CSH-04-038,resume-revoked,04,Simulated event or role change to Sale unavailable,resume-othershop,02-Information-Architecture/role-flows/AN.svg
 AN Resume refused or overtaken,4,CSH,CSH-04-038,resume-othershop,04,Simulated event or role change to Sale already changed,resume-changed,02-Information-Architecture/role-flows/AN.svg
 AN Resume refused or overtaken,5,CSH,CSH-04-038,resume-changed,04,End,,02-Information-Architecture/role-flows/AN.svg

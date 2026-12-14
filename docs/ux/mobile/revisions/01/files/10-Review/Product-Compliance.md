@@ -22,8 +22,8 @@ Use the scenario selector and Journey-map.csv. This is a design walkthrough, wit
 |P|Protected action fails on revocation, remaining assignments survive.|Stale shop data remains actionable|
 |Q|Marketing disabled. Earning and pickup still available.|Consent required for service|
 |R|Arabic reflow, isolated currency and code runs, exact eligibility and full action labels.|Reading order changes the choice or amount|
-|AL|LBP sale at Harbor Pages: LBP 450,000 meets the LBP 450,000 minimum exactly; notebook count per program; USD Book points not applicable; no conversion (revision 01, F-11).|A USD program earns from an LBP amount or an exchange rate appears|
-|AM, AN|A second cashier with an active assignment at the same shop resumes a parked sale by reference; missing or revoked assignment, another shop, or an already settled sale is refused without change (revision 01).|Cross-shop resume or a repeated payment|
+|AL|LBP sale at Harbor Pages: LBP 450,000 meets the LBP 450,000 visit minimum exactly; notebook count per program; Stationery points earns 4 points from its own LBP 200,000 eligible spend, not the total; USD Book points not applicable; no conversion (revision 01, F-11 and closure R01-04).|A USD program earns from an LBP amount, a spend program reads the whole total, or an exchange rate appears|
+|AM, AN|An authorized colleague at the same shop resumes a parked sale by reference after the server rechecks assignment and checkout capability; a refused or foreign sale shows one generic "Sale unavailable" result that discloses no shop, reference or status; an already settled sale shows its settled state to the authorized colleague (revision 01, closure R01-03).|Cross-shop resume, disclosure of another shop’s sale, or a repeated payment|
 
 ## Commercial and history checks
 

@@ -15,7 +15,7 @@ How to use the logo is in [guidelines.md](guidelines.md). Colors stay in [colors
 | Astra's documentation | [00-Start-here.pdf](00-Start-here.pdf), the two-page brand guide, and [Asset-index.csv](Asset-index.csv), which lists every export with its pixel size or SVG canvas and its background. Both are unchanged. The CSV keeps Astra's original folder names. |
 | Repository manifest | [asset-manifest.csv](asset-manifest.csv): one row per original file, with its archive path, repository location, format, dimensions, size, SHA-256, usage, designation, any extra production copy and identical files elsewhere in the archive |
 
-Every file was copied byte for byte. Nothing was re-encoded, recolored, resized or rebuilt. `Asset-index.csv` has CRLF line endings, so `.gitattributes` marks that one file `-text`. Without it, the repository's `eol=lf` rule would rewrite the file. For every committed file, the Git blob equals its raw bytes.
+Every file was copied byte for byte. Nothing was re-encoded, recolored, resized or rebuilt. `Asset-index.csv` has CRLF line endings, so `.gitattributes` marks that one file `-text`. Without it, the repository's `eol=lf` rule would rewrite the file. The owner approved keeping this exception, and the matching one for the final mobile design package, as owner decision 21 (December 14, 2026). For every committed file, the Git blob equals its raw bytes.
 
 ## Where the files are
 

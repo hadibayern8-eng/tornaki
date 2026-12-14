@@ -93,12 +93,12 @@ Everything in `final-design/` is a design reference:
 The revision holds only changed and added files. Assemble the complete corrected package outside the repository, then open it:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File "E:\Tornaki\docs\ux\mobile\revisions\01\assemble.ps1" -Force
+powershell -ExecutionPolicy Bypass -File "E:\Tornaki\docs\ux\mobile\revisions\01\assemble.ps1"
 Start-Process "E:\Tornaki-Design\Revisions\01\07-Prototypes\Open.html"
 Start-Process "E:\Tornaki-Design\Revisions\01\01-Design-System\components\Index.html"
 ```
 
-The script verifies every original and revision file by SHA-256 before writing, and checks the result; see the [revision README](revisions/01/README.md).
+The script verifies every original and revision file by SHA-256, builds and validates in a staging folder, and replaces only an earlier assembly it made itself (add `-Force` to rebuild). See the [revision README](revisions/01/README.md) for the safety rules and the one-time move of an assembly made before ownership markers existed.
 
 ## Viewing Astra's original package on Windows
 
@@ -132,7 +132,7 @@ Use your own clone path if it differs. If scripts are blocked, use [Journey-map.
 | Item | State |
 |---|---|
 | Final design acceptance | **Pending** the owner, after ChatGPT's independent review of [revision 01](revisions/01/README.md) |
-| Arabic numeral display convention; reminder consent policy; `.gitattributes` exception | Pending owner decisions ([revision 01](revisions/01/README.md#pending-owner-decisions)) |
+| Arabic numeral display convention; reminder consent policy; `.gitattributes` exception | **Decided** on December 14, 2026: owner decisions 22, 23 (business-flow revision R14) and 21 ([status](../../delivery/status.md#owner-decisions--december-14-2026)). Runtime parsing and notification behavior are not implemented |
 | Astra's open decisions (deletion wording, identity providers by market, POS parking and settlement capability, replay retention, exceptional pickup cutoff, wordmark licence and trademark, photography rights, device classes and native appearance, proximity pilot markets) | Open; classified in the [review](final-review.md#outstanding-decisions). Not decided here. |
 | Proposed mobile measurements (`proposed.json`), typography sizes | Engineering review; `packages/tokens` unchanged |
 | Mobile fonts (decision 20) | Approved direction; native TTF or OTF files, licensing, checksums and device rendering are future tasks ([0012, section 4](../../decisions/0012-web-typography-and-spacing-tokens.md)) |

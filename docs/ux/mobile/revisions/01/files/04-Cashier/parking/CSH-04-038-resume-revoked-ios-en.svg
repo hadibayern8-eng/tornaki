@@ -8,11 +8,10 @@
 <text direction="ltr" unicode-bidi="embed" x="63" y="134" text-anchor="start" font-family="Liberation Sans" font-weight="700" font-size="14" fill="#FFFFFF">Cedar Cup · Gemmayzeh</text>
 <text direction="ltr" unicode-bidi="embed" x="356" y="134" text-anchor="end" font-family="Liberation Sans" font-weight="700" font-size="13" fill="#FFFFFF">Cashier</text>
 <text direction="ltr" unicode-bidi="embed" x="16" y="199" text-anchor="start" font-family="Liberation Sans" font-weight="700" font-size="25" fill="#251F24">Shop access removed</text>
-<rect x="16" y="220" width="358" height="99" rx="12" fill="#FDECEF" stroke="none" />
+<rect x="16" y="220" width="358" height="77" rx="12" fill="#FDECEF" stroke="none" />
 <g transform="translate(43 249) scale(0.875 0.875) translate(-12 -12)"><path d="M4 17H20L18 14V9A6 6 0 0 0 6 9V14ZM10 20Q12 23 14 20M12 2V3" stroke="#A12638" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" fill="none"/></g>
-<text direction="ltr" unicode-bidi="embed" x="66" y="249" text-anchor="start" font-family="Liberation Sans" font-weight="400" font-size="16" fill="#A12638">Your Gemmayzeh assignment ended.</text>
-<text direction="ltr" unicode-bidi="embed" x="66" y="271" text-anchor="start" font-family="Liberation Sans" font-weight="400" font-size="16" fill="#A12638">Resume refused; CC-2091 stays</text>
-<text direction="ltr" unicode-bidi="embed" x="66" y="293" text-anchor="start" font-family="Liberation Sans" font-weight="400" font-size="16" fill="#A12638">parked for this shop.</text>
+<text direction="ltr" unicode-bidi="embed" x="66" y="249" text-anchor="start" font-family="Liberation Sans" font-weight="400" font-size="16" fill="#A12638">Your access to this shop ended. The</text>
+<text direction="ltr" unicode-bidi="embed" x="66" y="271" text-anchor="start" font-family="Liberation Sans" font-weight="400" font-size="16" fill="#A12638">requested action was refused.</text>
 <rect x="16" y="744" width="358" height="56" rx="12" fill="#492341" stroke="#492341" />
 <text direction="ltr" unicode-bidi="embed" x="195" y="775.0" text-anchor="middle" font-family="Liberation Sans" font-weight="700" font-size="16" fill="#FFFFFF">Choose your shop</text>
 <rect x="134" y="831" width="122" height="5" rx="3" fill="#251F24" stroke="none" /></svg>

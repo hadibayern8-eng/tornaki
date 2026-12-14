@@ -940,9 +940,9 @@
     ],
     "actions": [
       [
-        "View history",
-        "عرض السجل",
-        "history"
+        "Done",
+        "تم",
+        "quick"
       ]
     ],
     "base": "multidone",
@@ -988,9 +988,9 @@
     ],
     "actions": [
       [
-        "View history",
-        "عرض السجل",
-        "history"
+        "Done",
+        "تم",
+        "quick"
       ]
     ],
     "base": "exdone",
@@ -1132,9 +1132,9 @@
     ],
     "actions": [
       [
-        "View history",
-        "عرض السجل",
-        "history"
+        "Done",
+        "تم",
+        "quick"
       ]
     ],
     "base": "promodone",
@@ -4019,9 +4019,9 @@
     ],
     "actions": [
       [
-        "View history",
-        "عرض السجل",
-        "history"
+        "Done",
+        "تم",
+        "quick"
       ]
     ],
     "base": "onevisit",
@@ -8249,9 +8249,9 @@
     ],
     "actions": [
       [
-        "View history",
-        "عرض السجل",
-        "history"
+        "Done",
+        "تم",
+        "quick"
       ]
     ],
     "base": "choose",
@@ -9182,14 +9182,14 @@
       "تأكد الشراء"
     ],
     "body": [
-      "Two notebook stamps and one reader visit added. Book points unchanged: it earns only in USD.",
-      "أُضيف ختما دفاتر وزيارة قارئ واحدة. لم تتغير نقاط الكتب لأنها بالدولار فقط."
+      "Two notebook stamps, one reader visit and four stationery points added. Book points unchanged: it earns only in USD.",
+      "أُضيف ختما دفاتر وزيارة قارئ واحدة وأربع نقاط قرطاسية. لم تتغير نقاط الكتب لأنها بالدولار فقط."
     ],
     "actions": [
       [
-        "View history",
-        "عرض السجل",
-        "history"
+        "Done",
+        "تم",
+        "quick"
       ]
     ],
     "base": "lbpdone",
@@ -9230,8 +9230,8 @@
       "استئناف ⁦CC-2091⁩"
     ],
     "body": [
-      "Parked by Rami at this shop. Your Gemmayzeh assignment is active. Match receipt G-091 and check approval before any discount.",
-      "علّقها رامي في هذا المتجر وتعيينك في الجميزة فعّال. طابق الإيصال ⁦G-091⁩ وتحقّق من الموافقة قبل أي خصم."
+      "Parked by Rami at this shop. Match receipt G-091 and check the current approval before any discount.",
+      "علّقها رامي في هذا المتجر. طابق الإيصال ⁦G-091⁩ وتحقّق من الموافقة الحالية قبل أي خصم."
     ],
     "actions": [
       [
@@ -9255,18 +9255,18 @@
     "phase": "04",
     "flow": "parking",
     "title": [
-      "Cannot resume here",
-      "لا يمكن الاستئناف هنا"
+      "Sale unavailable",
+      "العملية غير متاحة"
     ],
     "body": [
-      "CC-2091 needs an active cashier or manager assignment at Gemmayzeh. Nothing changed.",
-      "تتطلب ⁦CC-2091⁩ تعيين أمين صندوق أو مدير فعّالًا في الجميزة. لم يتغير شيء."
+      "This sale is unavailable in your current shop context. Return to parked sales.",
+      "هذه العملية غير متاحة في سياق متجرك الحالي. عد إلى العمليات المعلّقة."
     ],
     "actions": [
       [
-        "Choose your shop",
-        "اختر متجرك",
-        "shops"
+        "Back to parked sales",
+        "العودة إلى العمليات المعلّقة",
+        "queue-colleague"
       ]
     ],
     "base": "resume",
@@ -9283,8 +9283,8 @@
       "أُزيل الوصول إلى المتجر"
     ],
     "body": [
-      "Your Gemmayzeh assignment ended. Resume refused; CC-2091 stays parked for this shop.",
-      "انتهى تعيينك في الجميزة. رُفض الاستئناف وتبقى ⁦CC-2091⁩ معلّقة لهذا المتجر."
+      "Your access to this shop ended. The requested action was refused.",
+      "انتهى وصولك إلى هذا المتجر. رُفض الإجراء المطلوب."
     ],
     "actions": [
       [
@@ -9303,12 +9303,12 @@
     "phase": "04",
     "flow": "parking",
     "title": [
-      "Sale from another shop",
-      "عملية من متجر آخر"
+      "Sale unavailable",
+      "العملية غير متاحة"
     ],
     "body": [
-      "CC-3120 belongs to Cedar Cup · Hamra. Resume it only from a Hamra assignment.",
-      "تتبع العملية ⁦CC-3120⁩ فرع الحمرا. استأنفها من تعيين في الحمرا فقط."
+      "This sale is unavailable in your current shop context. Return to parked sales.",
+      "هذه العملية غير متاحة في سياق متجرك الحالي. عد إلى العمليات المعلّقة."
     ],
     "actions": [
       [

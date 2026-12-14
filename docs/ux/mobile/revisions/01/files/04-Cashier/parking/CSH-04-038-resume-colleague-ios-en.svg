@@ -8,14 +8,13 @@
 <text direction="ltr" unicode-bidi="embed" x="63" y="134" text-anchor="start" font-family="Liberation Sans" font-weight="700" font-size="14" fill="#FFFFFF">Cedar Cup · Gemmayzeh</text>
 <text direction="ltr" unicode-bidi="embed" x="356" y="134" text-anchor="end" font-family="Liberation Sans" font-weight="700" font-size="13" fill="#FFFFFF">Cashier</text>
 <text direction="ltr" unicode-bidi="embed" x="16" y="199" text-anchor="start" font-family="Liberation Sans" font-weight="700" font-size="25" fill="#251F24">Resume CC-2091</text>
-<text direction="ltr" unicode-bidi="embed" x="16" y="236" text-anchor="start" font-family="Liberation Sans" font-weight="400" font-size="16" fill="#625761">Parked by Rami at this shop. Your</text>
-<text direction="ltr" unicode-bidi="embed" x="16" y="258" text-anchor="start" font-family="Liberation Sans" font-weight="400" font-size="16" fill="#625761">Gemmayzeh assignment is active. Match</text>
-<text direction="ltr" unicode-bidi="embed" x="16" y="280" text-anchor="start" font-family="Liberation Sans" font-weight="400" font-size="16" fill="#625761">receipt G-091 and check approval before any</text>
-<text direction="ltr" unicode-bidi="embed" x="16" y="302" text-anchor="start" font-family="Liberation Sans" font-weight="400" font-size="16" fill="#625761">discount.</text>
-<rect x="16" y="326" width="358" height="72" rx="12" fill="#FFFFFF" stroke="#DFD8DE" />
-<g transform="translate(46 362) scale(0.9166666666666666 0.9166666666666666) translate(-12 -12)"><path d="M22 12A10 10 0 1 1 2 12A10 10 0 1 1 22 12M12 6V12L16 14" stroke="#492341" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" fill="none"/></g>
-<text direction="ltr" unicode-bidi="embed" x="72" y="355" text-anchor="start" font-family="Liberation Sans" font-weight="700" font-size="16" fill="#251F24">CC-2091 / G-091</text>
-<text direction="ltr" unicode-bidi="embed" x="72" y="378" text-anchor="start" font-family="Liberation Sans" font-weight="400" font-size="14" fill="#625761">Capped offer · US$1</text>
+<text direction="ltr" unicode-bidi="embed" x="16" y="236" text-anchor="start" font-family="Liberation Sans" font-weight="400" font-size="16" fill="#625761">Parked by Rami at this shop. Match receipt</text>
+<text direction="ltr" unicode-bidi="embed" x="16" y="258" text-anchor="start" font-family="Liberation Sans" font-weight="400" font-size="16" fill="#625761">G-091 and check the current approval before</text>
+<text direction="ltr" unicode-bidi="embed" x="16" y="280" text-anchor="start" font-family="Liberation Sans" font-weight="400" font-size="16" fill="#625761">any discount.</text>
+<rect x="16" y="304" width="358" height="72" rx="12" fill="#FFFFFF" stroke="#DFD8DE" />
+<g transform="translate(46 340.0) scale(0.9166666666666666 0.9166666666666666) translate(-12 -12)"><path d="M22 12A10 10 0 1 1 2 12A10 10 0 1 1 22 12M12 6V12L16 14" stroke="#492341" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" fill="none"/></g>
+<text direction="ltr" unicode-bidi="embed" x="72" y="333" text-anchor="start" font-family="Liberation Sans" font-weight="700" font-size="16" fill="#251F24">CC-2091 / G-091</text>
+<text direction="ltr" unicode-bidi="embed" x="72" y="356" text-anchor="start" font-family="Liberation Sans" font-weight="400" font-size="14" fill="#625761">Capped offer · US$1</text>
 <rect x="16" y="680" width="358" height="56" rx="12" fill="#492341" stroke="#492341" />
 <text direction="ltr" unicode-bidi="embed" x="195" y="711.0" text-anchor="middle" font-family="Liberation Sans" font-weight="700" font-size="16" fill="#FFFFFF">Refresh approval</text>
 <rect x="16" y="744" width="358" height="56" rx="12" fill="#FFFFFF" stroke="#796D77" />

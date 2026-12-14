@@ -7060,8 +7060,8 @@
             744,
             358,
             56,
-            "history",
-            "View history"
+            "quick",
+            "Done"
           ]
         ]
       ],
@@ -7082,8 +7082,8 @@
             744,
             358,
             56,
-            "history",
-            "عرض السجل"
+            "quick",
+            "تم"
           ]
         ]
       ],
@@ -7104,8 +7104,8 @@
             766,
             358,
             56,
-            "history",
-            "View history"
+            "quick",
+            "Done"
           ]
         ]
       ],
@@ -7126,8 +7126,8 @@
             766,
             358,
             56,
-            "history",
-            "عرض السجل"
+            "quick",
+            "تم"
           ]
         ]
       ]
@@ -7143,7 +7143,7 @@
         "3 coffee stamps · 1 visit · 4 café",
         "points",
         "US$4.50 eligible · 0 sandwiches",
-        "View history"
+        "Done"
       ],
       "ar": [
         "تمت تسوية المجموعة",
@@ -7155,7 +7155,7 @@
         "3 أختام قهوة · زيارة واحدة · 4 نقاط",
         "للمقهى",
         "⁦4,50 US$⁩ مؤهلة · صفر شطائر",
-        "عرض السجل"
+        "تم"
       ]
     },
     "components": "C04 C08 C09 C43 C44 C45 C48 C51 C53",
@@ -7164,9 +7164,9 @@
     "entry": "history, multipending",
     "actions": [
       [
-        "View history",
-        "عرض السجل",
-        "history"
+        "Done",
+        "تم",
+        "quick"
       ]
     ],
     "constraint": "Accept one selection. Reject issuer self-claim. One claim per purchase. Keep original reference and reconcile pending state.",
@@ -7349,8 +7349,8 @@
             744,
             358,
             56,
-            "history",
-            "View history"
+            "quick",
+            "Done"
           ]
         ]
       ],
@@ -7371,8 +7371,8 @@
             744,
             358,
             56,
-            "history",
-            "عرض السجل"
+            "quick",
+            "تم"
           ]
         ]
       ],
@@ -7393,8 +7393,8 @@
             766,
             358,
             56,
-            "history",
-            "View history"
+            "quick",
+            "Done"
           ]
         ]
       ],
@@ -7415,8 +7415,8 @@
             766,
             358,
             56,
-            "history",
-            "عرض السجل"
+            "quick",
+            "تم"
           ]
         ]
       ]
@@ -7431,7 +7431,7 @@
         "Exclusive · Breakfast",
         "One visit only · Replaces all shared",
         "credit",
-        "View history"
+        "Done"
       ],
       "ar": [
         "أُضيفت زيارة الفطور",
@@ -7442,7 +7442,7 @@
         "حصري · الفطور",
         "زيارة واحدة فقط · بديل عن كل الأرصدة",
         "المشتركة",
-        "عرض السجل"
+        "تم"
       ]
     },
     "components": "C04 C08 C09 C43 C44 C45 C48 C51 C53",
@@ -7451,9 +7451,9 @@
     "entry": "expending",
     "actions": [
       [
-        "View history",
-        "عرض السجل",
-        "history"
+        "Done",
+        "تم",
+        "quick"
       ]
     ],
     "constraint": "Accept one selection. Reject issuer self-claim. One claim per purchase. Keep original reference and reconcile pending state.",
@@ -8198,8 +8198,8 @@
             744,
             358,
             56,
-            "history",
-            "View history"
+            "quick",
+            "Done"
           ]
         ]
       ],
@@ -8220,8 +8220,8 @@
             744,
             358,
             56,
-            "history",
-            "عرض السجل"
+            "quick",
+            "تم"
           ]
         ]
       ],
@@ -8242,8 +8242,8 @@
             766,
             358,
             56,
-            "history",
-            "View history"
+            "quick",
+            "Done"
           ]
         ]
       ],
@@ -8264,8 +8264,8 @@
             766,
             358,
             56,
-            "history",
-            "عرض السجل"
+            "quick",
+            "تم"
           ]
         ]
       ]
@@ -8279,7 +8279,7 @@
         "Gemmayzeh · US$9 before discount",
         "Approved discount · US$1",
         "POS total · US$8.00",
-        "View history"
+        "Done"
       ],
       "ar": [
         "تمت تسوية العرض",
@@ -8289,7 +8289,7 @@
         "الجميزة · ⁦9 US$⁩ قبل الخصم",
         "الخصم المعتمد · ⁦1 US$⁩",
         "إجمالي نقطة البيع · ⁦8 US$⁩",
-        "عرض السجل"
+        "تم"
       ]
     },
     "components": "C04 C08 C09 C43 C44 C45 C48 C51 C53",
@@ -8298,9 +8298,9 @@
     "entry": "paidcustomer, settled",
     "actions": [
       [
-        "View history",
-        "عرض السجل",
-        "history"
+        "Done",
+        "تم",
+        "quick"
       ]
     ],
     "constraint": "Accept one selection. Reject issuer self-claim. One claim per purchase. Keep original reference and reconcile pending state.",
@@ -26667,8 +26667,8 @@
             744,
             358,
             56,
-            "history",
-            "View history"
+            "quick",
+            "Done"
           ]
         ]
       ],
@@ -26689,8 +26689,8 @@
             744,
             358,
             56,
-            "history",
-            "عرض السجل"
+            "quick",
+            "تم"
           ]
         ]
       ],
@@ -26711,8 +26711,8 @@
             766,
             358,
             56,
-            "history",
-            "View history"
+            "quick",
+            "Done"
           ]
         ]
       ],
@@ -26733,8 +26733,8 @@
             766,
             358,
             56,
-            "history",
-            "عرض السجل"
+            "quick",
+            "تم"
           ]
         ]
       ]
@@ -26744,13 +26744,13 @@
         "Visit recorded",
         "Purchase settled. US$5.00 qualifies for one",
         "visit. Now 4 of 5.",
-        "View history"
+        "Done"
       ],
       "ar": [
         "سُجّلت الزيارة",
         "تمت التسوية. خمسة دولارات تؤهل لزيارة واحدة.",
         "أصبح لديك 4 من 5.",
-        "عرض السجل"
+        "تم"
       ]
     },
     "components": "C04 C08 C09 C43 C44 C45 C48 C51 C53",
@@ -26759,9 +26759,9 @@
     "entry": "registeredvisit",
     "actions": [
       [
-        "View history",
-        "عرض السجل",
-        "history"
+        "Done",
+        "تم",
+        "quick"
       ]
     ],
     "constraint": "Accept one selection. Reject issuer self-claim. One claim per purchase. Keep original reference and reconcile pending state.",
@@ -51133,8 +51133,8 @@
             744,
             358,
             56,
-            "history",
-            "View history"
+            "quick",
+            "Done"
           ]
         ]
       ],
@@ -51155,8 +51155,8 @@
             744,
             358,
             56,
-            "history",
-            "عرض السجل"
+            "quick",
+            "تم"
           ]
         ]
       ],
@@ -51177,8 +51177,8 @@
             766,
             358,
             56,
-            "history",
-            "View history"
+            "quick",
+            "Done"
           ]
         ]
       ],
@@ -51199,8 +51199,8 @@
             766,
             358,
             56,
-            "history",
-            "عرض السجل"
+            "quick",
+            "تم"
           ]
         ]
       ]
@@ -51210,13 +51210,13 @@
         "Lunch visit settled",
         "Claim confirmed. Only one lunch",
         "visit was added.",
-        "View history"
+        "Done"
       ],
       "ar": [
         "تأكدت زيارة الغداء",
         "تأكد الطلب. أُضيفت زيارة غداء واحدة",
         "فقط.",
-        "عرض السجل"
+        "تم"
       ]
     },
     "components": "C04 C08 C09 C43 C44 C45 C48 C51 C53 C55 C63",
@@ -51225,9 +51225,9 @@
     "entry": "choose-lunchpending",
     "actions": [
       [
-        "View history",
-        "عرض السجل",
-        "history"
+        "Done",
+        "تم",
+        "quick"
       ]
     ],
     "constraint": "Accept one selection. Reject issuer self-claim. One claim per purchase. Keep original reference and reconcile pending state.",
@@ -54580,7 +54580,7 @@
     "frames": {
       "ios-en": [
         "04-Cashier/purchase-inputs/CSH-04-066-lbpinput-ios-en.svg",
-        995,
+        1087,
         [
           [
             12,
@@ -54592,7 +54592,7 @@
           ],
           [
             16,
-            838,
+            930,
             358,
             56,
             "lbppreview",
@@ -54600,7 +54600,7 @@
           ],
           [
             16,
-            902,
+            994,
             358,
             56,
             "reference",
@@ -54610,7 +54610,7 @@
       ],
       "ios-ar": [
         "04-Cashier/purchase-inputs/CSH-04-066-lbpinput-ios-ar.svg",
-        986,
+        1078,
         [
           [
             330,
@@ -54622,7 +54622,7 @@
           ],
           [
             16,
-            829,
+            921,
             358,
             56,
             "lbppreview",
@@ -54630,7 +54630,7 @@
           ],
           [
             16,
-            893,
+            985,
             358,
             56,
             "reference",
@@ -54640,7 +54640,7 @@
       ],
       "android-en": [
         "04-Cashier/purchase-inputs/CSH-04-066-lbpinput-android-en.svg",
-        990,
+        1082,
         [
           [
             12,
@@ -54652,7 +54652,7 @@
           ],
           [
             16,
-            833,
+            925,
             358,
             56,
             "lbppreview",
@@ -54660,7 +54660,7 @@
           ],
           [
             16,
-            897,
+            989,
             358,
             56,
             "reference",
@@ -54670,7 +54670,7 @@
       ],
       "android-ar": [
         "04-Cashier/purchase-inputs/CSH-04-066-lbpinput-android-ar.svg",
-        981,
+        1073,
         [
           [
             330,
@@ -54682,7 +54682,7 @@
           ],
           [
             16,
-            824,
+            916,
             358,
             56,
             "lbppreview",
@@ -54690,7 +54690,7 @@
           ],
           [
             16,
-            888,
+            980,
             358,
             56,
             "reference",
@@ -54716,6 +54716,8 @@
         "−",
         "+",
         "0",
+        "Stationery points · Eligible LBP",
+        "200,000",
         "Book points · USD program",
         "Not for LBP sales",
         "One reader visit qualifies",
@@ -54740,6 +54742,8 @@
         "−",
         "+",
         "0",
+        "نقاط القرطاسية · المبلغ المؤهل بالليرة",
+        "200000",
         "نقاط الكتب · برنامج بالدولار",
         "غير متاح لعملية بالليرة",
         "زيارة قارئ مؤهلة واحدة",
@@ -54766,7 +54770,7 @@
         "reference"
       ]
     ],
-    "constraint": "Transaction currency LBP (0 minor digits). Item counts are per program; zero is a value. A USD program cannot read an LBP total or spend and is shown as not applicable. Visit minimum is inclusive (R13). No conversion.",
+    "constraint": "Transaction currency LBP (0 minor digits). Item counts are per program; zero is a value. Stationery points (LBP spend target, 1 point per full LBP 50,000 of its own eligible spend, reward at 20) reads only its eligible spend (LBP 200,000 → 4 points), never the LBP 450,000 total. A USD program cannot read an LBP total or spend and is shown as not applicable. Visit minimum is inclusive (R13). No conversion.",
     "contract": "POST /v1/shops/{shopId}/program-selection is a preview. Sale creation is a P04 proposal.",
     "layout": "WorkCanvas, assigned location, role, title, body, facts, actions. 16 gutter, 8 row gap, 12 radius. See token and platform guides.",
     "accessibility": "Title then context then outcome and actions. Focus first invalid field. Read label, value and unit.",
@@ -55063,7 +55067,8 @@
         "LBP 450,000 · Gemmayzeh",
         "Sharing group",
         "2 notebook stamps · 1 reader visit",
-        "Exact LBP 450,000 minimum met · 0 bookmarks",
+        "· 4 stationery points",
+        "Visit minimum met exactly · LBP 200,000 eligible",
         "Book points · USD program",
         "Not available for this LBP sale.",
         "Nothing is converted.",
@@ -55079,8 +55084,9 @@
         "HP-3307 / H-118",
         "‏450.000 ل.ل.‏ · الجميزة",
         "المجموعة المشتركة",
-        "ختما دفاتر · زيارة قارئ واحدة",
-        "بلغ الحد الأدنى ‏450.000 ل.ل.‏ تمامًا · لا فواصل",
+        "ختما دفاتر · زيارة قارئ واحدة · 4 نقاط",
+        "قرطاسية",
+        "بلغ حد الزيارة تمامًا · ‏200.000 ل.ل.‏ مؤهلة",
         "نقاط الكتب · برنامج بالدولار",
         "غير متاحة لهذه العملية بالليرة. لا يُحوَّل أي",
         "مبلغ.",
@@ -55104,7 +55110,7 @@
         "lbpinput"
       ]
     ],
-    "constraint": "LBP 450,000 meets the LBP 450,000 minimum exactly (inclusive). Two notebook stamps from the notebook count only. USD Book points not applicable. No credit before the claim confirms.",
+    "constraint": "LBP 450,000 meets the LBP 450,000 visit minimum exactly (inclusive). Two notebook stamps from the notebook count only. Four stationery points from LBP 200,000 eligible spend (floor of 200,000 / 50,000 × 1). USD Book points not applicable. No credit before the claim confirms.",
     "contract": "POST /v1/shops/{shopId}/program-selection is a preview.",
     "layout": "WorkCanvas, assigned location, role, title, body, facts, actions. 16 gutter, 8 row gap, 12 radius. See token and platform guides.",
     "accessibility": "Title then context then outcome and actions. Focus first invalid field. Read label, value and unit.",
@@ -55258,8 +55264,8 @@
         "Waiting for first scan · 5 min. Reissue if it",
         "expires.",
         "H-118 · LBP 450,000 · 2 notebooks · 0",
-        "bookmarks · 1 reader visit · Book points not",
-        "applicable",
+        "bookmarks · LBP 200,000 eligible stationery ·",
+        "1 reader visit · Book points not applicable",
         "Check scan",
         "Edit details"
       ],
@@ -55274,7 +55280,8 @@
         "بانتظار المسح الأول · 5 دقائق. أعد الإصدار عند انتهاء",
         "المهلة.",
         "⁦H-118⁩ · ‏450.000 ل.ل.‏ · دفاتر: 2 · فواصل: 0 ·",
-        "زيارة قارئ واحدة · نقاط الكتب غير مطبّقة",
+        "قرطاسية مؤهلة: ‏200.000 ل.ل.‏ · زيارة قارئ واحدة",
+        "· نقاط الكتب غير مطبّقة",
         "تحقق من المسح",
         "تعديل التفاصيل"
       ]
@@ -55332,8 +55339,8 @@
             744,
             358,
             56,
-            "history",
-            "View history"
+            "quick",
+            "Done"
           ]
         ]
       ],
@@ -55354,8 +55361,8 @@
             744,
             358,
             56,
-            "history",
-            "عرض السجل"
+            "quick",
+            "تم"
           ]
         ]
       ],
@@ -55376,8 +55383,8 @@
             766,
             358,
             56,
-            "history",
-            "View history"
+            "quick",
+            "Done"
           ]
         ]
       ],
@@ -55398,8 +55405,8 @@
             766,
             358,
             56,
-            "history",
-            "عرض السجل"
+            "quick",
+            "تم"
           ]
         ]
       ]
@@ -55407,26 +55414,28 @@
     "content": {
       "en": [
         "Purchase confirmed",
-        "Two notebook stamps and one reader visit",
-        "added. Book points unchanged: it earns only in",
-        "USD.",
+        "Two notebook stamps, one reader visit and",
+        "four stationery points added. Book points",
+        "unchanged: it earns only in USD.",
         "HP-3307 / H-118",
         "LBP 450,000 · Harbor Pages",
         "Sharing group",
         "2 notebook stamps · 1 reader visit",
-        "Exact LBP minimum met · 0 bookmarks",
-        "View history"
+        "· 4 stationery points",
+        "Visit minimum met exactly · LBP 200,000 eligible",
+        "Done"
       ],
       "ar": [
         "تأكد الشراء",
-        "أُضيف ختما دفاتر وزيارة قارئ واحدة. لم تتغير نقاط",
-        "الكتب لأنها بالدولار فقط.",
+        "أُضيف ختما دفاتر وزيارة قارئ واحدة وأربع نقاط",
+        "قرطاسية. لم تتغير نقاط الكتب لأنها بالدولار فقط.",
         "HP-3307 / H-118",
         "‏450.000 ل.ل.‏ · ⁦Harbor Pages⁩",
         "المجموعة المشتركة",
-        "ختما دفاتر · زيارة قارئ واحدة",
-        "بلغ الحد الأدنى بالليرة تمامًا · لا فواصل",
-        "عرض السجل"
+        "ختما دفاتر · زيارة قارئ واحدة · 4 نقاط",
+        "قرطاسية",
+        "بلغ حد الزيارة تمامًا · ‏200.000 ل.ل.‏ مؤهلة",
+        "تم"
       ]
     },
     "components": "C04 C08 C09 C43 C44 C45 C48 C51 C53",
@@ -55435,9 +55444,9 @@
     "entry": "After the ordinary LBP claim commits",
     "actions": [
       [
-        "View history",
-        "عرض السجل",
-        "history"
+        "Done",
+        "تم",
+        "quick"
       ]
     ],
     "constraint": "The authenticated ordinary claim records purchase, enrollment, progress and ledger entries in one transaction. Amounts in LBP with 0 minor digits.",
@@ -55764,10 +55773,9 @@
         "Cedar Cup · Gemmayzeh",
         "Cashier",
         "Resume CC-2091",
-        "Parked by Rami at this shop. Your",
-        "Gemmayzeh assignment is active. Match",
-        "receipt G-091 and check approval before any",
-        "discount.",
+        "Parked by Rami at this shop. Match receipt",
+        "G-091 and check the current approval before",
+        "any discount.",
         "CC-2091 / G-091",
         "Capped offer · US$1",
         "Refresh approval",
@@ -55777,9 +55785,8 @@
         "⁦Cedar Cup⁩ · الجميزة",
         "أمين الصندوق",
         "استئناف CC-2091",
-        "علّقها رامي في هذا المتجر وتعيينك في الجميزة فعّال.",
-        "طابق الإيصال ⁦G-091⁩ وتحقّق من الموافقة قبل أي",
-        "خصم.",
+        "علّقها رامي في هذا المتجر. طابق الإيصال ⁦G-091⁩",
+        "وتحقّق من الموافقة الحالية قبل أي خصم.",
         "CC-2091 / G-091",
         "عرض محدود · ⁦1 US$⁩",
         "تحديث الموافقة",
@@ -55802,7 +55809,7 @@
         "waiting"
       ]
     ],
-    "constraint": "Resume by original reference with a version check. The resuming cashier becomes the actor of later steps; history keeps the parking cashier.",
+    "constraint": "Resume by original reference with a version check. The server authorizes the command: an active assignment at the sale's shop is required but not sufficient; the actor's existing checkout capabilities there (roles-permissions.md) are rechecked on every step. No new permission. Whether \"with permission at the same shop\" means more than that is an open phase 04 question. The resuming actor is recorded for later steps; history keeps the parking cashier.",
     "contract": "P04 suspend, query and resume proposed",
     "layout": "WorkCanvas, assigned location, role, title, body, facts, actions. 16 gutter, 8 row gap, 12 radius. See token and platform guides.",
     "accessibility": "Title then context then outcome and actions. Announce the new state once. Restore focus after dismiss.",
@@ -55815,8 +55822,8 @@
     "key": "resume-denied",
     "state": "denied",
     "purpose": [
-      "Cannot resume here",
-      "لا يمكن الاستئناف هنا"
+      "Sale unavailable",
+      "العملية غير متاحة"
     ],
     "phase": "04",
     "role": "CSH",
@@ -55839,8 +55846,8 @@
             744,
             358,
             56,
-            "shops",
-            "Choose your shop"
+            "queue-colleague",
+            "Back to parked sales"
           ]
         ]
       ],
@@ -55861,8 +55868,8 @@
             744,
             358,
             56,
-            "shops",
-            "اختر متجرك"
+            "queue-colleague",
+            "العودة إلى العمليات المعلّقة"
           ]
         ]
       ],
@@ -55883,8 +55890,8 @@
             766,
             358,
             56,
-            "shops",
-            "Choose your shop"
+            "queue-colleague",
+            "Back to parked sales"
           ]
         ]
       ],
@@ -55905,8 +55912,8 @@
             766,
             358,
             56,
-            "shops",
-            "اختر متجرك"
+            "queue-colleague",
+            "العودة إلى العمليات المعلّقة"
           ]
         ]
       ]
@@ -55915,33 +55922,32 @@
       "en": [
         "Cedar Cup · Gemmayzeh",
         "Cashier",
-        "Cannot resume here",
-        "CC-2091 needs an active cashier or",
-        "manager assignment at Gemmayzeh.",
-        "Nothing changed.",
-        "Choose your shop"
+        "Sale unavailable",
+        "This sale is unavailable in your current",
+        "shop context. Return to parked sales.",
+        "Back to parked sales"
       ],
       "ar": [
         "⁦Cedar Cup⁩ · الجميزة",
         "أمين الصندوق",
-        "لا يمكن الاستئناف هنا",
-        "تتطلب ⁦CC-2091⁩ تعيين أمين صندوق أو",
-        "مدير فعّالًا في الجميزة. لم يتغير شيء.",
-        "اختر متجرك"
+        "العملية غير متاحة",
+        "هذه العملية غير متاحة في سياق متجرك",
+        "الحالي. عد إلى العمليات المعلّقة.",
+        "العودة إلى العمليات المعلّقة"
       ]
     },
     "components": "C04 C08 C03 C49 C50 C47 C52 C66 C55 C63",
-    "authorization": "None",
-    "requiredData": "Refusal reason only; no sale details beyond the reference",
-    "entry": "Resume attempt without an active assignment at the sale's shop",
+    "authorization": "Refused",
+    "requiredData": "None beyond the generic result",
+    "entry": "Resume refused by server authorization (for example no active assignment or capability at the sale's shop)",
     "actions": [
       [
-        "Choose your shop",
-        "اختر متجرك",
-        "shops"
+        "Back to parked sales",
+        "العودة إلى العمليات المعلّقة",
+        "queue-colleague"
       ]
     ],
-    "constraint": "Server refuses the command; the sale and its timers are unchanged.",
+    "constraint": "Non-disclosing refusal: identical to resume-othershop and to a reference that does not exist. No shop, retailer, reference, status, customer, receipt or payment detail. Nothing changes.",
     "contract": "P04 suspend, query and resume proposed",
     "layout": "WorkCanvas, assigned location, role, title, body, facts, actions. 16 gutter, 8 row gap, 12 radius. See token and platform guides.",
     "accessibility": "Title then context then outcome and actions. Announce the new state once. Restore focus after dismiss.",
@@ -56055,18 +56061,16 @@
         "Cedar Cup · Gemmayzeh",
         "Cashier",
         "Shop access removed",
-        "Your Gemmayzeh assignment ended.",
-        "Resume refused; CC-2091 stays",
-        "parked for this shop.",
+        "Your access to this shop ended. The",
+        "requested action was refused.",
         "Choose your shop"
       ],
       "ar": [
         "⁦Cedar Cup⁩ · الجميزة",
         "أمين الصندوق",
         "أُزيل الوصول إلى المتجر",
-        "انتهى تعيينك في الجميزة. رُفض",
-        "الاستئناف وتبقى ⁦CC-2091⁩ معلّقة لهذا",
-        "المتجر.",
+        "انتهى وصولك إلى هذا المتجر. رُفض",
+        "الإجراء المطلوب.",
         "اختر متجرك"
       ]
     },
@@ -56081,7 +56085,7 @@
         "shops"
       ]
     ],
-    "constraint": "Revocation takes effect at the next protected request; no write can rely on the revoked assignment.",
+    "constraint": "Revocation takes effect at the next protected request; no write can rely on the revoked assignment. No sale reference or status is shown after revocation.",
     "contract": "P04 suspend, query and resume proposed",
     "layout": "WorkCanvas, assigned location, role, title, body, facts, actions. 16 gutter, 8 row gap, 12 radius. See token and platform guides.",
     "accessibility": "Title then context then outcome and actions. Announce the new state once. Restore focus after dismiss.",
@@ -56094,8 +56098,8 @@
     "key": "resume-othershop",
     "state": "othershop",
     "purpose": [
-      "Sale from another shop",
-      "عملية من متجر آخر"
+      "Sale unavailable",
+      "العملية غير متاحة"
     ],
     "phase": "04",
     "role": "CSH",
@@ -56194,25 +56198,24 @@
       "en": [
         "Cedar Cup · Gemmayzeh",
         "Cashier",
-        "Sale from another shop",
-        "CC-3120 belongs to Cedar Cup ·",
-        "Hamra. Resume it only from a Hamra",
-        "assignment.",
+        "Sale unavailable",
+        "This sale is unavailable in your current",
+        "shop context. Return to parked sales.",
         "Back to parked sales"
       ],
       "ar": [
         "⁦Cedar Cup⁩ · الجميزة",
         "أمين الصندوق",
-        "عملية من متجر آخر",
-        "تتبع العملية ⁦CC-3120⁩ فرع الحمرا.",
-        "استأنفها من تعيين في الحمرا فقط.",
+        "العملية غير متاحة",
+        "هذه العملية غير متاحة في سياق متجرك",
+        "الحالي. عد إلى العمليات المعلّقة.",
         "العودة إلى العمليات المعلّقة"
       ]
     },
     "components": "C04 C08 C03 C49 C50 C47 C52 C66 C55 C63",
-    "authorization": "Assignment at the other shop",
-    "requiredData": "Refusal reason only",
-    "entry": "Reference from another shop entered or opened",
+    "authorization": "Refused",
+    "requiredData": "None beyond the generic result",
+    "entry": "Reference from outside the current shop context entered or opened",
     "actions": [
       [
         "Back to parked sales",
@@ -56220,7 +56223,7 @@
         "queue-colleague"
       ]
     ],
-    "constraint": "Sales are scoped to their shop; no cross-shop resume or search.",
+    "constraint": "Non-disclosing refusal, identical to resume-denied and to a nonexistent reference: a cashier cannot tell a foreign sale from a missing one. Sales are scoped to their shop; no cross-shop resume or search.",
     "contract": "P04 suspend, query and resume proposed",
     "layout": "WorkCanvas, assigned location, role, title, body, facts, actions. 16 gutter, 8 row gap, 12 radius. See token and platform guides.",
     "accessibility": "Title then context then outcome and actions. Announce the new state once. Restore focus after dismiss.",

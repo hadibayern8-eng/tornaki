@@ -250,7 +250,7 @@ CUS-04-036,multidone,offline,Hide restricted data on scope loss. Preserve author
 CUS-04-036,multidone,retry,"Lock submit, keep reference and announce checking once. Accept one selection. Reject issuer self-claim. One claim per purchase. Keep original reference and reconcile pending state.",Resume multidone
 CUS-04-036,multidone,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
 CUS-04-036,multidone,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
-CUS-04-036,multidone,success,"Three coffee stamps, one visit and four café points posted. No sandwich stamps.",View history → history
+CUS-04-036,multidone,success,"Three coffee stamps, one visit and four café points posted. No sandwich stamps.",Done → quick
 CUS-04-037,expending,loading,Noninteractive skeleton for Confirming exclusive card. No simulated balances.,Original result
 CUS-04-037,expending,denied,"Own private link or authenticated actor, verified number for limited offers · Remove private fields.",restricted
 CUS-04-037,expending,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
@@ -264,7 +264,7 @@ CUS-04-038,exdone,offline,Hide restricted data on scope loss. Preserve authorize
 CUS-04-038,exdone,retry,"Lock submit, keep reference and announce checking once. Accept one selection. Reject issuer self-claim. One claim per purchase. Keep original reference and reconcile pending state.",Resume exdone
 CUS-04-038,exdone,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
 CUS-04-038,exdone,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
-CUS-04-038,exdone,success,Settlement confirmed. One visit posted to the exclusive card only.,View history → history
+CUS-04-038,exdone,success,Settlement confirmed. One visit posted to the exclusive card only.,Done → quick
 CUS-04-039,identity,loading,Noninteractive skeleton for Sign in for this offer. No simulated balances.,Original result
 CUS-04-039,identity,denied,"Own private link or authenticated actor, verified number for limited offers · Remove private fields.",restricted
 CUS-04-039,identity,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
@@ -306,7 +306,7 @@ CUS-04-044,promodone,offline,Hide restricted data on scope loss. Preserve author
 CUS-04-044,promodone,retry,"Lock submit, keep reference and announce checking once. Accept one selection. Reject issuer self-claim. One claim per purchase. Keep original reference and reconcile pending state.",Resume promodone
 CUS-04-044,promodone,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
 CUS-04-044,promodone,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
-CUS-04-044,promodone,success,US$1 discount confirmed. Three stamps are now available on your coffee card.,View history → history
+CUS-04-044,promodone,success,US$1 discount confirmed. Three stamps are now available on your coffee card.,Done → quick
 CSH-02-001,invite,loading,Noninteractive skeleton for Cashier invitation. No simulated balances.,Original result
 CSH-02-001,invite,denied,Signed-in intended invitee · Remove private fields.,revoked
 CSH-02-001,invite,offline,Hide restricted data on scope loss. Preserve authorized draft. Timestamp cached reads. Retry only after reconnection.,network
@@ -1097,7 +1097,7 @@ CUS-04-083,onevisit,offline,Hide restricted data on scope loss. Preserve authori
 CUS-04-083,onevisit,retry,"Lock submit, keep reference and announce checking once. Accept one selection. Reject issuer self-claim. One claim per purchase. Keep original reference and reconcile pending state.",Resume onevisit
 CUS-04-083,onevisit,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
 CUS-04-083,onevisit,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
-CUS-04-083,onevisit,success,Purchase settled. US$5.00 qualifies for one visit. Now 4 of 5.,View history → history
+CUS-04-083,onevisit,success,Purchase settled. US$5.00 qualifies for one visit. Now 4 of 5.,Done → quick
 CUS-04-084,contact,loading,Noninteractive skeleton for Contact support. No simulated balances.,Original result
 CUS-04-084,contact,denied,"Own case, open refusal linked to reward · Remove private fields.",restricted
 CUS-04-084,contact,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
@@ -1346,14 +1346,14 @@ WEB-04-027,webpromodone,success,US$1 discount confirmed. Three stamps are now av
 CSH-04-066,lbpinput,loading,Noninteractive skeleton for Purchase details. No simulated balances.,Original result
 CSH-04-066,lbpinput,denied,Assigned shop · Remove private fields.,revoked
 CSH-04-066,lbpinput,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
-CSH-04-066,lbpinput,retry,"Lock submit, keep reference and announce checking once. Transaction currency LBP (0 minor digits). Item counts are per program; zero is a value. A USD program cannot read an LBP total or spend and is shown as not applicable. Visit minimum is inclusive (R13). No conversion.",Resume lbpinput
+CSH-04-066,lbpinput,retry,"Lock submit, keep reference and announce checking once. Transaction currency LBP (0 minor digits). Item counts are per program; zero is a value. Stationery points (LBP spend target, 1 point per full LBP 50,000 of its own eligible spend, reward at 20) reads only its eligible spend (LBP 200,000 → 4 points), never the LBP 450,000 total. A USD program cannot read an LBP total or spend and is shown as not applicable. Visit minimum is inclusive (R13). No conversion.",Resume lbpinput
 CSH-04-066,lbpinput,empty,"If a required record is absent, explain missing context. Never fabricate terms.",shops
 CSH-04-066,lbpinput,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
 CSH-04-066,lbpinput,success,Enter each program’s items separately. This sale is in LBP.,Review programs → lbppreview / Receipt reference → reference
 CSH-04-067,lbppreview,loading,Noninteractive skeleton for Eligible programs. No simulated balances.,Original result
 CSH-04-067,lbppreview,denied,Assigned shop · Remove private fields.,revoked
 CSH-04-067,lbppreview,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
-CSH-04-067,lbppreview,retry,"Lock submit, keep reference and announce checking once. LBP 450,000 meets the LBP 450,000 minimum exactly (inclusive). Two notebook stamps from the notebook count only. USD Book points not applicable. No credit before the claim confirms.",Resume lbppreview
+CSH-04-067,lbppreview,retry,"Lock submit, keep reference and announce checking once. LBP 450,000 meets the LBP 450,000 visit minimum exactly (inclusive). Two notebook stamps from the notebook count only. Four stationery points from LBP 200,000 eligible spend (floor of 200,000 / 50,000 × 1). USD Book points not applicable. No credit before the claim confirms.",Resume lbppreview
 CSH-04-067,lbppreview,empty,"If a required record is absent, explain missing context. Never fabricate terms.",shops
 CSH-04-067,lbppreview,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
 CSH-04-067,lbppreview,success,All eligible programs share this purchase. No credit yet.,Generate QR → lbpqr / Edit details → lbpinput
@@ -1370,4 +1370,4 @@ CUS-04-093,lbpdone,offline,Hide restricted data on scope loss. Preserve authoriz
 CUS-04-093,lbpdone,retry,"Lock submit, keep reference and announce checking once. The authenticated ordinary claim records purchase, enrollment, progress and ledger entries in one transaction. Amounts in LBP with 0 minor digits.",Resume lbpdone
 CUS-04-093,lbpdone,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
 CUS-04-093,lbpdone,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
-CUS-04-093,lbpdone,success,Two notebook stamps and one reader visit added. Book points unchanged: it earns only in USD.,View history → history
+CUS-04-093,lbpdone,success,"Two notebook stamps, one reader visit and four stationery points added. Book points unchanged: it earns only in USD.",Done → quick

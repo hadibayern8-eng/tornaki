@@ -121,3 +121,57 @@ These stay pending until observed.
 - For LBP the Arabic formatter groups with "." ("450.000"), which `parseSpend` refuses.
 
 Both belong to phase 04 input handling, which needs its own authorization.
+
+## Closure amendment · December 14, 2026
+
+Targeted checks for R01-01 to R01-05 only; the earlier evidence above was not repeated. Same tooling. Assembled at `E:\Tornaki-Design\Revisions\01` with the hardened script.
+
+### Assembly safety (R01-01)
+
+22 cases ran in isolated fixtures under `E:\Tornaki-Design\Tests\asm`: a copy of the minimal repository tree, a junction, and an unrelated folder. Dangerous destinations were only ever refused; the script validates the destination before writing anything, so no recursive deletion was run against a real root, the repository, its parents or a user folder.
+
+| Case | Result |
+|---|---|
+| New destination: builds, validates (3,233 files plus manifest, all checksums), writes the marker | Pass |
+| Replacement of a verified assembly with `-Force`: new marker, no staging or previous folder left behind | Pass |
+| Existing assembly without `-Force` | Refused |
+| Inside the repository; the repository itself | Refused; nothing written |
+| An ancestor of the repository (fixture) | Refused; folder unchanged |
+| Drive roots `E:\` and `C:\` | Refused |
+| User profile folder; a folder inside Windows; a network path | Refused |
+| Unrelated existing folder with a file | Refused; file intact |
+| Verified assembly with a foreign file added | Refused; file intact |
+| Destination below a junction; a junction as the destination | Refused; junction target intact |
+| Duplicate (case-insensitive), escaping (`../`) and backslash manifest paths | Refused |
+| Tampered revision file | Refused (checksum mismatch); nothing written |
+| Escaping reference in a revision SVG with consistent checksums, replacing a valid assembly | Refused at validation; the previous assembly stayed byte-identical and no staging folder remained |
+| Pre-marker assembly at the default location | Refused and left untouched (3,234 files before and after); after the documented rename to `01.legacy-20261214`, the default assembly built in 55 s |
+
+### Design integrity
+
+| Check | Result |
+|---|---|
+| Original package, brand assets, Stage A and B, applications, packages, lockfiles, `.gitattributes`, CI | `git diff` empty; all 3,143 originals verified by checksum on assembly |
+| Revision entries | 1,252 (1,161 replacements including the combined manifest, and 91 additions), every one with a finding ID and description. Since `3f3790e` only the intended frames changed: 13 records × 8 files, and the AN role-flow diagram. Re-rendering is deterministic for every other frame. |
+| Changed SVG (53) and PNG (52) | All parse; one closing tag each; no active content; all PNGs decode at 2× their canvas |
+| Visual regression (563 frames against the original renders) | Every change visible and localized; no problems. Inspected directly: LBP input, preview, QR and confirmation (English and Arabic), the refusal and revoked states (English and Arabic), and the Breakfast and Lunch confirmations. |
+
+### Prototype (assembled package, Chromium 159)
+
+| Check | Result |
+|---|---|
+| Inventory and geometry | 375 records, 42 journeys, 1,402 views rendered; 3,474 hotspots in bounds, at least 48 × 48, **all clicked** to their destinations |
+| Journeys | 42 walked twice (iOS English, Android Arabic): no errors. AN reads Parked sales > Sale unavailable > Shop access removed > Sale unavailable > Sale already changed. |
+| Phase 04 confirmations (real clicks) | `choose-lunch` (iOS English, Android Arabic), `exdone`, `multidone`, `onevisit`, `promodone` and `lbpdone` reach `quick` (phase 04). The web lunch result reaches `webreceipt`. History (phase 05) is still reached from Home (phase 05). |
+| Non-disclosure | `resume-othershop` and `resume-denied` have identical copy in both languages; no reference, shop name or status anywhere in them; `resume-revoked` shows no reference |
+| LBP eligible spend | English and Arabic frames carry the LBP 450,000 total, the separate Stationery eligible spend (LBP 200,000; Arabic `200.000 ل.ل.`, input `200000`) and 4 stationery points through input, preview, QR and confirmation |
+| Reading mode, earning exercise, language and platform switching, scenario R | Unchanged results: all pass |
+| Local operation | 5,336 requests, all local `file:`; no storage, cookies, console or page errors; component viewer: 74 specimens, all references resolve |
+
+### Documentation
+
+Decisions 21 to 23 are recorded in status, baseline (R14), the business flow, notifications, screens, the brand README, the mobile README, this revision's README and the handover. No current document still presents them as pending. Approval and implementation are kept apart: R14 and decision 22 are approved and not implemented. Links checked in the commit.
+
+### Not verified
+
+Unchanged from above: native devices, device fonts, accessibility technology, camera. The Arabic runtime alignment and monetary parsing defects are recorded, not fixed.
