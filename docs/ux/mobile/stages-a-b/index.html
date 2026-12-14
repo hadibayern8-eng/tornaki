@@ -1,0 +1,11 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tornaki · Design comparison</title>
+<style>@font-face{font-family:Libre;src:url(fonts/libre-baskerville-latin-700-normal.woff2)}body{margin:0;background:#fff8f1;color:#492341;font:16px/1.4 system-ui}header,main{max-width:1300px;margin:auto;padding:18px 3vw}header{display:flex;align-items:center;flex-wrap:wrap;gap:14px;border-bottom:1px solid #dfd8de}strong{font:26px Libre;margin-right:auto}select{font:inherit;color:inherit;background:white;padding:10px;border-radius:9px;border:1px solid #796d77}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:26px}h2{font:21px Libre}img{width:100%;display:block;max-width:390px;border:1px solid #dfd8de;border-radius:18px}a,footer{color:#625761}footer{text-align:center;padding:25px}section{margin:auto}p{display:flex;gap:24px}</style>
+<header><strong>tornaki.</strong><select id="screenId" aria-label="Screen"><option>01 Home</option><option>02 Wallet</option><option>03 Program detail</option><option>04 Scanner</option><option>05 Cashier programs</option><option>06 Purchase QR</option></select><select id="os" aria-label="Platform"><option>iOS</option><option>Android</option></select><select id="language" aria-label="Language"><option value="en">English</option><option value="ar">العربية</option></select></header>
+<main></main><footer>Design exploration only · Synthetic data · Nonfunctional codes · <a href="Tornaki-Review.pdf">Read the design review</a></footer>
+<script>
+const [screenId,os,language]=document.querySelectorAll('select');
+function render(){document.querySelector('main').innerHTML=['A   Retail Editorial','B   Native Premium','C   Tactile Loyalty'].map(title=>{
+let stem=[title[0],screenId.selectedIndex+1,os.value,language.value].join('-');
+return '<section><h2>'+title+'</h2><a href="flat/'+stem+'.png"><img src="flat/'+stem+'.png" alt="'+title+' · '+screenId.value+' · '+os.value+' · '+language.value+'"></a><p><a href="flat/'+stem+'.png">Full PNG</a><a href="svg/'+stem+'.svg" download>Editable SVG</a></p></section>'}).join('')}
+document.addEventListener('change',render);render();
+</script></html>

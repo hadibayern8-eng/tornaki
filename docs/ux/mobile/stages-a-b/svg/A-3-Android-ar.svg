@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="390" height="866" viewBox="0 0 390 866">
+<rect x="0" y="0" width="390" height="866" rx="0" fill="#FFF8F1" stroke="none" />
+<g transform="translate(0 12)">
+<g transform="translate(351 73) scale(0.9583333333333334 0.9583333333333334) translate(-12 -12)"><path d="M3 12H21M13 5L21 12L13 19" stroke="#492341" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" fill="none"/></g>
+<text direction="rtl" unicode-bidi="embed" x="313" y="80" text-anchor="start" font-family="Noto Sans Arabic" font-weight="700" font-size="17" fill="#251F24">تفاصيل البرنامج</text>
+<g transform="translate(42 73) scale(0.9166666666666666 0.9166666666666666) translate(-12 -12)"><path d="M5 12H6M12 12H13M19 12H20" stroke="#492341" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" fill="none"/></g>
+<rect x="325" y="128" width="44" height="44" rx="12" fill="#492341" stroke="none" />
+<g transform="translate(347 150) scale(0.9583333333333334 0.9583333333333334) translate(-12 -12)"><path d="M3 8H17V14Q17 19 12 19H8Q3 19 3 14ZM17 9H19Q24 12 19 15H17M6 2V5M10 2V5M14 2V5M2 22H19" stroke="#FFFFFF" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" fill="none"/></g>
+<text direction="ltr" unicode-bidi="embed" x="306" y="137" text-anchor="end" font-family="Inter" font-weight="400" font-size="15" fill="#625761">Cedar Cup</text>
+<text direction="rtl" unicode-bidi="embed" x="306" y="173" text-anchor="start" font-family="Noto Naskh Arabic" font-weight="700" font-size="28" fill="#492341">بطاقة القهوة</text>
+<rect x="20" y="203" width="350" height="226" rx="14" fill="#FFFFFF" stroke="#DFD8DE" />
+<text direction="rtl" unicode-bidi="embed" x="350" y="238" text-anchor="start" font-family="Noto Sans Arabic" font-weight="700" font-size="17" fill="#251F24">٧ من ١٠ أختام</text>
+<g transform="translate(50 232) scale(0.9166666666666666 0.9166666666666666) translate(-12 -12)"><path d="M2 8H22V12H2ZM4 12V21H20V12M12 8V21M12 8C-2 8 7 -5 12 8C26 8 17 -5 12 8" stroke="#492341" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" fill="none"/></g>
+<circle cx="325" cy="281" r="22" fill="#492341" stroke="none" stroke-dasharray="3 2"/>
+<g transform="translate(325 281) scale(0.8333333333333334 0.8333333333333334) translate(-12 -12)"><path d="M12 2L15 9L22 10L17 15L18 22L12 18L6 22L7 15L2 10L9 9Z" stroke="#FFFFFF" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" fill="#FFFFFF"/></g>
+<circle cx="260" cy="281" r="22" fill="#492341" stroke="none" stroke-dasharray="3 2"/>
+<g transform="translate(260 281) scale(0.8333333333333334 0.8333333333333334) translate(-12 -12)"><path d="M12 2L15 9L22 10L17 15L18 22L12 18L6 22L7 15L2 10L9 9Z" stroke="#FFFFFF" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" fill="#FFFFFF"/></g>
+<circle cx="195" cy="281" r="22" fill="#492341" stroke="none" stroke-dasharray="3 2"/>
+<g transform="translate(195 281) scale(0.8333333333333334 0.8333333333333334) translate(-12 -12)"><path d="M12 2L15 9L22 10L17 15L18 22L12 18L6 22L7 15L2 10L9 9Z" stroke="#FFFFFF" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" fill="#FFFFFF"/></g>
+<circle cx="130" cy="281" r="22" fill="#492341" stroke="none" stroke-dasharray="3 2"/>
+<g transform="translate(130 281) scale(0.8333333333333334 0.8333333333333334) translate(-12 -12)"><path d="M12 2L15 9L22 10L17 15L18 22L12 18L6 22L7 15L2 10L9 9Z" stroke="#FFFFFF" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" fill="#FFFFFF"/></g>
+<circle cx="65" cy="281" r="22" fill="#492341" stroke="none" stroke-dasharray="3 2"/>
+<g transform="translate(65 281) scale(0.8333333333333334 0.8333333333333334) translate(-12 -12)"><path d="M12 2L15 9L22 10L17 15L18 22L12 18L6 22L7 15L2 10L9 9Z" stroke="#FFFFFF" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" fill="#FFFFFF"/></g>
+<circle cx="325" cy="336" r="22" fill="#492341" stroke="none" stroke-dasharray="3 2"/>
+<g transform="translate(325 336) scale(0.8333333333333334 0.8333333333333334) translate(-12 -12)"><path d="M12 2L15 9L22 10L17 15L18 22L12 18L6 22L7 15L2 10L9 9Z" stroke="#FFFFFF" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" fill="#FFFFFF"/></g>
+<circle cx="260" cy="336" r="22" fill="#492341" stroke="none" stroke-dasharray="3 2"/>
+<g transform="translate(260 336) scale(0.8333333333333334 0.8333333333333334) translate(-12 -12)"><path d="M12 2L15 9L22 10L17 15L18 22L12 18L6 22L7 15L2 10L9 9Z" stroke="#FFFFFF" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" fill="#FFFFFF"/></g>
+<circle cx="195" cy="336" r="22" fill="#FFFFFF" stroke="#796D77" stroke-dasharray="3 2"/>
+<circle cx="130" cy="336" r="22" fill="#FFFFFF" stroke="#796D77" stroke-dasharray="3 2"/>
+<circle cx="65" cy="336" r="22" fill="#FFFFFF" stroke="#796D77" stroke-dasharray="3 2"/>
+<text direction="rtl" unicode-bidi="embed" x="350" y="407" text-anchor="start" font-family="Noto Sans Arabic" font-weight="400" font-size="14" fill="#625761">٣ أكواب أخرى لتحصل على قهوة مجانية</text>
+<text direction="rtl" unicode-bidi="embed" x="370" y="473" text-anchor="start" font-family="Noto Naskh Arabic" font-weight="700" font-size="23" fill="#492341">كيف يعمل البرنامج؟</text>
+<g transform="translate(356 507) scale(0.7916666666666666 0.7916666666666666) translate(-12 -12)"><path d="M3 8H17V14Q17 19 12 19H8Q3 19 3 14ZM17 9H19Q24 12 19 15H17M6 2V5M10 2V5M14 2V5M2 22H19" stroke="#492341" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" fill="none"/></g>
+<text direction="rtl" unicode-bidi="embed" x="331" y="512" text-anchor="start" font-family="Noto Sans Arabic" font-weight="400" font-size="13" fill="#251F24">ختم لكل كوب قهوة مؤهل</text>
+<path stroke="#DFD8DE" d="M370 528L20 528" stroke-dasharray="none"/>
+<g transform="translate(356 553) scale(0.7916666666666666 0.7916666666666666) translate(-12 -12)"><path d="M2 8H22V12H2ZM4 12V21H20V12M12 8V21M12 8C-2 8 7 -5 12 8C26 8 17 -5 12 8" stroke="#492341" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" fill="none"/></g>
+<text direction="rtl" unicode-bidi="embed" x="331" y="558" text-anchor="start" font-family="Noto Sans Arabic" font-weight="400" font-size="13" fill="#251F24">قهوة مجانية عند ١٠ أختام، مرة واحدة</text>
+<path stroke="#DFD8DE" d="M370 574L20 574" stroke-dasharray="none"/>
+<g transform="translate(356 599) scale(0.7916666666666666 0.7916666666666666) translate(-12 -12)"><path d="M12 22Q-3 9 7 4Q12 1 17 4Q27 9 12 22ZM15 10A3 3 0 1 1 9 10A3 3 0 1 1 15 10" stroke="#492341" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" fill="none"/></g>
+<text direction="rtl" unicode-bidi="embed" x="331" y="604" text-anchor="start" font-family="Noto Sans Arabic" font-weight="400" font-size="13" fill="#251F24">الجميزة والحمرا</text>
+<path stroke="#DFD8DE" d="M370 620L20 620" stroke-dasharray="none"/>
+<g transform="translate(356 645) scale(0.7916666666666666 0.7916666666666666) translate(-12 -12)"><path d="M22 12A10 10 0 1 1 2 12A10 10 0 1 1 22 12M12 6V12L16 14" stroke="#492341" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" fill="none"/></g>
+<text direction="rtl" unicode-bidi="embed" x="331" y="650" text-anchor="start" font-family="Noto Sans Arabic" font-weight="400" font-size="13" fill="#251F24">من ١ إلى ٣١ كانون الأول ٢٠٢٦، ١٠ مساءً في بيروت</text>
+<path stroke="#DFD8DE" d="M370 666L20 666" stroke-dasharray="none"/>
+<g transform="translate(356 691) scale(0.7916666666666666 0.7916666666666666) translate(-12 -12)"><path d="M4 6H20M4 12H20M4 18H15" stroke="#492341" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" fill="none"/></g>
+<text direction="rtl" unicode-bidi="embed" x="331" y="696" text-anchor="start" font-family="Noto Sans Arabic" font-weight="400" font-size="13" fill="#251F24">يمكن الجمع مع برامج متوافقة</text>
+<path stroke="#DFD8DE" d="M370 712L20 712" stroke-dasharray="none"/>
+<rect x="20" y="752" width="350" height="54" rx="26" fill="#492341" stroke="#492341" />
+<text direction="rtl" unicode-bidi="embed" x="195" y="785" text-anchor="middle" font-family="Noto Sans Arabic" font-weight="700" font-size="15" fill="#FFFFFF">مسح رمز الشراء</text>
+<g transform="translate(338 779) scale(0.9166666666666666 0.9166666666666666) translate(-12 -12)"><path d="M3 8V4H8M16 4H21V8M3 16V20H8M16 20H21V16M2 12H22M8 8V16M12 8V16M16 8V16" stroke="#FFFFFF" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" fill="none"/></g>
+</g>
+<text direction="ltr" unicode-bidi="embed" x="30" y="29" text-anchor="start" font-family="Inter" font-weight="700" font-size="14" fill="#251F24">9:41</text>
+<g transform="translate(296 17)" fill="#251F24"><path d="M0 12V9H3V12ZM5 12V7H8V12ZM10 12V4H13V12ZM15 12V1H18V12ZM23 4Q31 -2 39 4L31 13Z"/><rect x="44" y="2" width="20" height="10" rx="3" stroke="#251F24" fill="none"/><rect x="46" y="4" width="15" height="6" rx="1"/></g>
+<rect x="144" y="852" width="102" height="5" rx="3" fill="#251F24" stroke="none" /></svg>

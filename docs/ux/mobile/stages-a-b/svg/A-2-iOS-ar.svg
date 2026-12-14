@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="390" height="844" viewBox="0 0 390 844">
+<rect x="0" y="0" width="390" height="844" rx="0" fill="#FFF8F1" stroke="none" />
+<g>
+<text direction="rtl" unicode-bidi="embed" x="370" y="91" text-anchor="start" font-family="Noto Naskh Arabic" font-weight="700" font-size="32" fill="#492341">محفظتي</text>
+<g transform="translate(45 79) scale(0.9166666666666666 0.9166666666666666) translate(-12 -12)"><path d="M22 12A10 10 0 1 1 2 12A10 10 0 1 1 22 12M12 6V12L16 14" stroke="#492341" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" fill="none"/></g>
+<rect x="259" y="120" width="111" height="44" rx="8" fill="#492341" stroke="#492341" />
+<text direction="rtl" unicode-bidi="embed" x="314.5" y="148" text-anchor="middle" font-family="Noto Sans Arabic" font-weight="700" font-size="13" fill="#FFFFFF">نشطة · ٣</text>
+<rect x="119" y="120" width="132" height="44" rx="8" fill="#FFFFFF" stroke="#DFD8DE" />
+<text direction="rtl" unicode-bidi="embed" x="185.0" y="148" text-anchor="middle" font-family="Noto Sans Arabic" font-weight="700" font-size="13" fill="#492341">المكافآت · ١</text>
+<rect x="20" y="120" width="91" height="44" rx="8" fill="#FFFFFF" stroke="#DFD8DE" />
+<text direction="rtl" unicode-bidi="embed" x="65.5" y="148" text-anchor="middle" font-family="Noto Sans Arabic" font-weight="700" font-size="13" fill="#492341">السابقة</text>
+<rect x="20" y="188" width="350" height="165" rx="14" fill="#FFFFFF" stroke="#DFD8DE" />
+<rect x="309" y="206" width="44" height="44" rx="12" fill="#F2EAF0" stroke="none" />
+<g transform="translate(331 228) scale(0.9583333333333334 0.9583333333333334) translate(-12 -12)"><path d="M3 8H17V14Q17 19 12 19H8Q3 19 3 14ZM17 9H19Q24 12 19 15H17M6 2V5M10 2V5M14 2V5M2 22H19" stroke="#492341" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" fill="none"/></g>
+<text direction="rtl" unicode-bidi="embed" x="294" y="223" text-anchor="start" font-family="Noto Naskh Arabic" font-weight="700" font-size="20" fill="#492341">بطاقة القهوة</text>
+<text direction="ltr" unicode-bidi="embed" x="294" y="246" text-anchor="end" font-family="Inter" font-weight="400" font-size="13" fill="#625761">Cedar Cup</text>
+<g transform="translate(45 229) scale(-0.75 0.75) translate(-12 -12)"><path d="M9 5L16 12L9 19" stroke="#492341" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" fill="none"/></g>
+<text direction="rtl" unicode-bidi="embed" x="351" y="287" text-anchor="start" font-family="Noto Sans Arabic" font-weight="700" font-size="14" fill="#251F24">٧ من ١٠ أختام</text>
+<text direction="rtl" unicode-bidi="embed" x="39" y="287" text-anchor="end" font-family="Noto Sans Arabic" font-weight="400" font-size="12" fill="#492341">قهوة مجانية</text>
+<circle cx="335" cy="310" r="12" fill="#492341" stroke="none" stroke-dasharray="3 2"/>
+<g transform="translate(335 310) scale(0.5 0.5) translate(-12 -12)"><path d="M12 2L15 9L22 10L17 15L18 22L12 18L6 22L7 15L2 10L9 9Z" stroke="#FFFFFF" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" fill="#FFFFFF"/></g>
+<circle cx="304" cy="310" r="12" fill="#492341" stroke="none" stroke-dasharray="3 2"/>
+<g transform="translate(304 310) scale(0.5 0.5) translate(-12 -12)"><path d="M12 2L15 9L22 10L17 15L18 22L12 18L6 22L7 15L2 10L9 9Z" stroke="#FFFFFF" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" fill="#FFFFFF"/></g>
+<circle cx="273" cy="310" r="12" fill="#492341" stroke="none" stroke-dasharray="3 2"/>
+<g transform="translate(273 310) scale(0.5 0.5) translate(-12 -12)"><path d="M12 2L15 9L22 10L17 15L18 22L12 18L6 22L7 15L2 10L9 9Z" stroke="#FFFFFF" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" fill="#FFFFFF"/></g>
+<circle cx="242" cy="310" r="12" fill="#492341" stroke="none" stroke-dasharray="3 2"/>
+<g transform="translate(242 310) scale(0.5 0.5) translate(-12 -12)"><path d="M12 2L15 9L22 10L17 15L18 22L12 18L6 22L7 15L2 10L9 9Z" stroke="#FFFFFF" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" fill="#FFFFFF"/></g>
+<circle cx="211" cy="310" r="12" fill="#492341" stroke="none" stroke-dasharray="3 2"/>
+<g transform="translate(211 310) scale(0.5 0.5) translate(-12 -12)"><path d="M12 2L15 9L22 10L17 15L18 22L12 18L6 22L7 15L2 10L9 9Z" stroke="#FFFFFF" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" fill="#FFFFFF"/></g>
+<circle cx="180" cy="310" r="12" fill="#492341" stroke="none" stroke-dasharray="3 2"/>
+<g transform="translate(180 310) scale(0.5 0.5) translate(-12 -12)"><path d="M12 2L15 9L22 10L17 15L18 22L12 18L6 22L7 15L2 10L9 9Z" stroke="#FFFFFF" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" fill="#FFFFFF"/></g>
+<circle cx="149" cy="310" r="12" fill="#492341" stroke="none" stroke-dasharray="3 2"/>
+<g transform="translate(149 310) scale(0.5 0.5) translate(-12 -12)"><path d="M12 2L15 9L22 10L17 15L18 22L12 18L6 22L7 15L2 10L9 9Z" stroke="#FFFFFF" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" fill="#FFFFFF"/></g>
+<circle cx="118" cy="310" r="12" fill="#FFFFFF" stroke="#796D77" stroke-dasharray="3 2"/>
+<circle cx="87" cy="310" r="12" fill="#FFFFFF" stroke="#796D77" stroke-dasharray="3 2"/>
+<circle cx="56" cy="310" r="12" fill="#FFFFFF" stroke="#796D77" stroke-dasharray="3 2"/>
+<text direction="rtl" unicode-bidi="embed" x="351" y="339" text-anchor="start" font-family="Noto Sans Arabic" font-weight="400" font-size="12" fill="#625761">ختم لكل كوب قهوة</text>
+<rect x="20" y="368" width="350" height="165" rx="14" fill="#FFFFFF" stroke="#DFD8DE" />
+<rect x="309" y="386" width="44" height="44" rx="12" fill="#F2EAF0" stroke="none" />
+<g transform="translate(331 408) scale(0.9583333333333334 0.9583333333333334) translate(-12 -12)"><path d="M3 10L5 3H19L21 10Q18 14 15 10Q12 14 9 10Q6 14 3 10M5 12V21H19V12M10 21V16H14V21" stroke="#492341" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" fill="none"/></g>
+<text direction="rtl" unicode-bidi="embed" x="294" y="403" text-anchor="start" font-family="Noto Naskh Arabic" font-weight="700" font-size="20" fill="#492341">زيارات المخبز</text>
+<text direction="ltr" unicode-bidi="embed" x="294" y="426" text-anchor="end" font-family="Inter" font-weight="400" font-size="13" fill="#625761">Cedar Cup</text>
+<g transform="translate(45 409) scale(-0.75 0.75) translate(-12 -12)"><path d="M9 5L16 12L9 19" stroke="#492341" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" fill="none"/></g>
+<text direction="rtl" unicode-bidi="embed" x="351" y="467" text-anchor="start" font-family="Noto Sans Arabic" font-weight="700" font-size="14" fill="#251F24">٣ من ٥ زيارات</text>
+<text direction="rtl" unicode-bidi="embed" x="39" y="467" text-anchor="end" font-family="Noto Sans Arabic" font-weight="400" font-size="12" fill="#492341">كرواسون مجاني</text>
+<rect x="39" y="484" width="312" height="7" rx="4" fill="#EAE6E9" stroke="none" />
+<rect x="164" y="484" width="187" height="7" rx="4" fill="#492341" stroke="none" />
+<text direction="rtl" unicode-bidi="embed" x="351" y="519" text-anchor="start" font-family="Noto Sans Arabic" font-weight="400" font-size="12" fill="#625761">٥ دولارات على الأقل لكل عملية شراء</text>
+<rect x="20" y="548" width="350" height="165" rx="14" fill="#FFFFFF" stroke="#DFD8DE" />
+<rect x="309" y="566" width="44" height="44" rx="12" fill="#F2EAF0" stroke="none" />
+<g transform="translate(331 588) scale(0.9583333333333334 0.9583333333333334) translate(-12 -12)"><path d="M12 6Q7 3 2 5V20Q7 18 12 21Q17 18 22 20V5Q17 3 12 6V21" stroke="#492341" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" fill="none"/></g>
+<text direction="rtl" unicode-bidi="embed" x="294" y="583" text-anchor="start" font-family="Noto Naskh Arabic" font-weight="700" font-size="20" fill="#492341">نقاط الكتب</text>
+<text direction="ltr" unicode-bidi="embed" x="294" y="606" text-anchor="end" font-family="Inter" font-weight="400" font-size="13" fill="#625761">Harbor Pages</text>
+<g transform="translate(45 589) scale(-0.75 0.75) translate(-12 -12)"><path d="M9 5L16 12L9 19" stroke="#492341" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" fill="none"/></g>
+<text direction="rtl" unicode-bidi="embed" x="351" y="647" text-anchor="start" font-family="Noto Sans Arabic" font-weight="700" font-size="14" fill="#251F24">٧٥ من ١٠٠ نقطة</text>
+<text direction="rtl" unicode-bidi="embed" x="39" y="647" text-anchor="end" font-family="Noto Sans Arabic" font-weight="400" font-size="12" fill="#492341">دفتر مجاني</text>
+<rect x="39" y="664" width="312" height="7" rx="4" fill="#EAE6E9" stroke="none" />
+<rect x="117" y="664" width="234" height="7" rx="4" fill="#492341" stroke="none" />
+<text direction="rtl" unicode-bidi="embed" x="351" y="699" text-anchor="start" font-family="Noto Sans Arabic" font-weight="400" font-size="12" fill="#625761">نقطة لكل دولار كامل</text>
+<rect x="0" y="751" width="390" height="93" rx="0" fill="#FFFFFF" stroke="none" />
+<path stroke="#DFD8DE" d="M390 751L0 751" stroke-dasharray="none"/>
+<g transform="translate(343 774) scale(0.9583333333333334 0.9583333333333334) translate(-12 -12)"><path d="M3 10L12 3L21 10V21H15V14H9V21H3Z" stroke="#625761" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" fill="none"/></g>
+<text direction="rtl" unicode-bidi="embed" x="343" y="808" text-anchor="middle" font-family="Noto Sans Arabic" font-weight="400" font-size="11.5" fill="#625761">الرئيسية</text>
+<g transform="translate(269 774) scale(0.9583333333333334 0.9583333333333334) translate(-12 -12)"><path d="M22 12A10 10 0 1 1 2 12A10 10 0 1 1 22 12M16 8L13 13L8 16L11 11Z" stroke="#625761" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" fill="none"/></g>
+<text direction="rtl" unicode-bidi="embed" x="269" y="808" text-anchor="middle" font-family="Noto Sans Arabic" font-weight="400" font-size="11.5" fill="#625761">اكتشف</text>
+<rect x="171" y="739" width="48" height="48" rx="16" fill="#492341" stroke="none" />
+<g transform="translate(195 765) scale(0.9583333333333334 0.9583333333333334) translate(-12 -12)"><path d="M3 8V4H8M16 4H21V8M3 16V20H8M16 20H21V16M2 12H22M8 8V16M12 8V16M16 8V16" stroke="#FFFFFF" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" fill="none"/></g>
+<text direction="rtl" unicode-bidi="embed" x="195" y="808" text-anchor="middle" font-family="Noto Sans Arabic" font-weight="400" font-size="11.5" fill="#625761">مسح</text>
+<g transform="translate(121 774) scale(0.9583333333333334 0.9583333333333334) translate(-12 -12)"><path d="M20 9V7H3V20H21V15M3 7V5L17 2V7M21 10H15V15H21Z" stroke="#492341" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" fill="none"/></g>
+<text direction="rtl" unicode-bidi="embed" x="121" y="808" text-anchor="middle" font-family="Noto Sans Arabic" font-weight="700" font-size="11.5" fill="#492341">المحفظة</text>
+<g transform="translate(47 774) scale(0.9583333333333334 0.9583333333333334) translate(-12 -12)"><path d="M16 7A4 4 0 1 1 8 7A4 4 0 1 1 16 7M4 21Q4 14 12 14T20 21" stroke="#625761" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" fill="none"/></g>
+<text direction="rtl" unicode-bidi="embed" x="47" y="808" text-anchor="middle" font-family="Noto Sans Arabic" font-weight="400" font-size="11.5" fill="#625761">حسابي</text>
+</g>
+<text direction="ltr" unicode-bidi="embed" x="30" y="29" text-anchor="start" font-family="Inter" font-weight="700" font-size="14" fill="#251F24">9:41</text>
+<g transform="translate(296 17)" fill="#251F24"><path d="M0 12V9H3V12ZM5 12V7H8V12ZM10 12V4H13V12ZM15 12V1H18V12ZM23 4Q31 -2 39 4L31 13Z"/><rect x="44" y="2" width="20" height="10" rx="3" stroke="#251F24" fill="none"/><rect x="46" y="4" width="15" height="6" rx="1"/></g>
+<rect x="132" y="830" width="126" height="5" rx="3" fill="#251F24" stroke="none" /></svg>

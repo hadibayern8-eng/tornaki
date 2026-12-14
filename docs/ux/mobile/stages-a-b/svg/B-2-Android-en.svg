@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="390" height="866" viewBox="0 0 390 866">
+<rect x="0" y="0" width="390" height="866" rx="0" fill="#FFFFFF" stroke="none" />
+<g transform="translate(0 12)">
+<text direction="ltr" unicode-bidi="embed" x="20" y="91" text-anchor="start" font-family="Liberation Sans" font-weight="700" font-size="29" fill="#492341">My wallet</text>
+<g transform="translate(345 79) scale(0.9166666666666666 0.9166666666666666) translate(-12 -12)"><path d="M22 12A10 10 0 1 1 2 12A10 10 0 1 1 22 12M12 6V12L16 14" stroke="#492341" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" fill="none"/></g>
+<rect x="20" y="117" width="350" height="50" rx="12" fill="#F7F5F7" stroke="none" />
+<rect x="20" y="120" width="111" height="44" rx="8" fill="#FFFFFF" stroke="#DFD8DE" />
+<text direction="ltr" unicode-bidi="embed" x="75.5" y="148" text-anchor="middle" font-family="Liberation Sans" font-weight="700" font-size="14" fill="#492341">Active · 3</text>
+<text direction="ltr" unicode-bidi="embed" x="205.0" y="148" text-anchor="middle" font-family="Liberation Sans" font-weight="700" font-size="14" fill="#492341">Rewards · 1</text>
+<text direction="ltr" unicode-bidi="embed" x="324.5" y="148" text-anchor="middle" font-family="Liberation Sans" font-weight="700" font-size="14" fill="#492341">Past</text>
+<circle cx="67" cy="254" r="37" fill="none" stroke="#EAE6E9" stroke-width="7"/>
+<circle cx="67" cy="254" r="37" fill="none" stroke="#492341" stroke-width="7" stroke-linecap="round" stroke-dasharray="162.736 240" transform="rotate(-90 67 254)"/>
+<text direction="ltr" unicode-bidi="embed" x="67" y="260" text-anchor="middle" font-family="Liberation Sans" font-weight="700" font-size="17" fill="#492341">7/10</text>
+<text direction="ltr" unicode-bidi="embed" x="128" y="216" text-anchor="start" font-family="Liberation Sans" font-weight="400" font-size="14" fill="#625761">Cedar Cup</text>
+<text direction="ltr" unicode-bidi="embed" x="128" y="245" text-anchor="start" font-family="Liberation Sans" font-weight="700" font-size="19" fill="#492341">Coffee card</text>
+<text direction="ltr" unicode-bidi="embed" x="128" y="274" text-anchor="start" font-family="Liberation Sans" font-weight="700" font-size="15" fill="#251F24">7 of 10 stamps</text>
+<text direction="ltr" unicode-bidi="embed" x="128" y="300" text-anchor="start" font-family="Liberation Sans" font-weight="400" font-size="13" fill="#625761">1 stamp per coffee</text>
+<g transform="translate(355 252) scale(0.75 0.75) translate(-12 -12)"><path d="M9 5L16 12L9 19" stroke="#492341" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" fill="none"/></g>
+<path stroke="#DFD8DE" d="M20 326L370 326" stroke-dasharray="none"/>
+<circle cx="67" cy="409" r="37" fill="none" stroke="#EAE6E9" stroke-width="7"/>
+<circle cx="67" cy="409" r="37" fill="none" stroke="#492341" stroke-width="7" stroke-linecap="round" stroke-dasharray="139.488 240" transform="rotate(-90 67 409)"/>
+<text direction="ltr" unicode-bidi="embed" x="67" y="415" text-anchor="middle" font-family="Liberation Sans" font-weight="700" font-size="17" fill="#492341">3/5</text>
+<text direction="ltr" unicode-bidi="embed" x="128" y="371" text-anchor="start" font-family="Liberation Sans" font-weight="400" font-size="14" fill="#625761">Cedar Cup</text>
+<text direction="ltr" unicode-bidi="embed" x="128" y="400" text-anchor="start" font-family="Liberation Sans" font-weight="700" font-size="19" fill="#492341">Bakery visits</text>
+<text direction="ltr" unicode-bidi="embed" x="128" y="429" text-anchor="start" font-family="Liberation Sans" font-weight="700" font-size="15" fill="#251F24">3 of 5 visits</text>
+<text direction="ltr" unicode-bidi="embed" x="128" y="455" text-anchor="start" font-family="Liberation Sans" font-weight="400" font-size="13" fill="#625761">$5 minimum per purchase</text>
+<g transform="translate(355 407) scale(0.75 0.75) translate(-12 -12)"><path d="M9 5L16 12L9 19" stroke="#492341" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" fill="none"/></g>
+<path stroke="#DFD8DE" d="M20 481L370 481" stroke-dasharray="none"/>
+<circle cx="67" cy="564" r="37" fill="none" stroke="#EAE6E9" stroke-width="7"/>
+<circle cx="67" cy="564" r="37" fill="none" stroke="#492341" stroke-width="7" stroke-linecap="round" stroke-dasharray="174.36 240" transform="rotate(-90 67 564)"/>
+<text direction="ltr" unicode-bidi="embed" x="67" y="570" text-anchor="middle" font-family="Liberation Sans" font-weight="700" font-size="17" fill="#492341">75/100</text>
+<text direction="ltr" unicode-bidi="embed" x="128" y="526" text-anchor="start" font-family="Liberation Sans" font-weight="400" font-size="14" fill="#625761">Harbor Pages</text>
+<text direction="ltr" unicode-bidi="embed" x="128" y="555" text-anchor="start" font-family="Liberation Sans" font-weight="700" font-size="19" fill="#492341">Book points</text>
+<text direction="ltr" unicode-bidi="embed" x="128" y="584" text-anchor="start" font-family="Liberation Sans" font-weight="700" font-size="15" fill="#251F24">75 of 100 points</text>
+<text direction="ltr" unicode-bidi="embed" x="128" y="610" text-anchor="start" font-family="Liberation Sans" font-weight="400" font-size="13" fill="#625761">1 point per whole $1</text>
+<g transform="translate(355 562) scale(0.75 0.75) translate(-12 -12)"><path d="M9 5L16 12L9 19" stroke="#492341" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" fill="none"/></g>
+<path stroke="#DFD8DE" d="M20 636L370 636" stroke-dasharray="none"/>
+<rect x="20" y="672" width="350" height="54" rx="26" fill="#492341" stroke="#492341" />
+<text direction="ltr" unicode-bidi="embed" x="195" y="705" text-anchor="middle" font-family="Liberation Sans" font-weight="700" font-size="16" fill="#FFFFFF">Scan purchase</text>
+<g transform="translate(52 699) scale(0.9166666666666666 0.9166666666666666) translate(-12 -12)"><path d="M3 8V4H8M16 4H21V8M3 16V20H8M16 20H21V16M2 12H22M8 8V16M12 8V16M16 8V16" stroke="#FFFFFF" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" fill="none"/></g>
+<rect x="0" y="751" width="390" height="105" rx="0" fill="#FFFFFF" stroke="none" />
+<path stroke="#DFD8DE" d="M0 751L390 751" stroke-dasharray="none"/>
+<g transform="translate(52 774) scale(0.9583333333333334 0.9583333333333334) translate(-12 -12)"><path d="M3 10L12 3L21 10V21H15V14H9V21H3Z" stroke="#625761" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" fill="none"/></g>
+<text direction="ltr" unicode-bidi="embed" x="52" y="808" text-anchor="middle" font-family="Liberation Sans" font-weight="400" font-size="12.5" fill="#625761">Home</text>
+<g transform="translate(147 774) scale(0.9583333333333334 0.9583333333333334) translate(-12 -12)"><path d="M22 12A10 10 0 1 1 2 12A10 10 0 1 1 22 12M16 8L13 13L8 16L11 11Z" stroke="#625761" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" fill="none"/></g>
+<text direction="ltr" unicode-bidi="embed" x="147" y="808" text-anchor="middle" font-family="Liberation Sans" font-weight="400" font-size="12.5" fill="#625761">Discover</text>
+<rect x="213" y="758" width="58" height="32" rx="16" fill="#F2EAF0" stroke="none" />
+<g transform="translate(242 774) scale(0.9583333333333334 0.9583333333333334) translate(-12 -12)"><path d="M20 9V7H3V20H21V15M3 7V5L17 2V7M21 10H15V15H21Z" stroke="#492341" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" fill="none"/></g>
+<text direction="ltr" unicode-bidi="embed" x="242" y="808" text-anchor="middle" font-family="Liberation Sans" font-weight="700" font-size="12.5" fill="#492341">Wallet</text>
+<g transform="translate(337 774) scale(0.9583333333333334 0.9583333333333334) translate(-12 -12)"><path d="M16 7A4 4 0 1 1 8 7A4 4 0 1 1 16 7M4 21Q4 14 12 14T20 21" stroke="#625761" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" fill="none"/></g>
+<text direction="ltr" unicode-bidi="embed" x="337" y="808" text-anchor="middle" font-family="Liberation Sans" font-weight="400" font-size="12.5" fill="#625761">Profile</text>
+</g>
+<text direction="ltr" unicode-bidi="embed" x="30" y="29" text-anchor="start" font-family="Liberation Sans" font-weight="700" font-size="14" fill="#251F24">9:41</text>
+<g transform="translate(296 17)" fill="#251F24"><path d="M0 12V9H3V12ZM5 12V7H8V12ZM10 12V4H13V12ZM15 12V1H18V12ZM23 4Q31 -2 39 4L31 13Z"/><rect x="44" y="2" width="20" height="10" rx="3" stroke="#251F24" fill="none"/><rect x="46" y="4" width="15" height="6" rx="1"/></g>
+<rect x="144" y="852" width="102" height="5" rx="3" fill="#251F24" stroke="none" /></svg>

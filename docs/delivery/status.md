@@ -1,6 +1,6 @@
 # Delivery status
 
-Last updated: December 13, 2026 (Phase 03 closed by the owner; Logo A brand assets imported, owner decision 17). Product baseline: [business flow, revision (4)](../product/business-flow.md).
+Last updated: December 14, 2026 (Astra's Stage A and B mobile design references archived; not approved). Earlier: December 13, 2026 (Phase 03 closed by the owner; Logo A brand assets imported, owner decision 17). Product baseline: [business flow, revision (4)](../product/business-flow.md).
 
 This file tracks three things separately:
 
@@ -92,7 +92,7 @@ All four were approved in full and are closed.
 | 6. Landing page design and copy | Yes | [landing/design.md](../landing/design.md) (no business-flow change) | Phase 02 |
 | 7. Shop-manager cashier revocation | Yes | Revision R4; [roles and permissions](../product/roles-permissions.md) | Phase 02 |
 | 8. Compensation for an incorrect freeze: net eligible charge × unavailable time inside paid coverage ÷ paid period, rounded once half up; no overlaps; a named proposer and a different approver | Yes | Revision R6; [billing: compensation](../product/billing.md#compensation-revision-r6) | Phase 02 corrections |
-| 9. Rejected-shop refunds by original funding source, after deducting value already returned; dual control for upgrades and mixed funding | Yes | Revision R7; [billing: invoice-line funding](../product/billing.md#invoice-line-funding-revision-r7) | Phase 02 corrections |
+| 9. Rejected-shop refunds by original funding source, after deducting value already returned; dual control for upgrades and mixed funding | Yes | Revision R7; [billing: invoice-line funding](../product/billing.md#invoice-line-funding-revisions-r7-and-r10) | Phase 02 corrections |
 | 10. Retries stay at 24 h and 72 h after the original attempt; at most two; none while uncertain; one overdue retry, then Pay now | Yes | Revision R8; [billing: retry decisions](../product/billing.md#retry-decisions-revision-r8) | Phase 02 corrections |
 | 11. The first term starts on the successful payment date (supersedes the approval-date rule) | Yes; **a policy change** | Revision R5; [business flow](../product/business-flow.md) | Phase 02 corrections |
 | 12. Extending while a shop removal is scheduled: the owner keeps the shop or confirms the removal | Yes | Revision R9; [billing: extension with a scheduled removal](../product/billing.md#extension-with-a-scheduled-shop-removal-revision-r9) | Phase 02 corrections |
@@ -333,7 +333,7 @@ The owner accepted the landing refinement and authorized the move toward Phase 0
 | Item | Resolution | Observed evidence |
 |---|---|---|
 | Decision 13 | Approved as revision R10. The implemented proportional allocation stays; no code change. | Recorded in the [business flow](../product/business-flow.md), [baseline](../product/baseline.md#approved-revisions), [billing](../product/billing.md#invoice-line-funding-revisions-r7-and-r10), [0013](../decisions/0013-billing-corrections.md) and the handover. Existing R7 tests cover the behavior: conservation to the unit, the mixed $10.01 credit and $89.99 card case, concurrent rejected shops and dual control. |
-| Renewal capture date | `renewalTermStart` replaces "any original renewal attempt is on time". `unavailableAfterRenewal` and `compensationForIntervals` compensate the time effective entitlement actually withheld benefits ([billing: renewal timing](../product/billing.md#renewal-timing-revision-r3-phase-02-closure)). No migration. | Domain: 16 new tests (`renewal-timing.test.ts`). PostgreSQL with a controlled clock: 5 new tests in `corrections.int.test.ts`; details below. **Shown failing on the old code:** with `settlement.ts` from `d03cf65`, both late-worker tests failed (the lapse was never compensated, and the window started at the stored freeze); the other three passed, as their rules did not change. |
+| Renewal capture date | `renewalTermStart` replaces "any original renewal attempt is on time". `unavailableAfterRenewal` and `compensationForIntervals` compensate the time effective entitlement actually withheld benefits ([billing: renewal timing](../product/billing.md#renewal-timing-revision-r12)). No migration. | Domain: 16 new tests (`renewal-timing.test.ts`). PostgreSQL with a controlled clock: 5 new tests in `corrections.int.test.ts`; details below. **Shown failing on the old code:** with `settlement.ts` from `d03cf65`, both late-worker tests failed (the lapse was never compensated, and the window started at the stored freeze); the other three passed, as their rules did not change. |
 | Interrupted refund recovery | Recorded as a **production release blocker** for real payments. It must be built on the qualified provider's refund idempotency and lookup; not implemented speculatively. | [Release readiness: production release blockers](release-readiness.md#production-release-blockers) |
 | Landing closure | Page, typography, images and screenshots preserved; reference assets stay under `docs/landing/assets/`, and reference-only QR images are not in `apps/web/public`. The current Arabic hero (the photograph) is kept. A dedicated Arabic or neutral photograph is a future visual refinement. The rights review and the cross-browser and device checks stay in release readiness. | `apps/web/public/images/landing/` holds only the two QR-free WebP files |
 
@@ -526,6 +526,25 @@ A separate branding assignment, not a roadmap phase. Phase 03 stays closed and p
 | CI | Runs on the pushed commit | No new code or test. The result is reported with the assignment, not claimed here. |
 
 Questionable but not invalid: the native splash candidate nearly fills its canvas (about 4.5% padding top and bottom), so it needs an inset under the Android 12 and later circular splash mask ([brand README](../brand/README.md#mobile-runtime-files)).
+
+## Mobile design references · December 14, 2026
+
+A separate design-reference assignment, not a roadmap phase and **not a design approval**. Starting commit: `14d8a0e`. Astra's Stage A and B mobile concepts are archived unchanged in [docs/ux/mobile/](../ux/mobile/README.md). That covers three directions (A Retail Editorial, B Native Premium, C Tactile Loyalty) and six screens, each in iOS and Android and in English and Arabic. Differences from the current repository are in the [review notes](../ux/mobile/review-notes.md). No owner decision is recorded. Phase 03 stays closed and phase 04 stays not started and on hold.
+
+| Item | State | Evidence |
+|---|---|---|
+| Archive safety and inventory | Verified locally | `Tornaki-Designs.zip`, 60,015,594 bytes, extracted outside the repository. It has 159 entries at the archive root, none of them directories. No absolute or `..` paths, unsafe Windows names, duplicates, links, encrypted entries or executables. Every entry's CRC passed. 72 SVG, 72 PNG, 6 WOFF2, 6 TXT, 1 PDF, 1 HTML and 1 JSON, 75,285,141 bytes uncompressed, exactly as expected. |
+| Byte-for-byte import | Verified locally | 148 originals are under `docs/ux/mobile/stages-a-b/`: the PDF, `README.txt`, `sources.json`, `index.html`, 72 PNG and 72 SVG. Each one compares equal to the archive entry, and its SHA-256 is recorded in the [manifest](../ux/mobile/asset-manifest.csv), which has 159 original rows and 1 derived row. For all 152 added files, the staged blob equals `git hash-object --no-filters`. Every SVG is LF-only, so **no `.gitattributes` change** was needed. |
+| Fonts (11) | Verified locally; not copied | The six WOFF2 files and five OFL licences are byte-identical (SHA-256) to `apps/web/public/fonts/`. The manifest maps them there, and the font files are unchanged. They are not mobile assets ([0012](../decisions/0012-web-typography-and-spacing-tokens.md)). |
+| Variant matrix | Verified locally | All 72 `{A,B,C}-{1..6}-{iOS,Android}-{en,ar}` stems exist as both PNG and SVG, with nothing missing or extra |
+| PNG checks (72) | Verified locally | All fully decode with Pillow, in RGBA. iOS files are 780 × 1688 and Android files 780 × 1732 (2× the canvas). |
+| SVG checks (72) | Verified locally | All parse as XML. `viewBox` and width and height match the platform canvas: 390 × 844 for iOS, 390 × 866 for Android. They contain no `script`, `foreignObject`, `on*` handlers, external `href` or `url()`, `@import`, DOCTYPE or entities. Every file has live text (8 to 25 `<text>` elements). 16 embed one `data:image/png` photograph (about 2.9 MB each: `A-1-*` and every `*-4-*`). The other 56 are 6 to 12 KB. Every QR is marked as a sample in its own language. |
+| PDF check | Verified locally | 24 pages (pypdf, installed outside the repository). It is unencrypted and has no JavaScript, launch actions or embedded files. Each page is footed "concepts only". |
+| Viewers | Verified locally (headless Chromium through the existing Playwright 1.65.2 install) | [viewer.html](../ux/mobile/stages-a-b/viewer.html), the derived viewer: all 24 screen, platform and language combinations show A, B and C. All 72 images decode at the expected size, and every PNG, SVG and PDF link resolves. Libre Baskerville loads from `apps/web/public/fonts/`, and every request is a local `file:` request. `index.html` is unchanged. Its script only builds image and link markup from fixed options. |
+| Repository size | Measured | +75.05 MB working tree. Packed (delta-compressed) objects: 24.97 MB. Largest files: the PDF (11.56 MB) and the 16 photo-bearing SVGs (2.90 MB each). No Git LFS. |
+| Unchanged | Confirmed by `git diff` | Every application source file, `apps/mobile/app.json`, `apps/mobile/assets`, fonts, brand assets, `packages/tokens`, `packages/i18n`, migrations, billing, authentication and `.gitattributes` |
+| Approval | **Pending** | Final combined direction, navigation, mobile typography and the mobile design system. Astra's recommendation, which ChatGPT supports, is only a recommendation ([review notes](../ux/mobile/review-notes.md#navigation-and-creative-direction)). Logo A remains the approved identity. |
+| CI | Runs on the pushed commit | No code or test changed. The result is reported with the assignment, not claimed here. |
 
 ## External qualification
 

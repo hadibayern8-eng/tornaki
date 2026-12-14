@@ -1,0 +1,16 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tornaki · Design comparison (repository viewer)</title>
+<!-- Repository convenience tool, derived from Astra's original index.html (kept unchanged beside this file).
+     Only change to the original's behavior: the reference font is read from the existing apps/web/public/fonts/
+     instead of the archive's duplicate fonts/ folder, which was not imported. Plus this comment and the notice line.
+     Static and local only: no network requests, no external scripts, no dependencies. See ../README.md. -->
+<style>@font-face{font-family:Libre;src:url(../../../../apps/web/public/fonts/libre-baskerville-latin-700-normal.woff2)}body{margin:0;background:#fff8f1;color:#492341;font:16px/1.4 system-ui}header,main{max-width:1300px;margin:auto;padding:18px 3vw}header{display:flex;align-items:center;flex-wrap:wrap;gap:14px;border-bottom:1px solid #dfd8de}strong{font:26px Libre;margin-right:auto}select{font:inherit;color:inherit;background:white;padding:10px;border-radius:9px;border:1px solid #796d77}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:26px}h2{font:21px Libre}img{width:100%;display:block;max-width:390px;border:1px solid #dfd8de;border-radius:18px}a,footer{color:#625761}footer{text-align:center;padding:25px}section{margin:auto}p{display:flex;gap:24px}.notice{max-width:1300px;margin:auto;padding:10px 3vw 0;font-size:14px;color:#625761}</style>
+<header><strong>tornaki.</strong><select id="screenId" aria-label="Screen"><option>01 Home</option><option>02 Wallet</option><option>03 Program detail</option><option>04 Scanner</option><option>05 Cashier programs</option><option>06 Purchase QR</option></select><select id="os" aria-label="Platform"><option>iOS</option><option>Android</option></select><select id="language" aria-label="Language"><option value="en">English</option><option value="ar">العربية</option></select></header>
+<div class="notice">Repository viewer for Astra's Stage A and B concepts (December 12, 2026). Not approved, not an app prototype, and not a design decision. The header shows the earlier "tornaki." wordmark from the concepts; the approved identity is Logo A. <a href="../README.md">About this package</a> · <a href="../review-notes.md">Current review notes</a></div>
+<main></main><footer>Design exploration only · Synthetic data · Nonfunctional codes · <a href="Tornaki-Review.pdf">Read the design review</a></footer>
+<script>
+const [screenId,os,language]=document.querySelectorAll('select');
+function render(){document.querySelector('main').innerHTML=['A   Retail Editorial','B   Native Premium','C   Tactile Loyalty'].map(title=>{
+let stem=[title[0],screenId.selectedIndex+1,os.value,language.value].join('-');
+return '<section><h2>'+title+'</h2><a href="flat/'+stem+'.png"><img src="flat/'+stem+'.png" alt="'+title+' · '+screenId.value+' · '+os.value+' · '+language.value+'"></a><p><a href="flat/'+stem+'.png">Full PNG</a><a href="svg/'+stem+'.svg" download>Editable SVG</a></p></section>'}).join('')}
+document.addEventListener('change',render);render();
+</script></html>
