@@ -1,6 +1,6 @@
 # 0012 · Web typography and spacing tokens
 
-- **Status:** Accepted. Amended December 11, 2026 for the public website (section 3), on the owner's typography instruction for the phase 02 landing refinement.
+- **Status:** Accepted. Amended December 11, 2026 for the public website (section 3), on the owner's typography instruction for the phase 02 landing refinement. Amended December 14, 2026 for the future mobile app (section 4), on [owner decision 20](../delivery/status.md#owner-decisions--december-14-2026). Section 4 is an approved direction only; nothing in the mobile app has changed.
 - **Date:** December 11, 2026
 - **Decider:** Technical lead (implementation phase 02), within the owner's approval of the landing direction (owner decision 6). The owner chose the public-site families (section 3).
 - **Context:** [Screens](../ux/screens.md) requires reusable spacing and typography tokens. [Colors](../ux/colors.md) noted that they were not defined. The approved [landing direction](../landing/design.md) calls for an editorial serif display face, a readable sans-serif and restrained monospaced labels, in English and Arabic. The first landing implementation used system stacks only, so its headline rendered differently on each platform and did not reach the weight of the approved concept.
@@ -8,7 +8,7 @@
 ## Decision
 
 1. `packages/tokens` has a small `spacing` scale (nine steps) and `typography` roles: display, text and mono font stacks, sizes, line heights and radii. `cssVariables()` emits them beside the color roles. No component system or utility framework was added.
-2. **Dashboard, console and mobile app: system font stacks.** The `typography` stacks are unchanged. Display uses Iowan Old Style, Palatino or Georgia, falling back to Noto Naskh Arabic or Traditional Arabic for Arabic. Text uses the system UI faces with Noto Sans Arabic or Geeza Pro. These surfaces download no font file.
+2. **Dashboard, console and mobile app: system font stacks.** The `typography` stacks are unchanged. Display uses Iowan Old Style, Palatino or Georgia, falling back to Noto Naskh Arabic or Traditional Arabic for Arabic. Text uses the system UI faces with Noto Sans Arabic or Geeza Pro. These surfaces download no font file. The mobile app keeps these stacks until section 4 is implemented under its own assignment.
 3. **Public website: self-hosted open fonts.** This applies to the landing page and the legal placeholder pages.
 
    | Role | English | Arabic |
@@ -26,6 +26,18 @@
      Plex Mono is not used for labels in Arabic, because its wide space would sit between Arabic words. Latin words inside Arabic text, such as Cedar Cup, fall through to the Latin faces. The Arabic hero headline uses the same display size as English, at line height 1.28.
    - **Loading.** WOFF2 files are served from `apps/web/public/fonts/` with `font-display: swap`. Each page preloads the two hero faces for its language. A face is fetched only when text in its range renders with it. The English page also fetches Noto Sans Arabic Bold, for the "العربية" language link.
    - **No third-party requests.** The build and the browser make no font request to another origin. `landing.spec.ts` asserts this.
+4. **Mobile app: editorial headings (approved direction, December 14, 2026; not implemented).** Owner decision 20 authorizes this typography for mobile design and for future mobile implementation:
+
+   | Role | English | Arabic |
+   |---|---|---|
+   | Selected editorial headings | Libre Baskerville Bold | Noto Naskh Arabic Bold |
+   | Functional text: body, labels, buttons, inputs, navigation, values | Native system typography | Native system typography |
+   | Codes and receipt references, where appropriate | Platform monospace | Platform monospace |
+
+   - **Scope.** Only the mobile app (customer, cashier and mobile-web designs). Sections 1 to 3 are unchanged: the public website keeps its self-hosted families, and the dashboard and console keep the system stacks of section 2. `packages/tokens` and the web font files are unchanged.
+   - **Which headings.** "Selected" means editorial headings chosen in the approved design, not every title. Astra's final design candidate ([docs/ux/mobile/](../ux/mobile/README.md)) proposes roles and sizes in `final-design/01-Design-System/tokens/typography.json`. Those values are proposals under design and engineering review, not tokens.
+   - **Font binaries.** The WOFF2 files in `apps/web/public/fonts/` are web subsets for the public site and **are not mobile font binaries**. A native build needs static Bold TTF or OTF files from the upstream projects, each with documented provenance, its SIL Open Font License 1.1 notice and a pinned SHA-256 checksum, recorded in this file before bundling.
+   - **Status.** The direction is approved. **Native font integration has not happened:** no font has been downloaded, installed or bundled, and the mobile app still renders system fonts. Installing the fonts, loading them in the app, Arabic shaping and fallback, Dynamic Type and Android font scaling, and rendering checks on iOS and Android devices are separate future tasks, each needing its own authorization.
 
 ## Font provenance and licences
 
@@ -67,4 +79,4 @@ Per page, the English landing loads about 83 KB of fonts, plus 50 KB for the Ara
 
 - The public site renders the same on every Chromium platform. Safari, Firefox and device checks are pending (phase 07).
 - The six font files and their licences are public static assets and must keep their licence files beside them.
-- If the mobile app later adopts these families, it needs its own bundled copies under the same licences and an update to this record.
+- The mobile app is approved to adopt Libre Baskerville Bold and Noto Naskh Arabic Bold for selected editorial headings (section 4). It needs its own native TTF or OTF copies under the same licences, recorded here with provenance and checksums, before it renders them. Until then it uses system fonts.

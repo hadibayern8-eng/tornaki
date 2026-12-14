@@ -1,0 +1,538 @@
+{
+  "date": "2026-12-14",
+  "repository": "https://github.com/hadibayern8-eng/tornaki",
+  "branch": "main",
+  "commit": "dbe60a358726b3eb964ae8eef9c8fb09e28ded3d",
+  "scope": "Read-only review. Repository paths pinned to this revision. Local text hashes reflect review copies.",
+  "precedence": "Active business flow and owner decisions over historical excerpts. Assignment 17–20 applies to design. Earlier concepts are references only.",
+  "files": [
+    {
+      "path": "CLAUDE.md",
+      "sha256": "0a9e58c3e7245f761990e88693530396362247110b104cb9e4c7bec56d723611"
+    },
+    {
+      "path": "apps/api/src/loyalty/cashier.service.ts",
+      "sha256": "badcdb96d37d7db1b34ee259edbec10b20355a449a54b634629aa8a13b39b38c"
+    },
+    {
+      "path": "apps/api/src/loyalty/contact-email.service.ts",
+      "sha256": "f7d6b8e5d0ec5585e29b52590ef7b4ffc7e6b90df87411d9bb2ec39a2fec56e9"
+    },
+    {
+      "path": "apps/api/src/loyalty/ledger.ts",
+      "sha256": "978bbff966995ac66315d26338b940dff4035678ec11aacdaa943964558e4da1"
+    },
+    {
+      "path": "apps/api/src/loyalty/program-rows.ts",
+      "sha256": "cdc30eed1916cbbbbfeb4845ae27a4750740d176128263399e8b4ce25f0e5826"
+    },
+    {
+      "path": "apps/api/src/loyalty/program-versions.ts",
+      "sha256": "25a26d52ed39d08af6f87df67f2425cd8b71e282a94eb3058d73acc590ded58c"
+    },
+    {
+      "path": "apps/api/src/loyalty/programs.controller.ts",
+      "sha256": "ed0a925f4bdba800fd5f5754c55db27fce695992a482413b174b6e2e4036e058"
+    },
+    {
+      "path": "apps/api/src/loyalty/programs.service.ts",
+      "sha256": "acacf84d2905884b92f71771d0308d1a1cf756af55027a563c62f5d64c57596d"
+    },
+    {
+      "path": "apps/mobile/App.tsx",
+      "sha256": "f7f513dd04fb8e2265756f7cfc3d94dc2c6f470ace562c0f9fbea192392d13b9"
+    },
+    {
+      "path": "apps/mobile/app.json",
+      "sha256": "e1a4708f99045b21c771237eb49c4588f80a6d1dc26b1a34fa38ea1459dcea8c"
+    },
+    {
+      "path": "apps/mobile/package.json",
+      "sha256": "ec5d9cca01d9ecef9d13bdacfdfa03c7be80cafa68ed7ead31c7a08881cf51b2"
+    },
+    {
+      "path": "apps/mobile/src/CashierTiles.tsx",
+      "sha256": "edff0132fb25f7f6a3ae13cb7abcace34f706e2d1c226ea0ac6573d79d3e5ba6"
+    },
+    {
+      "path": "apps/mobile/src/SignInScreen.tsx",
+      "sha256": "1cc76fefa9794531bc6df517a61b634ff60ddc27145e2bdf5f7304112c8a0aa6"
+    },
+    {
+      "path": "apps/mobile/src/cashier-tiles.ts",
+      "sha256": "ede233da80653a3f80b015d99dfacba2fc74ba3bc8728094e388ad5a8ae53df3"
+    },
+    {
+      "path": "apps/mobile/src/refresh.ts",
+      "sha256": "d9635801688c88d858ca38cdb76874f965e9de04c1b23f4bae4c0f5ab9baab05"
+    },
+    {
+      "path": "apps/mobile/src/session.ts",
+      "sha256": "7f1902d232f1f6147d0e766548c485ef1fb9aea9af01a4cd6874a1b26aa1804d"
+    },
+    {
+      "path": "apps/mobile/test/cashier-tiles.test.ts",
+      "sha256": "93d6146c936fd93d0e57bc088101d80ff17822a6df8d68f28d560eaf95093062"
+    },
+    {
+      "path": "apps/mobile/test/refresh.test.ts",
+      "sha256": "980338b9e30ef7348937aace241386c6a996062e3d4b47cd5da36dc7f6dd5900"
+    },
+    {
+      "path": "docs/README.md",
+      "sha256": "7d8e034677655eb760bfb185e63f8cf6411fdffa81252cd57e560e014152ede7"
+    },
+    {
+      "path": "docs/architecture/coding.md",
+      "sha256": "e5e8133a1717309e9f00c3997c664743aff3c0851eca54cbc8bdfdcbd53c65b6"
+    },
+    {
+      "path": "docs/architecture/data-api.md",
+      "sha256": "c2399e1db677ef068f29d81e74f02cab614e735cdd36a33c0128dc9602ef7ee9"
+    },
+    {
+      "path": "docs/architecture/integrations.md",
+      "sha256": "a91cd6879c6fa8d2f75e086405402d7309ed5197ba4be77ded59f41eb7db882c"
+    },
+    {
+      "path": "docs/architecture/overview.md",
+      "sha256": "a11452cbf9b1d171ff1db27aef081a544f9e315304227340a126362c1b213d4d"
+    },
+    {
+      "path": "docs/brand/README.md",
+      "sha256": "f960663cecd57182d7f2f80d611231782234e6ec50b664bd8e307db6463c3193"
+    },
+    {
+      "path": "docs/brand/asset-manifest.csv",
+      "sha256": "a8787434ab51181904c46a14a32413db1a56b11e1f5597ae7340f63d56ebccd0"
+    },
+    {
+      "path": "docs/brand/guidelines.md",
+      "sha256": "e072aa4c3c45c531ac0639dfbcd3058162fbaa2f9b1eb62466f4aa04229d85bb"
+    },
+    {
+      "path": "docs/decisions/0001-technology-baseline.md",
+      "sha256": "4561d2b9e653e4680b1f8bb1f87e648f6228c007dc90cb33350537595ee89d6c"
+    },
+    {
+      "path": "docs/decisions/0002-workspace-and-toolchain.md",
+      "sha256": "cda139c8c6c976956d1d1bf65d72787a4baf80383a9668fd61fbcc8a6beeca95"
+    },
+    {
+      "path": "docs/decisions/0003-database-access-and-migrations.md",
+      "sha256": "59d7d5424362096f1be3a5f61974ba6ac5c942cc0a57a05c7df91e3809f4e1c9"
+    },
+    {
+      "path": "docs/decisions/0004-testing-and-quality-tooling.md",
+      "sha256": "8d770ddfdfe4037291ab99c5a14dfff30fd75bd16408f17770a8a4e1a0eb34de"
+    },
+    {
+      "path": "docs/decisions/0005-identity-sessions-and-phone-verification.md",
+      "sha256": "be17fb7d613352b56b005d975e66b79a678c5b0b73e9cb551f813c785445218f"
+    },
+    {
+      "path": "docs/decisions/0006-tenant-isolation.md",
+      "sha256": "c989c866aad971f56e101320e713e61e9e4f2e82fa8d3ee81ae13735a35f6ee5"
+    },
+    {
+      "path": "docs/decisions/0007-provider-failure-handling.md",
+      "sha256": "9a270ed4a42992a147e3403c037efb4af77f69d06f62fd35c3fabb358f85a70f"
+    },
+    {
+      "path": "docs/decisions/0008-abuse-rate-limits.md",
+      "sha256": "2fd4abe467bd3219f8ebbcb5f7f23a157e122542475b6db6768a5970f9f15524"
+    },
+    {
+      "path": "docs/decisions/0009-platform-staff-and-privileged-access.md",
+      "sha256": "8d9b6f01e76fb1b4140483d7e09f42324a38d73f81af73e838b6c9f00dc36d68"
+    },
+    {
+      "path": "docs/decisions/0010-billing-engine-and-payment-gateway.md",
+      "sha256": "ecfe2f5143616d681585fb4daf56b114a6f4c1a77b7a9f4610e82639eeb2a8e4"
+    },
+    {
+      "path": "docs/decisions/0011-verification-evidence-storage.md",
+      "sha256": "cda79f0b04ab3af307e1631674bb15d6b4fc5af2e1e92ef59dd0dc0b9e36a056"
+    },
+    {
+      "path": "docs/decisions/0012-web-typography-and-spacing-tokens.md",
+      "sha256": "19988e011ab5b843306ceecf2f349aca32d8bdea30fd655435080380866ad8a7"
+    },
+    {
+      "path": "docs/decisions/0013-billing-corrections.md",
+      "sha256": "70751788382eced8ceeab2d3f430df46788119743ec54857ae7fa014f188a569"
+    },
+    {
+      "path": "docs/decisions/0014-programs-and-loyalty-ledger.md",
+      "sha256": "9de74aff4830dc6b431bc0a3bd264ac8f36c5daa039aa5218970201ea9469b3a"
+    },
+    {
+      "path": "docs/decisions/0015-historical-entitlement-and-ledger-integrity.md",
+      "sha256": "1fa16956d8bf0f40de849fada78137c9571d90e63a3b38884ccf365eb7c0935f"
+    },
+    {
+      "path": "docs/decisions/README.md",
+      "sha256": "3eca96f3fcaa6ee5ec9383d1eb309f46fc104137607342b1ec3277d82ee056f6"
+    },
+    {
+      "path": "docs/delivery/handover.md",
+      "sha256": "e5c81344073d4c6401392eb4741ff22a1500bd3e69e35b1f8e258833daa7a39c"
+    },
+    {
+      "path": "docs/delivery/phases/00-foundation.md",
+      "sha256": "5c59666b5b4072d3c448c4b09cfa089e573fdbea8a70dfa2b18d18ed5ab7d15a"
+    },
+    {
+      "path": "docs/delivery/phases/01-identity.md",
+      "sha256": "936f23f148ab46a26b7a0bb8138c17608146cba35007a5c65e07370c6f1c6c5e"
+    },
+    {
+      "path": "docs/delivery/phases/02-retail.md",
+      "sha256": "bf95e4e0c5fd8bc4c431a848e68f37ea3e3a7fd6facb8f78bc013b26da07ec38"
+    },
+    {
+      "path": "docs/delivery/phases/03-programs.md",
+      "sha256": "364c90badf9df74c87844ba8571db264ab3bbd42c6bce80ffff1882df151a8fa"
+    },
+    {
+      "path": "docs/delivery/phases/04-checkout.md",
+      "sha256": "390971df7f792486a37924161a641e68603e58ffe53e6cb63ddb99683308a90e"
+    },
+    {
+      "path": "docs/delivery/phases/05-rewards.md",
+      "sha256": "7dc063578436caf88f5cc4f7c53e9e213c262b80650ee3fab90bd8a78d546314"
+    },
+    {
+      "path": "docs/delivery/phases/06-campaigns.md",
+      "sha256": "96eacbad114429f74c9175d9d37f7cc2a527f77fdbf690458103f15558e9bf02"
+    },
+    {
+      "path": "docs/delivery/phases/07-operations.md",
+      "sha256": "4b47fe4195d950854cfcbc75025ae2d93e1ff2ba1418081ac6700f824b47d6ed"
+    },
+    {
+      "path": "docs/delivery/phases/08-pilot.md",
+      "sha256": "65ebccbe786ed68843180c7fef40a4e48b119d3596909e030223c8cd487bf0f0"
+    },
+    {
+      "path": "docs/delivery/release-readiness.md",
+      "sha256": "bca712556fc5ec6e6179d7a705c4bb3f0d363122e6c1b2b572cec60f1e7a3181"
+    },
+    {
+      "path": "docs/delivery/status.md",
+      "sha256": "e1c405af248fef2464b3ab71a0ee96ac0db7b6c7080dc15dbf05b817516d220f"
+    },
+    {
+      "path": "docs/landing/design.md",
+      "sha256": "083e1af654d8ecc5ae4a02f723a8f9220aabbc41541f31d77b1e085beb00a4ab"
+    },
+    {
+      "path": "docs/product/baseline.md",
+      "sha256": "66ccc7a8cc7951622fe1e8507c93e5ccc3d0ff855cb69dec6940f50f778c403c"
+    },
+    {
+      "path": "docs/product/billing.md",
+      "sha256": "f2f14ac7ade65e526d3efd658bf15cce4892f09967bd3a3e2f160e9f37c928f8"
+    },
+    {
+      "path": "docs/product/business-flow.md",
+      "sha256": "5e987f9d8b56c8667d6994cf47bbdc3602e9e1b65f6f7c024c4e8012e3185806"
+    },
+    {
+      "path": "docs/product/checkout-rules.md",
+      "sha256": "b7896af657f667a1c41a40e8a331556bb03d9666cefb4da8f76bd4b604bc9a00"
+    },
+    {
+      "path": "docs/product/notifications.md",
+      "sha256": "04a3955f96039aeb69048035ae113304a0605dac8a4ee0c1ee96abb15148f567"
+    },
+    {
+      "path": "docs/product/roles-permissions.md",
+      "sha256": "0d85a0eb5ad68276dba1dfe709096f6cc5734972bba5f61ed9a7dbe9cb8dfdd0"
+    },
+    {
+      "path": "docs/security/security-privacy.md",
+      "sha256": "09d43ea2b4422a6273be9e37d79e67b93194a23f1f451a5a52ba4dc5783e07cb"
+    },
+    {
+      "path": "docs/testing/test-strategy.md",
+      "sha256": "dff7a3c84857e48615630b8e587845e932496fb526b318dd269926966bbf8f16"
+    },
+    {
+      "path": "docs/ux/colors.md",
+      "sha256": "d722a5a7ffd222c01a815126b44332f2c735023ea0b9cf7dc503cba536cd9d27"
+    },
+    {
+      "path": "docs/ux/mobile/README.md",
+      "sha256": "f34054b5e3bdee37d66b48a339b43218c964ec5a2a5249601a710e535db1bb54"
+    },
+    {
+      "path": "docs/ux/mobile/asset-manifest.csv",
+      "sha256": "db67986e8d630b86f7174969413062700c95e0d93676e41adb63acc3d6620f7d"
+    },
+    {
+      "path": "docs/ux/mobile/review-notes.md",
+      "sha256": "45ea157f0fea7e35fbb4801a5ab670b1ae2ed63b3b1f9905cc975777b9a9a0e8"
+    },
+    {
+      "path": "docs/ux/mobile/stages-a-b/sources.json",
+      "sha256": "531c956dd45ff72896b513b130debe4a6dd0249cb0fa3729c24157f7a566fc2a"
+    },
+    {
+      "path": "docs/ux/mobile/stages-a-b/svg/A-2-iOS-en.svg",
+      "sha256": "f95b7359c59e3c3ad82fff7a55d79fccd3fb5c968a652027d013b0e2dbddf2a5"
+    },
+    {
+      "path": "docs/ux/phase-03-states.md",
+      "sha256": "d3e84f5183430cc76ed3e7f052a4d6fc9bee21b3aeeedf4c9d2c96be582c4546"
+    },
+    {
+      "path": "docs/ux/screens.md",
+      "sha256": "032917ead66016a726a5aaf0ac1420900a1e11150828f64f0beae1bc32040b4c"
+    },
+    {
+      "path": "docs/ux/ui-patterns.md",
+      "sha256": "ed5b6cb79febada8488cf3d8596d468868abaf0d5cf71c1a410d2926b8566d5f"
+    },
+    {
+      "path": "packages/contracts/src/index.ts",
+      "sha256": "4f448a4fbe5a0e566ec12f33d3ae285079b9f894c6db1ce7ff40ae0b4c856a4a"
+    },
+    {
+      "path": "packages/domain/src/billing/bank.ts",
+      "sha256": "fb2b56aca96f81f3a285d7b1c090468fa0d96583cff1281702311d7a34be12b3"
+    },
+    {
+      "path": "packages/domain/src/billing/catalog.ts",
+      "sha256": "c8d2fcbe2e45f9892764516177185fa11d2016d515e2714bdd39f05cc4839aab"
+    },
+    {
+      "path": "packages/domain/src/billing/compensation.ts",
+      "sha256": "812b2687fe9a0d9bd5946f0b8575f6c109f6660c7a73f8cbf753b55b298e6fae"
+    },
+    {
+      "path": "packages/domain/src/billing/dates.ts",
+      "sha256": "8062d15b47ebd849242bb98553db49fa7cfba42be338f0f70667fbb8cee40337"
+    },
+    {
+      "path": "packages/domain/src/billing/effective.ts",
+      "sha256": "586c9a49ab57db86a966cfe66509c41187c597e0dd1063dadcd726aafcbf7a2e"
+    },
+    {
+      "path": "packages/domain/src/billing/entitlements.ts",
+      "sha256": "d8b260482c75a0887e79aed87b18a828d8eec181f63a456224a743ffb05879a9"
+    },
+    {
+      "path": "packages/domain/src/billing/funding.ts",
+      "sha256": "b70160f85940a78aec50d3d84d2456528607328424789a655a66eb0c7866b91d"
+    },
+    {
+      "path": "packages/domain/src/billing/history.ts",
+      "sha256": "e82e74c9dbfa9ba7303c07fe8dab83bf74d2571cc9f7aeff1a2acd54d81b8e68"
+    },
+    {
+      "path": "packages/domain/src/billing/index.ts",
+      "sha256": "98ae861ddea9ebbc5294fa7ee67d95713506aa766e529069536c8966e357c114"
+    },
+    {
+      "path": "packages/domain/src/billing/money.ts",
+      "sha256": "f4592f4d68d1dfbd5885161faadc3ab09af77b0189a5c9ee1869db0994e692c4"
+    },
+    {
+      "path": "packages/domain/src/billing/pricing.ts",
+      "sha256": "d3baf4a03e0583a2af1dc496e4f2cd3ddc75ff9524020e08628bd82547cf93cc"
+    },
+    {
+      "path": "packages/domain/src/billing/state.ts",
+      "sha256": "3ba302a289186a15fb42796fb04a40ed5dde2cea71b661af30b5ec3efd125cff"
+    },
+    {
+      "path": "packages/domain/src/permissions.ts",
+      "sha256": "aecceb20000d88bff36c8556951e9e2c3a6edf7dedf935789b75eba79b5c61b7"
+    },
+    {
+      "path": "packages/domain/src/programs/index.ts",
+      "sha256": "c265d8cd752f60b976abfdd03651086b57377300c2986c9effa583b0d85c871e"
+    },
+    {
+      "path": "packages/domain/src/programs/selection.ts",
+      "sha256": "ae092d4d8a9ef73f2ef590550888c345229622a5b1202f07c09041f1ff09162c"
+    },
+    {
+      "path": "packages/domain/src/programs/spend.ts",
+      "sha256": "aba9803b4455056dd2e3d677a4c60bd7bacefae28f643c8e1f36e45bd2d3ef69"
+    },
+    {
+      "path": "packages/domain/src/programs/templates.ts",
+      "sha256": "5227cbacfab774f5ed505d90112091bc4698c9bd3e17e44f0e11582cf67f3e6c"
+    },
+    {
+      "path": "packages/domain/src/programs/terms.ts",
+      "sha256": "52bf57b4017fcf97d5bba1037f8c88916838fa50aa2be054fd2e4d0eae11cf47"
+    },
+    {
+      "path": "packages/domain/src/programs/versions.ts",
+      "sha256": "9fa52947f9e5bef9f286732bd0c97661762d25895127a7baaa65fa80be3a7254"
+    },
+    {
+      "path": "packages/domain/src/programs/zoned-time.ts",
+      "sha256": "08d7ea57e3406b1b0e077ad2df30627a526d48a1a377f40fa2ed06bd0c2e8fb0"
+    },
+    {
+      "path": "packages/i18n/src/index.ts",
+      "sha256": "ebdbfcbf3761500f9896b7e325be56b2c05314556e53946aab683fd9a04dd50c"
+    },
+    {
+      "path": "packages/i18n/src/programs.ts",
+      "sha256": "3c60d8dba430c4370f9b35d8621d547a244e6b3ff133a5a8d5167940adf2eb22"
+    },
+    {
+      "path": "packages/i18n/src/retail.ts",
+      "sha256": "a02bc1a97251a2903280446da5c7a7ab3e7c81da4c922ae639fc21d12af59aa7"
+    },
+    {
+      "path": "packages/tokens/src/index.ts",
+      "sha256": "24543ae9daa4fda27fbc61967285910dbfdc288e5deca17cb15bf8772c3d113e"
+    }
+  ],
+  "references": [
+    {
+      "path": "docs/ux/mobile/stages-a-b/Tornaki-Review.pdf",
+      "sha256": "f5424376d9a625df614fa05881696d93d062be0cba6e32d88d3f3f3ee90eff3d"
+    },
+    {
+      "path": "docs/brand/00-Start-here.pdf",
+      "sha256": "d1deccba8e6e551ccd012ed3af23d26a43481c3887de43d45f3b381710236572"
+    }
+  ],
+  "other": [
+    "docs/brand/masters",
+    "docs/brand/store-assets",
+    "apps/mobile/assets/brand",
+    "docs/ux/mobile/stages-a-b/flat",
+    "docs/ux/mobile/stages-a-b/svg",
+    "docs/landing/assets/preview-cashier-qr.png"
+  ],
+  "external": [
+    {
+      "id": 0,
+      "url": "https://developer.android.com/develop/ui/views/launch/splash-screen",
+      "status": "Official guidance or license consulted. Recheck at submission."
+    },
+    {
+      "id": 1,
+      "url": "https://developer.android.com/develop/ui/views/launch/icon_design_adaptive",
+      "status": "Official guidance or license consulted. Recheck at submission."
+    },
+    {
+      "id": 2,
+      "url": "https://developer.android.com/design/ui/mobile/guides/layout-and-content/edge-to-edge",
+      "status": "Official guidance or license consulted. Recheck at submission."
+    },
+    {
+      "id": 3,
+      "url": "https://developer.android.com/guide/topics/ui/accessibility/apps",
+      "status": "Official guidance or license consulted. Recheck at submission."
+    },
+    {
+      "id": 4,
+      "url": "https://developer.android.com/training/permissions/requesting",
+      "status": "Official guidance or license consulted. Recheck at submission."
+    },
+    {
+      "id": 5,
+      "url": "https://developer.android.com/develop/ui/compose/components/navigation-bar",
+      "status": "Official guidance or license consulted. Recheck at submission."
+    },
+    {
+      "id": 6,
+      "url": "https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/",
+      "status": "Official guidance or license consulted. Recheck at submission."
+    },
+    {
+      "id": 7,
+      "url": "https://developer.apple.com/help/app-store-connect/manage-app-information/add-an-app-icon/",
+      "status": "Official guidance or license consulted. Recheck at submission."
+    },
+    {
+      "id": 8,
+      "url": "https://developer.apple.com/help/app-review/guideline-reference/5-1-1-account-deletion/",
+      "status": "Official guidance or license consulted. Recheck at submission."
+    },
+    {
+      "id": 9,
+      "url": "https://developer.apple.com/app-store/review/guidelines/",
+      "status": "Official guidance or license consulted. Recheck at submission."
+    },
+    {
+      "id": 10,
+      "url": "https://developer.apple.com/design/human-interface-guidelines/app-icons",
+      "status": "Reference only. Direct page did not expose full text. Recheck before release."
+    },
+    {
+      "id": 11,
+      "url": "https://developer.apple.com/design/human-interface-guidelines/accessibility",
+      "status": "Reference only. Direct page did not expose full text. Recheck before release."
+    },
+    {
+      "id": 12,
+      "url": "https://developer.apple.com/documentation/bundleresources/information-property-list/nscamerausagedescription",
+      "status": "Reference only. Direct page did not expose full text. Recheck before release."
+    },
+    {
+      "id": 13,
+      "url": "https://support.google.com/googleplay/android-developer/answer/9866151?hl=en",
+      "status": "Official guidance or license consulted. Recheck at submission."
+    },
+    {
+      "id": 14,
+      "url": "https://support.google.com/googleplay/android-developer/answer/13327111?hl=en",
+      "status": "Official guidance or license consulted. Recheck at submission."
+    },
+    {
+      "id": 15,
+      "url": "https://developer.android.com/distribute/google-play/resources/icon-design-specifications",
+      "status": "Official guidance or license consulted. Recheck at submission."
+    },
+    {
+      "id": 16,
+      "url": "https://www.w3.org/TR/WCAG22/",
+      "status": "Official guidance or license consulted. Recheck at submission."
+    },
+    {
+      "id": 17,
+      "url": "https://developer.apple.com/help/app-store-connect/manage-app-accessibility/larger-text-evaluation-criteria",
+      "status": "Official guidance or license consulted. Recheck at submission."
+    },
+    {
+      "id": 18,
+      "url": "https://github.com/google/fonts/tree/main/ofl/librebaskerville",
+      "status": "Reference only. Direct page did not expose full text. Recheck before release."
+    },
+    {
+      "id": 19,
+      "url": "https://github.com/google/fonts/tree/main/ofl/notonaskharabic",
+      "status": "Reference only. Direct page did not expose full text. Recheck before release."
+    },
+    {
+      "id": 20,
+      "url": "https://developer.apple.com/design/human-interface-guidelines/launching",
+      "status": "Reference only. Direct page did not expose full text. Recheck before release."
+    },
+    {
+      "id": 21,
+      "url": "https://developer.apple.com/design/human-interface-guidelines/tab-bars",
+      "status": "Reference only. Direct page did not expose full text. Recheck before release."
+    },
+    {
+      "id": 22,
+      "url": "https://raw.githubusercontent.com/google/fonts/main/ofl/librebaskerville/OFL.txt",
+      "status": "Official guidance or license consulted. Recheck at submission."
+    },
+    {
+      "id": 23,
+      "url": "https://raw.githubusercontent.com/google/fonts/main/ofl/notonaskharabic/OFL.txt",
+      "status": "Official guidance or license consulted. Recheck at submission."
+    }
+  ]
+}

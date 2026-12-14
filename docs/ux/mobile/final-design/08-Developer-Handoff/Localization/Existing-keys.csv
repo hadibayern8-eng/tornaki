@@ -1,0 +1,109 @@
+﻿key,English,Arabic,Scope
+signIn.title,Sign in to Tornaki,تسجيل الدخول إلى Tornaki,Identity or tiles · keep parameters
+signIn.subtitle,Use the same account in the app and on the web.,استخدم الحساب نفسه في التطبيق وعلى الويب.,Identity or tiles · keep parameters
+signIn.continue.google,Continue with Google,المتابعة باستخدام Google,Identity or tiles · keep parameters
+signIn.continue.apple,Continue with Apple,المتابعة باستخدام Apple,Identity or tiles · keep parameters
+signIn.continue.facebook,Continue with Facebook,المتابعة باستخدام Facebook,Identity or tiles · keep parameters
+signIn.or,or,أو,Identity or tiles · keep parameters
+signIn.phone.label,Mobile number,رقم الهاتف المحمول,Identity or tiles · keep parameters
+signIn.phone.hint,"Include the country code, for example {example}.",أدخل رمز البلد، مثل {example}.,Identity or tiles · keep parameters
+signIn.phone.submit,Send code on WhatsApp,إرسال الرمز عبر واتساب,Identity or tiles · keep parameters
+signIn.code.label,Enter the 6-digit code we sent on WhatsApp to {phone}.,أدخل الرمز المؤلّف من 6 أرقام الذي أرسلناه عبر واتساب إلى {phone}.,Identity or tiles · keep parameters
+signIn.code.submit,Verify and sign in,تحقّق وسجّل الدخول,Identity or tiles · keep parameters
+signIn.code.resend,Resend code,إعادة إرسال الرمز,Identity or tiles · keep parameters
+signIn.code.resendIn,Resend available in {seconds} s,يمكنك إعادة الإرسال بعد {seconds} ثانية,Identity or tiles · keep parameters
+signIn.code.changeNumber,Use a different number,استخدام رقم آخر,Identity or tiles · keep parameters
+signIn.code.uncertain,"WhatsApp has not confirmed delivery yet. If the code arrives, enter it here. Otherwise, resend it in a minute.",لم يؤكّد واتساب وصول الرمز بعد. إذا وصلك الرمز فأدخله هنا، وإلّا فأعد إرساله بعد دقيقة.,Identity or tiles · keep parameters
+signIn.done.title,You are signed in,تم تسجيل دخولك,Identity or tiles · keep parameters
+signIn.done.as,Signed in as {name},مسجَّل الدخول باسم {name},Identity or tiles · keep parameters
+signIn.done.unnamed,your account,حسابك,Identity or tiles · keep parameters
+signIn.signOut,Sign out,تسجيل الخروج,Identity or tiles · keep parameters
+signIn.language,العربية,English,Identity or tiles · keep parameters
+signIn.local.title,Local synthetic sign-in,تسجيل دخول تجريبي محلي,Identity or tiles · keep parameters
+signIn.local.note,Development only. Choose a synthetic identity; no real provider is contacted.,للتطوير فقط. اختر هوية تجريبية؛ لا يتم الاتصال بأي مزوّد حقيقي.,Identity or tiles · keep parameters
+signIn.local.newAccount,New account,حساب جديد,Identity or tiles · keep parameters
+signIn.cancel,Back,رجوع,Identity or tiles · keep parameters
+signIn.loading,Please wait…,يرجى الانتظار…,Identity or tiles · keep parameters
+signIn.unavailable,Sign-in is not available in this environment.,تسجيل الدخول غير متاح في هذه البيئة.,Identity or tiles · keep parameters
+signIn.providerPending,This sign-in method is not configured in this environment yet.,طريقة تسجيل الدخول هذه غير مُعدّة في هذه البيئة بعد.,Identity or tiles · keep parameters
+error.invalid_phone,Enter a valid mobile number with its country code.,أدخل رقم هاتف محمول صحيحًا مع رمز البلد.,Identity or tiles · keep parameters
+error.rate_limited,Too many attempts. Try again in {seconds} seconds.,محاولات كثيرة. حاول مجددًا بعد {seconds} ثانية.,Identity or tiles · keep parameters
+error.verification_unavailable,"We cannot send WhatsApp codes right now. Try again later, or continue with Google, Apple or Facebook.",لا يمكننا إرسال رموز واتساب الآن. حاول لاحقًا، أو تابع باستخدام Google أو Apple أو Facebook.,Identity or tiles · keep parameters
+error.whatsapp_unreachable,This number cannot receive WhatsApp messages.,لا يمكن لهذا الرقم استقبال رسائل واتساب.,Identity or tiles · keep parameters
+error.invalid_code,That code is not right. Attempts left: {attempts}.,الرمز غير صحيح. المحاولات المتبقية: {attempts}.,Identity or tiles · keep parameters
+error.challenge_expired,This code has expired. Request a new one.,انتهت صلاحية هذا الرمز. اطلب رمزًا جديدًا.,Identity or tiles · keep parameters
+error.challenge_locked,Too many wrong codes. Request a new one.,أدخلت رموزًا خاطئة عدة مرات. اطلب رمزًا جديدًا.,Identity or tiles · keep parameters
+error.phone_in_use,"This number is already verified on another account. Sign in the way you did before, or contact support.",هذا الرقم موثَّق على حساب آخر. سجّل الدخول بالطريقة التي استخدمتها سابقًا، أو تواصل مع الدعم.,Identity or tiles · keep parameters
+error.identity_provider_unavailable,Sign-in is temporarily unavailable. Try again shortly.,تسجيل الدخول غير متاح مؤقتًا. حاول مجددًا بعد قليل.,Identity or tiles · keep parameters
+error.invalid_credential,We could not verify that sign-in. Try again.,تعذّر التحقق من تسجيل الدخول. حاول مجددًا.,Identity or tiles · keep parameters
+error.network,We cannot reach Tornaki. Check your connection and try again.,تعذّر الاتصال بـ Tornaki. تحقّق من اتصالك وحاول مجددًا.,Identity or tiles · keep parameters
+error.generic,Something went wrong. Try again.,حدث خطأ ما. حاول مجددًا.,Identity or tiles · keep parameters
+error.mfa_required,Confirm with your second factor to continue.,أكّد بالعامل الثاني للمتابعة.,Identity or tiles · keep parameters
+error.forbidden,You do not have access to this.,لا تملك صلاحية الوصول إلى هذا.,Identity or tiles · keep parameters
+error.payment_confirmation_pending,A payment is awaiting confirmation. Do not pay again.,هناك دفعة بانتظار التأكيد. لا تدفع مرة أخرى.,Identity or tiles · keep parameters
+error.quote_expired,This quote expired. Request a new one.,انتهت صلاحية عرض السعر. اطلب عرضًا جديدًا.,Identity or tiles · keep parameters
+error.quote_stale,Your subscription changed. Request a new quote.,تغيّر اشتراكك. اطلب عرض سعر جديدًا.,Identity or tiles · keep parameters
+error.evidence_missing,Some required documents are missing or still being checked.,بعض المستندات المطلوبة ناقصة أو ما زالت قيد الفحص.,Identity or tiles · keep parameters
+error.evidence_type_mismatch,"This file does not match its type. Upload a PDF, JPEG or PNG.",هذا الملف لا يطابق نوعه. ارفع ملف PDF أو JPEG أو PNG.,Identity or tiles · keep parameters
+error.evidence_type_unsupported,"Upload a PDF, JPEG or PNG file.",ارفع ملف PDF أو JPEG أو PNG.,Identity or tiles · keep parameters
+error.evidence_too_large,Files are limited to 5 MB.,الحد الأقصى لحجم الملف 5 ميغابايت.,Identity or tiles · keep parameters
+error.shop_slot_required,Subscribe to an additional shop first.,اشترك في متجر إضافي أولًا.,Identity or tiles · keep parameters
+error.plan_required,Choose a plan first.,اختر باقة أولًا.,Identity or tiles · keep parameters
+error.activation_not_supported,Shop activation is not available in this country yet.,تفعيل المتاجر غير متاح في هذا البلد بعد.,Identity or tiles · keep parameters
+error.pending_change_must_be_resolved,Keep or confirm your scheduled change first.,احتفظ بالتغيير المجدول أو أكّده أولًا.,Identity or tiles · keep parameters
+error.subscription_frozen,Benefits are frozen. Pay the open renewal first.,المزايا متوقفة. ادفع التجديد المستحق أولًا.,Identity or tiles · keep parameters
+error.subscription_inactive,Your subscription is not active yet.,اشتراكك غير نشط بعد.,Identity or tiles · keep parameters
+error.automatic_renewal_unavailable,Automatic renewal is not offered yet.,التجديد التلقائي غير متاح بعد.,Identity or tiles · keep parameters
+error.payment_method_required,Pay once by card with automatic renewal selected to save a card.,ادفع مرة واحدة بالبطاقة مع اختيار التجديد التلقائي لحفظ البطاقة.,Identity or tiles · keep parameters
+error.self_approval_forbidden,A different person must approve this.,يجب أن يوافق شخص آخر على هذا.,Identity or tiles · keep parameters
+error.conflict_of_interest,You hold a role at this retailer and cannot act on its case.,لديك دور لدى هذا التاجر ولا يمكنك العمل على حالته.,Identity or tiles · keep parameters
+error.case_assigned,Another reviewer has this case.,هذه الحالة لدى مراجِع آخر.,Identity or tiles · keep parameters
+error.reason_required,Give a reason.,اذكر السبب.,Identity or tiles · keep parameters
+error.invitation_used,This invitation was already used or withdrawn.,استُخدمت هذه الدعوة أو سُحبت.,Identity or tiles · keep parameters
+error.invitation_expired,This invitation has expired. Ask for a new one.,انتهت صلاحية هذه الدعوة. اطلب دعوة جديدة.,Identity or tiles · keep parameters
+error.invitation_not_found,This invitation is not valid.,هذه الدعوة غير صالحة.,Identity or tiles · keep parameters
+error.already_assigned,You already have a role at this shop.,لديك دور في هذا المتجر بالفعل.,Identity or tiles · keep parameters
+error.invalid_request,Check the highlighted information and try again.,تحقّق من المعلومات وأعد المحاولة.,Identity or tiles · keep parameters
+error.removal_choice_required,A shop is scheduled to leave. Choose whether to keep it first.,هناك متجر مجدول لإزالته. اختر أولًا هل تحتفظ به.,Identity or tiles · keep parameters
+error.proposal_required,A finance proposer must propose this before it can be approved.,يجب أن يقترح مسؤول مالي هذا قبل الموافقة عليه.,Identity or tiles · keep parameters
+error.amount_differs_from_formula,The amount must match the compensation formula.,يجب أن يطابق المبلغ معادلة التعويض.,Identity or tiles · keep parameters
+tiles.title,Programs at {shop},البرامج في {shop},Identity or tiles · keep parameters
+tiles.chooseShop,Choose your shop for this shift,اختر متجرك لهذه المناوبة,Identity or tiles · keep parameters
+tiles.loading,Loading programs…,جارٍ تحميل البرامج…,Identity or tiles · keep parameters
+tiles.empty,No live programs at this shop.,لا توجد برامج نشطة في هذا المتجر.,Identity or tiles · keep parameters
+tiles.status.available,Available,متاح,Identity or tiles · keep parameters
+tiles.status.frozen,Frozen: plan benefits are paused,متوقف: مزايا الخطة معلّقة,Identity or tiles · keep parameters
+tiles.status.inactive,Inactive,غير نشط,Identity or tiles · keep parameters
+tiles.earn.stamps,{perItem} stamp(s) per item · reward at {threshold},{perItem} ختم/أختام لكل منتج · المكافأة عند {threshold},Identity or tiles · keep parameters
+tiles.earn.points,{points} point(s) per {unit} · reward at {threshold},{points} نقطة/نقاط لكل {unit} · المكافأة عند {threshold},Identity or tiles · keep parameters
+tiles.reward,Reward: {reward},المكافأة: {reward},Identity or tiles · keep parameters
+tiles.exclusive,Exclusive,حصري,Identity or tiles · keep parameters
+tiles.endsAt,Ends {date},ينتهي في {date},Identity or tiles · keep parameters
+tiles.later,Purchase QR codes arrive in a later release.,رموز QR للشراء تصل في إصدار لاحق.,Identity or tiles · keep parameters
+tiles.retry,Try again,حاول مجددًا,Identity or tiles · keep parameters
+tiles.changeShop,Change shop,تغيير المتجر,Identity or tiles · keep parameters
+tiles.noShops,You have no active shop assignment.,ليس لديك تكليف نشط في أي متجر.,Identity or tiles · keep parameters
+error.cross_brand_shops,Every participating shop must belong to the program brand.,يجب أن ينتمي كل متجر مشارك إلى علامة البرنامج التجارية.,Identity or tiles · keep parameters
+error.program_invalid,Some program details are not valid. Check the highlighted fields.,بعض تفاصيل البرنامج غير صالحة. تحقّق من الحقول المحددة.,Identity or tiles · keep parameters
+error.brand_not_found,That brand does not belong to this retailer.,هذه العلامة التجارية لا تتبع هذا التاجر.,Identity or tiles · keep parameters
+error.contact_verification_required,Verify the contact email and mobile number before publishing.,تحقّق من البريد الإلكتروني ورقم الهاتف للتواصل قبل النشر.,Identity or tiles · keep parameters
+error.verification_required,"The business, the brand and every participating shop must be verified first.",يجب التحقق من النشاط التجاري والعلامة التجارية وكل متجر مشارك أولًا.,Identity or tiles · keep parameters
+error.shop_not_covered,A participating shop has no paid coverage.,أحد المتاجر المشاركة بلا اشتراك مدفوع.,Identity or tiles · keep parameters
+error.beyond_paid_coverage,The end date is after your paid term. The latest allowed date is {maxEndDate}.,تاريخ الانتهاء بعد نهاية مدتك المدفوعة. آخر تاريخ مسموح هو {maxEndDate}.,Identity or tiles · keep parameters
+error.no_paid_coverage,There is no paid term yet.,لا توجد مدة مدفوعة بعد.,Identity or tiles · keep parameters
+error.start_in_past,The start date is before today in the program time zone.,تاريخ البدء قبل اليوم في المنطقة الزمنية للبرنامج.,Identity or tiles · keep parameters
+error.shortening_not_allowed,A published program can never be shortened.,لا يمكن تقصير برنامج منشور أبدًا.,Identity or tiles · keep parameters
+error.program_expired,An ended program cannot be changed or reopened.,لا يمكن تعديل برنامج منتهٍ أو إعادة فتحه.,Identity or tiles · keep parameters
+error.program_published,This program is published. Use a correction or create a new program.,هذا البرنامج منشور. استخدم التصحيح أو أنشئ برنامجًا جديدًا.,Identity or tiles · keep parameters
+error.program_not_published,This program is still a draft.,هذا البرنامج ما زال مسودة.,Identity or tiles · keep parameters
+error.program_not_found,This program does not exist or you cannot see it.,هذا البرنامج غير موجود أو لا يمكنك رؤيته.,Identity or tiles · keep parameters
+error.draft_stale,Someone changed this draft. Reload it and try again.,عدّل شخص آخر هذه المسودة. أعد تحميلها وحاول مجددًا.,Identity or tiles · keep parameters
+error.mechanic_not_in_plan,Your plan does not include this loyalty mechanic.,لا تشمل خطتك طريقة الكسب هذه.,Identity or tiles · keep parameters
+error.email_unavailable,Email codes cannot be sent right now. Try again later.,لا يمكن إرسال رموز البريد الإلكتروني الآن. حاول لاحقًا.,Identity or tiles · keep parameters
+error.contact_email_missing,Add a contact email first.,أضف بريدًا إلكترونيًا للتواصل أولًا.,Identity or tiles · keep parameters
+tiles.earn.visits,1 visit per purchase of {min} or more · reward at {threshold},زيارة واحدة لكل عملية شراء بقيمة {min} أو أكثر · المكافأة عند {threshold},Identity or tiles · keep parameters
+tiles.earn.stampsItem,{perItem} stamp(s) per {item} · reward at {threshold},{perItem} ختم/أختام لكل {item} · المكافأة عند {threshold},Identity or tiles · keep parameters
+tiles.input.item_quantity,Enter: number of {item},أدخِل: عدد {item},Identity or tiles · keep parameters
+tiles.input.transaction_spend,Enter: purchase total ({currency}),أدخِل: إجمالي عملية الشراء ({currency}),Identity or tiles · keep parameters
+tiles.input.eligible_spend,Enter: eligible spend ({currency}),أدخِل: الإنفاق المؤهَّل ({currency}),Identity or tiles · keep parameters
+tiles.input.anyItem,qualifying items,المنتجات المؤهَّلة,Identity or tiles · keep parameters

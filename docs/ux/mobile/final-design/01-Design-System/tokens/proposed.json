@@ -1,0 +1,19 @@
+{
+  "review": "engineering review required",
+  "buttonMin": 56,
+  "fieldMin": 80,
+  "focusRings": [
+    2,
+    2
+  ],
+  "maxContent": 544,
+  "rationale": "Touch clearance and label growth, visible two-color focus, readable large-screen line length. No web token changes.",
+  "motionMs": {
+    "press": 90,
+    "sheet": 260,
+    "screen": 220,
+    "stamp": 180,
+    "completion": 420,
+    "reduce": 0
+  }
+}

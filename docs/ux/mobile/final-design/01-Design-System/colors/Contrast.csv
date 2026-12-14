@@ -1,0 +1,17 @@
+﻿Foreground,Surface,Ratio,AA normal,Non-text 3:1
+White,Brand,13.12,True,True
+Ink,Apricot,8.73,True,True
+Muted,Canvas,6.53,True,True
+Muted,White,6.87,True,True
+Muted,WorkCanvas,6.34,True,True
+Control,White,4.92,True,True
+Control,Canvas,4.68,True,True
+Ink,White,16.15,True,True
+Brand,BrandTint,11.13,True,True
+Line,White,1.4,False,False
+Muted,Disabled,5.56,True,True
+Black,White,21.0,True,True
+Info,InfoTint,6.8,True,True
+Warning,WarningTint,6.21,True,True
+Error,ErrorTint,6.46,True,True
+Success,SuccessTint,6.61,True,True

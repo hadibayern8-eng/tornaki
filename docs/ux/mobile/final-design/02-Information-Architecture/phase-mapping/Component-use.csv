@@ -1,0 +1,75 @@
+﻿ID,Component,Planned phases,Use restrictions
+C01,Customer tab bar,"01, 01 + 05, 01 + 05 + 06, 05, 05 + 06, 06",Preserve each stack and announce the selected destination. Never mount inside cashier mode.
+C02,Separate Scan action,"05, 05 + 06, 06",Open camera after explanation. Return focus to trigger. Never add as a fifth destination.
+C03,Cashier navigation,"03, 04, 04 + 05",Resume by reference. Scope every queue to active shop and role.
+C04,App header,"01, 01 + 05, 01 + 05 + 06, 01–08, 02, 03, 04, 04 + 05, 05, 05 + 06, 06",Keep Logo A upright. No extra inbox destination.
+C05,Back navigation,"01, 01 + 05, 01 + 05 + 06, 02, 04, 05",Pop one level. Close a modal before leaving the task. Guard unsaved inputs.
+C06,Shop selector,"02, 03, 04, 04 + 05",Show valid assignments only. A change clears the previous shop context.
+C07,Role indicator,"02, 03, 04, 04 + 05",Pair role with shop. Never imply a UI switch grants authority.
+C08,Primary button,"01, 01 + 05, 01 + 05 + 06, 01–08, 02, 03, 04, 04 + 05, 05, 05 + 06, 06",Run once after validation. Lock until the operation is reconciled.
+C09,Secondary button,"01, 01 + 05, 01 + 05 + 06, 04",Retain confirmed form values. Warn before invalidating a QR.
+C10,Tertiary action,01–08 shared,Open the version linked to the viewed card.
+C11,Destructive action,"01, 01 + 05, 01 + 05 + 06, 04, 05",Require verified cancellation or failure and current authority.
+C12,Icon button,04,Provide a named button and dismiss equivalent.
+C13,Loading button,01–08 shared,Keep original width. Announce busy once and block repeated taps.
+C14,Disabled button,01–08 shared,Give a visible reason outside the disabled control.
+C15,Text input,"04, 05",Use a persistent label. Keep the draft on recoverable errors.
+C16,Number input,04,Whole count. Distinguish blank from zero and reject negatives.
+C17,Currency input,04,Show currency and program. Parse exact minor units. Never infer from total.
+C18,Quantity stepper,04,Allow direct edit. Expose increase and decrease as distinct actions.
+C19,Phone input,"01, 04",Normalize digits with country context and preserve LTR order.
+C20,Country selector,01,Show country name and dial code. Do not infer identity from locale.
+C21,Verification-code input,"01, 04, 05",One input with paste and autofill support. Never log code or read it aloud automatically.
+C22,Search input,06 proposal,Optional proposal. Clear query while retaining chosen area.
+C23,Select,"01, 01 + 05, 01 + 05 + 06, 03, 04, 06",Show selected value and open a single-choice list.
+C24,Checkbox,01–08 shared,Use only for independent confirmations. No prechecked consent.
+C25,Radio,01–08 shared,One selected option per group. State resulting exclusions.
+C26,Switch,06,Read on or off. Revert if save fails.
+C27,Consent control,06,Off initially. Record text version and scope. Declining never blocks ordinary credit.
+C28,Receipt-reference input,"04, 05",Keep original case and leading zeros. Required for capped and qualifying high-value offers.
+C29,Evidence attachment,"04, 05",Preview and remove before sending. Retain claim reference after upload failure.
+C30,Stamp Card,"05, 05 + 06","One summary with unit, threshold and remaining quantity. Stars are decorative."
+C31,Visit Card,05,One per qualifying transaction. Always show the inclusive minimum.
+C32,Spend Target,05,Show program-specific rate and whole-unit arithmetic. No transferable balance.
+C33,Progress bar,05,Pair with explicit current and target values. No optimistic movement.
+C34,Numeric progress,"05, 05 + 06",Read numerator and denominator in logical order with the unit.
+C35,Completion badge,05,Persist even after reward expiry or collection.
+C36,Earned reward ticket,"05, 05 + 06",Show exact reward and pickup deadline. Use apricot only after earning.
+C37,Expiry indicator,05,Use the program time zone. Separate personal deadlines.
+C38,Program terms panel,05,"Show mechanic, sharing, reward, exclusions, dates and published return policy."
+C39,Participating-shop row,"05, 06",Show actual participating branches and hours. No background access assumed.
+C40,Merchant identity treatment,"05, 05 + 06, 06",Use the approved merchant asset or a generic emblem. No photo mirroring.
+C41,Cashier program tile,"03, 04, 04 + 05, 05","Expose item, reward, end and availability. Block frozen or inactive tiles."
+C42,Purchase-input section,04,Bind by program ID. A zero does not carry coffee quantity across programs.
+C43,Transaction summary,"04, 05","Show independent units, total, receipt and location before issuance."
+C44,Sharing option,04,One option containing every compatible eligible card. Automatic when no exclusive.
+C45,Exclusive option,04,One alternative per exclusive program. Never combine with sharing.
+C46,QR display,"04, 05",Four clear modules minimum. Static black on white. Explain scan direction.
+C47,Countdown,"04, 05",Server deadline governs. Announce milestones only. Never flash.
+C48,Pending-state panel,"01, 01–08, 04, 05, 05 + 06",Keep the sale reference. Recover before retry and never prompt another charge.
+C49,Active-sale card,"03, 04, 04 + 05",Show current verified state. Resume exact sale.
+C50,Parked-sale card,"03, 04, 04 + 05",Timer only on an unapproved attempt. Check POS capability.
+C51,Settlement summary,"04, 05",Present committed amount and reference. No post-settlement void.
+C52,Receipt-reference display,"04, 05",Selectable isolated LTR identifier. Mask unrelated details.
+C53,Offer eligibility panel,"04, 06",State that stock still requires an atomic check.
+C54,Reward verification result,05,Show exact verified benefit. Handover precedes customer scan.
+C55,Status label,"01, 01–08, 02, 03, 04, 04 + 05, 05, 06",Include status in text alongside icon and semantic color.
+C56,Inline error,"01, 04",Associate with invalid field. Give correction and retain valid entries.
+C57,Banner,"01–08, 06",Persist until acknowledged. Clear restricted data immediately.
+C58,Toast,01–08 shared,Low-risk response only. Keep permanent financial evidence elsewhere.
+C59,Skeleton,01–08 shared,Hide placeholder geometry from reading order. No fake balances.
+C60,Spinner,04,Announce once. Reduced motion uses static busy text.
+C61,Empty-state panel,01–08,Give one relevant next step such as browsing shops.
+C62,Offline indicator,"01–08, 04",Show last refresh and disable actions requiring fresh authority.
+C63,Recovery panel,"01, 01–08, 02, 03, 04, 05, 06",Fetch the committed result under its original scope and identity.
+C64,Dialog,"01, 01 + 05, 01 + 05 + 06","Focus title, explain data loss, cancel safely and restore focus."
+C65,Bottom sheet,01–08 shared,Scrollable native sheet with close control. No gesture-only dismissal.
+C66,Confirmation sheet,"02, 04, 05",Repeat amount and reference before commitment. Disable duplicate submits.
+C67,Permission explanation,"01, 01 + 05, 01 + 05 + 06, 04, 06",Explain first. Defer actual authorization to OS controls.
+C68,Accessible alert,"01–08, 03",Announce meaningful state change once. Never compete with timer updates.
+C69,Purchase row,05,Show status and link to the original receipt with reference.
+C70,Reward-history row,05,Show collection time without discarding the badge.
+C71,Adjustment row,05,"Explain original entry, approved reason and resulting progress."
+C72,Complaint-status row,"04, 05","Show current owner, case ID, first response due and escalation path."
+C73,"Notification row, where applicable",06,Surface on the linked record or requested notification. No standalone inbox.
+C74,Profile/settings row,"01, 01 + 05, 01 + 05 + 06, 05, 06",Open authorized settings only. Keep destructive actions separate.

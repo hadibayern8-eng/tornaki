@@ -1,0 +1,18 @@
+{
+  "ios": {
+    "target": 44,
+    "unit": "pt",
+    "navigation": "stack, sheet, swipe back"
+  },
+  "android": {
+    "target": 48,
+    "unit": "dp",
+    "type": "sp",
+    "navigation": "predictive back and IME insets"
+  },
+  "web": {
+    "target": 48,
+    "unit": "CSS px",
+    "scale": "relative text"
+  }
+}

@@ -1,0 +1,365 @@
+﻿ID,key,phase,scope,proposed component references,flow
+CUS-01-001,launch,01,"GET /v1/auth/config, GET /v1/session, POST /v1/auth/sessions and /v1/auth/phone/challenges, POST /v1/auth/phone/challenges/{id}/verify for local mode. Live handoff unqualified.",C04 C08 C05 C09 C19 C20 C21 C48 C56,authentication
+CUS-01-002,welcome,01,"GET /v1/auth/config, GET /v1/session, POST /v1/auth/sessions and /v1/auth/phone/challenges, POST /v1/auth/phone/challenges/{id}/verify for local mode. Live handoff unqualified.",C04 C08 C05 C09 C19 C20 C21 C48 C56,authentication
+CUS-01-003,language,01,"GET /v1/auth/config, GET /v1/session, POST /v1/auth/sessions and /v1/auth/phone/challenges, POST /v1/auth/phone/challenges/{id}/verify for local mode. Live handoff unqualified.",C04 C08 C05 C09 C19 C20 C21 C48 C56,authentication
+CUS-01-004,login,01,"GET /v1/auth/config, GET /v1/session, POST /v1/auth/sessions and /v1/auth/phone/challenges, POST /v1/auth/phone/challenges/{id}/verify for local mode. Live handoff unqualified.",C04 C08 C05 C09 C19 C20 C21 C48 C56,authentication
+CUS-01-005,create,01,"GET /v1/auth/config, GET /v1/session, POST /v1/auth/sessions and /v1/auth/phone/challenges, POST /v1/auth/phone/challenges/{id}/verify for local mode. Live handoff unqualified.",C04 C08 C05 C09 C19 C20 C21 C48 C56,authentication
+CUS-01-006,provider,01,"GET /v1/auth/config, GET /v1/session, POST /v1/auth/sessions and /v1/auth/phone/challenges, POST /v1/auth/phone/challenges/{id}/verify for local mode. Live handoff unqualified.",C04 C08 C05 C09 C19 C20 C21 C48 C56,authentication
+CUS-01-007,phone,01,"GET /v1/auth/config, GET /v1/session, POST /v1/auth/sessions and /v1/auth/phone/challenges, POST /v1/auth/phone/challenges/{id}/verify for local mode. Live handoff unqualified.",C04 C08 C05 C09 C19 C20 C21 C48 C56,authentication
+CUS-01-008,country,01,"GET /v1/auth/config, GET /v1/session, POST /v1/auth/sessions and /v1/auth/phone/challenges, POST /v1/auth/phone/challenges/{id}/verify for local mode. Live handoff unqualified.",C04 C08 C05 C09 C19 C20 C21 C48 C56,authentication
+CUS-01-009,otp,01,"GET /v1/auth/config, GET /v1/session, POST /v1/auth/sessions and /v1/auth/phone/challenges, POST /v1/auth/phone/challenges/{id}/verify for local mode. Live handoff unqualified.",C04 C08 C05 C09 C19 C20 C21 C48 C56,authentication
+CUS-01-010,recover,01,"GET /v1/auth/config, GET /v1/session, POST /v1/auth/sessions and /v1/auth/phone/challenges, POST /v1/auth/phone/challenges/{id}/verify for local mode. Live handoff unqualified.",C04 C08 C05 C09 C19 C20 C21 C48 C56,authentication
+CUS-01-011,link,01,"GET /v1/auth/config, GET /v1/session, POST /v1/auth/sessions and /v1/auth/phone/challenges, POST /v1/auth/phone/challenges/{id}/verify for local mode. Live handoff unqualified.",C04 C08 C05 C09 C19 C20 C21 C48 C56,authentication
+CUS-01-012,proof,01,"GET /v1/auth/config, GET /v1/session, POST /v1/auth/sessions and /v1/auth/phone/challenges, POST /v1/auth/phone/challenges/{id}/verify for local mode. Live handoff unqualified.",C04 C08 C05 C09 C19 C20 C21 C48 C56,authentication
+CUS-05-013,home,05 + 06,"Proposed home aggregation, wallet P05 and discovery P06",C04 C08 C01 C02 C30 C34 C36 C40 C48,home
+CUS-06-014,discover,06,Phase 06 proposal under notifications.md,C04 C08 C01 C02 C23 C39 C40 C53 C67,discover
+CUS-06-015,nearby,06,Phase 06 proposal under notifications.md,C04 C08 C01 C02 C23 C39 C40 C53 C67,discover
+CUS-06-016,area,06,Phase 06 proposal under notifications.md,C04 C08 C01 C02 C23 C39 C40 C53 C67,discover
+CUS-06-017,shop,06,Phase 06 proposal under notifications.md,C04 C08 C01 C02 C23 C39 C40 C53 C67,discover
+CUS-06-018,locations,06,Phase 06 proposal under notifications.md,C04 C08 C01 C02 C23 C39 C40 C53 C67,discover
+CUS-06-019,offer,06,Phase 06 proposal under notifications.md,C04 C08 C01 C02 C23 C39 C40 C53 C67,discover
+CUS-06-020,criteria,06,Phase 06 proposal under notifications.md,C04 C08 C01 C02 C23 C39 C40 C53 C67,discover
+CUS-05-021,wallet,05,P05 presentation over immutable ledger,C04 C08 C01 C02 C30 C31 C32 C33 C34 C35 C36 C37 C70,wallet
+CUS-05-022,past,05,P05 presentation over immutable ledger,C04 C08 C01 C02 C30 C31 C32 C33 C34 C35 C36 C37 C70,wallet
+CUS-05-023,coffee,05,"P03 terms and versions, P05 customer presentation",C04 C08 C02 C05 C30 C31 C32 C34 C37 C38 C39,program-detail
+CUS-05-024,visit,05,"P03 terms and versions, P05 customer presentation",C04 C08 C02 C05 C30 C31 C32 C34 C37 C38 C39,program-detail
+CUS-05-025,points,05,"P03 terms and versions, P05 customer presentation",C04 C08 C02 C05 C30 C31 C32 C34 C37 C38 C39,program-detail
+CUS-04-026,camera,04,"P04 scanner proposed, collection capture P05",C04 C08 C05 C12 C48 C60 C63 C67,scanner
+CUS-04-027,scan,04,"P04 scanner proposed, collection capture P05",C04 C08 C05 C12 C48 C60 C63 C67,scanner
+CUS-04-028,check,04,"P04 scanner proposed, collection capture P05",C04 C08 C05 C12 C48 C60 C63 C67,scanner
+CUS-04-029,claim,04,"P04 checkout transaction contract, no live claim service assumed",C04 C08 C09 C43 C44 C45 C48 C51 C53,claims
+CUS-04-030,choose,04,"P04 checkout transaction contract, no live claim service assumed",C04 C08 C09 C43 C44 C45 C48 C51 C53,claims
+CUS-04-031,shared,04,"P04 checkout transaction contract, no live claim service assumed",C04 C08 C09 C43 C44 C45 C48 C51 C53,claims
+CUS-04-032,exclusive,04,"P04 checkout transaction contract, no live claim service assumed",C04 C08 C09 C43 C44 C45 C48 C51 C53,claims
+CUS-04-033,pending,04,"P04 checkout transaction contract, no live claim service assumed",C04 C08 C09 C43 C44 C45 C48 C51 C53,claims
+CUS-04-034,confirmed,04,"P04 checkout transaction contract, no live claim service assumed",C04 C08 C09 C43 C44 C45 C48 C51 C53,claims
+CUS-04-035,multipending,04,"P04 checkout transaction contract, no live claim service assumed",C04 C08 C09 C43 C44 C45 C48 C51 C53,claims
+CUS-04-036,multidone,04,"P04 checkout transaction contract, no live claim service assumed",C04 C08 C09 C43 C44 C45 C48 C51 C53,claims
+CUS-04-037,expending,04,"P04 checkout transaction contract, no live claim service assumed",C04 C08 C09 C43 C44 C45 C48 C51 C53,claims
+CUS-04-038,exdone,04,"P04 checkout transaction contract, no live claim service assumed",C04 C08 C09 C43 C44 C45 C48 C51 C53,claims
+CUS-04-039,identity,04,"P04 checkout transaction contract, no live claim service assumed",C04 C08 C09 C43 C44 C45 C48 C51 C53,claims
+CUS-04-040,offerlogin,04,"P04 checkout transaction contract, no live claim service assumed",C04 C08 C09 C43 C44 C45 C48 C51 C53,claims
+CUS-04-041,eligible,04,"P04 checkout transaction contract, no live claim service assumed",C04 C08 C09 C43 C44 C45 C48 C51 C53,claims
+CUS-04-042,held,04,"P04 checkout transaction contract, no live claim service assumed",C04 C08 C09 C43 C44 C45 C48 C51 C53,claims
+CUS-04-043,paidcustomer,04,"P04 checkout transaction contract, no live claim service assumed",C04 C08 C09 C43 C44 C45 C48 C51 C53,claims
+CUS-04-044,promodone,04,"P04 checkout transaction contract, no live claim service assumed",C04 C08 C09 C43 C44 C45 C48 C51 C53,claims
+CSH-02-001,invite,02,POST /v1/invitations/accept and GET /v1/me/assignments,C04 C08 C05 C06 C07 C66,onboarding
+CSH-02-002,inviteqr,02,POST /v1/invitations/accept and GET /v1/me/assignments,C04 C08 C05 C06 C07 C66,onboarding
+CSH-02-003,accept,02,POST /v1/invitations/accept and GET /v1/me/assignments,C04 C08 C05 C06 C07 C66,onboarding
+CSH-03-004,shops,03,"GET /v1/me/assignments, POST /v1/shops/{shopId}/shift",C04 C08 C03 C06 C07 C23 C55 C68,shop-selection
+CSH-03-005,hamra,03,"GET /v1/me/assignments, POST /v1/shops/{shopId}/shift",C04 C08 C03 C06 C07 C23 C55 C68,shop-selection
+CSH-03-006,staff,03,"GET /v1/me/assignments, POST /v1/shops/{shopId}/shift",C04 C08 C03 C06 C07 C23 C55 C68,shop-selection
+CSH-04-007,tiles,04 + 05,"GET /v1/shops/{shopId}/program-tiles. P03 read-only, P04 sale actions, P05 verification.",C04 C08 C03 C06 C07 C41 C49 C50 C55,program-selection
+CSH-04-008,active,04,"GET /v1/shops/{shopId}/program-tiles. P03 read-only, P04 sale actions, P05 verification.",C04 C08 C03 C06 C07 C41 C49 C50 C55,program-selection
+CSH-04-009,single,04,POST /v1/shops/{shopId}/program-selection is a preview. Sale writes are future work.,C04 C08 C16 C17 C18 C23 C28 C42 C43 C44 C45 C56,purchase-inputs
+CSH-04-010,multi,04,POST /v1/shops/{shopId}/program-selection is a preview. Sale writes are future work.,C04 C08 C16 C17 C18 C23 C28 C42 C43 C44 C45 C56,purchase-inputs
+CSH-04-011,visitinput,04,POST /v1/shops/{shopId}/program-selection is a preview. Sale writes are future work.,C04 C08 C16 C17 C18 C23 C28 C42 C43 C44 C45 C56,purchase-inputs
+CSH-04-012,spendinput,04,POST /v1/shops/{shopId}/program-selection is a preview. Sale writes are future work.,C04 C08 C16 C17 C18 C23 C28 C42 C43 C44 C45 C56,purchase-inputs
+CSH-04-013,reference,04,POST /v1/shops/{shopId}/program-selection is a preview. Sale writes are future work.,C04 C08 C16 C17 C18 C23 C28 C42 C43 C44 C45 C56,purchase-inputs
+CSH-04-014,offerinput,04,POST /v1/shops/{shopId}/program-selection is a preview. Sale writes are future work.,C04 C08 C16 C17 C18 C23 C28 C42 C43 C44 C45 C56,purchase-inputs
+CSH-04-015,review,04,POST /v1/shops/{shopId}/program-selection is a preview. Sale writes are future work.,C04 C08 C16 C17 C18 C23 C28 C42 C43 C44 C45 C56,purchase-inputs
+CSH-04-016,preview,04,POST /v1/shops/{shopId}/program-selection is a preview. Sale writes are future work.,C04 C08 C16 C17 C18 C23 C28 C42 C43 C44 C45 C56,purchase-inputs
+CSH-04-017,visitpreview,04,POST /v1/shops/{shopId}/program-selection is a preview. Sale writes are future work.,C04 C08 C16 C17 C18 C23 C28 C42 C43 C44 C45 C56,purchase-inputs
+CSH-04-018,spendpreview,04,POST /v1/shops/{shopId}/program-selection is a preview. Sale writes are future work.,C04 C08 C16 C17 C18 C23 C28 C42 C43 C44 C45 C56,purchase-inputs
+CSH-04-019,issuing,04,"P04 issue, edit and status commands proposed",C04 C08 C09 C43 C46 C47 C48 C52 C63,purchase-qr
+CSH-04-020,qr,04,"P04 issue, edit and status commands proposed",C04 C08 C09 C43 C46 C47 C48 C52 C63,purchase-qr
+CSH-04-021,multiqr,04,"P04 issue, edit and status commands proposed",C04 C08 C09 C43 C46 C47 C48 C52 C63,purchase-qr
+CSH-04-022,visitqr,04,"P04 issue, edit and status commands proposed",C04 C08 C09 C43 C46 C47 C48 C52 C63,purchase-qr
+CSH-04-023,spendqr,04,"P04 issue, edit and status commands proposed",C04 C08 C09 C43 C46 C47 C48 C52 C63,purchase-qr
+CSH-04-024,registered,04,"P04 issue, edit and status commands proposed",C04 C08 C09 C43 C46 C47 C48 C52 C63,purchase-qr
+CSH-04-025,edit,04,"P04 issue, edit and status commands proposed",C04 C08 C09 C43 C46 C47 C48 C52 C63,purchase-qr
+CSH-04-026,editmulti,04,"P04 issue, edit and status commands proposed",C04 C08 C09 C43 C46 C47 C48 C52 C63,purchase-qr
+CSH-04-027,fresh,04,"P04 issue, edit and status commands proposed",C04 C08 C09 C43 C46 C47 C48 C52 C63,purchase-qr
+CSH-04-028,expiredqr,04,"P04 issue, edit and status commands proposed",C04 C08 C09 C43 C46 C47 C48 C52 C63,purchase-qr
+CSH-04-029,offerqr,04,P04 offer eligibility and hold proposed,C04 C08 C28 C43 C46 C47 C48 C53 C66,promotional-checkout
+CSH-04-030,waiting,04,P04 offer eligibility and hold proposed,C04 C08 C28 C43 C46 C47 C48 C53 C66,promotional-checkout
+CSH-04-031,approved,04,P04 offer eligibility and hold proposed,C04 C08 C28 C43 C46 C47 C48 C53 C66,promotional-checkout
+CSH-04-032,without,04,P04 offer eligibility and hold proposed,C04 C08 C28 C43 C46 C47 C48 C53 C66,promotional-checkout
+CSH-04-033,fulldue,04,P04 offer eligibility and hold proposed,C04 C08 C28 C43 C46 C47 C48 C53 C66,promotional-checkout
+CSH-04-034,fullpaid,04,P04 offer eligibility and hold proposed,C04 C08 C28 C43 C46 C47 C48 C53 C66,promotional-checkout
+CSH-04-035,park,04,"P04 suspend, query and resume proposed",C04 C08 C03 C49 C50 C47 C52 C66,parking
+CSH-04-036,parked,04,"P04 suspend, query and resume proposed",C04 C08 C03 C49 C50 C47 C52 C66,parking
+CSH-04-037,queue,04,"P04 suspend, query and resume proposed",C04 C08 C03 C49 C50 C47 C52 C66,parking
+CSH-04-038,resume,04,"P04 suspend, query and resume proposed",C04 C08 C03 C49 C50 C47 C52 C66,parking
+CSH-04-039,pay,04,P04 checkout commands and status proposed. Return belongs to P05 manager surface.,C04 C08 C11 C28 C43 C48 C51 C52 C63 C66,settlement
+CSH-04-040,paid,04,P04 checkout commands and status proposed. Return belongs to P05 manager surface.,C04 C08 C11 C28 C43 C48 C51 C52 C63 C66,settlement
+CSH-04-041,settled,04,P04 checkout commands and status proposed. Return belongs to P05 manager surface.,C04 C08 C11 C28 C43 C48 C51 C52 C63 C66,settlement
+CSH-04-042,lost,04,P04 checkout commands and status proposed. Return belongs to P05 manager surface.,C04 C08 C11 C28 C43 C48 C51 C52 C63 C66,settlement
+CSH-04-043,recovered,04,P04 checkout commands and status proposed. Return belongs to P05 manager surface.,C04 C08 C11 C28 C43 C48 C51 C52 C63 C66,settlement
+CSH-04-044,failed,04,P04 checkout commands and status proposed. Return belongs to P05 manager surface.,C04 C08 C11 C28 C43 C48 C51 C52 C63 C66,settlement
+CSH-04-045,void,04,P04 checkout commands and status proposed. Return belongs to P05 manager surface.,C04 C08 C11 C28 C43 C48 C51 C52 C63 C66,settlement
+CSH-04-046,voided,04,P04 checkout commands and status proposed. Return belongs to P05 manager surface.,C04 C08 C11 C28 C43 C48 C51 C52 C63 C66,settlement
+CSH-04-047,manager,05,P04 checkout commands and status proposed. Return belongs to P05 manager surface.,C04 C08 C11 C28 C43 C48 C51 C52 C63 C66,settlement
+CSH-04-048,shift,04,P04 checkout commands and status proposed. Return belongs to P05 manager surface.,C04 C08 C11 C28 C43 C48 C51 C52 C63 C66,settlement
+CSH-04-049,outage,04,GET /v1/me/assignments and proposed checkout recovery,C04 C08 C15 C23 C28 C29 C48 C62 C63,recovery
+CSH-04-050,instructions,04,GET /v1/me/assignments and proposed checkout recovery,C04 C08 C15 C23 C28 C29 C48 C62 C63,recovery
+CSH-04-051,revoked,04,GET /v1/me/assignments and proposed checkout recovery,C04 C08 C15 C23 C28 C29 C48 C62 C63,recovery
+CUS-04-045,outclaim,04,P04 outage and long-poll recovery proposed,C04 C08 C15 C23 C28 C29 C48 C62 C63,recovery
+CUS-04-046,evidence,04,P04 outage and long-poll recovery proposed,C04 C08 C15 C23 C28 C29 C48 C62 C63,recovery
+CUS-04-047,proofreceipt,04,P04 outage and long-poll recovery proposed,C04 C08 C15 C23 C28 C29 C48 C62 C63,recovery
+CUS-04-048,underreview,04,P04 outage and long-poll recovery proposed,C04 C08 C15 C23 C28 C29 C48 C62 C63,recovery
+CUS-04-049,posted,04,P04 outage and long-poll recovery proposed,C04 C08 C15 C23 C28 C29 C48 C62 C63,recovery
+CUS-05-050,earned,05,P05 collection proposal,C04 C08 C35 C36 C37 C46 C47 C48 C70,rewards
+CUS-05-051,short,05,P05 collection proposal,C04 C08 C35 C36 C37 C46 C47 C48 C70,rewards
+CUS-05-052,collectscan,05,P05 collection proposal,C04 C08 C35 C36 C37 C46 C47 C48 C70,rewards
+CUS-05-053,collectpending,05,P05 collection proposal,C04 C08 C35 C36 C37 C46 C47 C48 C70,rewards
+CUS-05-054,collected,05,P05 collection proposal,C04 C08 C35 C36 C37 C46 C47 C48 C70,rewards
+CUS-05-055,special,05,P05 collection proposal,C04 C08 C35 C36 C37 C46 C47 C48 C70,rewards
+CUS-05-056,specialcode,05,P05 collection proposal,C04 C08 C35 C36 C37 C46 C47 C48 C70,rewards
+CSH-05-052,verifyprogram,05,P05 verify and collection commands proposed,C04 C08 C21 C37 C41 C46 C47 C48 C54 C63,reward-verification
+CSH-05-053,verify,05,P05 verify and collection commands proposed,C04 C08 C21 C37 C41 C46 C47 C48 C54 C63,reward-verification
+CSH-05-054,verifying,05,P05 verify and collection commands proposed,C04 C08 C21 C37 C41 C46 C47 C48 C54 C63,reward-verification
+CSH-05-055,handover,05,P05 verify and collection commands proposed,C04 C08 C21 C37 C41 C46 C47 C48 C54 C63,reward-verification
+CSH-05-056,collectqr,05,P05 verify and collection commands proposed,C04 C08 C21 C37 C41 C46 C47 C48 C54 C63,reward-verification
+CSH-05-057,collectexpired,05,P05 verify and collection commands proposed,C04 C08 C21 C37 C41 C46 C47 C48 C54 C63,reward-verification
+CSH-05-058,collectnew,05,P05 verify and collection commands proposed,C04 C08 C21 C37 C41 C46 C47 C48 C54 C63,reward-verification
+CSH-05-059,done,05,P05 verify and collection commands proposed,C04 C08 C21 C37 C41 C46 C47 C48 C54 C63,reward-verification
+CUS-05-057,history,05,"P05 adjustments and records, ADR 0015 original operation result",C04 C08 C34 C38 C52 C69 C70 C71 C72,history
+CUS-05-058,receipt,05,"P05 adjustments and records, ADR 0015 original operation result",C04 C08 C34 C38 C52 C69 C70 C71 C72,history
+CUS-05-059,partial,05,"P05 adjustments and records, ADR 0015 original operation result",C04 C08 C34 C38 C52 C69 C70 C71 C72,history
+CUS-05-060,paused,05,"P05 adjustments and records, ADR 0015 original operation result",C04 C08 C34 C38 C52 C69 C70 C71 C72,history
+CUS-05-061,honored,05,"P05 adjustments and records, ADR 0015 original operation result",C04 C08 C34 C38 C52 C69 C70 C71 C72,history
+CUS-05-062,adjust,05,"P05 adjustments and records, ADR 0015 original operation result",C04 C08 C34 C38 C52 C69 C70 C71 C72,history
+CUS-05-063,refuse,05,"P05 complaint proposal, receipt escalation P04",C04 C08 C15 C29 C48 C63 C72,support
+CUS-05-064,case,05,"P05 complaint proposal, receipt escalation P04",C04 C08 C15 C29 C48 C63 C72,support
+CUS-05-065,reply,05,"P05 complaint proposal, receipt escalation P04",C04 C08 C15 C29 C48 C63 C72,support
+CUS-05-066,support,05,"P05 complaint proposal, receipt escalation P04",C04 C08 C15 C29 C48 C63 C72,support
+CUS-05-067,transfer,05,"P05 complaint proposal, receipt escalation P04",C04 C08 C15 C29 C48 C63 C72,support
+CUS-05-068,upheld,05,"P05 complaint proposal, receipt escalation P04",C04 C08 C15 C29 C48 C63 C72,support
+CUS-01-069,profile,01 + 05 + 06,"GET /v1/session, DELETE /v1/session, GET /v1/me/assignments. Profile additions proposed.",C04 C08 C01 C05 C09 C11 C23 C64 C67 C74,profile
+CUS-01-070,account,01,"GET /v1/session, DELETE /v1/session, GET /v1/me/assignments. Profile additions proposed.",C04 C08 C01 C05 C09 C11 C23 C64 C67 C74,profile
+CUS-01-071,privacy,01 + 05,"GET /v1/session, DELETE /v1/session, GET /v1/me/assignments. Profile additions proposed.",C04 C08 C01 C05 C09 C11 C23 C64 C67 C74,profile
+CUS-01-072,terms,01,"GET /v1/session, DELETE /v1/session, GET /v1/me/assignments. Profile additions proposed.",C04 C08 C01 C05 C09 C11 C23 C64 C67 C74,profile
+CUS-01-073,policy,01,"GET /v1/session, DELETE /v1/session, GET /v1/me/assignments. Profile additions proposed.",C04 C08 C01 C05 C09 C11 C23 C64 C67 C74,profile
+CUS-01-074,help,01,"GET /v1/session, DELETE /v1/session, GET /v1/me/assignments. Profile additions proposed.",C04 C08 C01 C05 C09 C11 C23 C64 C67 C74,profile
+CUS-01-075,logout,01,"GET /v1/session, DELETE /v1/session, GET /v1/me/assignments. Profile additions proposed.",C04 C08 C01 C05 C09 C11 C23 C64 C67 C74,profile
+CUS-05-076,delete,05,"P05 intake proposal, retention and disclosures need review",C04 C08 C11 C21 C48 C66 C74,deletion
+CUS-05-077,reauth,05,"P05 intake proposal, retention and disclosures need review",C04 C08 C11 C21 C48 C66 C74,deletion
+CUS-05-078,deleteconfirm,05,"P05 intake proposal, retention and disclosures need review",C04 C08 C11 C21 C48 C66 C74,deletion
+CUS-05-079,deletestatus,05,"P05 intake proposal, retention and disclosures need review",C04 C08 C11 C21 C48 C66 C74,deletion
+CUS-06-080,marketing,06,P06 consent and foreground campaigns proposal,C04 C08 C26 C27 C55 C57 C73 C74,preferences
+CUS-06-081,brand,06,P06 consent and foreground campaigns proposal,C04 C08 C26 C27 C55 C57 C73 C74,preferences
+CUS-06-082,muted,06,P06 consent and foreground campaigns proposal,C04 C08 C26 C27 C55 C57 C73 C74,preferences
+WEB-04-001,web,04,P04 mobile browser claim proposed with shared account,C04 C08 C09 C19 C21 C43 C48 C51,claim
+WEB-04-002,weblogin,04,P04 mobile browser claim proposed with shared account,C04 C08 C09 C19 C21 C43 C48 C51,claim
+WEB-04-003,websignup,04,P04 mobile browser claim proposed with shared account,C04 C08 C09 C19 C21 C43 C48 C51,claim
+WEB-04-004,webphone,04,P04 mobile browser claim proposed with shared account,C04 C08 C09 C19 C21 C43 C48 C51,claim
+WEB-04-005,webcode,04,P04 mobile browser claim proposed with shared account,C04 C08 C09 C19 C21 C43 C48 C51,claim
+WEB-04-006,install,04,P04 mobile browser claim proposed with shared account,C04 C08 C09 C19 C21 C43 C48 C51,claim
+WEB-04-007,webresume,04,P04 mobile browser claim proposed with shared account,C04 C08 C09 C19 C21 C43 C48 C51,claim
+WEB-04-008,webclaim,04,P04 mobile browser claim proposed with shared account,C04 C08 C09 C19 C21 C43 C48 C51,claim
+WEB-04-009,webpending,04,P04 mobile browser claim proposed with shared account,C04 C08 C09 C19 C21 C43 C48 C51,claim
+WEB-04-010,webdone,04,P04 mobile browser claim proposed with shared account,C04 C08 C09 C19 C21 C43 C48 C51,claim
+WEB-04-011,webreceipt,04,P04 mobile browser claim proposed with shared account,C04 C08 C09 C19 C21 C43 C48 C51,claim
+CSH-04-060,sandwich,04,POST /v1/shops/{shopId}/program-selection is a preview. Sale writes are future work.,C04 C08 C16 C17 C18 C23 C28 C42 C43 C44 C45 C56,purchase-inputs
+CSH-04-061,registeredmulti,04,"P04 issue, edit and status commands proposed",C04 C08 C09 C43 C46 C47 C48 C52 C63,purchase-qr
+CSH-04-062,registeredvisit,04,"P04 issue, edit and status commands proposed",C04 C08 C09 C43 C46 C47 C48 C52 C63,purchase-qr
+CSH-04-063,registeredspend,04,"P04 issue, edit and status commands proposed",C04 C08 C09 C43 C46 C47 C48 C52 C63,purchase-qr
+CUS-04-083,onevisit,04,"P04 checkout transaction contract, no live claim service assumed",C04 C08 C09 C43 C44 C45 C48 C51 C53,claims
+CUS-04-084,contact,04,"P05 complaint proposal, receipt escalation P04",C04 C08 C15 C29 C48 C63 C72,support
+CUS-04-085,ticket,04,"P05 complaint proposal, receipt escalation P04",C04 C08 C15 C29 C48 C63 C72,support
+CUS-06-086,notice,06,P06 consent and foreground campaigns proposal,C04 C08 C26 C27 C55 C57 C73 C74,preferences
+WEB-05-012,webdelete,05,"P05 intake proposal, retention and disclosures need review",C04 C08 C11 C21 C48 C66 C74,verification
+WEB-05-013,webdeleteconfirm,05,"P05 intake proposal, retention and disclosures need review",C04 C08 C11 C21 C48 C66 C74,verification
+WEB-05-014,webdeleted,05,"P05 intake proposal, retention and disclosures need review",C04 C08 C11 C21 C48 C66 C74,verification
+SYS-07-001,network,01–08,Cross-phase reusable fallback,C04 C08 C48 C55 C57 C61 C62 C63 C68,system
+SYS-07-002,maintenance,01–08,Cross-phase reusable fallback,C04 C08 C48 C55 C57 C61 C62 C63 C68,system
+SYS-07-003,missing,01–08,Cross-phase reusable fallback,C04 C08 C48 C55 C57 C61 C62 C63 C68,system
+SYS-07-004,restricted,01–08,Cross-phase reusable fallback,C04 C08 C48 C55 C57 C61 C62 C63 C68,system
+SYS-07-005,failedread,01–08,Cross-phase reusable fallback,C04 C08 C48 C55 C57 C61 C62 C63 C68,system
+SYS-07-006,feature,01–08,Cross-phase reusable fallback,C04 C08 C48 C55 C57 C61 C62 C63 C68,system
+CUS-05-087,bookmark,05,P05 collection proposal,C04 C08 C35 C36 C37 C46 C47 C48 C70,rewards
+CUS-04-088,quick,04,"P04 checkout transaction contract, no live claim service assumed",C04 C08 C09 C43 C44 C45 C48 C51 C53,claims
+CSH-04-064,checkout,04,"GET /v1/shops/{shopId}/program-tiles. P03 read-only, P04 sale actions, P05 verification.",C04 C08 C03 C06 C07 C41 C49 C50 C55,program-selection
+CUS-05-089,bookdone,05,P05 collection proposal,C04 C08 C35 C36 C37 C46 C47 C48 C70,rewards
+CUS-05-090,bookscan,05,P05 collection proposal,C04 C08 C35 C36 C37 C46 C47 C48 C70,rewards
+CUS-05-091,pastreceipt,05,"P05 adjustments and records, ADR 0015 original operation result",C04 C08 C34 C38 C52 C69 C70 C71 C72,history
+CUS-04-092,reviewhandoff,04,P04 outage and long-poll recovery proposed,C04 C08 C15 C23 C28 C29 C48 C62 C63,recovery
+CUS-06-093,inactivity,06,P06 consent and foreground campaigns proposal,C04 C08 C26 C27 C55 C57 C73 C74,preferences
+CUS-06-094,campaign,06,P06 consent and foreground campaigns proposal,C04 C08 C26 C27 C55 C57 C73 C74,preferences
+CSH-04-065,reconcile,04,GET /v1/me/assignments and proposed checkout recovery,C04 C08 C15 C23 C28 C29 C48 C62 C63,recovery
+CUS-01-004,login-cancel,01,"GET /v1/auth/config, GET /v1/session, POST /v1/auth/sessions and /v1/auth/phone/challenges, POST /v1/auth/phone/challenges/{id}/verify for local mode. Live handoff unqualified.",C04 C08 C05 C09 C19 C20 C21 C48 C56 C55 C63,authentication
+CUS-01-004,login-providererror,01,"GET /v1/auth/config, GET /v1/session, POST /v1/auth/sessions and /v1/auth/phone/challenges, POST /v1/auth/phone/challenges/{id}/verify for local mode. Live handoff unqualified.",C04 C08 C05 C09 C19 C20 C21 C48 C56 C55 C63,authentication
+CUS-01-005,create-exists,01,"GET /v1/auth/config, GET /v1/session, POST /v1/auth/sessions and /v1/auth/phone/challenges, POST /v1/auth/phone/challenges/{id}/verify for local mode. Live handoff unqualified.",C04 C08 C05 C09 C19 C20 C21 C48 C56 C55 C63,authentication
+CUS-01-009,otp-invalid,01,"GET /v1/auth/config, GET /v1/session, POST /v1/auth/sessions and /v1/auth/phone/challenges, POST /v1/auth/phone/challenges/{id}/verify for local mode. Live handoff unqualified.",C04 C08 C05 C09 C19 C20 C21 C48 C56 C55 C63,authentication
+CUS-01-009,otp-timeout,01,"GET /v1/auth/config, GET /v1/session, POST /v1/auth/sessions and /v1/auth/phone/challenges, POST /v1/auth/phone/challenges/{id}/verify for local mode. Live handoff unqualified.",C04 C08 C05 C09 C19 C20 C21 C48 C56 C55 C63,authentication
+CUS-01-009,otp-resend,01,"GET /v1/auth/config, GET /v1/session, POST /v1/auth/sessions and /v1/auth/phone/challenges, POST /v1/auth/phone/challenges/{id}/verify for local mode. Live handoff unqualified.",C04 C08 C05 C09 C19 C20 C21 C48 C56 C55 C63,authentication
+CUS-01-009,otp-unavailable,01,"GET /v1/auth/config, GET /v1/session, POST /v1/auth/sessions and /v1/auth/phone/challenges, POST /v1/auth/phone/challenges/{id}/verify for local mode. Live handoff unqualified.",C04 C08 C05 C09 C19 C20 C21 C48 C56 C55 C63,authentication
+CUS-01-001,launch-expired,01,"GET /v1/auth/config, GET /v1/session, POST /v1/auth/sessions and /v1/auth/phone/challenges, POST /v1/auth/phone/challenges/{id}/verify for local mode. Live handoff unqualified.",C04 C08 C05 C09 C19 C20 C21 C48 C56 C55 C63,authentication
+CUS-01-001,launch-revoked,01,"GET /v1/auth/config, GET /v1/session, POST /v1/auth/sessions and /v1/auth/phone/challenges, POST /v1/auth/phone/challenges/{id}/verify for local mode. Live handoff unqualified.",C04 C08 C05 C09 C19 C20 C21 C48 C56 C55 C63,authentication
+CSH-02-001,invite-invalid,02,POST /v1/invitations/accept and GET /v1/me/assignments,C04 C08 C05 C06 C07 C66 C55 C63,onboarding
+CSH-02-001,invite-expired,02,POST /v1/invitations/accept and GET /v1/me/assignments,C04 C08 C05 C06 C07 C66 C55 C63,onboarding
+CSH-02-001,invite-accepted,02,POST /v1/invitations/accept and GET /v1/me/assignments,C04 C08 C05 C06 C07 C66 C55 C63,onboarding
+CSH-02-001,invite-revoked,02,POST /v1/invitations/accept and GET /v1/me/assignments,C04 C08 C05 C06 C07 C66 C55 C63,onboarding
+CSH-03-004,shops-none,03,"GET /v1/me/assignments, POST /v1/shops/{shopId}/shift",C04 C08 C03 C06 C07 C23 C55 C68 C63,shop-selection
+CSH-03-004,shops-single,03,"GET /v1/me/assignments, POST /v1/shops/{shopId}/shift",C04 C08 C03 C06 C07 C23 C55 C68 C63,shop-selection
+CSH-04-007,tiles-baseline,03,"GET /v1/shops/{shopId}/program-tiles. P03 read-only, P04 sale actions, P05 verification.",C04 C08 C03 C06 C07 C41 C49 C50 C55 C63,program-selection
+CSH-04-007,tiles-frozen,04,"GET /v1/shops/{shopId}/program-tiles. P03 read-only, P04 sale actions, P05 verification.",C04 C08 C03 C06 C07 C41 C49 C50 C55 C63,program-selection
+CSH-04-007,tiles-inactive,04,"GET /v1/shops/{shopId}/program-tiles. P03 read-only, P04 sale actions, P05 verification.",C04 C08 C03 C06 C07 C41 C49 C50 C55 C63,program-selection
+CSH-04-007,tiles-empty,04,"GET /v1/shops/{shopId}/program-tiles. P03 read-only, P04 sale actions, P05 verification.",C04 C08 C03 C06 C07 C41 C49 C50 C55 C63,program-selection
+CSH-04-007,tiles-loading,04,"GET /v1/shops/{shopId}/program-tiles. P03 read-only, P04 sale actions, P05 verification.",C04 C08 C03 C06 C07 C41 C49 C50 C55 C63,program-selection
+CUS-05-013,home-new,05,"Proposed home aggregation, wallet P05 and discovery P06",C04 C08 C01 C02 C30 C34 C36 C40 C48 C55 C63,home
+CUS-05-013,home-one,05,"Proposed home aggregation, wallet P05 and discovery P06",C04 C08 C01 C02 C30 C34 C36 C40 C48 C55 C63,home
+CUS-05-013,home-partial,05,"Proposed home aggregation, wallet P05 and discovery P06",C04 C08 C01 C02 C30 C34 C36 C40 C48 C55 C63,home
+CUS-05-013,home-nooffers,05,"Proposed home aggregation, wallet P05 and discovery P06",C04 C08 C01 C02 C30 C34 C36 C40 C48 C55 C63,home
+CUS-06-014,discover-denied,06,Phase 06 proposal under notifications.md,C04 C08 C01 C02 C23 C39 C40 C53 C67 C55 C63,discover
+CUS-06-014,discover-empty,06,Phase 06 proposal under notifications.md,C04 C08 C01 C02 C23 C39 C40 C53 C67 C55 C63,discover
+CUS-06-014,discover-offline,06,Phase 06 proposal under notifications.md,C04 C08 C01 C02 C23 C39 C40 C53 C67 C55 C63,discover
+CUS-06-014,discover-loading,06,Phase 06 proposal under notifications.md,C04 C08 C01 C02 C23 C39 C40 C53 C67 C55 C63,discover
+CUS-06-017,shop-nonmember,06,Phase 06 proposal under notifications.md,C04 C08 C01 C02 C23 C39 C40 C53 C67 C55 C63,discover
+CUS-06-017,shop-follower,06,Phase 06 proposal under notifications.md,C04 C08 C01 C02 C23 C39 C40 C53 C67 C55 C63,discover
+CUS-05-021,wallet-empty,05,P05 presentation over immutable ledger,C04 C08 C01 C02 C30 C31 C32 C33 C34 C35 C36 C37 C70 C55 C63,wallet
+CUS-05-021,wallet-loading,05,P05 presentation over immutable ledger,C04 C08 C01 C02 C30 C31 C32 C33 C34 C35 C36 C37 C70 C55 C63,wallet
+CUS-05-021,wallet-offline,05,P05 presentation over immutable ledger,C04 C08 C01 C02 C30 C31 C32 C33 C34 C35 C36 C37 C70 C55 C63,wallet
+CUS-05-021,wallet-error,05,P05 presentation over immutable ledger,C04 C08 C01 C02 C30 C31 C32 C33 C34 C35 C36 C37 C70 C55 C63,wallet
+CUS-05-023,coffee-future,05,"P03 terms and versions, P05 customer presentation",C04 C08 C02 C05 C30 C31 C32 C34 C37 C38 C39 C55 C63,program-detail
+CUS-05-023,coffee-near,05,"P03 terms and versions, P05 customer presentation",C04 C08 C02 C05 C30 C31 C32 C34 C37 C38 C39 C55 C63,program-detail
+CUS-05-023,coffee-extended,05,"P03 terms and versions, P05 customer presentation",C04 C08 C02 C05 C30 C31 C32 C34 C37 C38 C39 C55 C63,program-detail
+CUS-05-023,coffee-incomplete,05,"P03 terms and versions, P05 customer presentation",C04 C08 C02 C05 C30 C31 C32 C34 C37 C38 C39 C55 C63,program-detail
+CUS-05-023,coffee-frozen,05,"P03 terms and versions, P05 customer presentation",C04 C08 C02 C05 C30 C31 C32 C34 C37 C38 C39 C55 C63,program-detail
+CUS-05-050,earned-expired,05,P05 collection proposal,C04 C08 C35 C36 C37 C46 C47 C48 C70 C55 C63,rewards
+CUS-04-027,scan-denied,04,"P04 scanner proposed, collection capture P05",C04 C08 C05 C12 C48 C60 C63 C67 C55,scanner
+CUS-04-027,scan-restricted,04,"P04 scanner proposed, collection capture P05",C04 C08 C05 C12 C48 C60 C63 C67 C55,scanner
+CUS-04-027,scan-unavailable,04,"P04 scanner proposed, collection capture P05",C04 C08 C05 C12 C48 C60 C63 C67 C55,scanner
+CUS-04-027,scan-revoked,04,"P04 scanner proposed, collection capture P05",C04 C08 C05 C12 C48 C60 C63 C67 C55,scanner
+CUS-04-028,check-invalid,04,"P04 scanner proposed, collection capture P05",C04 C08 C05 C12 C48 C60 C63 C67 C55,scanner
+CUS-04-028,check-wrong,04,"P04 scanner proposed, collection capture P05",C04 C08 C05 C12 C48 C60 C63 C67 C55,scanner
+CUS-04-028,check-expired,04,"P04 scanner proposed, collection capture P05",C04 C08 C05 C12 C48 C60 C63 C67 C55,scanner
+CUS-04-029,claim-duplicate,04,"P04 checkout transaction contract, no live claim service assumed",C04 C08 C09 C43 C44 C45 C48 C51 C53 C55 C63,claims
+CUS-04-029,claim-conflict,04,"P04 checkout transaction contract, no live claim service assumed",C04 C08 C09 C43 C44 C45 C48 C51 C53 C55 C63,claims
+CUS-04-029,claim-self,04,"P04 checkout transaction contract, no live claim service assumed",C04 C08 C09 C43 C44 C45 C48 C51 C53 C55 C63,claims
+CUS-04-029,claim-expired,04,"P04 checkout transaction contract, no live claim service assumed",C04 C08 C09 C43 C44 C45 C48 C51 C53 C55 C63,claims
+CUS-04-029,claim-interrupted,04,"P04 checkout transaction contract, no live claim service assumed",C04 C08 C09 C43 C44 C45 C48 C51 C53 C55 C63,claims
+CUS-04-029,claim-restart,04,"P04 checkout transaction contract, no live claim service assumed",C04 C08 C09 C43 C44 C45 C48 C51 C53 C55 C63,claims
+CSH-04-010,multi-missing,04,POST /v1/shops/{shopId}/program-selection is a preview. Sale writes are future work.,C04 C08 C16 C17 C18 C23 C28 C42 C43 C44 C45 C56 C55 C63,purchase-inputs
+CSH-04-010,multi-wrongcurrency,04,POST /v1/shops/{shopId}/program-selection is a preview. Sale writes are future work.,C04 C08 C16 C17 C18 C23 C28 C42 C43 C44 C45 C56 C55 C63,purchase-inputs
+CSH-04-010,multi-invalid,04,POST /v1/shops/{shopId}/program-selection is a preview. Sale writes are future work.,C04 C08 C16 C17 C18 C23 C28 C42 C43 C44 C45 C56 C55 C63,purchase-inputs
+CSH-04-011,visitinput-below,04,POST /v1/shops/{shopId}/program-selection is a preview. Sale writes are future work.,C04 C08 C16 C17 C18 C23 C28 C42 C43 C44 C45 C56 C55 C63,purchase-inputs
+CSH-04-014,offerinput-required,04,POST /v1/shops/{shopId}/program-selection is a preview. Sale writes are future work.,C04 C08 C16 C17 C18 C23 C28 C42 C43 C44 C45 C56 C55 C63,purchase-inputs
+CSH-04-020,qr-interrupted,04,"P04 issue, edit and status commands proposed",C04 C08 C09 C43 C46 C47 C48 C52 C63 C55,purchase-qr
+CSH-04-020,qr-conflict,04,"P04 issue, edit and status commands proposed",C04 C08 C09 C43 C46 C47 C48 C52 C63 C55,purchase-qr
+CUS-04-041,eligible-ineligible,04,"P04 checkout transaction contract, no live claim service assumed",C04 C08 C09 C43 C44 C45 C48 C51 C53 C55 C63,claims
+CUS-04-041,eligible-staff,04,"P04 checkout transaction contract, no live claim service assumed",C04 C08 C09 C43 C44 C45 C48 C51 C53 C55 C63,claims
+CUS-04-041,eligible-used,04,"P04 checkout transaction contract, no live claim service assumed",C04 C08 C09 C43 C44 C45 C48 C51 C53 C55 C63,claims
+CUS-04-041,eligible-soldout,04,"P04 checkout transaction contract, no live claim service assumed",C04 C08 C09 C43 C44 C45 C48 C51 C53 C55 C63,claims
+CUS-04-041,eligible-expired,04,"P04 checkout transaction contract, no live claim service assumed",C04 C08 C09 C43 C44 C45 C48 C51 C53 C55 C63,claims
+CUS-04-041,eligible-lostslot,04,"P04 checkout transaction contract, no live claim service assumed",C04 C08 C09 C43 C44 C45 C48 C51 C53 C55 C63,claims
+CSH-04-030,waiting-nopark,04,P04 offer eligibility and hold proposed,C04 C08 C28 C43 C46 C47 C48 C53 C66 C55 C63,promotional-checkout
+CSH-04-037,queue-empty,04,"P04 suspend, query and resume proposed",C04 C08 C03 C49 C50 C47 C52 C66 C55 C63,parking
+CSH-04-038,resume-timeout,04,"P04 suspend, query and resume proposed",C04 C08 C03 C49 C50 C47 C52 C66 C55 C63,parking
+CSH-04-039,pay-integrated,04,P04 checkout commands and status proposed. Return belongs to P05 manager surface.,C04 C08 C11 C28 C43 C48 C51 C52 C63 C66 C55,settlement
+CSH-04-045,void-race,04,P04 checkout commands and status proposed. Return belongs to P05 manager surface.,C04 C08 C11 C28 C43 C48 C51 C52 C63 C66 C55,settlement
+CUS-04-048,underreview-evidence,04,P04 outage and long-poll recovery proposed,C04 C08 C15 C23 C28 C29 C48 C62 C63 C55,recovery
+CUS-04-048,underreview-duplicate,04,P04 outage and long-poll recovery proposed,C04 C08 C15 C23 C28 C29 C48 C62 C63 C55,recovery
+CUS-04-048,underreview-competing,04,P04 outage and long-poll recovery proposed,C04 C08 C15 C23 C28 C29 C48 C62 C63 C55,recovery
+CUS-04-048,underreview-pending,04,P04 outage and long-poll recovery proposed,C04 C08 C15 C23 C28 C29 C48 C62 C63 C55,recovery
+CUS-04-048,underreview-unresolved,04,P04 outage and long-poll recovery proposed,C04 C08 C15 C23 C28 C29 C48 C62 C63 C55,recovery
+CUS-04-048,underreview-rejected,04,P04 outage and long-poll recovery proposed,C04 C08 C15 C23 C28 C29 C48 C62 C63 C55,recovery
+CUS-04-045,outclaim-expired,04,P04 outage and long-poll recovery proposed,C04 C08 C15 C23 C28 C29 C48 C62 C63 C55,recovery
+CSH-05-053,verify-invalid,05,P05 verify and collection commands proposed,C04 C08 C21 C37 C41 C46 C47 C48 C54 C63 C55,reward-verification
+CSH-05-053,verify-program,05,P05 verify and collection commands proposed,C04 C08 C21 C37 C41 C46 C47 C48 C54 C63 C55,reward-verification
+CSH-05-053,verify-shop,05,P05 verify and collection commands proposed,C04 C08 C21 C37 C41 C46 C47 C48 C54 C63 C55,reward-verification
+CSH-05-053,verify-expired,05,P05 verify and collection commands proposed,C04 C08 C21 C37 C41 C46 C47 C48 C54 C63 C55,reward-verification
+CSH-05-053,verify-duplicate,05,P05 verify and collection commands proposed,C04 C08 C21 C37 C41 C46 C47 C48 C54 C63 C55,reward-verification
+CSH-05-053,verify-paused,05,P05 verify and collection commands proposed,C04 C08 C21 C37 C41 C46 C47 C48 C54 C63 C55,reward-verification
+CSH-05-056,collectqr-offline,05,P05 verify and collection commands proposed,C04 C08 C21 C37 C41 C46 C47 C48 C54 C63 C55,reward-verification
+CUS-05-059,partial-collected,05,"P05 adjustments and records, ADR 0015 original operation result",C04 C08 C34 C38 C52 C69 C70 C71 C72 C55 C63,history
+CUS-05-059,partial-full,05,"P05 adjustments and records, ADR 0015 original operation result",C04 C08 C34 C38 C52 C69 C70 C71 C72 C55 C63,history
+CUS-05-064,case-overdue,05,"P05 complaint proposal, receipt escalation P04",C04 C08 C15 C29 C48 C63 C72 C55,support
+CUS-05-065,reply-ongoing,05,"P05 complaint proposal, receipt escalation P04",C04 C08 C15 C29 C48 C63 C72 C55,support
+CUS-05-066,support-rejected,05,"P05 complaint proposal, receipt escalation P04",C04 C08 C15 C29 C48 C63 C72 C55,support
+CUS-05-066,support-closed,05,"P05 complaint proposal, receipt escalation P04",C04 C08 C15 C29 C48 C63 C72 C55,support
+WEB-04-008,webclaim-duplicate,04,P04 mobile browser claim proposed with shared account,C04 C08 C09 C19 C21 C43 C48 C51 C55 C63,claim
+WEB-04-001,web-invalid,04,P04 mobile browser claim proposed with shared account,C04 C08 C09 C19 C21 C43 C48 C51 C55 C63,claim
+WEB-04-001,web-expired,04,P04 mobile browser claim proposed with shared account,C04 C08 C09 C19 C21 C43 C48 C51 C55 C63,claim
+WEB-04-009,webpending-offline,04,P04 mobile browser claim proposed with shared account,C04 C08 C09 C19 C21 C43 C48 C51 C55 C63,claim
+WEB-04-005,webcode-invalid,04,P04 mobile browser claim proposed with shared account,C04 C08 C09 C19 C21 C43 C48 C51 C55 C63,claim
+CSH-04-007,tiles-one,04,"GET /v1/shops/{shopId}/program-tiles. P03 read-only, P04 sale actions, P05 verification.",C04 C08 C03 C06 C07 C41 C49 C50 C55 C63,program-selection
+CSH-04-007,tiles-ended,04,"GET /v1/shops/{shopId}/program-tiles. P03 read-only, P04 sale actions, P05 verification.",C04 C08 C03 C06 C07 C41 C49 C50 C55 C63,program-selection
+CSH-04-007,tiles-future,04,"GET /v1/shops/{shopId}/program-tiles. P03 read-only, P04 sale actions, P05 verification.",C04 C08 C03 C06 C07 C41 C49 C50 C55 C63,program-selection
+CSH-04-007,tiles-uncovered,04,"GET /v1/shops/{shopId}/program-tiles. P03 read-only, P04 sale actions, P05 verification.",C04 C08 C03 C06 C07 C41 C49 C50 C55 C63,program-selection
+CSH-04-007,tiles-offline,04,"GET /v1/shops/{shopId}/program-tiles. P03 read-only, P04 sale actions, P05 verification.",C04 C08 C03 C06 C07 C41 C49 C50 C55 C63,program-selection
+CSH-04-007,tiles-pending,04,"GET /v1/shops/{shopId}/program-tiles. P03 read-only, P04 sale actions, P05 verification.",C04 C08 C03 C06 C07 C41 C49 C50 C55 C63,program-selection
+CSH-04-009,single-invalid,04,POST /v1/shops/{shopId}/program-selection is a preview. Sale writes are future work.,C04 C08 C16 C17 C18 C23 C28 C42 C43 C44 C45 C56 C55 C63,purchase-inputs
+CUS-01-009,otp-locked,01,"GET /v1/auth/config, GET /v1/session, POST /v1/auth/sessions and /v1/auth/phone/challenges, POST /v1/auth/phone/challenges/{id}/verify for local mode. Live handoff unqualified.",C04 C08 C05 C09 C19 C20 C21 C48 C56 C55 C63,authentication
+CUS-01-009,otp-uncertain,01,"GET /v1/auth/config, GET /v1/session, POST /v1/auth/sessions and /v1/auth/phone/challenges, POST /v1/auth/phone/challenges/{id}/verify for local mode. Live handoff unqualified.",C04 C08 C05 C09 C19 C20 C21 C48 C56 C55 C63,authentication
+CUS-01-009,otp-ready,01,"GET /v1/auth/config, GET /v1/session, POST /v1/auth/sessions and /v1/auth/phone/challenges, POST /v1/auth/phone/challenges/{id}/verify for local mode. Live handoff unqualified.",C04 C08 C05 C09 C19 C20 C21 C48 C56 C55 C63,authentication
+CUS-04-028,check-offline,04,"P04 scanner proposed, collection capture P05",C04 C08 C05 C12 C48 C60 C63 C67 C55,scanner
+CUS-04-029,claim-signin,04,"P04 checkout transaction contract, no live claim service assumed",C04 C08 C09 C43 C44 C45 C48 C51 C53 C55 C63,claims
+CUS-04-029,claim-legacy,04,"P04 checkout transaction contract, no live claim service assumed",C04 C08 C09 C43 C44 C45 C48 C51 C53 C55 C63,claims
+CUS-06-014,discover-error,06,Phase 06 proposal under notifications.md,C04 C08 C01 C02 C23 C39 C40 C53 C67 C55 C63,discover
+CUS-06-081,brand-enabled,06,P06 consent and foreground campaigns proposal,C04 C08 C26 C27 C55 C57 C73 C74 C63,preferences
+CUS-06-086,notice-denied,06,P06 consent and foreground campaigns proposal,C04 C08 C26 C27 C55 C57 C73 C74 C63,preferences
+CUS-05-066,support-pending,05,"P05 complaint proposal, receipt escalation P04",C04 C08 C15 C29 C48 C63 C72 C55,support
+CSH-04-007,tiles-paymentpending,04,"GET /v1/shops/{shopId}/program-tiles. P03 read-only, P04 sale actions, P05 verification.",C04 C08 C03 C06 C07 C41 C49 C50 C55 C63,program-selection
+CSH-04-007,tiles-unavailable,04,"GET /v1/shops/{shopId}/program-tiles. P03 read-only, P04 sale actions, P05 verification.",C04 C08 C03 C06 C07 C41 C49 C50 C55 C63,program-selection
+CUS-04-029,claim-checking,04,"P04 checkout transaction contract, no live claim service assumed",C04 C08 C09 C43 C44 C45 C48 C51 C53 C55 C63,claims
+CUS-05-053,collectpending-interrupted,05,P05 collection proposal,C04 C08 C35 C36 C37 C46 C47 C48 C70 C55 C63,rewards
+CUS-04-041,eligible-pending,04,"P04 checkout transaction contract, no live claim service assumed",C04 C08 C09 C43 C44 C45 C48 C51 C53 C55 C63,claims
+CSH-04-039,pay-sending,04,P04 checkout commands and status proposed. Return belongs to P05 manager surface.,C04 C08 C11 C28 C43 C48 C51 C52 C63 C66 C55,settlement
+CSH-04-039,pay-duplicate,04,P04 checkout commands and status proposed. Return belongs to P05 manager surface.,C04 C08 C11 C28 C43 C48 C51 C52 C63 C66 C55,settlement
+CSH-04-039,pay-conflict,04,P04 checkout commands and status proposed. Return belongs to P05 manager surface.,C04 C08 C11 C28 C43 C48 C51 C52 C63 C66 C55,settlement
+CSH-04-045,void-denied,04,P04 checkout commands and status proposed. Return belongs to P05 manager surface.,C04 C08 C11 C28 C43 C48 C51 C52 C63 C66 C55,settlement
+CUS-04-042,held-failed,04,"P04 checkout transaction contract, no live claim service assumed",C04 C08 C09 C43 C44 C45 C48 C51 C53 C55 C63,claims
+CUS-04-042,held-voided,04,"P04 checkout transaction contract, no live claim service assumed",C04 C08 C09 C43 C44 C45 C48 C51 C53 C55 C63,claims
+CUS-04-042,held-interrupted,04,"P04 checkout transaction contract, no live claim service assumed",C04 C08 C09 C43 C44 C45 C48 C51 C53 C55 C63,claims
+CUS-05-059,partial-resolved,05,"P05 adjustments and records, ADR 0015 original operation result",C04 C08 C34 C38 C52 C69 C70 C71 C72 C55 C63,history
+CUS-05-062,adjust-notified,05,"P05 adjustments and records, ADR 0015 original operation result",C04 C08 C34 C38 C52 C69 C70 C71 C72 C55 C63,history
+CUS-05-050,earned-notice,05,P05 collection proposal,C04 C08 C35 C36 C37 C46 C47 C48 C70 C55 C63,rewards
+CSH-05-057,collectexpired-deadline,05,P05 verify and collection commands proposed,C04 C08 C21 C37 C41 C46 C47 C48 C54 C63 C55,reward-verification
+CUS-05-013,home-near,05,"Proposed home aggregation, wallet P05 and discovery P06",C04 C08 C01 C02 C30 C34 C36 C40 C48 C55 C63,home
+CUS-05-013,home-multiple,05,"Proposed home aggregation, wallet P05 and discovery P06",C04 C08 C01 C02 C30 C34 C36 C40 C48 C55 C63,home
+CUS-05-013,home-expiring,05,"Proposed home aggregation, wallet P05 and discovery P06",C04 C08 C01 C02 C30 C34 C36 C40 C48 C55 C63,home
+CUS-05-013,home-saved,05,"Proposed home aggregation, wallet P05 and discovery P06",C04 C08 C01 C02 C30 C34 C36 C40 C48 C55 C63,home
+CUS-05-013,home-payment,05,"Proposed home aggregation, wallet P05 and discovery P06",C04 C08 C01 C02 C30 C34 C36 C40 C48 C55 C63,home
+CUS-05-013,home-recent,05,"Proposed home aggregation, wallet P05 and discovery P06",C04 C08 C01 C02 C30 C34 C36 C40 C48 C55 C63,home
+CUS-05-013,home-none,05,"Proposed home aggregation, wallet P05 and discovery P06",C04 C08 C01 C02 C30 C34 C36 C40 C48 C55 C63,home
+CUS-05-013,home-frozen,05,"Proposed home aggregation, wallet P05 and discovery P06",C04 C08 C01 C02 C30 C34 C36 C40 C48 C55 C63,home
+CUS-05-013,home-ended,05,"Proposed home aggregation, wallet P05 and discovery P06",C04 C08 C01 C02 C30 C34 C36 C40 C48 C55 C63,home
+CUS-05-013,home-offline,05,"Proposed home aggregation, wallet P05 and discovery P06",C04 C08 C01 C02 C30 C34 C36 C40 C48 C55 C63,home
+CUS-05-013,home-loading,05,"Proposed home aggregation, wallet P05 and discovery P06",C04 C08 C01 C02 C30 C34 C36 C40 C48 C55 C63,home
+CUS-05-013,home-error,05,"Proposed home aggregation, wallet P05 and discovery P06",C04 C08 C01 C02 C30 C34 C36 C40 C48 C55 C63,home
+CUS-04-026,camera-prompt,04,"P04 scanner proposed, collection capture P05",C04 C08 C05 C12 C48 C60 C63 C67 C55,scanner
+CUS-04-027,scan-permanent,04,"P04 scanner proposed, collection capture P05",C04 C08 C05 C12 C48 C60 C63 C67 C55,scanner
+CUS-04-027,scan-loading,04,"P04 scanner proposed, collection capture P05",C04 C08 C05 C12 C48 C60 C63 C67 C55,scanner
+CUS-04-027,scan-repeat,04,"P04 scanner proposed, collection capture P05",C04 C08 C05 C12 C48 C60 C63 C67 C55,scanner
+CUS-04-028,check-edited,04,"P04 scanner proposed, collection capture P05",C04 C08 C05 C12 C48 C60 C63 C67 C55,scanner
+CUS-04-028,check-used,04,"P04 scanner proposed, collection capture P05",C04 C08 C05 C12 C48 C60 C63 C67 C55,scanner
+CUS-04-030,choose-allsharing,04,"P04 checkout transaction contract, no live claim service assumed",C04 C08 C09 C43 C44 C45 C48 C51 C53 C55 C63,claims
+CUS-04-030,choose-allexclusive,04,"P04 checkout transaction contract, no live claim service assumed",C04 C08 C09 C43 C44 C45 C48 C51 C53 C55 C63,claims
+CUS-04-030,choose-changed,04,"P04 checkout transaction contract, no live claim service assumed",C04 C08 C09 C43 C44 C45 C48 C51 C53 C55 C63,claims
+CUS-04-033,pending-changed,04,"P04 checkout transaction contract, no live claim service assumed",C04 C08 C09 C43 C44 C45 C48 C51 C53 C55 C63,claims
+CUS-04-030,choose-singlegroup,04,"P04 checkout transaction contract, no live claim service assumed",C04 C08 C09 C43 C44 C45 C48 C51 C53 C55 C63,claims
+CUS-04-030,choose-lunch,04,"P04 checkout transaction contract, no live claim service assumed",C04 C08 C09 C43 C44 C45 C48 C51 C53 C55 C63,claims
+CUS-04-030,choose-lunchpending,04,"P04 checkout transaction contract, no live claim service assumed",C04 C08 C09 C43 C44 C45 C48 C51 C53 C55 C63,claims
+CUS-04-030,choose-lunchreview,04,"P04 checkout transaction contract, no live claim service assumed",C04 C08 C09 C43 C44 C45 C48 C51 C53 C55 C63,claims
+WEB-04-015,webchoose,04,"P04 checkout transaction contract, no live claim service assumed",C04 C08 C09 C43 C44 C45 C48 C51 C53,selection
+WEB-04-015,webchoose-allsharing,04,"P04 checkout transaction contract, no live claim service assumed",C04 C08 C09 C43 C44 C45 C48 C51 C53 C55 C63,selection
+WEB-04-015,webchoose-allexclusive,04,"P04 checkout transaction contract, no live claim service assumed",C04 C08 C09 C43 C44 C45 C48 C51 C53 C55 C63,selection
+WEB-04-015,webchoose-changed,04,"P04 checkout transaction contract, no live claim service assumed",C04 C08 C09 C43 C44 C45 C48 C51 C53 C55 C63,selection
+WEB-04-015,webchoose-singlegroup,04,"P04 checkout transaction contract, no live claim service assumed",C04 C08 C09 C43 C44 C45 C48 C51 C53 C55 C63,selection
+WEB-04-015,webchoose-lunch,04,"P04 checkout transaction contract, no live claim service assumed",C04 C08 C09 C43 C44 C45 C48 C51 C53 C55 C63,selection
+WEB-04-015,webchoose-lunchpending,04,"P04 checkout transaction contract, no live claim service assumed",C04 C08 C09 C43 C44 C45 C48 C51 C53 C55 C63,selection
+WEB-04-015,webchoose-lunchreview,04,"P04 checkout transaction contract, no live claim service assumed",C04 C08 C09 C43 C44 C45 C48 C51 C53 C55 C63,selection
+WEB-04-016,webshared,04,"P04 checkout transaction contract, no live claim service assumed",C04 C08 C09 C43 C44 C45 C48 C51 C53,selection
+WEB-04-017,webexclusive,04,"P04 checkout transaction contract, no live claim service assumed",C04 C08 C09 C43 C44 C45 C48 C51 C53,selection
+WEB-04-018,webmultipending,04,"P04 checkout transaction contract, no live claim service assumed",C04 C08 C09 C43 C44 C45 C48 C51 C53,selection
+WEB-04-019,webmultidone,04,"P04 checkout transaction contract, no live claim service assumed",C04 C08 C09 C43 C44 C45 C48 C51 C53,selection
+WEB-04-020,webexpending,04,"P04 checkout transaction contract, no live claim service assumed",C04 C08 C09 C43 C44 C45 C48 C51 C53,selection
+WEB-04-021,webexdone,04,"P04 checkout transaction contract, no live claim service assumed",C04 C08 C09 C43 C44 C45 C48 C51 C53,selection
+WEB-04-022,webidentity,04,P04 offer eligibility and hold proposed,C04 C08 C28 C43 C46 C47 C48 C53 C66,offer
+WEB-04-023,webofferlogin,04,P04 offer eligibility and hold proposed,C04 C08 C28 C43 C46 C47 C48 C53 C66,offer
+WEB-04-024,webeligible,04,P04 offer eligibility and hold proposed,C04 C08 C28 C43 C46 C47 C48 C53 C66,offer
+WEB-04-024,webeligible-ineligible,04,P04 offer eligibility and hold proposed,C04 C08 C28 C43 C46 C47 C48 C53 C66 C55 C63,offer
+WEB-04-024,webeligible-staff,04,P04 offer eligibility and hold proposed,C04 C08 C28 C43 C46 C47 C48 C53 C66 C55 C63,offer
+WEB-04-024,webeligible-used,04,P04 offer eligibility and hold proposed,C04 C08 C28 C43 C46 C47 C48 C53 C66 C55 C63,offer
+WEB-04-024,webeligible-soldout,04,P04 offer eligibility and hold proposed,C04 C08 C28 C43 C46 C47 C48 C53 C66 C55 C63,offer
+WEB-04-024,webeligible-expired,04,P04 offer eligibility and hold proposed,C04 C08 C28 C43 C46 C47 C48 C53 C66 C55 C63,offer
+WEB-04-024,webeligible-lostslot,04,P04 offer eligibility and hold proposed,C04 C08 C28 C43 C46 C47 C48 C53 C66 C55 C63,offer
+WEB-04-024,webeligible-pending,04,P04 offer eligibility and hold proposed,C04 C08 C28 C43 C46 C47 C48 C53 C66 C55 C63,offer
+WEB-04-025,webheld,04,P04 offer eligibility and hold proposed,C04 C08 C28 C43 C46 C47 C48 C53 C66,offer
+WEB-04-025,webheld-failed,04,P04 offer eligibility and hold proposed,C04 C08 C28 C43 C46 C47 C48 C53 C66 C55 C63,offer
+WEB-04-025,webheld-voided,04,P04 offer eligibility and hold proposed,C04 C08 C28 C43 C46 C47 C48 C53 C66 C55 C63,offer
+WEB-04-025,webheld-interrupted,04,P04 offer eligibility and hold proposed,C04 C08 C28 C43 C46 C47 C48 C53 C66 C55 C63,offer
+WEB-04-026,webpaidcustomer,04,P04 offer eligibility and hold proposed,C04 C08 C28 C43 C46 C47 C48 C53 C66,offer
+WEB-04-027,webpromodone,04,P04 offer eligibility and hold proposed,C04 C08 C28 C43 C46 C47 C48 C53 C66,offer

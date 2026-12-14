@@ -1,6 +1,6 @@
 # Delivery status
 
-Last updated: December 14, 2026 (Astra's Stage A and B mobile design references archived; not approved). Earlier: December 13, 2026 (Phase 03 closed by the owner; Logo A brand assets imported, owner decision 17). Product baseline: [business flow, revision (4)](../product/business-flow.md).
+Last updated: December 14, 2026 (owner decisions 18 to 20 recorded; Astra's final mobile design package archived and technically reviewed; design acceptance pending). Earlier the same day: Astra's Stage A and B mobile design references archived. Earlier: December 13, 2026 (Phase 03 closed by the owner; Logo A brand assets imported, owner decision 17). Product baseline: [business flow, revision (4)](../product/business-flow.md).
 
 This file tracks three things separately:
 
@@ -111,6 +111,17 @@ All four were approved in full and are closed.
 | Decision | Approved | Recorded in | Implemented |
 |---|---|---|---|
 | 17. Brand identity: **Logo A, "The Return"**, by Astra. It covers the supplied master symbol and outlined wordmark, the existing color palette (no token change), the brand asset organization, and the cross-platform usage directions. **Not approved:** mobile UI font changes, the full mobile design, new navigation, application development, any early phase 04 work, a production release. | Yes | [brand README](../brand/README.md); [brand guidelines](../brand/guidelines.md); [asset manifest](../brand/asset-manifest.csv) | Assets imported ([below](#brand-asset-import--december-13-2026)). **No surface uses them yet:** the landing page, dashboard, mobile app and emails still render the earlier typeset "tornaki." wordmark until each integration is authorized. |
+
+## Owner decisions · December 14, 2026
+
+Approved by the project owner through ChatGPT after Astra's Stage A and B review. They approve directions for the mobile design. They do not approve every screen, component measurement, legal statement or implementation detail of Astra's final package, which stays under independent review ([final mobile design package](#final-mobile-design-package--december-14-2026)).
+
+| Decision | Approved | Recorded in | Implemented |
+|---|---|---|---|
+| 18. Hybrid creative direction: **A · Retail Editorial** is the dominant customer-facing experience; **B · Native Premium** covers the cashier, scanner, forms, transaction states and operational controls; **C · Tactile Loyalty** covers earned rewards, completion badges and selected reward treatments. Approximate creative emphasis 70% A, 20% B, 10% C; the percentages express visual direction, not mandatory engineering or screen allocations. | Yes | [Mobile README](../ux/mobile/README.md#approved-owner-decisions) | Design only; no app change |
+| 19. Customer navigation: the eventual persistent destinations are **Home, Discover, Wallet and Profile**. **Scan is a separate action.** Cashiers have their own role-specific workspace. Later-phase destinations become available only when the corresponding features are implemented and authorized. | Yes | [Mobile README](../ux/mobile/README.md#approved-owner-decisions) | Not implemented; no navigation library added |
+| 20. Mobile typography: **Libre Baskerville Bold** for selected English editorial headings; **Noto Naskh Arabic Bold** for selected Arabic editorial headings; native system typography for functional text; platform monospace where appropriate for codes and receipt references. Applies to mobile design and future mobile implementation; dashboard, console and public website typography unchanged. | Yes | [0012, section 4](../decisions/0012-web-typography-and-spacing-tokens.md) (amended) | **Not implemented.** No font downloaded, installed or bundled; the app still uses system fonts. Native TTF or OTF provenance, licences, checksums and device rendering are future tasks. |
+
 ## Phase 01 evidence
 
 Observed on December 10, 2026, on Windows 10 with Docker Desktop, Node 24.16, pnpm 10.34.9 and PostgreSQL 17 (Compose). All providers were the local fakes; no real message, charge or cloud call was possible. Commands are in [local development](../operations/local-development.md).
@@ -546,6 +557,29 @@ A separate design-reference assignment, not a roadmap phase and **not a design a
 | Approval | **Pending** | Final combined direction, navigation, mobile typography and the mobile design system. Astra's recommendation, which ChatGPT supports, is only a recommendation ([review notes](../ux/mobile/review-notes.md#navigation-and-creative-direction)). Logo A remains the approved identity. |
 | CI | Runs on the pushed commit | No code or test changed. The result is reported with the assignment, not claimed here. |
 
+The pending direction, navigation and typography choices above were approved later the same day as [owner decisions 18 to 20](#owner-decisions--december-14-2026). This record is otherwise unchanged.
+
+## Final mobile design package · December 14, 2026
+
+A separate design-reference and technical-review assignment, not a roadmap phase and **not a design acceptance**. Starting commit: `dbe60a3`, the revision Astra's package was prepared against. Owner decisions 18 to 20 were recorded in the same change ([above](#owner-decisions--december-14-2026)). Phase 03 stays closed and phase 04 stays not started and on hold.
+
+| Item | State | Evidence |
+|---|---|---|
+| Archive safety and inventory | Verified locally | `Tornaki-Mobile-Design-Final.zip`, 130,719,708 bytes, extracted outside the repository. 3,143 entries under one top folder, no directory entries. No absolute or `..` paths, unsafe Windows names, duplicates, case collisions, links, executables or encrypted entries. Every CRC passed. 1,622 SVG, 1,482 PNG, 13 MD, 12 CSV, 10 JSON, 2 PDF, 2 HTML; 155,909,973 bytes uncompressed. |
+| Checksums | Verified locally | Astra's `Asset-Manifest.csv`: 3,142 rows (every file but itself), all SHA-256 and sizes match |
+| Byte-for-byte import | Verified locally | All 3,143 files are in [docs/ux/mobile/final-design/](../ux/mobile/README.md#final-design-candidate), unchanged and unrenamed, each equal to its archive entry ([import manifest](../ux/mobile/import-manifest.csv)). For all 3,143, the staged blob equals `git hash-object --no-filters`. |
+| Repository configuration | One line added to `.gitattributes`, **for owner review** | `docs/ux/mobile/final-design/**/*.csv -text`: the package's 12 CSV files are CRLF with a BOM and would otherwise be normalized by `* text=auto eol=lf` (negative control recorded in the [review](../ux/mobile/final-review.md#archive-and-file-integrity)). No global change. |
+| SVG (1,622) and PNG (1,482) | Verified locally | All SVG parse; no scripts, handlers, `foreignObject`, external references or embedded images; all 44 relative image references resolve. 113 reference SVGs lack a `viewBox`. All PNG decode fully; screen PNGs are 2× their SVG canvas. |
+| Inventory | Verified locally | 192 base designs, 364 design and state records, 1,358 exports (iOS and Android 315 per language, web 49 per language); every referenced file and component exists; every key has a phase |
+| Browser prototype | Verified locally (headless Chromium 159 through the existing Playwright 1.65.2; static simulation only) | 1,358 views rendered; 3,356 hotspots in bounds, ≥ 48 × 48 and each clicked to its destination; 39 journeys walked with Next and Back in iOS English and Android Arabic with no errors; reading mode; the $5 exercise (4.99 → 0, 5.00 and 5.01 → 1); 5,243 requests, all local `file:`; no storage, cookies or console errors. Component viewer: 74 images, 370 references, all resolve. **No native device, simulator or emulator test.** |
+| Tokens and brand | Verified locally | Palette (23), roles (33), spacing (9) and radii (3) equal `packages/tokens`. 16 contrast ratios reproduce. Logo A geometry equals the masters; nothing mirrored. The Android splash inset proposal fits the 192 dp safe circle (81% of the radius). |
+| Localization | Verified locally (static) | 108 reused keys equal `packages/i18n`; 1,155 proposed rows are not production copy. Findings on numerals, brand transliteration and LBP. |
+| Independent technical review | Done | [final-review.md](../ux/mobile/final-review.md): **ready subject to limited corrections** (F-01 ordinary-claim settlement wording, F-02 an extra paid-but-unsettled state, F-03 incomplete reflow studies, F-09 generic component specs) |
+| Repository size | Measured | +3,145 files: the package (3,143 files, 155.91 MB), the import manifest (1.07 MB) and the review (46 KB). New unique Git blobs: 3,137, about 125.3 MB packed. 7 files reuse existing blobs. Largest file 2.17 MB. No Git LFS. |
+| Unchanged | Confirmed by `git diff` | Application source, `apps/mobile/app.json`, `apps/mobile/assets`, web fonts, brand assets, `packages/tokens`, `packages/i18n`, migrations, billing, authentication, CI configuration, and the Stage A and B originals and manifest |
+| Design acceptance | **Pending** | Owner decision after ChatGPT's independent review. Astra's open decisions stay open ([review](../ux/mobile/final-review.md#outstanding-decisions)). |
+| CI | Runs on the pushed commit | No code or test changed. The result is reported with the assignment, not claimed here. |
+
 ## External qualification
 
 These checks depend on providers, accounts or devices and stay pending until observed. The full list and their owners are in [release readiness](release-readiness.md).
@@ -559,3 +593,4 @@ These checks depend on providers, accounts or devices and stay pending until obs
 | Physical-device QR, deep link, push and geofence tests | Pending |
 | Brand: trademark clearance, written copyright assignment from Astra, and the commercial-use terms of the typeface behind the outlined wordmark | Pending: nothing on file ([brand README](../brand/README.md#outstanding-qualification)) |
 | Brand: iOS and Android launcher, adaptive and themed icon, and native splash rendering; store icon review | Pending: not integrated, not observed |
+| Mobile design: native rendering of the final designs, editorial fonts (decision 20), VoiceOver, TalkBack, Dynamic Type and font scaling on devices | Pending: designs reviewed in a desktop browser only |

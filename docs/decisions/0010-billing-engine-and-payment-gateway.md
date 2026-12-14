@@ -19,7 +19,7 @@
    - outbox: 8 attempts with exponential backoff, then dead-letter and an alert
    - billing worker pass: every 30 seconds
    - finance business days: Monday to Friday, until finance supplies a holiday calendar
-7. **Interpretations awaiting confirmation** are listed in [billing](../product/billing.md#interpretations-awaiting-confirmation). The two financial ones (compensation amount, cash and credit split of a refund after an upgrade) never execute without a finance approver.
+7. **Interpretations awaiting confirmation** were listed in billing. That list was removed when owner decisions 8 to 12 approved them (revisions R6 to R10); the two financial ones are now in [billing: compensation](../product/billing.md#compensation-revision-r6) and [billing: invoice-line funding](../product/billing.md#invoice-line-funding-revisions-r7-and-r10). The two financial ones (compensation amount, cash and credit split of a refund after an upgrade) never execute without a finance approver.
 8. **Automatic renewal** is configuration (`AUTO_RENEWAL`). It is refused unless the gateway is the fake (local and test), so no environment can enable it before NetCommerce qualifies.
 9. **Idempotency-Key** is required on the two payment commands (commit a change, pay an invoice), scoped per actor and command, and replayed from `idempotency_records`. The effects are idempotent on their own as well: a committed quote returns its invoice, and an open checkout is returned rather than duplicated.
 

@@ -1,0 +1,1345 @@
+﻿Screen,Key,Applicable reusable variant,Treatment,Safe exit
+CUS-01-001,launch,loading,Noninteractive skeleton for Welcome back. No simulated balances.,Original result
+CUS-01-001,launch,denied,Signed out or trusted stored session · Remove private fields.,restricted
+CUS-01-001,launch,offline,Hide restricted data on scope loss. Preserve authorized draft. Timestamp cached reads. Retry only after reconnection.,network
+CUS-01-001,launch,retry,"Use labeled busy state on refresh, avoid invented values. Six digits, 10 minutes, five attempts. Keep pending intent. Handle return, cancellation and uncertainty. No merge by email.",Resume launch
+CUS-01-001,launch,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-01-001,launch,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-01-001,launch,success,Restoring your session…,Continue → home
+CUS-01-002,welcome,loading,"Noninteractive skeleton for One wallet, many shops. No simulated balances.",Original result
+CUS-01-002,welcome,denied,Signed out or trusted stored session · Remove private fields.,restricted
+CUS-01-002,welcome,offline,Hide restricted data on scope loss. Preserve authorized draft. Timestamp cached reads. Retry only after reconnection.,network
+CUS-01-002,welcome,retry,"Use labeled busy state on refresh, avoid invented values. Six digits, 10 minutes, five attempts. Keep pending intent. Handle return, cancellation and uncertainty. No merge by email.",Resume welcome
+CUS-01-002,welcome,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-01-002,welcome,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-01-002,welcome,success,"Scan at checkout to earn stamps, visits or points at participating shops.",Sign in → login / Create an account → create
+CUS-01-003,language,loading,Noninteractive skeleton for Language. No simulated balances.,Original result
+CUS-01-003,language,denied,Signed out or trusted stored session · Remove private fields.,restricted
+CUS-01-003,language,offline,Hide restricted data on scope loss. Preserve authorized draft. Timestamp cached reads. Retry only after reconnection.,network
+CUS-01-003,language,retry,"Use labeled busy state on refresh, avoid invented values. Six digits, 10 minutes, five attempts. Keep pending intent. Handle return, cancellation and uncertainty. No merge by email.",Resume language
+CUS-01-003,language,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-01-003,language,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-01-003,language,success,Use this language throughout Tornaki.,Save → welcome
+CUS-01-004,login,loading,Noninteractive skeleton for Sign in to Tornaki. No simulated balances.,Original result
+CUS-01-004,login,denied,Signed out or trusted stored session · Remove private fields.,restricted
+CUS-01-004,login,offline,Hide restricted data on scope loss. Preserve authorized draft. Timestamp cached reads. Retry only after reconnection.,network
+CUS-01-004,login,retry,"Use labeled busy state on refresh, avoid invented values. Six digits, 10 minutes, five attempts. Keep pending intent. Handle return, cancellation and uncertainty. No merge by email.",Resume login
+CUS-01-004,login,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-01-004,login,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-01-004,login,success,Use the same account in the app and on the web.,Mobile number → phone / Recover access → recover
+CUS-01-005,create,loading,Noninteractive skeleton for Create your account. No simulated balances.,Original result
+CUS-01-005,create,denied,Signed out or trusted stored session · Remove private fields.,restricted
+CUS-01-005,create,offline,Hide restricted data on scope loss. Preserve authorized draft. Timestamp cached reads. Retry only after reconnection.,network
+CUS-01-005,create,retry,"Use labeled busy state on refresh, avoid invented values. Six digits, 10 minutes, five attempts. Keep pending intent. Handle return, cancellation and uncertainty. No merge by email.",Resume create
+CUS-01-005,create,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-01-005,create,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-01-005,create,success,Choose how to sign in. Marketing is optional and off by default.,Use mobile number → phone / Review terms → terms
+CUS-01-006,provider,loading,Noninteractive skeleton for Continue securely. No simulated balances.,Original result
+CUS-01-006,provider,denied,Signed out or trusted stored session · Remove private fields.,restricted
+CUS-01-006,provider,offline,Hide restricted data on scope loss. Preserve authorized draft. Timestamp cached reads. Retry only after reconnection.,network
+CUS-01-006,provider,retry,"Use labeled busy state on refresh, avoid invented values. Six digits, 10 minutes, five attempts. Keep pending intent. Handle return, cancellation and uncertainty. No merge by email.",Resume provider
+CUS-01-006,provider,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-01-006,provider,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-01-006,provider,success,Complete sign-in in the provider window. Return to the same account here.,Return to Tornaki → home / Cancel → login
+CUS-01-007,phone,loading,Noninteractive skeleton for Mobile number. No simulated balances.,Original result
+CUS-01-007,phone,denied,Signed out or trusted stored session · Remove private fields.,restricted
+CUS-01-007,phone,offline,Hide restricted data on scope loss. Preserve authorized draft. Timestamp cached reads. Retry only after reconnection.,network
+CUS-01-007,phone,retry,"Use labeled busy state on refresh, avoid invented values. Six digits, 10 minutes, five attempts. Keep pending intent. Handle return, cancellation and uncertainty. No merge by email.",Resume phone
+CUS-01-007,phone,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-01-007,phone,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-01-007,phone,success,We’ll send a six-digit code via WhatsApp.,Send code on WhatsApp → otp / Change country → country
+CUS-01-008,country,loading,Noninteractive skeleton for Country code. No simulated balances.,Original result
+CUS-01-008,country,denied,Signed out or trusted stored session · Remove private fields.,restricted
+CUS-01-008,country,offline,Hide restricted data on scope loss. Preserve authorized draft. Timestamp cached reads. Retry only after reconnection.,network
+CUS-01-008,country,retry,"Use labeled busy state on refresh, avoid invented values. Six digits, 10 minutes, five attempts. Keep pending intent. Handle return, cancellation and uncertainty. No merge by email.",Resume country
+CUS-01-008,country,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-01-008,country,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-01-008,country,success,Select the country for your mobile number.,Use Lebanon (+961) → phone
+CUS-01-009,otp,loading,Noninteractive skeleton for Check WhatsApp. No simulated balances.,Original result
+CUS-01-009,otp,denied,Signed out or trusted stored session · Remove private fields.,restricted
+CUS-01-009,otp,offline,Hide restricted data on scope loss. Preserve authorized draft. Timestamp cached reads. Retry only after reconnection.,network
+CUS-01-009,otp,retry,"Use labeled busy state on refresh, avoid invented values. Six digits, 10 minutes, five attempts. Keep pending intent. Handle return, cancellation and uncertainty. No merge by email.",Resume otp
+CUS-01-009,otp,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-01-009,otp,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-01-009,otp,success,Enter the six-digit code sent to your number. Never share it.,Verify and sign in → home / Use a different number → phone / Resend after 00:45 → otp-ready
+CUS-01-010,recover,loading,Noninteractive skeleton for Recover access. No simulated balances.,Original result
+CUS-01-010,recover,denied,Signed out or trusted stored session · Remove private fields.,restricted
+CUS-01-010,recover,offline,Hide restricted data on scope loss. Preserve authorized draft. Timestamp cached reads. Retry only after reconnection.,network
+CUS-01-010,recover,retry,"Use labeled busy state on refresh, avoid invented values. Six digits, 10 minutes, five attempts. Keep pending intent. Handle return, cancellation and uncertainty. No merge by email.",Resume recover
+CUS-01-010,recover,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-01-010,recover,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-01-010,recover,success,Use a method already connected to your account. A new account cannot restore history.,Try another method → login / Get help → help
+CUS-01-011,link,loading,Noninteractive skeleton for Link a sign-in method. No simulated balances.,Original result
+CUS-01-011,link,denied,Signed out or trusted stored session · Remove private fields.,restricted
+CUS-01-011,link,offline,Hide restricted data on scope loss. Preserve authorized draft. Timestamp cached reads. Retry only after reconnection.,network
+CUS-01-011,link,retry,"Use labeled busy state on refresh, avoid invented values. Six digits, 10 minutes, five attempts. Keep pending intent. Handle return, cancellation and uncertainty. No merge by email.",Resume link
+CUS-01-011,link,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-01-011,link,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-01-011,link,success,Verify both identities. Previous offer redemptions must be reconciled before linking.,Verify both accounts → proof
+CUS-01-012,proof,loading,Noninteractive skeleton for Control check. No simulated balances.,Original result
+CUS-01-012,proof,denied,Signed out or trusted stored session · Remove private fields.,restricted
+CUS-01-012,proof,offline,Hide restricted data on scope loss. Preserve authorized draft. Timestamp cached reads. Retry only after reconnection.,network
+CUS-01-012,proof,retry,"Use labeled busy state on refresh, avoid invented values. Six digits, 10 minutes, five attempts. Keep pending intent. Handle return, cancellation and uncertainty. No merge by email.",Resume proof
+CUS-01-012,proof,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-01-012,proof,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-01-012,proof,success,Confirm each method separately. No accounts have been merged.,Review account → account
+CUS-05-013,home,loading,"Noninteractive skeleton for Hello, Maya. No simulated balances.",Original result
+CUS-05-013,home,denied,Authenticated customer · Remove private fields.,restricted
+CUS-05-013,home,offline,Hide restricted data on scope loss. Preserve authorized draft. Timestamp cached reads. Retry only after reconnection.,network
+CUS-05-013,home,retry,"Use labeled busy state on refresh, avoid invented values. Sort urgent claims and pickup first. Show timestamps on stale facts. Do not estimate earned progress.",Resume home
+CUS-05-013,home,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-05-013,home,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-05-013,home,success,Your next reward,Scan purchase → camera
+CUS-06-014,discover,loading,Noninteractive skeleton for Discover. No simulated balances.,Original result
+CUS-06-014,discover,denied,"Foreground location optional, manual area always allowed · Remove private fields.",restricted
+CUS-06-014,discover,offline,Hide restricted data on scope loss. Preserve authorized draft. Timestamp cached reads. Retry only after reconnection.,network
+CUS-06-014,discover,retry,"Use labeled busy state on refresh, avoid invented values. Do not infer eligibility from distance. Prompt at use and handle denied, unavailable and revoked separately.",Resume discover
+CUS-06-014,discover,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-06-014,discover,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-06-014,discover,success,Explore participating shops in Gemmayzeh.,Scan purchase → camera
+CUS-06-015,nearby,loading,Noninteractive skeleton for Shops near you. No simulated balances.,Original result
+CUS-06-015,nearby,denied,"Foreground location optional, manual area always allowed · Remove private fields.",restricted
+CUS-06-015,nearby,offline,Hide restricted data on scope loss. Preserve authorized draft. Timestamp cached reads. Retry only after reconnection.,network
+CUS-06-015,nearby,retry,"Use labeled busy state on refresh, avoid invented values. Do not infer eligibility from distance. Prompt at use and handle denied, unavailable and revoked separately.",Resume nearby
+CUS-06-015,nearby,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-06-015,nearby,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-06-015,nearby,success,Use your location while browsing or choose an area yourself.,Allow while using → discover / Browse manually → area
+CUS-06-016,area,loading,Noninteractive skeleton for Choose an area. No simulated balances.,Original result
+CUS-06-016,area,denied,"Foreground location optional, manual area always allowed · Remove private fields.",restricted
+CUS-06-016,area,offline,Hide restricted data on scope loss. Preserve authorized draft. Timestamp cached reads. Retry only after reconnection.,network
+CUS-06-016,area,retry,"Use labeled busy state on refresh, avoid invented values. Do not infer eligibility from distance. Prompt at use and handle denied, unavailable and revoked separately.",Resume area
+CUS-06-016,area,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-06-016,area,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-06-016,area,success,Browse without sharing your location.,Show Gemmayzeh → discover
+CUS-06-017,shop,loading,Noninteractive skeleton for Cedar Cup. No simulated balances.,Original result
+CUS-06-017,shop,denied,"Foreground location optional, manual area always allowed · Remove private fields.",restricted
+CUS-06-017,shop,offline,Hide restricted data on scope loss. Preserve authorized draft. Timestamp cached reads. Retry only after reconnection.,network
+CUS-06-017,shop,retry,"Use labeled busy state on refresh, avoid invented values. Do not infer eligibility from distance. Prompt at use and handle denied, unavailable and revoked separately.",Resume shop
+CUS-06-017,shop,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-06-017,shop,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-06-017,shop,success,Coffee and bakes in Gemmayzeh. Open today from 08:00 to 18:00.,View coffee card → coffee / Participating shops → locations
+CUS-06-018,locations,loading,Noninteractive skeleton for Participating shops. No simulated balances.,Original result
+CUS-06-018,locations,denied,"Foreground location optional, manual area always allowed · Remove private fields.",restricted
+CUS-06-018,locations,offline,Hide restricted data on scope loss. Preserve authorized draft. Timestamp cached reads. Retry only after reconnection.,network
+CUS-06-018,locations,retry,"Use labeled busy state on refresh, avoid invented values. Do not infer eligibility from distance. Prompt at use and handle denied, unavailable and revoked separately.",Resume locations
+CUS-06-018,locations,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-06-018,locations,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-06-018,locations,success,Progress follows this program across both shops.,View terms → coffee
+CUS-06-019,offer,loading,Noninteractive skeleton for Morning coffee. No simulated balances.,Original result
+CUS-06-019,offer,denied,"Foreground location optional, manual area always allowed · Remove private fields.",restricted
+CUS-06-019,offer,offline,Hide restricted data on scope loss. Preserve authorized draft. Timestamp cached reads. Retry only after reconnection.,network
+CUS-06-019,offer,retry,"Use labeled busy state on refresh, avoid invented values. Do not infer eligibility from distance. Prompt at use and handle denied, unavailable and revoked separately.",Resume offer
+CUS-06-019,offer,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-06-019,offer,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-06-019,offer,success,US$1 off a qualifying order. Limited supply. One per verified number. Loyalty earning included.,Review eligibility → criteria
+CUS-06-020,criteria,loading,Noninteractive skeleton for Before you scan. No simulated balances.,Original result
+CUS-06-020,criteria,denied,"Foreground location optional, manual area always allowed · Remove private fields.",restricted
+CUS-06-020,criteria,offline,Hide restricted data on scope loss. Preserve authorized draft. Timestamp cached reads. Retry only after reconnection.,network
+CUS-06-020,criteria,retry,"Use labeled busy state on refresh, avoid invented values. Do not infer eligibility from distance. Prompt at use and handle denied, unavailable and revoked separately.",Resume criteria
+CUS-06-020,criteria,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-06-020,criteria,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-06-020,criteria,success,Sign in and verify WhatsApp. Active staff are excluded. Availability is checked at checkout.,Scan at checkout → scan
+CUS-05-021,wallet,loading,Noninteractive skeleton for My wallet. No simulated balances.,Original result
+CUS-05-021,wallet,denied,"Customer, own records only · Remove private fields.",restricted
+CUS-05-021,wallet,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CUS-05-021,wallet,retry,"Lock submit, keep reference and announce checking once. Show confirmed values only. Keep earned and ended records distinct. Show last known time on cached reads.",Resume wallet
+CUS-05-021,wallet,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-05-021,wallet,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-05-021,wallet,success,Active programs,Scan purchase → camera
+CUS-05-022,past,loading,Noninteractive skeleton for Past programs. No simulated balances.,Original result
+CUS-05-022,past,denied,"Customer, own records only · Remove private fields.",restricted
+CUS-05-022,past,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CUS-05-022,past,retry,"Lock submit, keep reference and announce checking once. Show confirmed values only. Keep earned and ended records distinct. Show last known time on cached reads.",Resume past
+CUS-05-022,past,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-05-022,past,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-05-022,past,success,Your badges and unfinished cards stay here.,View history → history
+CUS-05-023,coffee,loading,Noninteractive skeleton for Coffee card. No simulated balances.,Original result
+CUS-05-023,coffee,denied,Published terms or authorized past record · Remove private fields.,restricted
+CUS-05-023,coffee,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CUS-05-023,coffee,retry,"Lock submit, keep reference and announce checking once. Select the applicable version by purchase time for receipts. Extensions preserve identity and balances. No retroactive award.",Resume coffee
+CUS-05-023,coffee,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-05-023,coffee,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-05-023,coffee,success,Collect 10 stamps for one free coffee. One stamp per qualifying coffee.,Scan purchase → camera / Participating shops → locations
+CUS-05-024,visit,loading,Noninteractive skeleton for Bakery visits. No simulated balances.,Original result
+CUS-05-024,visit,denied,Published terms or authorized past record · Remove private fields.,restricted
+CUS-05-024,visit,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CUS-05-024,visit,retry,"Lock submit, keep reference and announce checking once. Select the applicable version by purchase time for receipts. Extensions preserve identity and balances. No retroactive award.",Resume visit
+CUS-05-024,visit,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-05-024,visit,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-05-024,visit,success,One visit per purchase of US$5 or more. Five visits earn a croissant. Separate purchases on the same day count.,Scan purchase → camera
+CUS-05-025,points,loading,Noninteractive skeleton for Book points. No simulated balances.,Original result
+CUS-05-025,points,denied,Published terms or authorized past record · Remove private fields.,restricted
+CUS-05-025,points,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CUS-05-025,points,retry,"Lock submit, keep reference and announce checking once. Select the applicable version by purchase time for receipts. Extensions preserve identity and balances. No retroactive award.",Resume points
+CUS-05-025,points,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-05-025,points,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-05-025,points,success,One point per whole eligible dollar at Harbor Pages. Earn a notebook at 100 points. Points stay in this program.,Scan purchase → camera
+CUS-04-026,camera,loading,Noninteractive skeleton for Scan at checkout. No simulated balances.,Original result
+CUS-04-026,camera,denied,Foreground camera for this intent only · Remove private fields.,restricted
+CUS-04-026,camera,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CUS-04-026,camera,retry,"Lock submit, keep reference and announce checking once. Lock on first read. Check intent and current result. Never show success at decode. Retry original attempt on interruption.",Resume camera
+CUS-04-026,camera,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-04-026,camera,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-04-026,camera,success,Tornaki needs the camera to read the cashier’s code. You can still browse without camera access.,Continue → camera-prompt / Later → home
+CUS-04-027,scan,loading,Noninteractive skeleton for Scan purchase. No simulated balances.,Original result
+CUS-04-027,scan,denied,Foreground camera for this intent only · Remove private fields.,restricted
+CUS-04-027,scan,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CUS-04-027,scan,retry,"Lock submit, keep reference and announce checking once. Lock on first read. Check intent and current result. Never show success at decode. Retry original attempt on interruption.",Resume scan
+CUS-04-027,scan,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-04-027,scan,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-04-027,scan,success,Frame the cashier’s purchase code. Hold still while we check it.,Code detected → check
+CUS-04-028,check,loading,Noninteractive skeleton for Checking code. No simulated balances.,Original result
+CUS-04-028,check,denied,Foreground camera for this intent only · Remove private fields.,restricted
+CUS-04-028,check,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CUS-04-028,check,retry,"Lock submit, keep reference and announce checking once. Lock on first read. Check intent and current result. Never show success at decode. Retry original attempt on interruption.",Resume check
+CUS-04-028,check,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-04-028,check,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-04-028,check,success,Keep this screen open. No credit has been confirmed.,View purchase → claim
+CUS-04-029,claim,loading,Noninteractive skeleton for Review purchase. No simulated balances.,Original result
+CUS-04-029,claim,denied,"Own private link or authenticated actor, verified number for limited offers · Remove private fields.",restricted
+CUS-04-029,claim,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CUS-04-029,claim,retry,"Lock submit, keep reference and announce checking once. Accept one selection. Reject issuer self-claim. One claim per purchase. Keep original reference and reconcile pending state.",Resume claim
+CUS-04-029,claim,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-04-029,claim,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-04-029,claim,success,Cedar Cup · Gemmayzeh. Your first successful claim joins each credited program.,Claim purchase → pending
+CUS-04-030,choose,loading,Noninteractive skeleton for Choose your credit. No simulated balances.,Original result
+CUS-04-030,choose,denied,"Own private link or authenticated actor, verified number for limited offers · Remove private fields.",restricted
+CUS-04-030,choose,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CUS-04-030,choose,retry,"Lock submit, keep reference and announce checking once. Accept one selection. Reject issuer self-claim. One claim per purchase. Keep original reference and reconcile pending state.",Resume choose
+CUS-04-030,choose,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-04-030,choose,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-04-030,choose,success,Select the sharing group or one exclusive program. Only one option can apply.,Use sharing group → shared / Use exclusive card → exclusive
+CUS-04-031,shared,loading,Noninteractive skeleton for Sharing selected. No simulated balances.,Original result
+CUS-04-031,shared,denied,"Own private link or authenticated actor, verified number for limited offers · Remove private fields.",restricted
+CUS-04-031,shared,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CUS-04-031,shared,retry,"Lock submit, keep reference and announce checking once. Accept one selection. Reject issuer self-claim. One claim per purchase. Keep original reference and reconcile pending state.",Resume shared
+CUS-04-031,shared,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-04-031,shared,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-04-031,shared,success,"Coffee, bakery visits and café points qualify together. No sandwiches on this receipt.",Confirm group → multipending / Change choice → choose
+CUS-04-032,exclusive,loading,Noninteractive skeleton for Exclusive selected. No simulated balances.,Original result
+CUS-04-032,exclusive,denied,"Own private link or authenticated actor, verified number for limited offers · Remove private fields.",restricted
+CUS-04-032,exclusive,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CUS-04-032,exclusive,retry,"Lock submit, keep reference and announce checking once. Accept one selection. Reject issuer self-claim. One claim per purchase. Keep original reference and reconcile pending state.",Resume exclusive
+CUS-04-032,exclusive,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-04-032,exclusive,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-04-032,exclusive,success,Only the breakfast card receives one qualifying visit. All shared programs are excluded.,Confirm exclusive → expending / Change choice → choose
+CUS-04-033,pending,loading,Noninteractive skeleton for Claim recorded. No simulated balances.,Original result
+CUS-04-033,pending,denied,"Own private link or authenticated actor, verified number for limited offers · Remove private fields.",restricted
+CUS-04-033,pending,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CUS-04-033,pending,retry,"Lock submit, keep reference and announce checking once. Accept one selection. Reject issuer self-claim. One claim per purchase. Keep original reference and reconcile pending state.",Resume pending
+CUS-04-033,pending,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-04-033,pending,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-04-033,pending,success,Waiting for settlement. Your seven stamps are unchanged. No need to scan again.,Check status → confirmed
+CUS-04-034,confirmed,loading,Noninteractive skeleton for Purchase settled. No simulated balances.,Original result
+CUS-04-034,confirmed,denied,"Own private link or authenticated actor, verified number for limited offers · Remove private fields.",restricted
+CUS-04-034,confirmed,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CUS-04-034,confirmed,retry,"Lock submit, keep reference and announce checking once. Accept one selection. Reject issuer self-claim. One claim per purchase. Keep original reference and reconcile pending state.",Resume confirmed
+CUS-04-034,confirmed,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-04-034,confirmed,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-04-034,confirmed,success,Three stamps added. Your coffee card is complete.,View reward → earned / View receipt → receipt
+CUS-04-035,multipending,loading,Noninteractive skeleton for Group pending. No simulated balances.,Original result
+CUS-04-035,multipending,denied,"Own private link or authenticated actor, verified number for limited offers · Remove private fields.",restricted
+CUS-04-035,multipending,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CUS-04-035,multipending,retry,"Lock submit, keep reference and announce checking once. Accept one selection. Reject issuer self-claim. One claim per purchase. Keep original reference and reconcile pending state.",Resume multipending
+CUS-04-035,multipending,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-04-035,multipending,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-04-035,multipending,success,The chosen group is saved. Credit awaits settlement.,Check status → multidone
+CUS-04-036,multidone,loading,Noninteractive skeleton for Group settled. No simulated balances.,Original result
+CUS-04-036,multidone,denied,"Own private link or authenticated actor, verified number for limited offers · Remove private fields.",restricted
+CUS-04-036,multidone,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CUS-04-036,multidone,retry,"Lock submit, keep reference and announce checking once. Accept one selection. Reject issuer self-claim. One claim per purchase. Keep original reference and reconcile pending state.",Resume multidone
+CUS-04-036,multidone,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-04-036,multidone,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-04-036,multidone,success,"Three coffee stamps, one visit and four café points posted. No sandwich stamps.",View history → history
+CUS-04-037,expending,loading,Noninteractive skeleton for Exclusive pending. No simulated balances.,Original result
+CUS-04-037,expending,denied,"Own private link or authenticated actor, verified number for limited offers · Remove private fields.",restricted
+CUS-04-037,expending,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CUS-04-037,expending,retry,"Lock submit, keep reference and announce checking once. Accept one selection. Reject issuer self-claim. One claim per purchase. Keep original reference and reconcile pending state.",Resume expending
+CUS-04-037,expending,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-04-037,expending,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-04-037,expending,success,Breakfast card only. No credit available yet.,Check status → exdone
+CUS-04-038,exdone,loading,Noninteractive skeleton for Breakfast credited. No simulated balances.,Original result
+CUS-04-038,exdone,denied,"Own private link or authenticated actor, verified number for limited offers · Remove private fields.",restricted
+CUS-04-038,exdone,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CUS-04-038,exdone,retry,"Lock submit, keep reference and announce checking once. Accept one selection. Reject issuer self-claim. One claim per purchase. Keep original reference and reconcile pending state.",Resume exdone
+CUS-04-038,exdone,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-04-038,exdone,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-04-038,exdone,success,Settlement confirmed. One visit posted to the exclusive card only.,View history → history
+CUS-04-039,identity,loading,Noninteractive skeleton for Sign in for this offer. No simulated balances.,Original result
+CUS-04-039,identity,denied,"Own private link or authenticated actor, verified number for limited offers · Remove private fields.",restricted
+CUS-04-039,identity,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CUS-04-039,identity,retry,"Lock submit, keep reference and announce checking once. Accept one selection. Reject issuer self-claim. One claim per purchase. Keep original reference and reconcile pending state.",Resume identity
+CUS-04-039,identity,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-04-039,identity,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-04-039,identity,success,Nothing is reserved. Sign in and verify your WhatsApp number first.,Sign in → offerlogin
+CUS-04-040,offerlogin,loading,Noninteractive skeleton for Verify your number. No simulated balances.,Original result
+CUS-04-040,offerlogin,denied,"Own private link or authenticated actor, verified number for limited offers · Remove private fields.",restricted
+CUS-04-040,offerlogin,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CUS-04-040,offerlogin,retry,"Lock submit, keep reference and announce checking once. Accept one selection. Reject issuer self-claim. One claim per purchase. Keep original reference and reconcile pending state.",Resume offerlogin
+CUS-04-040,offerlogin,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-04-040,offerlogin,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-04-040,offerlogin,success,Signed in. Enter the code from WhatsApp. No slot is held yet.,Verify → eligible
+CUS-04-041,eligible,loading,Noninteractive skeleton for Confirm offer. No simulated balances.,Original result
+CUS-04-041,eligible,denied,"Own private link or authenticated actor, verified number for limited offers · Remove private fields.",restricted
+CUS-04-041,eligible,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CUS-04-041,eligible,retry,"Lock submit, keep reference and announce checking once. Accept one selection. Reject issuer self-claim. One claim per purchase. Keep original reference and reconcile pending state.",Resume eligible
+CUS-04-041,eligible,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-04-041,eligible,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-04-041,eligible,success,"Identity verified. US$1 off, with loyalty credit. Confirm to check availability now.",Check availability → held
+CUS-04-042,held,loading,Noninteractive skeleton for Offer approved. No simulated balances.,Original result
+CUS-04-042,held,denied,"Own private link or authenticated actor, verified number for limited offers · Remove private fields.",restricted
+CUS-04-042,held,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CUS-04-042,held,retry,"Lock submit, keep reference and announce checking once. Accept one selection. Reject issuer self-claim. One claim per purchase. Keep original reference and reconcile pending state.",Resume held
+CUS-04-042,held,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-04-042,held,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-04-042,held,success,Awaiting payment. A slot is held. Pay at the shop. Credit is still pending.,Check payment → paidcustomer
+CUS-04-043,paidcustomer,loading,Noninteractive skeleton for Payment confirmed. No simulated balances.,Original result
+CUS-04-043,paidcustomer,denied,"Own private link or authenticated actor, verified number for limited offers · Remove private fields.",restricted
+CUS-04-043,paidcustomer,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CUS-04-043,paidcustomer,retry,"Lock submit, keep reference and announce checking once. Accept one selection. Reject issuer self-claim. One claim per purchase. Keep original reference and reconcile pending state.",Resume paidcustomer
+CUS-04-043,paidcustomer,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-04-043,paidcustomer,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-04-043,paidcustomer,success,Settlement is still pending. Do not pay again.,Check settlement → promodone
+CUS-04-044,promodone,loading,Noninteractive skeleton for Offer settled. No simulated balances.,Original result
+CUS-04-044,promodone,denied,"Own private link or authenticated actor, verified number for limited offers · Remove private fields.",restricted
+CUS-04-044,promodone,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CUS-04-044,promodone,retry,"Lock submit, keep reference and announce checking once. Accept one selection. Reject issuer self-claim. One claim per purchase. Keep original reference and reconcile pending state.",Resume promodone
+CUS-04-044,promodone,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-04-044,promodone,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-04-044,promodone,success,US$1 discount confirmed. Three stamps are now available on your coffee card.,View history → history
+CSH-02-001,invite,loading,Noninteractive skeleton for Cashier invitation. No simulated balances.,Original result
+CSH-02-001,invite,denied,Signed-in intended invitee · Remove private fields.,revoked
+CSH-02-001,invite,offline,Hide restricted data on scope loss. Preserve authorized draft. Timestamp cached reads. Retry only after reconnection.,network
+CSH-02-001,invite,retry,"Use labeled busy state on refresh, avoid invented values. Check intended user and live invite. Reject revoked, expired or mismatched identity. No editable role or shop.",Resume invite
+CSH-02-001,invite,empty,"If a required record is absent, explain missing context. Never fabricate terms.",shops
+CSH-02-001,invite,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CSH-02-001,invite,success,Open your invitation link or scan the invitation QR. Existing accounts can review an invitation by user ID.,Review invitation → accept / Scan invitation → inviteqr
+CSH-02-002,inviteqr,loading,Noninteractive skeleton for Scan invitation. No simulated balances.,Original result
+CSH-02-002,inviteqr,denied,Signed-in intended invitee · Remove private fields.,revoked
+CSH-02-002,inviteqr,offline,Hide restricted data on scope loss. Preserve authorized draft. Timestamp cached reads. Retry only after reconnection.,network
+CSH-02-002,inviteqr,retry,"Use labeled busy state on refresh, avoid invented values. Check intended user and live invite. Reject revoked, expired or mismatched identity. No editable role or shop.",Resume inviteqr
+CSH-02-002,inviteqr,empty,"If a required record is absent, explain missing context. Never fabricate terms.",shops
+CSH-02-002,inviteqr,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CSH-02-002,inviteqr,success,Only scan the invitation from your retailer. A purchase code cannot grant access.,Check invitation → accept
+CSH-02-003,accept,loading,Noninteractive skeleton for Join Cedar Cup. No simulated balances.,Original result
+CSH-02-003,accept,denied,Signed-in intended invitee · Remove private fields.,revoked
+CSH-02-003,accept,offline,Hide restricted data on scope loss. Preserve authorized draft. Timestamp cached reads. Retry only after reconnection.,network
+CSH-02-003,accept,retry,"Use labeled busy state on refresh, avoid invented values. Check intended user and live invite. Reject revoked, expired or mismatched identity. No editable role or shop.",Resume accept
+CSH-02-003,accept,empty,"If a required record is absent, explain missing context. Never fabricate terms.",shops
+CSH-02-003,accept,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CSH-02-003,accept,success,Gemmayzeh · Cashier. Check the retailer and location before accepting with your signed-in account.,Accept invitation → shops / Cancel → profile
+CSH-03-004,shops,loading,Noninteractive skeleton for Choose your shop. No simulated balances.,Original result
+CSH-03-004,shops,denied,Active shop assignment checked per request · Remove private fields.,revoked
+CSH-03-004,shops,offline,Hide restricted data on scope loss. Preserve authorized draft. Timestamp cached reads. Retry only after reconnection.,network
+CSH-03-004,shops,retry,"Use labeled busy state on refresh, avoid invented values. One assignment opens directly. Clear former shop on switch. Denial re-fetches remaining assignments, never replay stale writes.",Resume shops
+CSH-03-004,shops,empty,"If a required record is absent, explain missing context. Never fabricate terms.",shops
+CSH-03-004,shops,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CSH-03-004,shops,success,Only current assignments appear. All codes belong to the selected shop.,Start in Gemmayzeh → tiles / Start in Hamra → hamra
+CSH-03-005,hamra,loading,Noninteractive skeleton for Hamra shift. No simulated balances.,Original result
+CSH-03-005,hamra,denied,Active shop assignment checked per request · Remove private fields.,revoked
+CSH-03-005,hamra,offline,Hide restricted data on scope loss. Preserve authorized draft. Timestamp cached reads. Retry only after reconnection.,network
+CSH-03-005,hamra,retry,"Use labeled busy state on refresh, avoid invented values. One assignment opens directly. Clear former shop on switch. Denial re-fetches remaining assignments, never replay stale writes.",Resume hamra
+CSH-03-005,hamra,empty,"If a required record is absent, explain missing context. Never fabricate terms.",shops
+CSH-03-005,hamra,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CSH-03-005,hamra,success,This shop has no live programs. Your assignment here is active.,Account → profile
+CSH-03-006,staff,loading,Noninteractive skeleton for Cashier account. No simulated balances.,Original result
+CSH-03-006,staff,denied,Active shop assignment checked per request · Remove private fields.,revoked
+CSH-03-006,staff,offline,Hide restricted data on scope loss. Preserve authorized draft. Timestamp cached reads. Retry only after reconnection.,network
+CSH-03-006,staff,retry,"Use labeled busy state on refresh, avoid invented values. One assignment opens directly. Clear former shop on switch. Denial re-fetches remaining assignments, never replay stale writes.",Resume staff
+CSH-03-006,staff,empty,"If a required record is absent, explain missing context. Never fabricate terms.",shops
+CSH-03-006,staff,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CSH-03-006,staff,success,Assigned to Cedar Cup. Shop permissions are checked for every action.,Change shop → shops / Leave workspace → profile
+CSH-04-007,tiles,loading,Noninteractive skeleton for New purchase. No simulated balances.,Original result
+CSH-04-007,tiles,denied,Active assigned shop and qr.purchase.issue · Remove private fields.,revoked
+CSH-04-007,tiles,offline,Hide restricted data on scope loss. Preserve authorized draft. Timestamp cached reads. Retry only after reconnection.,network
+CSH-04-007,tiles,retry,"Use labeled busy state on refresh, avoid invented values. Use current benefits for issuance. Do not infer historical coverage. Scope queues and refresh on expiry or revocation.",Resume tiles
+CSH-04-007,tiles,empty,"If a required record is absent, explain missing context. Never fabricate terms.",shops
+CSH-04-007,tiles,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CSH-04-007,tiles,success,Choose a program to enter the sale.,Verify reward → verifyprogram
+CSH-04-008,active,loading,Noninteractive skeleton for Active sales. No simulated balances.,Original result
+CSH-04-008,active,denied,Active assigned shop and qr.purchase.issue · Remove private fields.,revoked
+CSH-04-008,active,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CSH-04-008,active,retry,"Lock submit, keep reference and announce checking once. Use current benefits for issuance. Do not infer historical coverage. Scope queues and refresh on expiry or revocation.",Resume active
+CSH-04-008,active,empty,"If a required record is absent, explain missing context. Never fabricate terms.",shops
+CSH-04-008,active,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CSH-04-008,active,success,Resume the original sale by reference. Keep paid bills separate from open orders.,Review CC-2091 → approved / Parked sales → queue
+CSH-04-009,single,loading,Noninteractive skeleton for Coffee card. No simulated balances.,Original result
+CSH-04-009,single,denied,Active assigned shop and qr.purchase.issue · Remove private fields.,revoked
+CSH-04-009,single,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CSH-04-009,single,retry,"Lock submit, keep reference and announce checking once. Match required inputs by program. Exact minor units. Separate zero from missing. Block wrong currency, bad precision, duplicate keys and mandatory receipt omissions.",Resume single
+CSH-04-009,single,empty,"If a required record is absent, explain missing context. Never fabricate terms.",shops
+CSH-04-009,single,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CSH-04-009,single,success,Count qualifying coffees on this receipt. Each earns one stamp.,Review purchase → review / Other programs → multi
+CSH-04-010,multi,loading,Noninteractive skeleton for Purchase details. No simulated balances.,Original result
+CSH-04-010,multi,denied,Active assigned shop and qr.purchase.issue · Remove private fields.,revoked
+CSH-04-010,multi,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CSH-04-010,multi,retry,"Lock submit, keep reference and announce checking once. Match required inputs by program. Exact minor units. Separate zero from missing. Block wrong currency, bad precision, duplicate keys and mandatory receipt omissions.",Resume multi
+CSH-04-010,multi,empty,"If a required record is absent, explain missing context. Never fabricate terms.",shops
+CSH-04-010,multi,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CSH-04-010,multi,success,Enter each program’s qualifying items or spend separately.,Review programs → preview / Receipt reference → reference
+CSH-04-011,visitinput,loading,Noninteractive skeleton for Bakery visits. No simulated balances.,Original result
+CSH-04-011,visitinput,denied,Active assigned shop and qr.purchase.issue · Remove private fields.,revoked
+CSH-04-011,visitinput,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CSH-04-011,visitinput,retry,"Lock submit, keep reference and announce checking once. Match required inputs by program. Exact minor units. Separate zero from missing. Block wrong currency, bad precision, duplicate keys and mandatory receipt omissions.",Resume visitinput
+CSH-04-011,visitinput,empty,"If a required record is absent, explain missing context. Never fabricate terms.",shops
+CSH-04-011,visitinput,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CSH-04-011,visitinput,success,Use the whole transaction total. A purchase of US$5 or more earns exactly one visit.,Review programs → visitpreview
+CSH-04-012,spendinput,loading,Noninteractive skeleton for Café points. No simulated balances.,Original result
+CSH-04-012,spendinput,denied,Active assigned shop and qr.purchase.issue · Remove private fields.,revoked
+CSH-04-012,spendinput,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CSH-04-012,spendinput,retry,"Lock submit, keep reference and announce checking once. Match required inputs by program. Exact minor units. Separate zero from missing. Block wrong currency, bad precision, duplicate keys and mandatory receipt omissions.",Resume spendinput
+CSH-04-012,spendinput,empty,"If a required record is absent, explain missing context. Never fabricate terms.",shops
+CSH-04-012,spendinput,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CSH-04-012,spendinput,success,Enter only eligible café spending. One point per whole US dollar.,Review programs → spendpreview
+CSH-04-013,reference,loading,Noninteractive skeleton for Receipt reference. No simulated balances.,Original result
+CSH-04-013,reference,denied,Active assigned shop and qr.purchase.issue · Remove private fields.,revoked
+CSH-04-013,reference,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CSH-04-013,reference,retry,"Lock submit, keep reference and announce checking once. Match required inputs by program. Exact minor units. Separate zero from missing. Block wrong currency, bad precision, duplicate keys and mandatory receipt omissions.",Resume reference
+CSH-04-013,reference,empty,"If a required record is absent, explain missing context. Never fabricate terms.",shops
+CSH-04-013,reference,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CSH-04-013,reference,success,Optional for this ordinary sale. Use the shop receipt when available.,Save reference → multi
+CSH-04-014,offerinput,loading,Noninteractive skeleton for Offer receipt. No simulated balances.,Original result
+CSH-04-014,offerinput,denied,Active assigned shop and qr.purchase.issue · Remove private fields.,revoked
+CSH-04-014,offerinput,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CSH-04-014,offerinput,retry,"Lock submit, keep reference and announce checking once. Match required inputs by program. Exact minor units. Separate zero from missing. Block wrong currency, bad precision, duplicate keys and mandatory receipt omissions.",Resume offerinput
+CSH-04-014,offerinput,empty,"If a required record is absent, explain missing context. Never fabricate terms.",shops
+CSH-04-014,offerinput,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CSH-04-014,offerinput,success,A receipt is required for all capped offers and other pilot offers worth US$25 or more or the published local equivalent.,Issue offer QR → offerqr
+CSH-04-015,review,loading,Noninteractive skeleton for Review purchase. No simulated balances.,Original result
+CSH-04-015,review,denied,Active assigned shop and qr.purchase.issue · Remove private fields.,revoked
+CSH-04-015,review,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CSH-04-015,review,retry,"Lock submit, keep reference and announce checking once. Match required inputs by program. Exact minor units. Separate zero from missing. Block wrong currency, bad precision, duplicate keys and mandatory receipt omissions.",Resume review
+CSH-04-015,review,empty,"If a required record is absent, explain missing context. Never fabricate terms.",shops
+CSH-04-015,review,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CSH-04-015,review,success,Check the quantity before issuing one code for this sale.,Generate QR → issuing / Change details → single
+CSH-04-016,preview,loading,Noninteractive skeleton for Eligible programs. No simulated balances.,Original result
+CSH-04-016,preview,denied,Active assigned shop and qr.purchase.issue · Remove private fields.,revoked
+CSH-04-016,preview,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CSH-04-016,preview,retry,"Lock submit, keep reference and announce checking once. Match required inputs by program. Exact minor units. Separate zero from missing. Block wrong currency, bad precision, duplicate keys and mandatory receipt omissions.",Resume preview
+CSH-04-016,preview,empty,"If a required record is absent, explain missing context. Never fabricate terms.",shops
+CSH-04-016,preview,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CSH-04-016,preview,success,The customer chooses a sharing group or one exclusive card. No credit yet.,Generate QR → multiqr / Edit details → multi
+CSH-04-017,visitpreview,loading,Noninteractive skeleton for One visit qualifies. No simulated balances.,Original result
+CSH-04-017,visitpreview,denied,Active assigned shop and qr.purchase.issue · Remove private fields.,revoked
+CSH-04-017,visitpreview,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CSH-04-017,visitpreview,retry,"Lock submit, keep reference and announce checking once. Match required inputs by program. Exact minor units. Separate zero from missing. Block wrong currency, bad precision, duplicate keys and mandatory receipt omissions.",Resume visitpreview
+CSH-04-017,visitpreview,empty,"If a required record is absent, explain missing context. Never fabricate terms.",shops
+CSH-04-017,visitpreview,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CSH-04-017,visitpreview,success,US$5.00 meets the US$5.00 minimum exactly. Item count does not matter.,Generate QR → visitqr
+CSH-04-018,spendpreview,loading,Noninteractive skeleton for Four points expected. No simulated balances.,Original result
+CSH-04-018,spendpreview,denied,Active assigned shop and qr.purchase.issue · Remove private fields.,revoked
+CSH-04-018,spendpreview,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CSH-04-018,spendpreview,retry,"Lock submit, keep reference and announce checking once. Match required inputs by program. Exact minor units. Separate zero from missing. Block wrong currency, bad precision, duplicate keys and mandatory receipt omissions.",Resume spendpreview
+CSH-04-018,spendpreview,empty,"If a required record is absent, explain missing context. Never fabricate terms.",shops
+CSH-04-018,spendpreview,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CSH-04-018,spendpreview,success,US$4.50 eligible. Only whole dollars count. No credit yet.,Generate QR → spendqr
+CSH-04-019,issuing,loading,Noninteractive skeleton for Creating one code. No simulated balances.,Original result
+CSH-04-019,issuing,denied,"Issuer at active shop, reauthorize before edit · Remove private fields.",revoked
+CSH-04-019,issuing,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CSH-04-019,issuing,retry,"Lock submit, keep reference and announce checking once. Only one usable generation. Edit invalidates immediately. Expiry preserves entries. Hide token after scan or uncertain status. Never silently issue twice.",Resume issuing
+CSH-04-019,issuing,empty,"If a required record is absent, explain missing context. Never fabricate terms.",shops
+CSH-04-019,issuing,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CSH-04-019,issuing,success,CC-1042 is being issued. Wait for the original result.,Check status → qr
+CSH-04-020,qr,loading,Noninteractive skeleton for Purchase QR. No simulated balances.,Original result
+CSH-04-020,qr,denied,"Issuer at active shop, reauthorize before edit · Remove private fields.",revoked
+CSH-04-020,qr,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CSH-04-020,qr,retry,"Lock submit, keep reference and announce checking once. Only one usable generation. Edit invalidates immediately. Expiry preserves entries. Hide token after scan or uncertain status. Never silently issue twice.",Resume qr
+CSH-04-020,qr,empty,"If a required record is absent, explain missing context. Never fabricate terms.",shops
+CSH-04-020,qr,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CSH-04-020,qr,success,Show this code to the customer. Editing cancels it immediately.,Edit purchase → edit / Check scan → registered
+CSH-04-021,multiqr,loading,Noninteractive skeleton for Shared purchase. No simulated balances.,Original result
+CSH-04-021,multiqr,denied,"Issuer at active shop, reauthorize before edit · Remove private fields.",revoked
+CSH-04-021,multiqr,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CSH-04-021,multiqr,retry,"Lock submit, keep reference and announce checking once. Only one usable generation. Edit invalidates immediately. Expiry preserves entries. Hide token after scan or uncertain status. Never silently issue twice.",Resume multiqr
+CSH-04-021,multiqr,empty,"If a required record is absent, explain missing context. Never fabricate terms.",shops
+CSH-04-021,multiqr,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CSH-04-021,multiqr,success,The customer selects one option after scanning.,Check scan → registeredmulti / Edit details → editmulti
+CSH-04-022,visitqr,loading,Noninteractive skeleton for Visit purchase. No simulated balances.,Original result
+CSH-04-022,visitqr,denied,"Issuer at active shop, reauthorize before edit · Remove private fields.",revoked
+CSH-04-022,visitqr,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CSH-04-022,visitqr,retry,"Lock submit, keep reference and announce checking once. Only one usable generation. Edit invalidates immediately. Expiry preserves entries. Hide token after scan or uncertain status. Never silently issue twice.",Resume visitqr
+CSH-04-022,visitqr,empty,"If a required record is absent, explain missing context. Never fabricate terms.",shops
+CSH-04-022,visitqr,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CSH-04-022,visitqr,success,US$5.00 · One qualifying visit. Waiting for scan.,Check scan → registeredvisit
+CSH-04-023,spendqr,loading,Noninteractive skeleton for Café purchase. No simulated balances.,Original result
+CSH-04-023,spendqr,denied,"Issuer at active shop, reauthorize before edit · Remove private fields.",revoked
+CSH-04-023,spendqr,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CSH-04-023,spendqr,retry,"Lock submit, keep reference and announce checking once. Only one usable generation. Edit invalidates immediately. Expiry preserves entries. Hide token after scan or uncertain status. Never silently issue twice.",Resume spendqr
+CSH-04-023,spendqr,empty,"If a required record is absent, explain missing context. Never fabricate terms.",shops
+CSH-04-023,spendqr,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CSH-04-023,spendqr,success,US$4.50 eligible · Four potential points.,Check scan → registeredspend
+CSH-04-024,registered,loading,Noninteractive skeleton for Scan registered. No simulated balances.,Original result
+CSH-04-024,registered,denied,"Issuer at active shop, reauthorize before edit · Remove private fields.",revoked
+CSH-04-024,registered,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CSH-04-024,registered,retry,"Lock submit, keep reference and announce checking once. Only one usable generation. Edit invalidates immediately. Expiry preserves entries. Hide token after scan or uncertain status. Never silently issue twice.",Resume registered
+CSH-04-024,registered,empty,"If a required record is absent, explain missing context. Never fabricate terms.",shops
+CSH-04-024,registered,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CSH-04-024,registered,success,The customer can finish privately. Start the next sale now. Settlement is separate.,New purchase → tiles
+CSH-04-025,edit,loading,Noninteractive skeleton for Previous code cancelled. No simulated balances.,Original result
+CSH-04-025,edit,denied,"Issuer at active shop, reauthorize before edit · Remove private fields.",revoked
+CSH-04-025,edit,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CSH-04-025,edit,retry,"Lock submit, keep reference and announce checking once. Only one usable generation. Edit invalidates immediately. Expiry preserves entries. Hide token after scan or uncertain status. Never silently issue twice.",Resume edit
+CSH-04-025,edit,empty,"If a required record is absent, explain missing context. Never fabricate terms.",shops
+CSH-04-025,edit,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CSH-04-025,edit,success,The original quantity was three. Correct the quantity and issue a fresh code.,Issue corrected QR → fresh
+CSH-04-026,editmulti,loading,Noninteractive skeleton for Code cancelled. No simulated balances.,Original result
+CSH-04-026,editmulti,denied,"Issuer at active shop, reauthorize before edit · Remove private fields.",revoked
+CSH-04-026,editmulti,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CSH-04-026,editmulti,retry,"Lock submit, keep reference and announce checking once. Only one usable generation. Edit invalidates immediately. Expiry preserves entries. Hide token after scan or uncertain status. Never silently issue twice.",Resume editmulti
+CSH-04-026,editmulti,empty,"If a required record is absent, explain missing context. Never fabricate terms.",shops
+CSH-04-026,editmulti,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CSH-04-026,editmulti,success,All program inputs were retained. Review each before reissuing.,Review inputs → multi
+CSH-04-027,fresh,loading,Noninteractive skeleton for New purchase QR. No simulated balances.,Original result
+CSH-04-027,fresh,denied,"Issuer at active shop, reauthorize before edit · Remove private fields.",revoked
+CSH-04-027,fresh,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CSH-04-027,fresh,retry,"Lock submit, keep reference and announce checking once. Only one usable generation. Edit invalidates immediately. Expiry preserves entries. Hide token after scan or uncertain status. Never silently issue twice.",Resume fresh
+CSH-04-027,fresh,empty,"If a required record is absent, explain missing context. Never fabricate terms.",shops
+CSH-04-027,fresh,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CSH-04-027,fresh,success,Two coffees. Only this replacement can be scanned.,Check scan → registered
+CSH-04-028,expiredqr,loading,Noninteractive skeleton for Scan window ended. No simulated balances.,Original result
+CSH-04-028,expiredqr,denied,"Issuer at active shop, reauthorize before edit · Remove private fields.",revoked
+CSH-04-028,expiredqr,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CSH-04-028,expiredqr,retry,"Lock submit, keep reference and announce checking once. Only one usable generation. Edit invalidates immediately. Expiry preserves entries. Hide token after scan or uncertain status. Never silently issue twice.",Resume expiredqr
+CSH-04-028,expiredqr,empty,"If a required record is absent, explain missing context. Never fabricate terms.",shops
+CSH-04-028,expiredqr,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CSH-04-028,expiredqr,success,No scan was registered. The three coffees are saved. Reissue for five minutes.,Issue again → qr
+CSH-04-029,offerqr,loading,Noninteractive skeleton for Offer QR. No simulated balances.,Original result
+CSH-04-029,offerqr,denied,Authorized cashier or eligible verified buyer by step · Remove private fields.,revoked
+CSH-04-029,offerqr,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CSH-04-029,offerqr,retry,"Lock submit, keep reference and announce checking once. Verify identity and exclusions, check inventory atomically. No anonymous reservations. Accepted offer stays held until settlement or authorized void.",Resume offerqr
+CSH-04-029,offerqr,empty,"If a required record is absent, explain missing context. Never fabricate terms.",shops
+CSH-04-029,offerqr,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CSH-04-029,offerqr,success,CC-2091 · Capped coffee offer. A scan alone holds no stock.,Check scan → waiting
+CSH-04-030,waiting,loading,Noninteractive skeleton for Identity pending. No simulated balances.,Original result
+CSH-04-030,waiting,denied,Authorized cashier or eligible verified buyer by step · Remove private fields.,revoked
+CSH-04-030,waiting,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CSH-04-030,waiting,retry,"Lock submit, keep reference and announce checking once. Verify identity and exclusions, check inventory atomically. No anonymous reservations. Accepted offer stays held until settlement or authorized void.",Resume waiting
+CSH-04-030,waiting,empty,"If a required record is absent, explain missing context. Never fabricate terms.",shops
+CSH-04-030,waiting,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CSH-04-030,waiting,success,No discount yet. This till can suspend the bill while the shopper verifies.,Park sale → park / Wait for approval → approved
+CSH-04-031,approved,loading,Noninteractive skeleton for Offer approved. No simulated balances.,Original result
+CSH-04-031,approved,denied,Authorized cashier or eligible verified buyer by step · Remove private fields.,revoked
+CSH-04-031,approved,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CSH-04-031,approved,retry,"Lock submit, keep reference and announce checking once. Verify identity and exclusions, check inventory atomically. No anonymous reservations. Accepted offer stays held until settlement or authorized void.",Resume approved
+CSH-04-031,approved,empty,"If a required record is absent, explain missing context. Never fabricate terms.",shops
+CSH-04-031,approved,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CSH-04-031,approved,success,Awaiting payment. Slot held. Apply US$1 off at the till. No usable credit until settlement.,Check paid receipt → pay / Payment failed → failed
+CSH-04-032,without,loading,Noninteractive skeleton for Complete without offer?. No simulated balances.,Original result
+CSH-04-032,without,denied,Authorized cashier or eligible verified buyer by step · Remove private fields.,revoked
+CSH-04-032,without,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CSH-04-032,without,retry,"Lock submit, keep reference and announce checking once. Verify identity and exclusions, check inventory atomically. No anonymous reservations. Accepted offer stays held until settlement or authorized void.",Resume without
+CSH-04-032,without,empty,"If a required record is absent, explain missing context. Never fabricate terms.",shops
+CSH-04-032,without,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CSH-04-032,without,success,Close discount eligibility and take the full amount at the till. Ordinary loyalty can still qualify.,Close offer → fulldue / Keep waiting → waiting
+CSH-04-033,fulldue,loading,Noninteractive skeleton for Full price due. No simulated balances.,Original result
+CSH-04-033,fulldue,denied,Authorized cashier or eligible verified buyer by step · Remove private fields.,revoked
+CSH-04-033,fulldue,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CSH-04-033,fulldue,retry,"Lock submit, keep reference and announce checking once. Verify identity and exclusions, check inventory atomically. No anonymous reservations. Accepted offer stays held until settlement or authorized void.",Resume fulldue
+CSH-04-033,fulldue,empty,"If a required record is absent, explain missing context. Never fabricate terms.",shops
+CSH-04-033,fulldue,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CSH-04-033,fulldue,success,Offer closed. Take US$9 at the POS. Wait for payment confirmation.,Check payment → fullpaid
+CSH-04-034,fullpaid,loading,Noninteractive skeleton for Full price settled. No simulated balances.,Original result
+CSH-04-034,fullpaid,denied,Authorized cashier or eligible verified buyer by step · Remove private fields.,revoked
+CSH-04-034,fullpaid,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CSH-04-034,fullpaid,retry,"Lock submit, keep reference and announce checking once. Verify identity and exclusions, check inventory atomically. No anonymous reservations. Accepted offer stays held until settlement or authorized void.",Resume fullpaid
+CSH-04-034,fullpaid,empty,"If a required record is absent, explain missing context. Never fabricate terms.",shops
+CSH-04-034,fullpaid,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CSH-04-034,fullpaid,success,US$9 paid. Discount eligibility is closed. Ordinary earning rules apply.,Next purchase → tiles
+CSH-04-035,park,loading,Noninteractive skeleton for Suspend this bill?. No simulated balances.,Original result
+CSH-04-035,park,denied,"Assigned shop, POS can suspend · Remove private fields.",revoked
+CSH-04-035,park,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CSH-04-035,park,retry,"Lock submit, keep reference and announce checking once. Use earlier of ten minutes or offer expiry before approval. Recheck on resume. Never time out a held approved slot.",Resume park
+CSH-04-035,park,empty,"If a required record is absent, explain missing context. Never fabricate terms.",shops
+CSH-04-035,park,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CSH-04-035,park,success,"Suspend CC-2091 in the POS first. Resume within ten minutes or before the offer ends, whichever is sooner.",POS suspended → parked / Cancel → waiting
+CSH-04-036,parked,loading,Noninteractive skeleton for Sale parked. No simulated balances.,Original result
+CSH-04-036,parked,denied,"Assigned shop, POS can suspend · Remove private fields.",revoked
+CSH-04-036,parked,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CSH-04-036,parked,retry,"Lock submit, keep reference and announce checking once. Use earlier of ten minutes or offer expiry before approval. Recheck on resume. Never time out a held approved slot.",Resume parked
+CSH-04-036,parked,empty,"If a required record is absent, explain missing context. Never fabricate terms.",shops
+CSH-04-036,parked,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CSH-04-036,parked,success,CC-2091 is waiting for verification. No slot held. You can serve the next customer.,Start another sale → tiles / View queue → queue
+CSH-04-037,queue,loading,Noninteractive skeleton for Parked sales. No simulated balances.,Original result
+CSH-04-037,queue,denied,"Assigned shop, POS can suspend · Remove private fields.",revoked
+CSH-04-037,queue,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CSH-04-037,queue,retry,"Lock submit, keep reference and announce checking once. Use earlier of ten minutes or offer expiry before approval. Recheck on resume. Never time out a held approved slot.",Resume queue
+CSH-04-037,queue,empty,"If a required record is absent, explain missing context. Never fabricate terms.",shops
+CSH-04-037,queue,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CSH-04-037,queue,success,Match the POS bill before resuming. Timers apply only to unapproved offers.,Resume CC-2091 → resume
+CSH-04-038,resume,loading,Noninteractive skeleton for Resume CC-2091. No simulated balances.,Original result
+CSH-04-038,resume,denied,"Assigned shop, POS can suspend · Remove private fields.",revoked
+CSH-04-038,resume,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CSH-04-038,resume,retry,"Lock submit, keep reference and announce checking once. Use earlier of ten minutes or offer expiry before approval. Recheck on resume. Never time out a held approved slot.",Resume resume
+CSH-04-038,resume,empty,"If a required record is absent, explain missing context. Never fabricate terms.",shops
+CSH-04-038,resume,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CSH-04-038,resume,success,Match receipt G-091 and resume the suspended bill. Check current approval before applying any discount.,Refresh approval → approved / Still waiting → waiting
+CSH-04-039,pay,loading,Noninteractive skeleton for Confirm POS payment. No simulated balances.,Original result
+CSH-04-039,pay,denied,"Issuer or authorized checkout staff for payment, issuer or same-shop manager for permitted void · Remove private fields.",revoked
+CSH-04-039,pay,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CSH-04-039,pay,retry,"Lock submit, keep reference and announce checking once. Confirm against paid receipt. Lock retries. Read committed outcome after loss. If settled, no void. Manager-only return or adjustment.",Resume pay
+CSH-04-039,pay,empty,"If a required record is absent, explain missing context. Never fabricate terms.",shops
+CSH-04-039,pay,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CSH-04-039,pay,success,Check the paid receipt for US$8. Confirm only after the POS shows paid.,Confirm paid → paid / Payment failed → failed
+CSH-04-040,paid,loading,Noninteractive skeleton for Payment confirmed. No simulated balances.,Original result
+CSH-04-040,paid,denied,"Issuer or authorized checkout staff for payment, issuer or same-shop manager for permitted void · Remove private fields.",revoked
+CSH-04-040,paid,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CSH-04-040,paid,retry,"Lock submit, keep reference and announce checking once. Confirm against paid receipt. Lock retries. Read committed outcome after loss. If settled, no void. Manager-only return or adjustment.",Resume paid
+CSH-04-040,paid,empty,"If a required record is absent, explain missing context. Never fabricate terms.",shops
+CSH-04-040,paid,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CSH-04-040,paid,success,Payment recorded. Waiting for the final settlement record. Keep the receipt.,Check settlement → settled
+CSH-04-041,settled,loading,Noninteractive skeleton for Sale settled. No simulated balances.,Original result
+CSH-04-041,settled,denied,"Issuer or authorized checkout staff for payment, issuer or same-shop manager for permitted void · Remove private fields.",revoked
+CSH-04-041,settled,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CSH-04-041,settled,retry,"Lock submit, keep reference and announce checking once. Confirm against paid receipt. Lock retries. Read committed outcome after loss. If settled, no void. Manager-only return or adjustment.",Resume settled
+CSH-04-041,settled,empty,"If a required record is absent, explain missing context. Never fabricate terms.",shops
+CSH-04-041,settled,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CSH-04-041,settled,success,US$8 paid. Discount applied once. Eligible loyalty credit released.,Next sale → tiles / Refer a return → manager
+CSH-04-042,lost,loading,Noninteractive skeleton for Settlement pending. No simulated balances.,Original result
+CSH-04-042,lost,denied,"Issuer or authorized checkout staff for payment, issuer or same-shop manager for permitted void · Remove private fields.",revoked
+CSH-04-042,lost,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CSH-04-042,lost,retry,"Lock submit, keep reference and announce checking once. Confirm against paid receipt. Lock retries. Read committed outcome after loss. If settled, no void. Manager-only return or adjustment.",Resume lost
+CSH-04-042,lost,empty,"If a required record is absent, explain missing context. Never fabricate terms.",shops
+CSH-04-042,lost,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CSH-04-042,lost,success,POS shows paid. The response was lost. Keep the slot held. Do not charge or confirm again.,Recover status → recovered / Shift handoff → shift
+CSH-04-043,recovered,loading,Noninteractive skeleton for Settlement found. No simulated balances.,Original result
+CSH-04-043,recovered,denied,"Issuer or authorized checkout staff for payment, issuer or same-shop manager for permitted void · Remove private fields.",revoked
+CSH-04-043,recovered,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CSH-04-043,recovered,retry,"Lock submit, keep reference and announce checking once. Confirm against paid receipt. Lock retries. Read committed outcome after loss. If settled, no void. Manager-only return or adjustment.",Resume recovered
+CSH-04-043,recovered,empty,"If a required record is absent, explain missing context. Never fabricate terms.",shops
+CSH-04-043,recovered,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CSH-04-043,recovered,success,The original sale settled once. No payment was repeated. Keep the original record.,Next purchase → tiles
+CSH-04-044,failed,loading,Noninteractive skeleton for Payment failed. No simulated balances.,Original result
+CSH-04-044,failed,denied,"Issuer or authorized checkout staff for payment, issuer or same-shop manager for permitted void · Remove private fields.",revoked
+CSH-04-044,failed,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CSH-04-044,failed,retry,"Lock submit, keep reference and announce checking once. Confirm against paid receipt. Lock retries. Read committed outcome after loss. If settled, no void. Manager-only return or adjustment.",Resume failed
+CSH-04-044,failed,empty,"If a required record is absent, explain missing context. Never fabricate terms.",shops
+CSH-04-044,failed,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CSH-04-044,failed,success,Check the POS first. Only the issuer or same-shop manager may void an unsettled sale.,Review void → void / Check status → lost
+CSH-04-045,void,loading,Noninteractive skeleton for Void unpaid sale?. No simulated balances.,Original result
+CSH-04-045,void,denied,"Issuer or authorized checkout staff for payment, issuer or same-shop manager for permitted void · Remove private fields.",revoked
+CSH-04-045,void,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CSH-04-045,void,retry,"Lock submit, keep reference and announce checking once. Confirm against paid receipt. Lock retries. Read committed outcome after loss. If settled, no void. Manager-only return or adjustment.",Resume void
+CSH-04-045,void,empty,"If a required record is absent, explain missing context. Never fabricate terms.",shops
+CSH-04-045,void,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CSH-04-045,void,success,Confirm the bill was cancelled or payment failed. A settled sale requires a manager return.,Void unpaid sale → voided / Cancel → failed
+CSH-04-046,voided,loading,Noninteractive skeleton for Sale voided. No simulated balances.,Original result
+CSH-04-046,voided,denied,"Issuer or authorized checkout staff for payment, issuer or same-shop manager for permitted void · Remove private fields.",revoked
+CSH-04-046,voided,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CSH-04-046,voided,retry,"Lock submit, keep reference and announce checking once. Confirm against paid receipt. Lock retries. Read committed outcome after loss. If settled, no void. Manager-only return or adjustment.",Resume voided
+CSH-04-046,voided,empty,"If a required record is absent, explain missing context. Never fabricate terms.",shops
+CSH-04-046,voided,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CSH-04-046,voided,success,The held slot was released once. Provisional awards were reversed.,New purchase → tiles
+CSH-04-047,manager,loading,Noninteractive skeleton for Manager review. No simulated balances.,Original result
+CSH-04-047,manager,denied,"Issuer or authorized checkout staff for payment, issuer or same-shop manager for permitted void · Remove private fields.",revoked
+CSH-04-047,manager,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CSH-04-047,manager,retry,"Lock submit, keep reference and announce checking once. Confirm against paid receipt. Lock retries. Read committed outcome after loss. If settled, no void. Manager-only return or adjustment.",Resume manager
+CSH-04-047,manager,empty,"If a required record is absent, explain missing context. Never fabricate terms.",shops
+CSH-04-047,manager,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CSH-04-047,manager,success,Give the manager the original receipt and transaction ID. Only a manager can record a return or correction.,Back to sales → tiles
+CSH-04-048,shift,loading,Noninteractive skeleton for Shift reconciliation. No simulated balances.,Original result
+CSH-04-048,shift,denied,"Issuer or authorized checkout staff for payment, issuer or same-shop manager for permitted void · Remove private fields.",revoked
+CSH-04-048,shift,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CSH-04-048,shift,retry,"Lock submit, keep reference and announce checking once. Confirm against paid receipt. Lock retries. Read committed outcome after loss. If settled, no void. Manager-only return or adjustment.",Resume shift
+CSH-04-048,shift,empty,"If a required record is absent, explain missing context. Never fabricate terms.",shops
+CSH-04-048,shift,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CSH-04-048,shift,success,Pass unresolved receipts to the shop manager for reconciliation. Do not create replacement sales.,Review reference → reconcile
+CSH-04-049,outage,loading,Noninteractive skeleton for Checkout offline. No simulated balances.,Original result
+CSH-04-049,outage,denied,Current cashier assignment. Revocation screen clears previous shop. · Remove private fields.,revoked
+CSH-04-049,outage,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CSH-04-049,outage,retry,"Lock submit, keep reference and announce checking once. 48 hours after restoration. Resolve pending sale and duplicates first. Check original version and coverage. No offline grant.",Resume outage
+CSH-04-049,outage,empty,"If a required record is absent, explain missing context. Never fabricate terms.",shops
+CSH-04-049,outage,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CSH-04-049,outage,success,Complete the physical sale at the POS. Give a receipt. No new QR or promotional discount is available.,Receipt instructions → instructions
+CSH-04-050,instructions,loading,Noninteractive skeleton for Give the receipt. No simulated balances.,Original result
+CSH-04-050,instructions,denied,Current cashier assignment. Revocation screen clears previous shop. · Remove private fields.,revoked
+CSH-04-050,instructions,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CSH-04-050,instructions,retry,"Lock submit, keep reference and announce checking once. 48 hours after restoration. Resolve pending sale and duplicates first. Check original version and coverage. No offline grant.",Resume instructions
+CSH-04-050,instructions,empty,"If a required record is absent, explain missing context. Never fabricate terms.",shops
+CSH-04-050,instructions,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CSH-04-050,instructions,success,"After service returns, the customer has 48 hours to submit proof for ordinary loyalty only.",Check service → tiles
+CSH-04-051,revoked,loading,Noninteractive skeleton for Shop access removed. No simulated balances.,Original result
+CSH-04-051,revoked,denied,Current cashier assignment. Revocation screen clears previous shop. · Remove private fields.,revoked
+CSH-04-051,revoked,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CSH-04-051,revoked,retry,"Lock submit, keep reference and announce checking once. 48 hours after restoration. Resolve pending sale and duplicates first. Check original version and coverage. No offline grant.",Resume revoked
+CSH-04-051,revoked,empty,"If a required record is absent, explain missing context. Never fabricate terms.",shops
+CSH-04-051,revoked,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CSH-04-051,revoked,success,Gemmayzeh access ended. The requested action was refused. Your Hamra assignment remains available.,Open Hamra → hamra
+CUS-04-045,outclaim,loading,Noninteractive skeleton for Claim a receipt. No simulated balances.,Original result
+CUS-04-045,outclaim,denied,"Signed-in claimant, authorized staff separately · Remove private fields.",restricted
+CUS-04-045,outclaim,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CUS-04-045,outclaim,retry,"Lock submit, keep reference and announce checking once. 48 hours after restoration. Resolve pending sale and duplicates first. Check original version and coverage. No offline grant.",Resume outclaim
+CUS-04-045,outclaim,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-04-045,outclaim,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-04-045,outclaim,success,"Sign in after service returns. Submit by 16 Dec, 10:00 Beirut, 48 hours after restoration.",Start claim → evidence
+CUS-04-046,evidence,loading,Noninteractive skeleton for Receipt details. No simulated balances.,Original result
+CUS-04-046,evidence,denied,"Signed-in claimant, authorized staff separately · Remove private fields.",restricted
+CUS-04-046,evidence,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CUS-04-046,evidence,retry,"Lock submit, keep reference and announce checking once. 48 hours after restoration. Resolve pending sale and duplicates first. Check original version and coverage. No offline grant.",Resume evidence
+CUS-04-046,evidence,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-04-046,evidence,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-04-046,evidence,success,"Use the original shop, local sale time and printed receipt. Ordinary loyalty only.",Attach proof → proofreceipt
+CUS-04-047,proofreceipt,loading,Noninteractive skeleton for Review evidence. No simulated balances.,Original result
+CUS-04-047,proofreceipt,denied,"Signed-in claimant, authorized staff separately · Remove private fields.",restricted
+CUS-04-047,proofreceipt,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CUS-04-047,proofreceipt,retry,"Lock submit, keep reference and announce checking once. 48 hours after restoration. Resolve pending sale and duplicates first. Check original version and coverage. No offline grant.",Resume proofreceipt
+CUS-04-047,proofreceipt,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-04-047,proofreceipt,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-04-047,proofreceipt,success,"Check the shop, time and receipt photo. Remove unrelated personal information.",Submit receipt → underreview / Edit → evidence
+CUS-04-048,underreview,loading,Noninteractive skeleton for Receipt in review. No simulated balances.,Original result
+CUS-04-048,underreview,denied,"Signed-in claimant, authorized staff separately · Remove private fields.",restricted
+CUS-04-048,underreview,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CUS-04-048,underreview,retry,"Lock submit, keep reference and announce checking once. 48 hours after restoration. Resolve pending sale and duplicates first. Check original version and coverage. No offline grant.",Resume underreview
+CUS-04-048,underreview,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-04-048,underreview,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-04-048,underreview,success,A manager will match the original bill and applicable terms. No credit yet.,Check decision → posted
+CUS-04-049,posted,loading,Noninteractive skeleton for Receipt credited. No simulated balances.,Original result
+CUS-04-049,posted,denied,"Signed-in claimant, authorized staff separately · Remove private fields.",restricted
+CUS-04-049,posted,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CUS-04-049,posted,retry,"Lock submit, keep reference and announce checking once. 48 hours after restoration. Resolve pending sale and duplicates first. Check original version and coverage. No offline grant.",Resume posted
+CUS-04-049,posted,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-04-049,posted,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-04-049,posted,success,Original terms verified. Three stamps posted once. The program has ended. Pickup only.,View pickup deadline → special
+CUS-05-050,earned,loading,Noninteractive skeleton for You earned a coffee. No simulated balances.,Original result
+CUS-05-050,earned,denied,Customer owns reward · Remove private fields.,restricted
+CUS-05-050,earned,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CUS-05-050,earned,retry,"Lock submit, keep reference and announce checking once. Customer presents code and scans only after handover. Distinguish deadline and QR expiry. Confirm from original event.",Resume earned
+CUS-05-050,earned,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-05-050,earned,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-05-050,earned,success,Your badge stays in history. Collect your free coffee before the deadline.,Show pickup code → short / Report refusal → refuse
+CUS-05-051,short,loading,Noninteractive skeleton for Show this code. No simulated balances.,Original result
+CUS-05-051,short,denied,Customer owns reward · Remove private fields.,restricted
+CUS-05-051,short,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CUS-05-051,short,retry,"Lock submit, keep reference and announce checking once. Customer presents code and scans only after handover. Distinguish deadline and QR expiry. Confirm from original event.",Resume short
+CUS-05-051,short,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-05-051,short,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-05-051,short,success,"Show the cashier at Cedar Cup. After receiving the coffee, scan their collection QR.",I received it · Scan → collectscan / Report refusal → refuse
+CUS-05-052,collectscan,loading,Noninteractive skeleton for Confirm receipt. No simulated balances.,Original result
+CUS-05-052,collectscan,denied,Customer owns reward · Remove private fields.,restricted
+CUS-05-052,collectscan,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CUS-05-052,collectscan,retry,"Lock submit, keep reference and announce checking once. Customer presents code and scans only after handover. Distinguish deadline and QR expiry. Confirm from original event.",Resume collectscan
+CUS-05-052,collectscan,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-05-052,collectscan,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-05-052,collectscan,success,Scan the cashier’s collection code only after receiving the reward.,Code detected → collectpending
+CUS-05-053,collectpending,loading,Noninteractive skeleton for Checking collection. No simulated balances.,Original result
+CUS-05-053,collectpending,denied,Customer owns reward · Remove private fields.,restricted
+CUS-05-053,collectpending,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CUS-05-053,collectpending,retry,"Lock submit, keep reference and announce checking once. Customer presents code and scans only after handover. Distinguish deadline and QR expiry. Confirm from original event.",Resume collectpending
+CUS-05-053,collectpending,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-05-053,collectpending,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-05-053,collectpending,success,Your scan was received. We’re checking the original reward. Do not collect twice.,Check result → collected
+CUS-05-054,collected,loading,Noninteractive skeleton for Coffee collected. No simulated balances.,Original result
+CUS-05-054,collected,denied,Customer owns reward · Remove private fields.,restricted
+CUS-05-054,collected,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CUS-05-054,collected,retry,"Lock submit, keep reference and announce checking once. Customer presents code and scans only after handover. Distinguish deadline and QR expiry. Confirm from original event.",Resume collected
+CUS-05-054,collected,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-05-054,collected,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-05-054,collected,success,Confirmed at Gemmayzeh. Your completion badge remains in history.,View history → history
+CUS-05-055,special,loading,Noninteractive skeleton for Pickup only. No simulated balances.,Original result
+CUS-05-055,special,denied,Customer owns reward · Remove private fields.,restricted
+CUS-05-055,special,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CUS-05-055,special,retry,"Lock submit, keep reference and announce checking once. Customer presents code and scans only after handover. Distinguish deadline and QR expiry. Confirm from original event.",Resume special
+CUS-05-055,special,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-05-055,special,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-05-055,special,success,Your notice arrived on 14 Dec at 10:00 Beirut. You have seven calendar days. Earning stays closed.,Show pickup code → specialcode
+CUS-05-056,specialcode,loading,Noninteractive skeleton for Personal pickup code. No simulated balances.,Original result
+CUS-05-056,specialcode,denied,Customer owns reward · Remove private fields.,restricted
+CUS-05-056,specialcode,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CUS-05-056,specialcode,retry,"Lock submit, keep reference and announce checking once. Customer presents code and scans only after handover. Distinguish deadline and QR expiry. Confirm from original event.",Resume specialcode
+CUS-05-056,specialcode,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-05-056,specialcode,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-05-056,specialcode,success,Show this code at the assigned shop before your individual deadline. Scan after handover.,Scan after pickup → collectscan
+CSH-05-052,verifyprogram,loading,Noninteractive skeleton for Reward program. No simulated balances.,Original result
+CSH-05-052,verifyprogram,denied,"Currently authorized staff, no unrelated personal details · Remove private fields.",revoked
+CSH-05-052,verifyprogram,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CSH-05-052,verifyprogram,retry,"Lock submit, keep reference and announce checking once. Do not hand over before verification. Reissue only if uncollected and in time. Verify status before repeating. No second item.",Resume verifyprogram
+CSH-05-052,verifyprogram,empty,"If a required record is absent, explain missing context. Never fabricate terms.",shops
+CSH-05-052,verifyprogram,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CSH-05-052,verifyprogram,success,Choose the correct program before entering the shopper’s code.,Coffee card → verify
+CSH-05-053,verify,loading,Noninteractive skeleton for Verify pickup code. No simulated balances.,Original result
+CSH-05-053,verify,denied,"Currently authorized staff, no unrelated personal details · Remove private fields.",revoked
+CSH-05-053,verify,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CSH-05-053,verify,retry,"Lock submit, keep reference and announce checking once. Do not hand over before verification. Reissue only if uncollected and in time. Verify status before repeating. No second item.",Resume verify
+CSH-05-053,verify,empty,"If a required record is absent, explain missing context. Never fabricate terms.",shops
+CSH-05-053,verify,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CSH-05-053,verify,success,Enter the short code shown by the customer for the coffee card.,Verify code → verifying
+CSH-05-054,verifying,loading,Noninteractive skeleton for Checking eligibility. No simulated balances.,Original result
+CSH-05-054,verifying,denied,"Currently authorized staff, no unrelated personal details · Remove private fields.",revoked
+CSH-05-054,verifying,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CSH-05-054,verifying,retry,"Lock submit, keep reference and announce checking once. Do not hand over before verification. Reissue only if uncollected and in time. Verify status before repeating. No second item.",Resume verifying
+CSH-05-054,verifying,empty,"If a required record is absent, explain missing context. Never fabricate terms.",shops
+CSH-05-054,verifying,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CSH-05-054,verifying,success,"Checking shop, program, collection deadline and prior use. Wait before handover.",Check result → handover
+CSH-05-055,handover,loading,Noninteractive skeleton for Give one free coffee. No simulated balances.,Original result
+CSH-05-055,handover,denied,"Currently authorized staff, no unrelated personal details · Remove private fields.",revoked
+CSH-05-055,handover,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CSH-05-055,handover,retry,"Lock submit, keep reference and announce checking once. Do not hand over before verification. Reissue only if uncollected and in time. Verify status before repeating. No second item.",Resume handover
+CSH-05-055,handover,empty,"If a required record is absent, explain missing context. Never fabricate terms.",shops
+CSH-05-055,handover,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CSH-05-055,handover,success,Coffee card verified for this shop. Hand over the coffee first. Collection is still pending.,Coffee handed over → collectqr
+CSH-05-056,collectqr,loading,Noninteractive skeleton for Collection QR. No simulated balances.,Original result
+CSH-05-056,collectqr,denied,"Currently authorized staff, no unrelated personal details · Remove private fields.",revoked
+CSH-05-056,collectqr,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CSH-05-056,collectqr,retry,"Lock submit, keep reference and announce checking once. Do not hand over before verification. Reissue only if uncollected and in time. Verify status before repeating. No second item.",Resume collectqr
+CSH-05-056,collectqr,empty,"If a required record is absent, explain missing context. Never fabricate terms.",shops
+CSH-05-056,collectqr,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CSH-05-056,collectqr,success,Ask the customer to scan once to confirm receipt. Do not hand over another item.,Check collection → done
+CSH-05-057,collectexpired,loading,Noninteractive skeleton for Code expired. No simulated balances.,Original result
+CSH-05-057,collectexpired,denied,"Currently authorized staff, no unrelated personal details · Remove private fields.",revoked
+CSH-05-057,collectexpired,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CSH-05-057,collectexpired,retry,"Lock submit, keep reference and announce checking once. Do not hand over before verification. Reissue only if uncollected and in time. Verify status before repeating. No second item.",Resume collectexpired
+CSH-05-057,collectexpired,empty,"If a required record is absent, explain missing context. Never fabricate terms.",shops
+CSH-05-057,collectexpired,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CSH-05-057,collectexpired,success,The reward is still eligible. Reissue for the same handover. Do not give a second coffee.,Reissue QR → collectnew
+CSH-05-058,collectnew,loading,Noninteractive skeleton for Replacement QR. No simulated balances.,Original result
+CSH-05-058,collectnew,denied,"Currently authorized staff, no unrelated personal details · Remove private fields.",revoked
+CSH-05-058,collectnew,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CSH-05-058,collectnew,retry,"Lock submit, keep reference and announce checking once. Do not hand over before verification. Reissue only if uncollected and in time. Verify status before repeating. No second item.",Resume collectnew
+CSH-05-058,collectnew,empty,"If a required record is absent, explain missing context. Never fabricate terms.",shops
+CSH-05-058,collectnew,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CSH-05-058,collectnew,success,Only this code is valid. Same reward and handover.,Check collection → done
+CSH-05-059,done,loading,Noninteractive skeleton for Collection confirmed. No simulated balances.,Original result
+CSH-05-059,done,denied,"Currently authorized staff, no unrelated personal details · Remove private fields.",revoked
+CSH-05-059,done,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CSH-05-059,done,retry,"Lock submit, keep reference and announce checking once. Do not hand over before verification. Reissue only if uncollected and in time. Verify status before repeating. No second item.",Resume done
+CSH-05-059,done,empty,"If a required record is absent, explain missing context. Never fabricate terms.",shops
+CSH-05-059,done,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CSH-05-059,done,success,One coffee collected. No further action required.,Back to programs → tiles
+CUS-05-057,history,loading,Noninteractive skeleton for Your history. No simulated balances.,Original result
+CUS-05-057,history,denied,Own purchase or reward history · Remove private fields.,restricted
+CUS-05-057,history,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CUS-05-057,history,retry,"Lock submit, keep reference and announce checking once. Retain original receipt, show signed delta and resulting value. Never overwrite old entries with today’s balance.",Resume history
+CUS-05-057,history,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-05-057,history,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-05-057,history,success,"Purchases, collected rewards and changes.",Claim outage receipt → outclaim
+CUS-05-058,receipt,loading,Noninteractive skeleton for Purchase receipt. No simulated balances.,Original result
+CUS-05-058,receipt,denied,Own purchase or reward history · Remove private fields.,restricted
+CUS-05-058,receipt,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CUS-05-058,receipt,retry,"Lock submit, keep reference and announce checking once. Retain original receipt, show signed delta and resulting value. Never overwrite old entries with today’s balance.",Resume receipt
+CUS-05-058,receipt,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-05-058,receipt,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-05-058,receipt,success,"Cedar Cup · Gemmayzeh. Original coffee terms, version 2. Three coffees earned three stamps.",View changes → partial / Original terms → pastreceipt
+CUS-05-059,partial,loading,Noninteractive skeleton for Partial return. No simulated balances.,Original result
+CUS-05-059,partial,denied,Own purchase or reward history · Remove private fields.,restricted
+CUS-05-059,partial,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CUS-05-059,partial,retry,"Lock submit, keep reference and announce checking once. Retain original receipt, show signed delta and resulting value. Never overwrite old entries with today’s balance.",Resume partial
+CUS-05-059,partial,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-05-059,partial,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-05-059,partial,success,One coffee returned. Two still count. Your balance moved from 10 to 9. The published policy applies.,Review reward → paused
+CUS-05-060,paused,loading,Noninteractive skeleton for Pickup paused. No simulated balances.,Original result
+CUS-05-060,paused,denied,Own purchase or reward history · Remove private fields.,restricted
+CUS-05-060,paused,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CUS-05-060,paused,retry,"Lock submit, keep reference and announce checking once. Retain original receipt, show signed delta and resulting value. Never overwrite old entries with today’s balance.",Resume paused
+CUS-05-060,paused,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-05-060,paused,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-05-060,paused,success,The return put you below 10. Earn one more stamp before program end to qualify again.,Review terms → coffee
+CUS-05-061,honored,loading,Noninteractive skeleton for Reward honored. No simulated balances.,Original result
+CUS-05-061,honored,denied,Own purchase or reward history · Remove private fields.,restricted
+CUS-05-061,honored,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CUS-05-061,honored,retry,"Lock submit, keep reference and announce checking once. Retain original receipt, show signed delta and resulting value. Never overwrite old entries with today’s balance.",Resume honored
+CUS-05-061,honored,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-05-061,honored,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-05-061,honored,success,The published policy preserves pickup after a return. Your original deadline still applies.,Show pickup code → short
+CUS-05-062,adjust,loading,Noninteractive skeleton for Adjustment recorded. No simulated balances.,Original result
+CUS-05-062,adjust,denied,Own purchase or reward history · Remove private fields.,restricted
+CUS-05-062,adjust,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CUS-05-062,adjust,retry,"Lock submit, keep reference and announce checking once. Retain original receipt, show signed delta and resulting value. Never overwrite old entries with today’s balance.",Resume adjust
+CUS-05-062,adjust,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-05-062,adjust,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-05-062,adjust,success,"One duplicate item removed by the manager. Previous balance 7, corrected balance 6.",View history → history
+CUS-05-063,refuse,loading,Noninteractive skeleton for Report refused pickup. No simulated balances.,Original result
+CUS-05-063,refuse,denied,"Own case, open refusal linked to reward · Remove private fields.",restricted
+CUS-05-063,refuse,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CUS-05-063,refuse,retry,"Lock submit, keep reference and announce checking once. 24 elapsed hours for first reply only. Transfer immediately at lapse. Preserve escalation and individual pickup dates.",Resume refuse
+CUS-05-063,refuse,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-05-063,refuse,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-05-063,refuse,success,Tell us which shop refused the earned coffee and when. Your reward is linked automatically.,Send report → case
+CUS-05-064,case,loading,Noninteractive skeleton for Waiting for manager. No simulated balances.,Original result
+CUS-05-064,case,denied,"Own case, open refusal linked to reward · Remove private fields.",restricted
+CUS-05-064,case,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CUS-05-064,case,retry,"Lock submit, keep reference and announce checking once. 24 elapsed hours for first reply only. Transfer immediately at lapse. Preserve escalation and individual pickup dates.",Resume case
+CUS-05-064,case,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-05-064,case,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-05-064,case,success,"First response due within 24 elapsed hours, including weekends. Resolution may take longer.",View case → reply
+CUS-05-065,reply,loading,Noninteractive skeleton for Manager replied. No simulated balances.,Original result
+CUS-05-065,reply,denied,"Own case, open refusal linked to reward · Remove private fields.",restricted
+CUS-05-065,reply,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CUS-05-065,reply,retry,"Lock submit, keep reference and announce checking once. 24 elapsed hours for first reply only. Transfer immediately at lapse. Preserve escalation and individual pickup dates.",Resume reply
+CUS-05-065,reply,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-05-065,reply,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-05-065,reply,success,The shop is checking the receipt. The case remains open.,Escalate to support → support
+CUS-05-066,support,loading,Noninteractive skeleton for Support review. No simulated balances.,Original result
+CUS-05-066,support,denied,"Own case, open refusal linked to reward · Remove private fields.",restricted
+CUS-05-066,support,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CUS-05-066,support,retry,"Lock submit, keep reference and announce checking once. 24 elapsed hours for first reply only. Transfer immediately at lapse. Preserve escalation and individual pickup dates.",Resume support
+CUS-05-066,support,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-05-066,support,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-05-066,support,success,Support has the complete case history. We’ll notify you when a decision is recorded.,Check decision → upheld
+CUS-05-067,transfer,loading,Noninteractive skeleton for Support took over. No simulated balances.,Original result
+CUS-05-067,transfer,denied,"Own case, open refusal linked to reward · Remove private fields.",restricted
+CUS-05-067,transfer,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CUS-05-067,transfer,retry,"Lock submit, keep reference and announce checking once. 24 elapsed hours for first reply only. Transfer immediately at lapse. Preserve escalation and individual pickup dates.",Resume transfer
+CUS-05-067,transfer,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-05-067,transfer,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-05-067,transfer,success,The retailer’s subscription ended. Your open case transferred immediately with its full history.,View case → support
+CUS-05-068,upheld,loading,Noninteractive skeleton for Pickup arranged. No simulated balances.,Original result
+CUS-05-068,upheld,denied,"Own case, open refusal linked to reward · Remove private fields.",restricted
+CUS-05-068,upheld,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CUS-05-068,upheld,retry,"Lock submit, keep reference and announce checking once. 24 elapsed hours for first reply only. Transfer immediately at lapse. Preserve escalation and individual pickup dates.",Resume upheld
+CUS-05-068,upheld,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-05-068,upheld,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-05-068,upheld,success,Your timely report was upheld. Support arranged pickup at Gemmayzeh. Your personal window starts with the pickup notice.,View pickup notice → special
+CUS-01-069,profile,loading,Noninteractive skeleton for Your profile. No simulated balances.,Original result
+CUS-01-069,profile,denied,"Own profile, role switch requires current assignment · Remove private fields.",restricted
+CUS-01-069,profile,offline,Hide restricted data on scope loss. Preserve authorized draft. Timestamp cached reads. Retry only after reconnection.,network
+CUS-01-069,profile,retry,"Use labeled busy state on refresh, avoid invented values. Never merge by email. End session securely, clear sensitive views and preserve private continuation safely.",Resume profile
+CUS-01-069,profile,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-01-069,profile,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-01-069,profile,success,Maya · Personal account,Sign out → logout
+CUS-01-070,account,loading,Noninteractive skeleton for Account access. No simulated balances.,Original result
+CUS-01-070,account,denied,"Own profile, role switch requires current assignment · Remove private fields.",restricted
+CUS-01-070,account,offline,Hide restricted data on scope loss. Preserve authorized draft. Timestamp cached reads. Retry only after reconnection.,network
+CUS-01-070,account,retry,"Use labeled busy state on refresh, avoid invented values. Never merge by email. End session securely, clear sensitive views and preserve private continuation safely.",Resume account
+CUS-01-070,account,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-01-070,account,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-01-070,account,success,WhatsApp verified. Other methods need proof of control.,Link a method → link / Recover access → recover
+CUS-01-071,privacy,loading,Noninteractive skeleton for Privacy & permissions. No simulated balances.,Original result
+CUS-01-071,privacy,denied,"Own profile, role switch requires current assignment · Remove private fields.",restricted
+CUS-01-071,privacy,offline,Hide restricted data on scope loss. Preserve authorized draft. Timestamp cached reads. Retry only after reconnection.,network
+CUS-01-071,privacy,retry,"Use labeled busy state on refresh, avoid invented values. Never merge by email. End session securely, clear sensitive views and preserve private continuation safely.",Resume privacy
+CUS-01-071,privacy,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-01-071,privacy,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-01-071,privacy,success,Review access in your device settings. Optional permissions can stay off.,Read privacy policy → policy / Delete account → delete
+CUS-01-072,terms,loading,Noninteractive skeleton for Terms of use. No simulated balances.,Original result
+CUS-01-072,terms,denied,"Own profile, role switch requires current assignment · Remove private fields.",restricted
+CUS-01-072,terms,offline,Hide restricted data on scope loss. Preserve authorized draft. Timestamp cached reads. Retry only after reconnection.,network
+CUS-01-072,terms,retry,"Use labeled busy state on refresh, avoid invented values. Never merge by email. End session securely, clear sensitive views and preserve private continuation safely.",Resume terms
+CUS-01-072,terms,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-01-072,terms,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-01-072,terms,success,"Draft only. Approved terms, version and effective date will appear here before release.",Back to account → profile
+CUS-01-073,policy,loading,Noninteractive skeleton for Privacy policy. No simulated balances.,Original result
+CUS-01-073,policy,denied,"Own profile, role switch requires current assignment · Remove private fields.",restricted
+CUS-01-073,policy,offline,Hide restricted data on scope loss. Preserve authorized draft. Timestamp cached reads. Retry only after reconnection.,network
+CUS-01-073,policy,retry,"Use labeled busy state on refresh, avoid invented values. Never merge by email. End session securely, clear sensitive views and preserve private continuation safely.",Resume policy
+CUS-01-073,policy,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-01-073,policy,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-01-073,policy,success,"Draft only. Final data uses, retention exceptions and contact details require legal approval.",Back to privacy → privacy
+CUS-01-074,help,loading,Noninteractive skeleton for How can we help?. No simulated balances.,Original result
+CUS-01-074,help,denied,"Own profile, role switch requires current assignment · Remove private fields.",restricted
+CUS-01-074,help,offline,Hide restricted data on scope loss. Preserve authorized draft. Timestamp cached reads. Retry only after reconnection.,network
+CUS-01-074,help,retry,"Use labeled busy state on refresh, avoid invented values. Never merge by email. End session securely, clear sensitive views and preserve private continuation safely.",Resume help
+CUS-01-074,help,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-01-074,help,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-01-074,help,success,Choose the relevant record so support receives the right reference.,Purchase history → history / Contact support → contact
+CUS-01-075,logout,loading,Noninteractive skeleton for Sign out?. No simulated balances.,Original result
+CUS-01-075,logout,denied,"Own profile, role switch requires current assignment · Remove private fields.",restricted
+CUS-01-075,logout,offline,Hide restricted data on scope loss. Preserve authorized draft. Timestamp cached reads. Retry only after reconnection.,network
+CUS-01-075,logout,retry,"Use labeled busy state on refresh, avoid invented values. Never merge by email. End session securely, clear sensitive views and preserve private continuation safely.",Resume logout
+CUS-01-075,logout,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-01-075,logout,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-01-075,logout,success,End this session on this device. Your recorded history stays with your account.,Sign out → welcome / Cancel → profile
+CUS-05-076,delete,loading,Noninteractive skeleton for Delete account. No simulated balances.,Original result
+CUS-05-076,delete,denied,Same verified account · Remove private fields.,restricted
+CUS-05-076,delete,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CUS-05-076,delete,retry,"Lock submit, keep reference and announce checking once. Request is distinct from completion. Reconcile existing requests before resubmission. Never promise a date.",Resume delete
+CUS-05-076,delete,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-05-076,delete,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-05-076,delete,success,Review your request before submitting. Some records may need to be retained. See the privacy policy.,Verify identity → reauth / Cancel → privacy
+CUS-05-077,reauth,loading,Noninteractive skeleton for Verify it’s you. No simulated balances.,Original result
+CUS-05-077,reauth,denied,Same verified account · Remove private fields.,restricted
+CUS-05-077,reauth,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CUS-05-077,reauth,retry,"Lock submit, keep reference and announce checking once. Request is distinct from completion. Reconcile existing requests before resubmission. Never promise a date.",Resume reauth
+CUS-05-077,reauth,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-05-077,reauth,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-05-077,reauth,success,Use the connected sign-in method before continuing. No request has been submitted.,Verify and continue → deleteconfirm
+CUS-05-078,deleteconfirm,loading,Noninteractive skeleton for Submit deletion?. No simulated balances.,Original result
+CUS-05-078,deleteconfirm,denied,Same verified account · Remove private fields.,restricted
+CUS-05-078,deleteconfirm,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CUS-05-078,deleteconfirm,retry,"Lock submit, keep reference and announce checking once. Request is distinct from completion. Reconcile existing requests before resubmission. Never promise a date.",Resume deleteconfirm
+CUS-05-078,deleteconfirm,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-05-078,deleteconfirm,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-05-078,deleteconfirm,success,This requests account and associated data deletion. Review the policy for retention exceptions.,Submit request → deletestatus / Cancel → privacy
+CUS-05-079,deletestatus,loading,Noninteractive skeleton for Request received. No simulated balances.,Original result
+CUS-05-079,deletestatus,denied,Same verified account · Remove private fields.,restricted
+CUS-05-079,deletestatus,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CUS-05-079,deletestatus,retry,"Lock submit, keep reference and announce checking once. Request is distinct from completion. Reconcile existing requests before resubmission. Never promise a date.",Resume deletestatus
+CUS-05-079,deletestatus,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-05-079,deletestatus,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-05-079,deletestatus,success,Deletion is pending. Keep this reference for status checks. No completion date is confirmed.,View privacy policy → policy
+CUS-06-080,marketing,loading,Noninteractive skeleton for Messages from shops. No simulated balances.,Original result
+CUS-06-080,marketing,denied,"Self service, marketing defaults off · Remove private fields.",restricted
+CUS-06-080,marketing,offline,Hide restricted data on scope loss. Preserve authorized draft. Timestamp cached reads. Retry only after reconnection.,network
+CUS-06-080,marketing,retry,"Use labeled busy state on refresh, avoid invented values. Persist only explicit opt-in. Disable immediately on withdrawal. No loss of earning or pickup rights.",Resume marketing
+CUS-06-080,marketing,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-06-080,marketing,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-06-080,marketing,success,Choose what to receive. Earning and pickup work even when marketing is off.,Save preferences → muted / Manage brand → brand
+CUS-06-081,brand,loading,Noninteractive skeleton for Cedar Cup messages. No simulated balances.,Original result
+CUS-06-081,brand,denied,"Self service, marketing defaults off · Remove private fields.",restricted
+CUS-06-081,brand,offline,Hide restricted data on scope loss. Preserve authorized draft. Timestamp cached reads. Retry only after reconnection.,network
+CUS-06-081,brand,retry,"Use labeled busy state on refresh, avoid invented values. Persist only explicit opt-in. Disable immediately on withdrawal. No loss of earning or pickup rights.",Resume brand
+CUS-06-081,brand,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-06-081,brand,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-06-081,brand,success,Follow this brand only if you want offers. Transactional receipts stay separate.,Mute marketing → muted
+CUS-06-082,muted,loading,Noninteractive skeleton for Marketing is off. No simulated balances.,Original result
+CUS-06-082,muted,denied,"Self service, marketing defaults off · Remove private fields.",restricted
+CUS-06-082,muted,offline,Hide restricted data on scope loss. Preserve authorized draft. Timestamp cached reads. Retry only after reconnection.,network
+CUS-06-082,muted,retry,"Use labeled busy state on refresh, avoid invented values. Persist only explicit opt-in. Disable immediately on withdrawal. No loss of earning or pickup rights.",Resume muted
+CUS-06-082,muted,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-06-082,muted,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-06-082,muted,success,"No promotional messages. You can still scan, earn and collect. Requested pickup updates are separate.",View wallet → wallet
+WEB-04-001,web,loading,Noninteractive skeleton for Claim your purchase. No simulated balances.,Original result
+WEB-04-001,web,denied,"Claim holder, authenticate before exposing private record · Remove private fields.",restricted
+WEB-04-001,web,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+WEB-04-001,web,retry,"Lock submit, keep reference and announce checking once. Preserve original opaque link through redirect or restart. Never force install. Expire at earlier of program end or first scan plus 24 hours.",Resume web
+WEB-04-001,web,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+WEB-04-001,web,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+WEB-04-001,web,success,Your scan is registered. The cashier can continue. Finish in this browser without installing anything.,Continue in browser → weblogin / Installation options → install
+WEB-04-002,weblogin,loading,Noninteractive skeleton for One Tornaki account. No simulated balances.,Original result
+WEB-04-002,weblogin,denied,"Claim holder, authenticate before exposing private record · Remove private fields.",restricted
+WEB-04-002,weblogin,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+WEB-04-002,weblogin,retry,"Lock submit, keep reference and announce checking once. Preserve original opaque link through redirect or restart. Never force install. Expire at earlier of program end or first scan plus 24 hours.",Resume weblogin
+WEB-04-002,weblogin,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+WEB-04-002,weblogin,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+WEB-04-002,weblogin,success,Sign in or create an account. Your private purchase link stays with you.,Use WhatsApp → webphone / Create account → websignup
+WEB-04-003,websignup,loading,Noninteractive skeleton for Complete signup. No simulated balances.,Original result
+WEB-04-003,websignup,denied,"Claim holder, authenticate before exposing private record · Remove private fields.",restricted
+WEB-04-003,websignup,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+WEB-04-003,websignup,retry,"Lock submit, keep reference and announce checking once. Preserve original opaque link through redirect or restart. Never force install. Expire at earlier of program end or first scan plus 24 hours.",Resume websignup
+WEB-04-003,websignup,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+WEB-04-003,websignup,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+WEB-04-003,websignup,success,The earlier of 24 hours after scanning or program end applies. Keep this private link.,Continue → webphone
+WEB-04-004,webphone,loading,Noninteractive skeleton for Verify your number. No simulated balances.,Original result
+WEB-04-004,webphone,denied,"Claim holder, authenticate before exposing private record · Remove private fields.",restricted
+WEB-04-004,webphone,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+WEB-04-004,webphone,retry,"Lock submit, keep reference and announce checking once. Preserve original opaque link through redirect or restart. Never force install. Expire at earlier of program end or first scan plus 24 hours.",Resume webphone
+WEB-04-004,webphone,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+WEB-04-004,webphone,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+WEB-04-004,webphone,success,Use your own WhatsApp number. No app installation required.,Send code → webcode
+WEB-04-005,webcode,loading,Noninteractive skeleton for Enter six digits. No simulated balances.,Original result
+WEB-04-005,webcode,denied,"Claim holder, authenticate before exposing private record · Remove private fields.",restricted
+WEB-04-005,webcode,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+WEB-04-005,webcode,retry,"Lock submit, keep reference and announce checking once. Preserve original opaque link through redirect or restart. Never force install. Expire at earlier of program end or first scan plus 24 hours.",Resume webcode
+WEB-04-005,webcode,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+WEB-04-005,webcode,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+WEB-04-005,webcode,success,Check WhatsApp and verify in this browser.,Verify → webresume
+WEB-04-006,install,loading,Noninteractive skeleton for Keep your claim. No simulated balances.,Original result
+WEB-04-006,install,denied,"Claim holder, authenticate before exposing private record · Remove private fields.",restricted
+WEB-04-006,install,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+WEB-04-006,install,retry,"Lock submit, keep reference and announce checking once. Preserve original opaque link through redirect or restart. Never force install. Expire at earlier of program end or first scan plus 24 hours.",Resume install
+WEB-04-006,install,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+WEB-04-006,install,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+WEB-04-006,install,success,Return to this private link after installing. Installation does not extend the deadline.,Continue here → weblogin
+WEB-04-007,webresume,loading,Noninteractive skeleton for Resume purchase. No simulated balances.,Original result
+WEB-04-007,webresume,denied,"Claim holder, authenticate before exposing private record · Remove private fields.",restricted
+WEB-04-007,webresume,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+WEB-04-007,webresume,retry,"Lock submit, keep reference and announce checking once. Preserve original opaque link through redirect or restart. Never force install. Expire at earlier of program end or first scan plus 24 hours.",Resume webresume
+WEB-04-007,webresume,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+WEB-04-007,webresume,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+WEB-04-007,webresume,success,Signed in. The original claim is ready. No second scan needed.,Review purchase → webclaim
+WEB-04-008,webclaim,loading,Noninteractive skeleton for Claim three stamps. No simulated balances.,Original result
+WEB-04-008,webclaim,denied,"Claim holder, authenticate before exposing private record · Remove private fields.",restricted
+WEB-04-008,webclaim,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+WEB-04-008,webclaim,retry,"Lock submit, keep reference and announce checking once. Preserve original opaque link through redirect or restart. Never force install. Expire at earlier of program end or first scan plus 24 hours.",Resume webclaim
+WEB-04-008,webclaim,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+WEB-04-008,webclaim,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+WEB-04-008,webclaim,success,Your first successful claim joins the coffee card. Credit requires settlement.,Claim purchase → webpending
+WEB-04-009,webpending,loading,Noninteractive skeleton for Awaiting settlement. No simulated balances.,Original result
+WEB-04-009,webpending,denied,"Claim holder, authenticate before exposing private record · Remove private fields.",restricted
+WEB-04-009,webpending,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+WEB-04-009,webpending,retry,"Lock submit, keep reference and announce checking once. Preserve original opaque link through redirect or restart. Never force install. Expire at earlier of program end or first scan plus 24 hours.",Resume webpending
+WEB-04-009,webpending,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+WEB-04-009,webpending,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+WEB-04-009,webpending,success,Claim saved. Reopen this private link to check the same purchase.,Refresh status → webdone
+WEB-04-010,webdone,loading,Noninteractive skeleton for Purchase confirmed. No simulated balances.,Original result
+WEB-04-010,webdone,denied,"Claim holder, authenticate before exposing private record · Remove private fields.",restricted
+WEB-04-010,webdone,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+WEB-04-010,webdone,retry,"Lock submit, keep reference and announce checking once. Preserve original opaque link through redirect or restart. Never force install. Expire at earlier of program end or first scan plus 24 hours.",Resume webdone
+WEB-04-010,webdone,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+WEB-04-010,webdone,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+WEB-04-010,webdone,success,Settlement confirmed. Three stamps added once. Keep this receipt.,View receipt → webreceipt
+WEB-04-011,webreceipt,loading,Noninteractive skeleton for Web receipt. No simulated balances.,Original result
+WEB-04-011,webreceipt,denied,"Claim holder, authenticate before exposing private record · Remove private fields.",restricted
+WEB-04-011,webreceipt,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+WEB-04-011,webreceipt,retry,"Lock submit, keep reference and announce checking once. Preserve original opaque link through redirect or restart. Never force install. Expire at earlier of program end or first scan plus 24 hours.",Resume webreceipt
+WEB-04-011,webreceipt,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+WEB-04-011,webreceipt,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+WEB-04-011,webreceipt,success,Your coffee card is complete. Sign in with the same account to see your progress.,Close receipt → webdone
+CSH-04-060,sandwich,loading,Noninteractive skeleton for Sandwich card. No simulated balances.,Original result
+CSH-04-060,sandwich,denied,Active assigned shop and qr.purchase.issue · Remove private fields.,revoked
+CSH-04-060,sandwich,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CSH-04-060,sandwich,retry,"Lock submit, keep reference and announce checking once. Match required inputs by program. Exact minor units. Separate zero from missing. Block wrong currency, bad precision, duplicate keys and mandatory receipt omissions.",Resume sandwich
+CSH-04-060,sandwich,empty,"If a required record is absent, explain missing context. Never fabricate terms.",shops
+CSH-04-060,sandwich,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CSH-04-060,sandwich,success,Count sandwiches only. No stamps if none qualify.,Other programs → multi
+CSH-04-061,registeredmulti,loading,Noninteractive skeleton for Scan registered. No simulated balances.,Original result
+CSH-04-061,registeredmulti,denied,"Issuer at active shop, reauthorize before edit · Remove private fields.",revoked
+CSH-04-061,registeredmulti,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CSH-04-061,registeredmulti,retry,"Lock submit, keep reference and announce checking once. Only one usable generation. Edit invalidates immediately. Expiry preserves entries. Hide token after scan or uncertain status. Never silently issue twice.",Resume registeredmulti
+CSH-04-061,registeredmulti,empty,"If a required record is absent, explain missing context. Never fabricate terms.",shops
+CSH-04-061,registeredmulti,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CSH-04-061,registeredmulti,success,Program selection continues privately. Serve the next customer.,Next sale → tiles
+CSH-04-062,registeredvisit,loading,Noninteractive skeleton for Visit scan registered. No simulated balances.,Original result
+CSH-04-062,registeredvisit,denied,"Issuer at active shop, reauthorize before edit · Remove private fields.",revoked
+CSH-04-062,registeredvisit,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CSH-04-062,registeredvisit,retry,"Lock submit, keep reference and announce checking once. Only one usable generation. Edit invalidates immediately. Expiry preserves entries. Hide token after scan or uncertain status. Never silently issue twice.",Resume registeredvisit
+CSH-04-062,registeredvisit,empty,"If a required record is absent, explain missing context. Never fabricate terms.",shops
+CSH-04-062,registeredvisit,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CSH-04-062,registeredvisit,success,One visit is eligible. Credit awaits confirmation.,Next sale → tiles
+CSH-04-063,registeredspend,loading,Noninteractive skeleton for Spend scan registered. No simulated balances.,Original result
+CSH-04-063,registeredspend,denied,"Issuer at active shop, reauthorize before edit · Remove private fields.",revoked
+CSH-04-063,registeredspend,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CSH-04-063,registeredspend,retry,"Lock submit, keep reference and announce checking once. Only one usable generation. Edit invalidates immediately. Expiry preserves entries. Hide token after scan or uncertain status. Never silently issue twice.",Resume registeredspend
+CSH-04-063,registeredspend,empty,"If a required record is absent, explain missing context. Never fabricate terms.",shops
+CSH-04-063,registeredspend,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CSH-04-063,registeredspend,success,Eligible spend recorded. No usable points before settlement.,Next sale → tiles
+CUS-04-083,onevisit,loading,Noninteractive skeleton for Visit recorded. No simulated balances.,Original result
+CUS-04-083,onevisit,denied,"Own private link or authenticated actor, verified number for limited offers · Remove private fields.",restricted
+CUS-04-083,onevisit,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CUS-04-083,onevisit,retry,"Lock submit, keep reference and announce checking once. Accept one selection. Reject issuer self-claim. One claim per purchase. Keep original reference and reconcile pending state.",Resume onevisit
+CUS-04-083,onevisit,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-04-083,onevisit,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-04-083,onevisit,success,Purchase settled. US$5.00 qualifies for one visit. Now 4 of 5.,View history → history
+CUS-04-084,contact,loading,Noninteractive skeleton for Contact support. No simulated balances.,Original result
+CUS-04-084,contact,denied,"Own case, open refusal linked to reward · Remove private fields.",restricted
+CUS-04-084,contact,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CUS-04-084,contact,retry,"Lock submit, keep reference and announce checking once. Keep support reference. Private evidence only. No automatic award or promised resolution.",Resume contact
+CUS-04-084,contact,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-04-084,contact,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-04-084,contact,success,Include the relevant reference and describe the issue. Never send verification codes.,Submit request → ticket
+CUS-04-085,ticket,loading,Noninteractive skeleton for Support request saved. No simulated balances.,Original result
+CUS-04-085,ticket,denied,"Own case, open refusal linked to reward · Remove private fields.",restricted
+CUS-04-085,ticket,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CUS-04-085,ticket,retry,"Lock submit, keep reference and announce checking once. Keep support reference. Private evidence only. No automatic award or promised resolution.",Resume ticket
+CUS-04-085,ticket,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-04-085,ticket,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-04-085,ticket,success,Keep your reference for follow-up. No outcome is guaranteed.,Home → home
+CUS-06-086,notice,loading,Noninteractive skeleton for Notification access. No simulated balances.,Original result
+CUS-06-086,notice,denied,"Self service, marketing defaults off · Remove private fields.",restricted
+CUS-06-086,notice,offline,Hide restricted data on scope loss. Preserve authorized draft. Timestamp cached reads. Retry only after reconnection.,network
+CUS-06-086,notice,retry,"Use labeled busy state on refresh, avoid invented values. Persist only explicit opt-in. Disable immediately on withdrawal. No loss of earning or pickup rights.",Resume notice
+CUS-06-086,notice,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-06-086,notice,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-06-086,notice,success,Allow device alerts for updates you request. Marketing still requires separate permission.,Review device settings → privacy
+WEB-05-012,webdelete,loading,Noninteractive skeleton for Account deletion. No simulated balances.,Original result
+WEB-05-012,webdelete,denied,Same verified account · Remove private fields.,restricted
+WEB-05-012,webdelete,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+WEB-05-012,webdelete,retry,"Lock submit, keep reference and announce checking once. Request is distinct from completion. Reconcile existing requests before resubmission. Never promise a date.",Resume webdelete
+WEB-05-012,webdelete,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+WEB-05-012,webdelete,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+WEB-05-012,webdelete,success,Verify the linked account to start a deletion request. Review retention exceptions before submitting.,Verify identity → webdeleteconfirm
+WEB-05-013,webdeleteconfirm,loading,Noninteractive skeleton for Confirm deletion request. No simulated balances.,Original result
+WEB-05-013,webdeleteconfirm,denied,Same verified account · Remove private fields.,restricted
+WEB-05-013,webdeleteconfirm,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+WEB-05-013,webdeleteconfirm,retry,"Lock submit, keep reference and announce checking once. Request is distinct from completion. Reconcile existing requests before resubmission. Never promise a date.",Resume webdeleteconfirm
+WEB-05-013,webdeleteconfirm,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+WEB-05-013,webdeleteconfirm,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+WEB-05-013,webdeleteconfirm,success,Identity verified. Submitting requests deletion of the account and associated data.,Submit request → webdeleted
+WEB-05-014,webdeleted,loading,Noninteractive skeleton for Deletion requested. No simulated balances.,Original result
+WEB-05-014,webdeleted,denied,Same verified account · Remove private fields.,restricted
+WEB-05-014,webdeleted,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+WEB-05-014,webdeleted,retry,"Lock submit, keep reference and announce checking once. Request is distinct from completion. Reconcile existing requests before resubmission. Never promise a date.",Resume webdeleted
+WEB-05-014,webdeleted,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+WEB-05-014,webdeleted,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+WEB-05-014,webdeleted,success,Request received. Completion is pending. Keep your reference.,Close → weblogin
+SYS-07-001,network,loading,Noninteractive skeleton for No connection. No simulated balances.,Original result
+SYS-07-001,network,denied,Respect original task permissions · Remove private fields.,restricted
+SYS-07-001,network,offline,Hide restricted data on scope loss. Preserve authorized draft. Timestamp cached reads. Retry only after reconnection.,network
+SYS-07-001,network,retry,"Use labeled busy state on refresh, avoid invented values. Do not disclose inaccessible records. Clear private fields on session loss. Never retry a write without reading current state.",Resume network
+SYS-07-001,network,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+SYS-07-001,network,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+SYS-07-001,network,success,Previously saved details are unchanged. Reconnect to refresh.,Retry → home
+SYS-07-002,maintenance,loading,Noninteractive skeleton for Service maintenance. No simulated balances.,Original result
+SYS-07-002,maintenance,denied,Respect original task permissions · Remove private fields.,restricted
+SYS-07-002,maintenance,offline,Hide restricted data on scope loss. Preserve authorized draft. Timestamp cached reads. Retry only after reconnection.,network
+SYS-07-002,maintenance,retry,"Use labeled busy state on refresh, avoid invented values. Do not disclose inaccessible records. Clear private fields on session loss. Never retry a write without reading current state.",Resume maintenance
+SYS-07-002,maintenance,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+SYS-07-002,maintenance,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+SYS-07-002,maintenance,success,Checkout is unavailable. Keep your receipt and check back after restoration.,Check service → home
+SYS-07-003,missing,loading,Noninteractive skeleton for Record not found. No simulated balances.,Original result
+SYS-07-003,missing,denied,Respect original task permissions · Remove private fields.,restricted
+SYS-07-003,missing,offline,Hide restricted data on scope loss. Preserve authorized draft. Timestamp cached reads. Retry only after reconnection.,network
+SYS-07-003,missing,retry,"Use labeled busy state on refresh, avoid invented values. Do not disclose inaccessible records. Clear private fields on session loss. Never retry a write without reading current state.",Resume missing
+SYS-07-003,missing,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+SYS-07-003,missing,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+SYS-07-003,missing,success,Check the original link and account. Private details are hidden.,Back to account → profile
+SYS-07-004,restricted,loading,Noninteractive skeleton for Access denied. No simulated balances.,Original result
+SYS-07-004,restricted,denied,Respect original task permissions · Remove private fields.,restricted
+SYS-07-004,restricted,offline,Hide restricted data on scope loss. Preserve authorized draft. Timestamp cached reads. Retry only after reconnection.,network
+SYS-07-004,restricted,retry,"Use labeled busy state on refresh, avoid invented values. Do not disclose inaccessible records. Clear private fields on session loss. Never retry a write without reading current state.",Resume restricted
+SYS-07-004,restricted,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+SYS-07-004,restricted,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+SYS-07-004,restricted,success,Your current role cannot open this record. No action was taken.,Review account → account
+SYS-07-005,failedread,loading,Noninteractive skeleton for Could not load. No simulated balances.,Original result
+SYS-07-005,failedread,denied,Respect original task permissions · Remove private fields.,restricted
+SYS-07-005,failedread,offline,Hide restricted data on scope loss. Preserve authorized draft. Timestamp cached reads. Retry only after reconnection.,network
+SYS-07-005,failedread,retry,"Use labeled busy state on refresh, avoid invented values. Do not disclose inaccessible records. Clear private fields on session loss. Never retry a write without reading current state.",Resume failedread
+SYS-07-005,failedread,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+SYS-07-005,failedread,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+SYS-07-005,failedread,success,The service did not respond. Saved data has not changed.,Retry → home
+SYS-07-006,feature,loading,Noninteractive skeleton for Feature unavailable. No simulated balances.,Original result
+SYS-07-006,feature,denied,Respect original task permissions · Remove private fields.,restricted
+SYS-07-006,feature,offline,Hide restricted data on scope loss. Preserve authorized draft. Timestamp cached reads. Retry only after reconnection.,network
+SYS-07-006,feature,retry,"Use labeled busy state on refresh, avoid invented values. Do not disclose inaccessible records. Clear private fields on session loss. Never retry a write without reading current state.",Resume feature
+SYS-07-006,feature,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+SYS-07-006,feature,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+SYS-07-006,feature,success,This feature is unavailable here. You can still use your wallet.,View wallet → wallet
+CUS-05-087,bookmark,loading,Noninteractive skeleton for Your free bookmark. No simulated balances.,Original result
+CUS-05-087,bookmark,denied,Customer owns reward · Remove private fields.,restricted
+CUS-05-087,bookmark,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CUS-05-087,bookmark,retry,"Lock submit, keep reference and announce checking once. Customer presents code and scans only after handover. Distinguish deadline and QR expiry. Confirm from original event.",Resume bookmark
+CUS-05-087,bookmark,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-05-087,bookmark,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-05-087,bookmark,success,Harbor Pages · Reading week. Show your code to collect at Gemmayzeh.,Scan after handover → bookscan
+CUS-04-088,quick,loading,Noninteractive skeleton for Scan your purchase. No simulated balances.,Original result
+CUS-04-088,quick,denied,"Own private link or authenticated actor, verified number for limited offers · Remove private fields.",restricted
+CUS-04-088,quick,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CUS-04-088,quick,retry,"Lock submit, keep reference and announce checking once. Accept one selection. Reject issuer self-claim. One claim per purchase. Keep original reference and reconcile pending state.",Resume quick
+CUS-04-088,quick,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-04-088,quick,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-04-088,quick,success,Scan at the counter or continue an existing claim. You can also submit an outage receipt.,Scan purchase → camera / Claim outage receipt → outclaim
+CSH-04-064,checkout,loading,Noninteractive skeleton for Select a program. No simulated balances.,Original result
+CSH-04-064,checkout,denied,Active assigned shop and qr.purchase.issue · Remove private fields.,revoked
+CSH-04-064,checkout,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CSH-04-064,checkout,retry,"Lock submit, keep reference and announce checking once. Use current benefits for issuance. Do not infer historical coverage. Scope queues and refresh on expiry or revocation.",Resume checkout
+CSH-04-064,checkout,empty,"If a required record is absent, explain missing context. Never fabricate terms.",shops
+CSH-04-064,checkout,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CSH-04-064,checkout,success,Shift active. Only live programs for the assigned location are shown.,Active sales → active
+CUS-05-089,bookdone,loading,Noninteractive skeleton for Bookmark collected. No simulated balances.,Original result
+CUS-05-089,bookdone,denied,Customer owns reward · Remove private fields.,restricted
+CUS-05-089,bookdone,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CUS-05-089,bookdone,retry,"Lock submit, keep reference and announce checking once. Customer presents code and scans only after handover. Distinguish deadline and QR expiry. Confirm from original event.",Resume bookdone
+CUS-05-089,bookdone,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-05-089,bookdone,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-05-089,bookdone,success,Collection confirmed at Harbor Pages. Your badge is saved.,Your history → history
+CUS-05-090,bookscan,loading,Noninteractive skeleton for Confirm bookmark. No simulated balances.,Original result
+CUS-05-090,bookscan,denied,Customer owns reward · Remove private fields.,restricted
+CUS-05-090,bookscan,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CUS-05-090,bookscan,retry,"Lock submit, keep reference and announce checking once. Customer presents code and scans only after handover. Distinguish deadline and QR expiry. Confirm from original event.",Resume bookscan
+CUS-05-090,bookscan,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-05-090,bookscan,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-05-090,bookscan,success,Scan the bookshop’s collection QR after receiving your bookmark.,Check pickup → bookdone
+CUS-05-091,pastreceipt,loading,Noninteractive skeleton for Original terms. No simulated balances.,Original result
+CUS-05-091,pastreceipt,denied,Own purchase or reward history · Remove private fields.,restricted
+CUS-05-091,pastreceipt,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CUS-05-091,pastreceipt,retry,"Lock submit, keep reference and announce checking once. Retain original receipt, show signed delta and resulting value. Never overwrite old entries with today’s balance.",Resume pastreceipt
+CUS-05-091,pastreceipt,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-05-091,pastreceipt,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-05-091,pastreceipt,success,"Version 2 at purchase. One stamp per coffee. Valid at Gemmayzeh and Hamra through 31 Dec 2026, 22:00 Beirut. Returns below ten pause pickup.",Back to receipt → receipt
+CUS-04-092,reviewhandoff,loading,Noninteractive skeleton for Receipt matched. No simulated balances.,Original result
+CUS-04-092,reviewhandoff,denied,"Signed-in claimant, authorized staff separately · Remove private fields.",restricted
+CUS-04-092,reviewhandoff,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CUS-04-092,reviewhandoff,retry,"Lock submit, keep reference and announce checking once. 48 hours after restoration. Resolve pending sale and duplicates first. Check original version and coverage. No offline grant.",Resume reviewhandoff
+CUS-04-092,reviewhandoff,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-04-092,reviewhandoff,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-04-092,reviewhandoff,success,"The manager matched the original sale, shop, till and time. Waiting for the ledger before showing credit.",Check posting → posted
+CUS-06-093,inactivity,loading,Noninteractive skeleton for Program reminder. No simulated balances.,Original result
+CUS-06-093,inactivity,denied,"Self service, marketing defaults off · Remove private fields.",restricted
+CUS-06-093,inactivity,offline,Hide restricted data on scope loss. Preserve authorized draft. Timestamp cached reads. Retry only after reconnection.,network
+CUS-06-093,inactivity,retry,"Use labeled busy state on refresh, avoid invented values. Persist only explicit opt-in. Disable immediately on withdrawal. No loss of earning or pickup rights.",Resume inactivity
+CUS-06-093,inactivity,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-06-093,inactivity,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-06-093,inactivity,success,"Your coffee card still has seven stamps. Three more earn a coffee before 31 Dec, 22:00 Beirut.",View card → coffee / Mute program → muted
+CUS-06-094,campaign,loading,Noninteractive skeleton for Cedar Cup offer. No simulated balances.,Original result
+CUS-06-094,campaign,denied,"Self service, marketing defaults off · Remove private fields.",restricted
+CUS-06-094,campaign,offline,Hide restricted data on scope loss. Preserve authorized draft. Timestamp cached reads. Retry only after reconnection.,network
+CUS-06-094,campaign,retry,"Use labeled busy state on refresh, avoid invented values. Persist only explicit opt-in. Disable immediately on withdrawal. No loss of earning or pickup rights.",Resume campaign
+CUS-06-094,campaign,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+CUS-06-094,campaign,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CUS-06-094,campaign,success,A morning offer is available at Gemmayzeh. Check the terms and remaining availability at checkout.,Review offer → offer / Mute brand → muted
+CSH-04-065,reconcile,loading,Noninteractive skeleton for Reconcile original sale. No simulated balances.,Original result
+CSH-04-065,reconcile,denied,Current cashier assignment. Revocation screen clears previous shop. · Remove private fields.,revoked
+CSH-04-065,reconcile,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+CSH-04-065,reconcile,retry,"Lock submit, keep reference and announce checking once. 48 hours after restoration. Resolve pending sale and duplicates first. Check original version and coverage. No offline grant.",Resume reconcile
+CSH-04-065,reconcile,empty,"If a required record is absent, explain missing context. Never fabricate terms.",shops
+CSH-04-065,reconcile,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+CSH-04-065,reconcile,success,Match CC-2091 and G-091 in the POS. Refer to the same-shop manager. A held discount remains pending until resolved.,Recover status → lost
+WEB-04-015,webchoose,loading,Noninteractive skeleton for Choose your credit. No simulated balances.,Original result
+WEB-04-015,webchoose,denied,"Own private link or authenticated actor, verified number for limited offers · Remove private fields.",restricted
+WEB-04-015,webchoose,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+WEB-04-015,webchoose,retry,"Lock submit, keep reference and announce checking once. Accept one selection. Reject issuer self-claim. One claim per purchase. Keep original reference and reconcile pending state.",Resume webchoose
+WEB-04-015,webchoose,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+WEB-04-015,webchoose,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+WEB-04-015,webchoose,success,Select the sharing group or one exclusive program. Only one option can apply.,Use sharing group → webshared / Use exclusive card → webexclusive
+WEB-04-016,webshared,loading,Noninteractive skeleton for Sharing selected. No simulated balances.,Original result
+WEB-04-016,webshared,denied,"Own private link or authenticated actor, verified number for limited offers · Remove private fields.",restricted
+WEB-04-016,webshared,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+WEB-04-016,webshared,retry,"Lock submit, keep reference and announce checking once. Accept one selection. Reject issuer self-claim. One claim per purchase. Keep original reference and reconcile pending state.",Resume webshared
+WEB-04-016,webshared,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+WEB-04-016,webshared,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+WEB-04-016,webshared,success,"Coffee, bakery visits and café points qualify together. No sandwiches on this receipt.",Confirm group → webmultipending / Change choice → webchoose
+WEB-04-017,webexclusive,loading,Noninteractive skeleton for Exclusive selected. No simulated balances.,Original result
+WEB-04-017,webexclusive,denied,"Own private link or authenticated actor, verified number for limited offers · Remove private fields.",restricted
+WEB-04-017,webexclusive,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+WEB-04-017,webexclusive,retry,"Lock submit, keep reference and announce checking once. Accept one selection. Reject issuer self-claim. One claim per purchase. Keep original reference and reconcile pending state.",Resume webexclusive
+WEB-04-017,webexclusive,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+WEB-04-017,webexclusive,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+WEB-04-017,webexclusive,success,Only the breakfast card receives one qualifying visit. All shared programs are excluded.,Confirm exclusive → webexpending / Change choice → webchoose
+WEB-04-018,webmultipending,loading,Noninteractive skeleton for Group pending. No simulated balances.,Original result
+WEB-04-018,webmultipending,denied,"Own private link or authenticated actor, verified number for limited offers · Remove private fields.",restricted
+WEB-04-018,webmultipending,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+WEB-04-018,webmultipending,retry,"Lock submit, keep reference and announce checking once. Accept one selection. Reject issuer self-claim. One claim per purchase. Keep original reference and reconcile pending state.",Resume webmultipending
+WEB-04-018,webmultipending,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+WEB-04-018,webmultipending,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+WEB-04-018,webmultipending,success,The chosen group is saved. Credit awaits settlement.,Check status → webmultidone
+WEB-04-019,webmultidone,loading,Noninteractive skeleton for Group settled. No simulated balances.,Original result
+WEB-04-019,webmultidone,denied,"Own private link or authenticated actor, verified number for limited offers · Remove private fields.",restricted
+WEB-04-019,webmultidone,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+WEB-04-019,webmultidone,retry,"Lock submit, keep reference and announce checking once. Accept one selection. Reject issuer self-claim. One claim per purchase. Keep original reference and reconcile pending state.",Resume webmultidone
+WEB-04-019,webmultidone,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+WEB-04-019,webmultidone,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+WEB-04-019,webmultidone,success,"Three coffee stamps, one visit and four café points posted. No sandwich stamps.",View history → webreceipt
+WEB-04-020,webexpending,loading,Noninteractive skeleton for Exclusive pending. No simulated balances.,Original result
+WEB-04-020,webexpending,denied,"Own private link or authenticated actor, verified number for limited offers · Remove private fields.",restricted
+WEB-04-020,webexpending,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+WEB-04-020,webexpending,retry,"Lock submit, keep reference and announce checking once. Accept one selection. Reject issuer self-claim. One claim per purchase. Keep original reference and reconcile pending state.",Resume webexpending
+WEB-04-020,webexpending,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+WEB-04-020,webexpending,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+WEB-04-020,webexpending,success,Breakfast card only. No credit available yet.,Check status → webexdone
+WEB-04-021,webexdone,loading,Noninteractive skeleton for Breakfast credited. No simulated balances.,Original result
+WEB-04-021,webexdone,denied,"Own private link or authenticated actor, verified number for limited offers · Remove private fields.",restricted
+WEB-04-021,webexdone,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+WEB-04-021,webexdone,retry,"Lock submit, keep reference and announce checking once. Accept one selection. Reject issuer self-claim. One claim per purchase. Keep original reference and reconcile pending state.",Resume webexdone
+WEB-04-021,webexdone,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+WEB-04-021,webexdone,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+WEB-04-021,webexdone,success,Settlement confirmed. One visit posted to the exclusive card only.,View history → webreceipt
+WEB-04-022,webidentity,loading,Noninteractive skeleton for Sign in for this offer. No simulated balances.,Original result
+WEB-04-022,webidentity,denied,"Verified customer or pending identity, same account as app · Remove private fields.",restricted
+WEB-04-022,webidentity,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+WEB-04-022,webidentity,retry,"Lock submit, keep reference and announce checking once. Verify identity and exclusions, check inventory atomically. No anonymous reservations. Accepted offer stays held until settlement or authorized void.",Resume webidentity
+WEB-04-022,webidentity,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+WEB-04-022,webidentity,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+WEB-04-022,webidentity,success,Nothing is reserved. Sign in and verify your WhatsApp number first.,Sign in → webofferlogin
+WEB-04-023,webofferlogin,loading,Noninteractive skeleton for Verify your number. No simulated balances.,Original result
+WEB-04-023,webofferlogin,denied,"Verified customer or pending identity, same account as app · Remove private fields.",restricted
+WEB-04-023,webofferlogin,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+WEB-04-023,webofferlogin,retry,"Lock submit, keep reference and announce checking once. Verify identity and exclusions, check inventory atomically. No anonymous reservations. Accepted offer stays held until settlement or authorized void.",Resume webofferlogin
+WEB-04-023,webofferlogin,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+WEB-04-023,webofferlogin,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+WEB-04-023,webofferlogin,success,Signed in. Enter the code from WhatsApp. No slot is held yet.,Verify → webeligible
+WEB-04-024,webeligible,loading,Noninteractive skeleton for Confirm offer. No simulated balances.,Original result
+WEB-04-024,webeligible,denied,"Verified customer or pending identity, same account as app · Remove private fields.",restricted
+WEB-04-024,webeligible,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+WEB-04-024,webeligible,retry,"Lock submit, keep reference and announce checking once. Verify identity and exclusions, check inventory atomically. No anonymous reservations. Accepted offer stays held until settlement or authorized void.",Resume webeligible
+WEB-04-024,webeligible,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+WEB-04-024,webeligible,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+WEB-04-024,webeligible,success,"Identity verified. US$1 off, with loyalty credit. Confirm to check availability now.",Check availability → webheld
+WEB-04-025,webheld,loading,Noninteractive skeleton for Offer approved. No simulated balances.,Original result
+WEB-04-025,webheld,denied,"Verified customer or pending identity, same account as app · Remove private fields.",restricted
+WEB-04-025,webheld,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+WEB-04-025,webheld,retry,"Lock submit, keep reference and announce checking once. Verify identity and exclusions, check inventory atomically. No anonymous reservations. Accepted offer stays held until settlement or authorized void.",Resume webheld
+WEB-04-025,webheld,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+WEB-04-025,webheld,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+WEB-04-025,webheld,success,Awaiting payment. A slot is held. Pay at the shop. Credit is still pending.,Check payment → webpaidcustomer
+WEB-04-026,webpaidcustomer,loading,Noninteractive skeleton for Payment confirmed. No simulated balances.,Original result
+WEB-04-026,webpaidcustomer,denied,"Verified customer or pending identity, same account as app · Remove private fields.",restricted
+WEB-04-026,webpaidcustomer,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+WEB-04-026,webpaidcustomer,retry,"Lock submit, keep reference and announce checking once. Verify identity and exclusions, check inventory atomically. No anonymous reservations. Accepted offer stays held until settlement or authorized void.",Resume webpaidcustomer
+WEB-04-026,webpaidcustomer,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+WEB-04-026,webpaidcustomer,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+WEB-04-026,webpaidcustomer,success,Settlement is still pending. Do not pay again.,Check settlement → webpromodone
+WEB-04-027,webpromodone,loading,Noninteractive skeleton for Offer settled. No simulated balances.,Original result
+WEB-04-027,webpromodone,denied,"Verified customer or pending identity, same account as app · Remove private fields.",restricted
+WEB-04-027,webpromodone,offline,Hide restricted data on scope loss. Preserve authorized draft. Read original result before any retry. No optimistic credit or payment.,network
+WEB-04-027,webpromodone,retry,"Lock submit, keep reference and announce checking once. Verify identity and exclusions, check inventory atomically. No anonymous reservations. Accepted offer stays held until settlement or authorized void.",Resume webpromodone
+WEB-04-027,webpromodone,empty,"If a required record is absent, explain missing context. Never fabricate terms.",missing
+WEB-04-027,webpromodone,interrupted,Hold current intent and reconcile against last authorized state.,Original status or failedread
+WEB-04-027,webpromodone,success,US$1 discount confirmed. Three stamps are now available on your coffee card.,View history → webreceipt

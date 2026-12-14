@@ -2,3 +2,5 @@
 *.zip binary
 # Astra's original asset index keeps its CRLF line endings byte for byte (docs/brand/README.md)
 docs/brand/Asset-index.csv -text
+# Astra's final mobile design package: its 12 CSV files keep their CRLF line endings byte for byte (docs/ux/mobile/final-review.md)
+docs/ux/mobile/final-design/**/*.csv -text

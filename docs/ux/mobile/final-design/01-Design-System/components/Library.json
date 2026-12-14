@@ -1,0 +1,742 @@
+{
+  "C01": {
+    "name": "Customer tab bar",
+    "en": "Home · Discover · Wallet · Profile",
+    "ar": "الرئيسية · اكتشف · المحفظة · حسابي",
+    "rule": "Preserve each stack and announce the selected destination. Never mount inside cashier mode.",
+    "anatomy": "leading control, title, optional trailing action",
+    "measure": "4 equal cells, 48 min, reserve bottom inset",
+    "states": "active, inactive, restored, unavailable",
+    "tokens": "surface.card / action.primary.background"
+  },
+  "C02": {
+    "name": "Separate Scan action",
+    "en": "Scan purchase",
+    "ar": "مسح رمز الشراء",
+    "rule": "Open camera after explanation. Return focus to trigger. Never add as a fifth destination.",
+    "anatomy": "leading control, title, optional trailing action",
+    "measure": "48 min hit, icon 24, 16 inset",
+    "states": "active, inactive, restored, unavailable",
+    "tokens": "surface.card / action.primary.background"
+  },
+  "C03": {
+    "name": "Cashier navigation",
+    "en": "Active    /    Parked    /    Verify",
+    "ar": "جارية · معلّقة · تحقّق",
+    "rule": "Resume by reference. Scope every queue to active shop and role.",
+    "anatomy": "leading control, title, optional trailing action",
+    "measure": "48 min hit, icon 24, 16 inset",
+    "states": "active, inactive, restored, unavailable",
+    "tokens": "surface.card / action.primary.background"
+  },
+  "C04": {
+    "name": "App header",
+    "en": "My wallet",
+    "ar": "محفظتي",
+    "rule": "Keep Logo A upright. No extra inbox destination.",
+    "anatomy": "leading control, title, optional trailing action",
+    "measure": "48 min hit, icon 24, 16 inset",
+    "states": "active, inactive, restored, unavailable",
+    "tokens": "surface.card / action.primary.background"
+  },
+  "C05": {
+    "name": "Back navigation",
+    "en": "Back",
+    "ar": "رجوع",
+    "rule": "Pop one level. Close a modal before leaving the task. Guard unsaved inputs.",
+    "anatomy": "leading control, title, optional trailing action",
+    "measure": "48 min hit, icon 24, 16 inset",
+    "states": "active, inactive, restored, unavailable",
+    "tokens": "surface.card / action.primary.background"
+  },
+  "C06": {
+    "name": "Shop selector",
+    "en": "Gemmayzeh",
+    "ar": "الجميزة",
+    "rule": "Show valid assignments only. A change clears the previous shop context.",
+    "anatomy": "leading control, title, optional trailing action",
+    "measure": "48 min hit, icon 24, 16 inset",
+    "states": "active, inactive, restored, unavailable",
+    "tokens": "surface.card / action.primary.background"
+  },
+  "C07": {
+    "name": "Role indicator",
+    "en": "Cashier",
+    "ar": "أمين الصندوق",
+    "rule": "Pair role with shop. Never imply a UI switch grants authority.",
+    "anatomy": "leading control, title, optional trailing action",
+    "measure": "48 min hit, icon 24, 16 inset",
+    "states": "active, inactive, restored, unavailable",
+    "tokens": "surface.card / action.primary.background"
+  },
+  "C08": {
+    "name": "Primary button",
+    "en": "Generate QR",
+    "ar": "إنشاء الرمز",
+    "rule": "Run once after validation. Lock until the operation is reconciled.",
+    "anatomy": "label, optional icon, busy affordance",
+    "measure": "56 min, padding 16, 12 radius",
+    "states": "rest, focus, pressed, busy, disabled, failed",
+    "tokens": "action.primary.background / action.primary.text"
+  },
+  "C09": {
+    "name": "Secondary button",
+    "en": "Change details",
+    "ar": "تعديل التفاصيل",
+    "rule": "Retain confirmed form values. Warn before invalidating a QR.",
+    "anatomy": "label, optional icon, busy affordance",
+    "measure": "56 min, padding 16, 12 radius",
+    "states": "rest, focus, pressed, busy, disabled, failed",
+    "tokens": "action.primary.background / action.primary.text"
+  },
+  "C10": {
+    "name": "Tertiary action",
+    "en": "Read terms",
+    "ar": "قراءة الشروط",
+    "rule": "Open the version linked to the viewed card.",
+    "anatomy": "label, optional icon, busy affordance",
+    "measure": "56 min, padding 16, 12 radius",
+    "states": "rest, focus, pressed, busy, disabled, failed",
+    "tokens": "action.primary.background / action.primary.text"
+  },
+  "C11": {
+    "name": "Destructive action",
+    "en": "Void unpaid sale",
+    "ar": "إلغاء العملية غير المدفوعة",
+    "rule": "Require verified cancellation or failure and current authority.",
+    "anatomy": "label, optional icon, busy affordance",
+    "measure": "56 min, padding 16, 12 radius",
+    "states": "rest, focus, pressed, busy, disabled, failed",
+    "tokens": "action.primary.background / action.primary.text"
+  },
+  "C12": {
+    "name": "Icon button",
+    "en": "Close scanner",
+    "ar": "إغلاق الماسح",
+    "rule": "Provide a named button and dismiss equivalent.",
+    "anatomy": "label, optional icon, busy affordance",
+    "measure": "48 target and 24 glyph",
+    "states": "rest, focus, pressed, busy, disabled, failed",
+    "tokens": "action.primary.background / action.primary.text"
+  },
+  "C13": {
+    "name": "Loading button",
+    "en": "Checking sale…",
+    "ar": "فحص العملية…",
+    "rule": "Keep original width. Announce busy once and block repeated taps.",
+    "anatomy": "label, optional icon, busy affordance",
+    "measure": "56 min, padding 16, 12 radius",
+    "states": "rest, focus, pressed, busy, disabled, failed",
+    "tokens": "action.primary.background / action.primary.text"
+  },
+  "C14": {
+    "name": "Disabled button",
+    "en": "Waiting for input",
+    "ar": "بانتظار الإدخال",
+    "rule": "Give a visible reason outside the disabled control.",
+    "anatomy": "label, optional icon, busy affordance",
+    "measure": "56 min, padding 16, 12 radius",
+    "states": "rest, focus, pressed, busy, disabled, failed",
+    "tokens": "action.primary.background / action.primary.text"
+  },
+  "C15": {
+    "name": "Text input",
+    "en": "Reason for report",
+    "ar": "سبب البلاغ",
+    "rule": "Use a persistent label. Keep the draft on recoverable errors.",
+    "anatomy": "label, value, optional suffix, helper or linked error",
+    "measure": "80 min labeled field, 16 inset, 8 gap",
+    "states": "empty, filled, focused, invalid, locked, retained",
+    "tokens": "border.control / text.primary"
+  },
+  "C16": {
+    "name": "Number input",
+    "en": "Coffee quantity",
+    "ar": "عدد أكواب القهوة",
+    "rule": "Whole count. Distinguish blank from zero and reject negatives.",
+    "anatomy": "label, value, optional suffix, helper or linked error",
+    "measure": "80 min labeled field, 16 inset, 8 gap",
+    "states": "empty, filled, focused, invalid, locked, retained",
+    "tokens": "border.control / text.primary"
+  },
+  "C17": {
+    "name": "Currency input",
+    "en": "Eligible spend · USD",
+    "ar": "الإنفاق المؤهل بالدولار",
+    "rule": "Show currency and program. Parse exact minor units. Never infer from total.",
+    "anatomy": "label, value, optional suffix, helper or linked error",
+    "measure": "80 min labeled field, 16 inset, 8 gap",
+    "states": "empty, filled, focused, invalid, locked, retained",
+    "tokens": "border.control / text.primary"
+  },
+  "C18": {
+    "name": "Quantity stepper",
+    "en": "−     3 coffees     +",
+    "ar": "٣ أكواب قهوة",
+    "rule": "Allow direct edit. Expose increase and decrease as distinct actions.",
+    "anatomy": "label, value, optional suffix, helper or linked error",
+    "measure": "48 each stepper control and numeric edit",
+    "states": "empty, filled, focused, invalid, locked, retained",
+    "tokens": "border.control / text.primary"
+  },
+  "C19": {
+    "name": "Phone input",
+    "en": "Mobile number",
+    "ar": "رقم الهاتف",
+    "rule": "Normalize digits with country context and preserve LTR order.",
+    "anatomy": "label, value, optional suffix, helper or linked error",
+    "measure": "80 min labeled field, 16 inset, 8 gap",
+    "states": "empty, filled, focused, invalid, locked, retained",
+    "tokens": "border.control / text.primary"
+  },
+  "C20": {
+    "name": "Country selector",
+    "en": "Lebanon   +961",
+    "ar": "لبنان   +961",
+    "rule": "Show country name and dial code. Do not infer identity from locale.",
+    "anatomy": "label, value, optional suffix, helper or linked error",
+    "measure": "80 min labeled field, 16 inset, 8 gap",
+    "states": "empty, filled, focused, invalid, locked, retained",
+    "tokens": "border.control / text.primary"
+  },
+  "C21": {
+    "name": "Verification-code input",
+    "en": "WhatsApp · 6 digits",
+    "ar": "واتساب · ستة أرقام",
+    "rule": "One input with paste and autofill support. Never log code or read it aloud automatically.",
+    "anatomy": "label, value, optional suffix, helper or linked error",
+    "measure": "80 min labeled field, 16 inset, 8 gap",
+    "states": "empty, filled, focused, invalid, locked, retained",
+    "tokens": "border.control / text.primary"
+  },
+  "C22": {
+    "name": "Search input",
+    "en": "Find shops",
+    "ar": "البحث عن متاجر",
+    "rule": "Optional proposal. Clear query while retaining chosen area.",
+    "anatomy": "label, value, optional suffix, helper or linked error",
+    "measure": "80 min labeled field, 16 inset, 8 gap",
+    "states": "empty, filled, focused, invalid, locked, retained",
+    "tokens": "border.control / text.primary"
+  },
+  "C23": {
+    "name": "Select",
+    "en": "Select location",
+    "ar": "اختيار الفرع",
+    "rule": "Show selected value and open a single-choice list.",
+    "anatomy": "label, value, optional suffix, helper or linked error",
+    "measure": "80 min labeled field, 16 inset, 8 gap",
+    "states": "empty, filled, focused, invalid, locked, retained",
+    "tokens": "border.control / text.primary"
+  },
+  "C24": {
+    "name": "Checkbox",
+    "en": "I checked the receipt",
+    "ar": "راجعت الإيصال",
+    "rule": "Use only for independent confirmations. No prechecked consent.",
+    "anatomy": "label, value, optional suffix, helper or linked error",
+    "measure": "80 min labeled field, 16 inset, 8 gap",
+    "states": "empty, filled, focused, invalid, locked, retained",
+    "tokens": "border.control / text.primary"
+  },
+  "C25": {
+    "name": "Radio",
+    "en": "Breakfast only",
+    "ar": "الفطور فقط",
+    "rule": "One selected option per group. State resulting exclusions.",
+    "anatomy": "label, value, optional suffix, helper or linked error",
+    "measure": "80 min labeled field, 16 inset, 8 gap",
+    "states": "empty, filled, focused, invalid, locked, retained",
+    "tokens": "border.control / text.primary"
+  },
+  "C26": {
+    "name": "Switch",
+    "en": "Brand offers",
+    "ar": "عروض العلامة",
+    "rule": "Read on or off. Revert if save fails.",
+    "anatomy": "label, value, optional suffix, helper or linked error",
+    "measure": "80 min labeled field, 16 inset, 8 gap",
+    "states": "empty, filled, focused, invalid, locked, retained",
+    "tokens": "border.control / text.primary"
+  },
+  "C27": {
+    "name": "Consent control",
+    "en": "Allow marketing",
+    "ar": "السماح بالتسويق",
+    "rule": "Off initially. Record text version and scope. Declining never blocks ordinary credit.",
+    "anatomy": "label, value, optional suffix, helper or linked error",
+    "measure": "80 min labeled field, 16 inset, 8 gap",
+    "states": "empty, filled, focused, invalid, locked, retained",
+    "tokens": "border.control / text.primary"
+  },
+  "C28": {
+    "name": "Receipt-reference input",
+    "en": "POS receipt",
+    "ar": "إيصال نقطة البيع",
+    "rule": "Keep original case and leading zeros. Required for capped and qualifying high-value offers.",
+    "anatomy": "label, value, optional suffix, helper or linked error",
+    "measure": "80 min labeled field, 16 inset, 8 gap",
+    "states": "empty, filled, focused, invalid, locked, retained",
+    "tokens": "border.control / text.primary"
+  },
+  "C29": {
+    "name": "Evidence attachment",
+    "en": "Attach receipt",
+    "ar": "إرفاق الإيصال",
+    "rule": "Preview and remove before sending. Retain claim reference after upload failure.",
+    "anatomy": "label, value, optional suffix, helper or linked error",
+    "measure": "80 min labeled field, 16 inset, 8 gap",
+    "states": "empty, filled, focused, invalid, locked, retained",
+    "tokens": "border.control / text.primary"
+  },
+  "C30": {
+    "name": "Stamp Card",
+    "en": "7 of 10 coffee stamps",
+    "ar": "٧ من ١٠ أختام قهوة",
+    "rule": "One summary with unit, threshold and remaining quantity. Stars are decorative.",
+    "anatomy": "merchant, earning fact, progress and terms",
+    "measure": "16 inset, 12 radius, 8 gap, height grows",
+    "states": "active, near, completed, paused, expired, frozen",
+    "tokens": "surface.card / reward.earned.background"
+  },
+  "C31": {
+    "name": "Visit Card",
+    "en": "3 of 5 visits",
+    "ar": "٣ من ٥ زيارات",
+    "rule": "One per qualifying transaction. Always show the inclusive minimum.",
+    "anatomy": "merchant, earning fact, progress and terms",
+    "measure": "16 inset, 12 radius, 8 gap, height grows",
+    "states": "active, near, completed, paused, expired, frozen",
+    "tokens": "surface.card / reward.earned.background"
+  },
+  "C32": {
+    "name": "Spend Target",
+    "en": "75 of 100 points",
+    "ar": "٧٥ من ١٠٠ نقطة",
+    "rule": "Show program-specific rate and whole-unit arithmetic. No transferable balance.",
+    "anatomy": "merchant, earning fact, progress and terms",
+    "measure": "16 inset, 12 radius, 8 gap, height grows",
+    "states": "active, near, completed, paused, expired, frozen",
+    "tokens": "surface.card / reward.earned.background"
+  },
+  "C33": {
+    "name": "Progress bar",
+    "en": "Progress · 75%",
+    "ar": "التقدم · ٧٥٪",
+    "rule": "Pair with explicit current and target values. No optimistic movement.",
+    "anatomy": "merchant, earning fact, progress and terms",
+    "measure": "8 high, full track",
+    "states": "active, near, completed, paused, expired, frozen",
+    "tokens": "surface.card / reward.earned.background"
+  },
+  "C34": {
+    "name": "Numeric progress",
+    "en": "7 / 10",
+    "ar": "٧ من ١٠",
+    "rule": "Read numerator and denominator in logical order with the unit.",
+    "anatomy": "merchant, earning fact, progress and terms",
+    "measure": "16 inset, 12 radius, 8 gap, height grows",
+    "states": "active, near, completed, paused, expired, frozen",
+    "tokens": "surface.card / reward.earned.background"
+  },
+  "C35": {
+    "name": "Completion badge",
+    "en": "Completed",
+    "ar": "مكتمل",
+    "rule": "Persist even after reward expiry or collection.",
+    "anatomy": "merchant, earning fact, progress and terms",
+    "measure": "16 inset, 12 radius, 8 gap, height grows",
+    "states": "active, near, completed, paused, expired, frozen",
+    "tokens": "surface.card / reward.earned.background"
+  },
+  "C36": {
+    "name": "Earned reward ticket",
+    "en": "One free coffee",
+    "ar": "قهوة مجانية واحدة",
+    "rule": "Show exact reward and pickup deadline. Use apricot only after earning.",
+    "anatomy": "merchant, earning fact, progress and terms",
+    "measure": "16 inset, 12 radius, 8 gap, height grows",
+    "states": "active, near, completed, paused, expired, frozen",
+    "tokens": "surface.card / reward.earned.background"
+  },
+  "C37": {
+    "name": "Expiry indicator",
+    "en": "Ends 31 Dec · 22:00",
+    "ar": "ينتهي ٣١ كانون الأول · ٢٢:٠٠",
+    "rule": "Use the program time zone. Separate personal deadlines.",
+    "anatomy": "merchant, earning fact, progress and terms",
+    "measure": "16 inset, 12 radius, 8 gap, height grows",
+    "states": "active, near, completed, paused, expired, frozen",
+    "tokens": "surface.card / reward.earned.background"
+  },
+  "C38": {
+    "name": "Program terms panel",
+    "en": "How to earn",
+    "ar": "طريقة الجمع",
+    "rule": "Show mechanic, sharing, reward, exclusions, dates and published return policy.",
+    "anatomy": "merchant, earning fact, progress and terms",
+    "measure": "16 inset, 12 radius, 8 gap, height grows",
+    "states": "active, near, completed, paused, expired, frozen",
+    "tokens": "surface.card / reward.earned.background"
+  },
+  "C39": {
+    "name": "Participating-shop row",
+    "en": "Hamra · Open",
+    "ar": "الحمرا · مفتوح",
+    "rule": "Show actual participating branches and hours. No background access assumed.",
+    "anatomy": "merchant, earning fact, progress and terms",
+    "measure": "16 inset, 12 radius, 8 gap, height grows",
+    "states": "active, near, completed, paused, expired, frozen",
+    "tokens": "surface.card / reward.earned.background"
+  },
+  "C40": {
+    "name": "Merchant identity treatment",
+    "en": "Cedar Cup",
+    "ar": "Cedar Cup",
+    "rule": "Use the approved merchant asset or a generic emblem. No photo mirroring.",
+    "anatomy": "merchant, earning fact, progress and terms",
+    "measure": "16 inset, 12 radius, 8 gap, height grows",
+    "states": "active, near, completed, paused, expired, frozen",
+    "tokens": "surface.card / reward.earned.background"
+  },
+  "C41": {
+    "name": "Cashier program tile",
+    "en": "Coffee card",
+    "ar": "بطاقة القهوة",
+    "rule": "Expose item, reward, end and availability. Block frozen or inactive tiles.",
+    "anatomy": "context, authoritative state, primary fact, allowed next action",
+    "measure": "16 inset, 12 radius, 24 icon",
+    "states": "draft, checking, eligible, pending, confirmed, denied, conflicting",
+    "tokens": "surface.workspace / text.primary"
+  },
+  "C42": {
+    "name": "Purchase-input section",
+    "en": "Sandwiches · 0",
+    "ar": "الشطائر · صفر",
+    "rule": "Bind by program ID. A zero does not carry coffee quantity across programs.",
+    "anatomy": "context, authoritative state, primary fact, allowed next action",
+    "measure": "16 inset, 12 radius, 24 icon",
+    "states": "draft, checking, eligible, pending, confirmed, denied, conflicting",
+    "tokens": "surface.workspace / text.primary"
+  },
+  "C43": {
+    "name": "Transaction summary",
+    "en": "3 coffees · USD 9",
+    "ar": "٣ أكواب · ٩ دولارات",
+    "rule": "Show independent units, total, receipt and location before issuance.",
+    "anatomy": "context, authoritative state, primary fact, allowed next action",
+    "measure": "16 inset, 12 radius, 24 icon",
+    "states": "draft, checking, eligible, pending, confirmed, denied, conflicting",
+    "tokens": "surface.workspace / text.primary"
+  },
+  "C44": {
+    "name": "Sharing option",
+    "en": "Sharing group",
+    "ar": "المجموعة المشتركة",
+    "rule": "One option containing every compatible eligible card. Automatic when no exclusive.",
+    "anatomy": "context, authoritative state, primary fact, allowed next action",
+    "measure": "16 inset, 12 radius, 24 icon",
+    "states": "draft, checking, eligible, pending, confirmed, denied, conflicting",
+    "tokens": "surface.workspace / text.primary"
+  },
+  "C45": {
+    "name": "Exclusive option",
+    "en": "Exclusive card",
+    "ar": "بطاقة حصرية",
+    "rule": "One alternative per exclusive program. Never combine with sharing.",
+    "anatomy": "context, authoritative state, primary fact, allowed next action",
+    "measure": "16 inset, 12 radius, 24 icon",
+    "states": "draft, checking, eligible, pending, confirmed, denied, conflicting",
+    "tokens": "surface.workspace / text.primary"
+  },
+  "C46": {
+    "name": "QR display",
+    "en": "Example QR · Invalid",
+    "ar": "رمز تجريبي غير صالح",
+    "rule": "Four clear modules minimum. Static black on white. Explain scan direction.",
+    "anatomy": "context, authoritative state, primary fact, allowed next action",
+    "measure": "259 sample, 4-module clear border, resize by integer modules",
+    "states": "draft, checking, eligible, pending, confirmed, denied, conflicting",
+    "tokens": "surface.workspace / text.primary"
+  },
+  "C47": {
+    "name": "Countdown",
+    "en": "04:32",
+    "ar": "04:32",
+    "rule": "Server deadline governs. Announce milestones only. Never flash.",
+    "anatomy": "context, authoritative state, primary fact, allowed next action",
+    "measure": "24 tabular numbers and 16 supporting label",
+    "states": "draft, checking, eligible, pending, confirmed, denied, conflicting",
+    "tokens": "surface.workspace / text.primary"
+  },
+  "C48": {
+    "name": "Pending-state panel",
+    "en": "Settlement pending",
+    "ar": "التسوية معلّقة",
+    "rule": "Keep the sale reference. Recover before retry and never prompt another charge.",
+    "anatomy": "context, authoritative state, primary fact, allowed next action",
+    "measure": "16 inset, 12 radius, 24 icon",
+    "states": "draft, checking, eligible, pending, confirmed, denied, conflicting",
+    "tokens": "surface.workspace / text.primary"
+  },
+  "C49": {
+    "name": "Active-sale card",
+    "en": "Active · CC-2091",
+    "ar": "جارية · CC-2091",
+    "rule": "Show current verified state. Resume exact sale.",
+    "anatomy": "context, authoritative state, primary fact, allowed next action",
+    "measure": "16 inset, 12 radius, 24 icon",
+    "states": "draft, checking, eligible, pending, confirmed, denied, conflicting",
+    "tokens": "surface.workspace / text.primary"
+  },
+  "C50": {
+    "name": "Parked-sale card",
+    "en": "Parked · 07:40",
+    "ar": "معلّقة · 07:40",
+    "rule": "Timer only on an unapproved attempt. Check POS capability.",
+    "anatomy": "context, authoritative state, primary fact, allowed next action",
+    "measure": "16 inset, 12 radius, 24 icon",
+    "states": "draft, checking, eligible, pending, confirmed, denied, conflicting",
+    "tokens": "surface.workspace / text.primary"
+  },
+  "C51": {
+    "name": "Settlement summary",
+    "en": "Settled once",
+    "ar": "تمت التسوية مرة واحدة",
+    "rule": "Present committed amount and reference. No post-settlement void.",
+    "anatomy": "context, authoritative state, primary fact, allowed next action",
+    "measure": "16 inset, 12 radius, 24 icon",
+    "states": "draft, checking, eligible, pending, confirmed, denied, conflicting",
+    "tokens": "surface.workspace / text.primary"
+  },
+  "C52": {
+    "name": "Receipt-reference display",
+    "en": "Receipt · G-091",
+    "ar": "الإيصال · G-091",
+    "rule": "Selectable isolated LTR identifier. Mask unrelated details.",
+    "anatomy": "context, authoritative state, primary fact, allowed next action",
+    "measure": "16 inset, 12 radius, 24 icon",
+    "states": "draft, checking, eligible, pending, confirmed, denied, conflicting",
+    "tokens": "surface.workspace / text.primary"
+  },
+  "C53": {
+    "name": "Offer eligibility panel",
+    "en": "Identity verified",
+    "ar": "تأكدت الهوية",
+    "rule": "State that stock still requires an atomic check.",
+    "anatomy": "context, authoritative state, primary fact, allowed next action",
+    "measure": "16 inset, 12 radius, 24 icon",
+    "states": "draft, checking, eligible, pending, confirmed, denied, conflicting",
+    "tokens": "surface.workspace / text.primary"
+  },
+  "C54": {
+    "name": "Reward verification result",
+    "en": "Give one coffee",
+    "ar": "سلّم قهوة واحدة",
+    "rule": "Show exact verified benefit. Handover precedes customer scan.",
+    "anatomy": "context, authoritative state, primary fact, allowed next action",
+    "measure": "16 inset, 12 radius, 24 icon",
+    "states": "draft, checking, eligible, pending, confirmed, denied, conflicting",
+    "tokens": "surface.workspace / text.primary"
+  },
+  "C55": {
+    "name": "Status label",
+    "en": "Available",
+    "ar": "متاح",
+    "rule": "Include status in text alongside icon and semantic color.",
+    "anatomy": "status icon, explanation and recovery action",
+    "measure": "16 inset, 8 gap, fit text",
+    "states": "info, warning, error, recovery, dismissed",
+    "tokens": "status.info.text / status.error.text"
+  },
+  "C56": {
+    "name": "Inline error",
+    "en": "Enter a receipt",
+    "ar": "أدخل مرجع الإيصال",
+    "rule": "Associate with invalid field. Give correction and retain valid entries.",
+    "anatomy": "status icon, explanation and recovery action",
+    "measure": "16 inset, 8 gap, fit text",
+    "states": "info, warning, error, recovery, dismissed",
+    "tokens": "status.info.text / status.error.text"
+  },
+  "C57": {
+    "name": "Banner",
+    "en": "Shop access removed",
+    "ar": "سُحبت صلاحية الفرع",
+    "rule": "Persist until acknowledged. Clear restricted data immediately.",
+    "anatomy": "status icon, explanation and recovery action",
+    "measure": "16 inset, 8 gap, fit text",
+    "states": "info, warning, error, recovery, dismissed",
+    "tokens": "status.info.text / status.error.text"
+  },
+  "C58": {
+    "name": "Toast",
+    "en": "Preferences saved",
+    "ar": "حُفظت التفضيلات",
+    "rule": "Low-risk response only. Keep permanent financial evidence elsewhere.",
+    "anatomy": "status icon, explanation and recovery action",
+    "measure": "16 inset, 8 gap, fit text",
+    "states": "info, warning, error, recovery, dismissed",
+    "tokens": "status.info.text / status.error.text"
+  },
+  "C59": {
+    "name": "Skeleton",
+    "en": "Loading programs",
+    "ar": "تحميل البرامج",
+    "rule": "Hide placeholder geometry from reading order. No fake balances.",
+    "anatomy": "status icon, explanation and recovery action",
+    "measure": "16 inset, 8 gap, fit text",
+    "states": "info, warning, error, recovery, dismissed",
+    "tokens": "status.info.text / status.error.text"
+  },
+  "C60": {
+    "name": "Spinner",
+    "en": "Verifying…",
+    "ar": "جارٍ التحقق…",
+    "rule": "Announce once. Reduced motion uses static busy text.",
+    "anatomy": "status icon, explanation and recovery action",
+    "measure": "16 inset, 8 gap, fit text",
+    "states": "info, warning, error, recovery, dismissed",
+    "tokens": "status.info.text / status.error.text"
+  },
+  "C61": {
+    "name": "Empty-state panel",
+    "en": "No cards yet",
+    "ar": "لا بطاقات بعد",
+    "rule": "Give one relevant next step such as browsing shops.",
+    "anatomy": "status icon, explanation and recovery action",
+    "measure": "16 inset, 8 gap, fit text",
+    "states": "info, warning, error, recovery, dismissed",
+    "tokens": "status.info.text / status.error.text"
+  },
+  "C62": {
+    "name": "Offline indicator",
+    "en": "Offline",
+    "ar": "غير متصل",
+    "rule": "Show last refresh and disable actions requiring fresh authority.",
+    "anatomy": "status icon, explanation and recovery action",
+    "measure": "16 inset, 8 gap, fit text",
+    "states": "info, warning, error, recovery, dismissed",
+    "tokens": "status.info.text / status.error.text"
+  },
+  "C63": {
+    "name": "Recovery panel",
+    "en": "Recover sale",
+    "ar": "استعادة العملية",
+    "rule": "Fetch the committed result under its original scope and identity.",
+    "anatomy": "status icon, explanation and recovery action",
+    "measure": "16 inset, 8 gap, fit text",
+    "states": "info, warning, error, recovery, dismissed",
+    "tokens": "status.info.text / status.error.text"
+  },
+  "C64": {
+    "name": "Dialog",
+    "en": "Leave this form?",
+    "ar": "مغادرة النموذج؟",
+    "rule": "Focus title, explain data loss, cancel safely and restore focus.",
+    "anatomy": "status icon, explanation and recovery action",
+    "measure": "16 inset, max 544, vertical overflow scroll",
+    "states": "info, warning, error, recovery, dismissed",
+    "tokens": "status.info.text / status.error.text"
+  },
+  "C65": {
+    "name": "Bottom sheet",
+    "en": "Select shop",
+    "ar": "اختر فرعًا",
+    "rule": "Scrollable native sheet with close control. No gesture-only dismissal.",
+    "anatomy": "status icon, explanation and recovery action",
+    "measure": "16 inset, 8 gap, fit text",
+    "states": "info, warning, error, recovery, dismissed",
+    "tokens": "status.info.text / status.error.text"
+  },
+  "C66": {
+    "name": "Confirmation sheet",
+    "en": "Confirm receipt",
+    "ar": "تأكيد الإيصال",
+    "rule": "Repeat amount and reference before commitment. Disable duplicate submits.",
+    "anatomy": "status icon, explanation and recovery action",
+    "measure": "16 inset, 8 gap, fit text",
+    "states": "info, warning, error, recovery, dismissed",
+    "tokens": "status.info.text / status.error.text"
+  },
+  "C67": {
+    "name": "Permission explanation",
+    "en": "Camera for scanning",
+    "ar": "الكاميرا للمسح",
+    "rule": "Explain first. Defer actual authorization to OS controls.",
+    "anatomy": "status icon, explanation and recovery action",
+    "measure": "16 inset, 8 gap, fit text",
+    "states": "info, warning, error, recovery, dismissed",
+    "tokens": "status.info.text / status.error.text"
+  },
+  "C68": {
+    "name": "Accessible alert",
+    "en": "Payment not verified",
+    "ar": "لم يتأكد الدفع",
+    "rule": "Announce meaningful state change once. Never compete with timer updates.",
+    "anatomy": "status icon, explanation and recovery action",
+    "measure": "16 inset, 8 gap, fit text",
+    "states": "info, warning, error, recovery, dismissed",
+    "tokens": "status.info.text / status.error.text"
+  },
+  "C69": {
+    "name": "Purchase row",
+    "en": "Purchase · 14 Dec",
+    "ar": "شراء · ١٤ كانون الأول",
+    "rule": "Show status and link to the original receipt with reference.",
+    "anatomy": "record type, timestamp, result and drill-in",
+    "measure": "64 min, 16 inset, 8 gap",
+    "states": "pending, confirmed, corrected, expired, inaccessible",
+    "tokens": "surface.card / text.muted"
+  },
+  "C70": {
+    "name": "Reward-history row",
+    "en": "Reward collected",
+    "ar": "استُلمت المكافأة",
+    "rule": "Show collection time without discarding the badge.",
+    "anatomy": "record type, timestamp, result and drill-in",
+    "measure": "64 min, 16 inset, 8 gap",
+    "states": "pending, confirmed, corrected, expired, inaccessible",
+    "tokens": "surface.card / text.muted"
+  },
+  "C71": {
+    "name": "Adjustment row",
+    "en": "One stamp reversed",
+    "ar": "عُكس ختم واحد",
+    "rule": "Explain original entry, approved reason and resulting progress.",
+    "anatomy": "record type, timestamp, result and drill-in",
+    "measure": "64 min, 16 inset, 8 gap",
+    "states": "pending, confirmed, corrected, expired, inaccessible",
+    "tokens": "surface.card / text.muted"
+  },
+  "C72": {
+    "name": "Complaint-status row",
+    "en": "Case under review",
+    "ar": "القضية قيد المراجعة",
+    "rule": "Show current owner, case ID, first response due and escalation path.",
+    "anatomy": "record type, timestamp, result and drill-in",
+    "measure": "64 min, 16 inset, 8 gap",
+    "states": "pending, confirmed, corrected, expired, inaccessible",
+    "tokens": "surface.card / text.muted"
+  },
+  "C73": {
+    "name": "Notification row, where applicable",
+    "en": "Pickup arranged",
+    "ar": "تم ترتيب الاستلام",
+    "rule": "Surface on the linked record or requested notification. No standalone inbox.",
+    "anatomy": "record type, timestamp, result and drill-in",
+    "measure": "64 min, 16 inset, 8 gap",
+    "states": "pending, confirmed, corrected, expired, inaccessible",
+    "tokens": "surface.card / text.muted"
+  },
+  "C74": {
+    "name": "Profile/settings row",
+    "en": "Account access",
+    "ar": "الوصول إلى الحساب",
+    "rule": "Open authorized settings only. Keep destructive actions separate.",
+    "anatomy": "record type, timestamp, result and drill-in",
+    "measure": "64 min, 16 inset, 8 gap",
+    "states": "pending, confirmed, corrected, expired, inaccessible",
+    "tokens": "surface.card / text.muted"
+  }
+}
