@@ -1,7 +1,9 @@
 import {
-  CURRENCY_MINOR_DIGITS,
-  parseSpend,
+  moneyInputText,
+  parseMoneyInput,
   templateById,
+  type MoneyInputLocale,
+  type MoneyInputProblem,
   type ProgramEmblem,
   type ProgramTemplateId,
   type ProgramTerms,
@@ -87,7 +89,17 @@ export interface FormState {
   startDate: string;
   endDate: string;
   endCutoff: string;
+  /**
+   * The locale whose input grammar gives the amount fields (minSpend, unit, amount) their meaning:
+   * the page locale when the form was created. Fixed for the form's life, so the same text can never
+   * be read under another locale's separators (docs/architecture/coding.md, "Monetary input").
+   */
+  amountLocale: MoneyInputLocale;
 }
+
+/** The amount fields of the form, each read with the form's currency and amountLocale. */
+export const AMOUNT_FIELDS = ['minSpend', 'unit', 'amount'] as const;
+export type AmountField = (typeof AMOUNT_FIELDS)[number];
 
 /** Keep a date, time or zone left-to-right inside Arabic text (Unicode isolate), never reordered. */
 export const ltr = (value: string) => `⁦${value}⁩`;
@@ -107,7 +119,11 @@ const TEMPLATE_DEFAULTS: Record<Mechanic, Partial<FormState>> = {
   points: { threshold: '100', unit: '1', pointsPerUnit: '1' },
 };
 
-export function emptyForm(builder: Builder, template: ProgramTemplateId): FormState {
+export function emptyForm(
+  builder: Builder,
+  template: ProgramTemplateId,
+  amountLocale: MoneyInputLocale,
+): FormState {
   const brand = builder.brands[0];
   const today = localDate(builder.today);
   const mechanic = templateById(template)?.mechanic ?? 'stamps';
@@ -135,16 +151,14 @@ export function emptyForm(builder: Builder, template: ProgramTemplateId): FormSt
     startDate: today,
     endDate: today,
     endCutoff: '22:00',
+    amountLocale,
     ...TEMPLATE_DEFAULTS[mechanic],
   };
 }
 
-const major = (minor: number, code: SpendCurrency) => {
-  const digits = CURRENCY_MINOR_DIGITS[code];
-  return digits === 0 ? String(minor) : (minor / 10 ** digits).toFixed(digits);
-};
-
-export function formFromTerms(program: ProgramView): FormState {
+/** A stored program, as editable text in the page locale's own input grammar ("5.00", "5,00"). */
+export function formFromTerms(program: ProgramView, amountLocale: MoneyInputLocale): FormState {
+  const major = (minor: number, code: SpendCurrency) => moneyInputText(minor, code, amountLocale);
   const terms = program.terms;
   const earning = terms.earning;
   const reward = terms.reward;
@@ -176,8 +190,36 @@ export function formFromTerms(program: ProgramView): FormState {
     startDate: terms.schedule.startDate,
     endDate: terms.schedule.endDate,
     endCutoff: terms.schedule.endCutoff,
+    amountLocale,
   };
 }
+
+/** The amount fields this form uses: the reward amount only when the reward is an amount. */
+export function activeAmountFields(form: FormState): AmountField[] {
+  const fields: AmountField[] = [];
+  if (form.mechanic === 'visits') fields.push('minSpend');
+  if (form.mechanic === 'points') fields.push('unit');
+  if (form.rewardKind === 'amount') fields.push('amount');
+  return fields;
+}
+
+/**
+ * Why each active amount field cannot be read, if it cannot. Syntax only: minimums and maximums
+ * stay with the server's terms validation (min_spend_invalid, unit_invalid, reward_amount_invalid).
+ */
+export function amountProblems(form: FormState): Partial<Record<AmountField, MoneyInputProblem>> {
+  const problems: Partial<Record<AmountField, MoneyInputProblem>> = {};
+  for (const field of activeAmountFields(form)) {
+    const result = parseMoneyInput(form[field], form.currency, form.amountLocale);
+    if (!result.ok) problems[field] = result.problem;
+  }
+  return problems;
+}
+
+const amountOf = (form: FormState, field: AmountField): number | null => {
+  const result = parseMoneyInput(form[field], form.currency, form.amountLocale);
+  return result.ok ? result.minor : null;
+};
 
 function earningOf(form: FormState) {
   const threshold = Number(form.threshold);
@@ -190,12 +232,12 @@ function earningOf(form: FormState) {
     } as const;
   }
   if (form.mechanic === 'visits') {
-    const minSpendMinor = parseSpend(form.minSpend, form.currency);
+    const minSpendMinor = amountOf(form, 'minSpend');
     return minSpendMinor === null
       ? null
       : ({ mechanic: 'visits', threshold, currency: form.currency, minSpendMinor } as const);
   }
-  const unitMinor = parseSpend(form.unit, form.currency);
+  const unitMinor = amountOf(form, 'unit');
   return unitMinor === null
     ? null
     : ({
@@ -207,10 +249,13 @@ function earningOf(form: FormState) {
       } as const);
 }
 
-/** The request body for the form; null when an amount cannot be parsed. */
+/**
+ * The request body for the form; null when an amount cannot be read, so a refused amount is never
+ * replaced by zero, a default or another reading.
+ */
 export function requestOf(form: FormState) {
   const earning = earningOf(form);
-  const amountMinor = parseSpend(form.amount, form.currency);
+  const amountMinor = form.rewardKind === 'amount' ? amountOf(form, 'amount') : null;
   if (!earning) return null;
   if (form.rewardKind === 'amount' && amountMinor === null) return null;
   return {

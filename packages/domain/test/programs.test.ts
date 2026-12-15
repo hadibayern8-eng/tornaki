@@ -420,13 +420,14 @@ describe('sharing and exclusive selection', () => {
 describe('spend amounts', () => {
   it('parses decimal strings into minor units without floating point', async () => {
     const { parseSpend, formatSpend } = await import('../src/index.js');
-    expect(parseSpend('12.5', 'USD')).toBe(1_250);
-    expect(parseSpend('0.07', 'USD')).toBe(7);
-    expect(parseSpend('١٠٫', 'USD')).toBeNull();
-    expect(parseSpend('١٠', 'USD')).toBe(1_000);
-    expect(parseSpend('1.234', 'USD')).toBeNull();
-    expect(parseSpend('100000', 'LBP')).toBe(100_000);
-    expect(parseSpend('1.5', 'LBP')).toBeNull();
+    // The full input matrix is money-input.test.ts.
+    expect(parseSpend('12.5', 'USD', 'en')).toBe(1_250);
+    expect(parseSpend('0.07', 'USD', 'en')).toBe(7);
+    expect(parseSpend('١٠٫', 'USD', 'en')).toBeNull();
+    expect(parseSpend('١٠', 'USD', 'en')).toBe(1_000);
+    expect(parseSpend('1.234', 'USD', 'en')).toBeNull();
+    expect(parseSpend('100000', 'LBP', 'en')).toBe(100_000);
+    expect(parseSpend('1.5', 'LBP', 'en')).toBeNull();
     expect(formatSpend(1_250, 'USD')).toBe('$12.50');
     expect(formatSpend(100_000, 'LBP')).toMatch(/100,000/);
   });

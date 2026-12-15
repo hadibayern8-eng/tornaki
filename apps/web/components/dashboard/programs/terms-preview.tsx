@@ -1,6 +1,6 @@
 'use client';
 
-import { formatSpend, type ProgramTerms } from '@tornaki/domain/programs';
+import { formatSpend, type ProgramTerms, type SpendCurrency } from '@tornaki/domain/programs';
 import { useDashboard } from '../context';
 import { ltr } from './model';
 
@@ -11,6 +11,10 @@ import { ltr } from './model';
  */
 export function TermsPreview({ terms, shops }: { terms: ProgramTerms; shops: string[] }) {
   const { text, locale } = useDashboard();
+  // Arabic amounts are isolated so "4,50 US$" keeps its order inside Arabic text (decision 22), as
+  // the mobile tiles do; English strings are unchanged.
+  const money = (minor: number, currency: SpendCurrency) =>
+    locale === 'ar' ? ltr(formatSpend(minor, currency, locale)) : formatSpend(minor, currency, locale);
   const earning = terms.earning;
   const reward = terms.reward;
   const rewardText =
@@ -18,7 +22,7 @@ export function TermsPreview({ terms, shops }: { terms: ProgramTerms; shops: str
       ? reward.description
       : 'percent' in reward
         ? `${reward.description} (${reward.percent}%)`
-        : `${reward.description} (${formatSpend(reward.amountMinor, reward.currency, locale)})`;
+        : `${reward.description} (${money(reward.amountMinor, reward.currency)})`;
   const earn = () => {
     switch (earning.mechanic) {
       case 'stamps':
@@ -34,13 +38,13 @@ export function TermsPreview({ terms, shops }: { terms: ProgramTerms; shops: str
             });
       case 'visits':
         return text('prog.preview.earn.visits', {
-          min: formatSpend(earning.minSpendMinor, earning.currency, locale),
+          min: money(earning.minSpendMinor, earning.currency),
           threshold: earning.threshold,
         });
       case 'points':
         return text('prog.preview.earn.points', {
           points: earning.pointsPerUnit,
-          unit: formatSpend(earning.unitMinor, earning.currency, locale),
+          unit: money(earning.unitMinor, earning.currency),
           threshold: earning.threshold,
         });
     }
@@ -55,7 +59,7 @@ export function TermsPreview({ terms, shops }: { terms: ProgramTerms; shops: str
         {earning.mechanic === 'points' && (
           <li>
             {text('prog.preview.fullUnits', {
-              unit: formatSpend(earning.unitMinor, earning.currency, locale),
+              unit: money(earning.unitMinor, earning.currency),
             })}
           </li>
         )}

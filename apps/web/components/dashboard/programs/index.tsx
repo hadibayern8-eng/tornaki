@@ -27,7 +27,7 @@ type View =
   | { kind: 'detail'; id: string };
 
 export function Programs() {
-  const { text, call, retailerId, retailers } = useDashboard();
+  const { text, call, retailerId, retailers, locale } = useDashboard();
   const [builder, setBuilder] = useState<Builder | null>(null);
   const [programs, setPrograms] = useState<ProgramView[] | null>(null);
   const [view, setView] = useState<View>({ kind: 'list' });
@@ -76,7 +76,11 @@ export function Programs() {
           <ProgramForm
             key={view.kind === 'new' ? view.template : view.program.id}
             builder={builder}
-            initial={view.kind === 'edit' ? formFromTerms(view.program) : emptyForm(builder, view.template)}
+            initial={
+              view.kind === 'edit'
+                ? formFromTerms(view.program, locale)
+                : emptyForm(builder, view.template, locale)
+            }
             editing={view.kind === 'edit' ? view.program : null}
             onSaved={(id) => {
               void reload();

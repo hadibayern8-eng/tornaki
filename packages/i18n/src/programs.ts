@@ -190,6 +190,15 @@ export const programsEn = {
   'prog.field.threshold.visits': 'Visits needed for the reward',
   'prog.field.minSpend': 'Minimum spend in one transaction (in {currency})',
   'prog.field.minSpendHint': 'A transaction of exactly this amount counts as a visit.',
+  'prog.amount.format':
+    'Write amounts like {example}: "{decimal}" before the decimals, "{group}" only between groups of three digits.',
+  'prog.amount.formatWhole':
+    'Whole amounts only, like {example}: "{group}" only between groups of three digits.',
+  'prog.amount.malformed':
+    'This amount cannot be read. Write it like {example}, with no symbols, spaces or signs.',
+  'prog.amount.precision': 'Amounts in {currency} have at most two decimal places.',
+  'prog.amount.wholeOnly': 'Amounts in {currency} have no decimals. Write a whole amount, like {example}.',
+  'prog.amount.tooLarge': 'This amount is too large.',
   'prog.preview.earn.stampsItem':
     'Earn {perItem} stamp(s) for each {item}. Collect {threshold} stamps to get the reward.',
   'prog.preview.earn.visits':
@@ -386,6 +395,13 @@ export const programsAr: Record<ProgramsKey, string> = {
   'prog.field.threshold.visits': 'عدد الزيارات اللازمة للمكافأة',
   'prog.field.minSpend': 'الحد الأدنى للإنفاق في عملية واحدة (بـ{currency})',
   'prog.field.minSpendHint': 'العملية التي تساوي هذا المبلغ تمامًا تُحتسب زيارة.',
+  'prog.amount.format':
+    'اكتب المبلغ هكذا: {example}، مع «{decimal}» قبل الكسور، و«{group}» بين كل ثلاث خانات فقط.',
+  'prog.amount.formatWhole': 'مبالغ صحيحة فقط، مثل {example}، مع «{group}» بين كل ثلاث خانات فقط.',
+  'prog.amount.malformed': 'تعذّرت قراءة هذا المبلغ. اكتبه هكذا: {example}، من دون رموز أو مسافات أو إشارات.',
+  'prog.amount.precision': 'المبالغ بعملة {currency} تقبل خانتين عشريتين على الأكثر.',
+  'prog.amount.wholeOnly': 'المبالغ بعملة {currency} لا تقبل كسورًا. اكتب مبلغًا صحيحًا، مثل {example}.',
+  'prog.amount.tooLarge': 'هذا المبلغ كبير جدًا.',
   'prog.preview.earn.stampsItem':
     'اكسب {perItem} ختم/أختام عن كل {item}. اجمع {threshold} ختمًا للحصول على المكافأة.',
   'prog.preview.earn.visits':

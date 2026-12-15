@@ -9,3 +9,52 @@ Store monetary amounts as integer minor units with currency metadata. Use a deci
 Each write validates actor and shop, entitlement, expected entity state, and idempotency. Commit ledger entries, derived progress, reward and outbox in one database transaction when they arise from one purchase. Keep network calls outside that transaction. Use stable event identifiers, bounded retries, dead-letter state and reconciliation. Return the recorded result for the same idempotency key and payload; reject conflicting reuse. The checkout-specific transaction contents, retry responses and required constraints are in [data and API](data-api.md#checkout-transactions). Use version checks or row locks plus unique constraints for races. Parameterize queries. Paginate by stable cursor and indexed columns.
 
 Migration sequence: add compatible schema → deploy compatible readers/writers → backfill resumably → verify counts/invariants → retire obsolete columns in a later release. Check old clients against the new API. Every PR includes the user path, tenant boundary, failed/retried path, tests run and migration/rollback implications. Design decisions affecting several modules go into a dated ADR in [docs/decisions](../decisions/README.md) with alternatives and evidence.
+
+## Monetary input
+
+Typed amounts are read by one parser, `parseMoneyInput(input, currency, locale)` in `packages/domain/src/programs/spend.ts` (`parseSpend` is the same returning `number | null`). It applies owner decision 22, and this grammar was set by owner decision 32 (December 15, 2026). The API still receives and validates integer minor units only, so nothing here changes an API contract.
+
+**What decides the meaning.** The field's locale and currency, passed explicitly by the caller. Punctuation never selects a locale. The parser checks syntax only. Minimums, maximums, positivity and other business rules stay with the field's own validation (`termsProblems`, the API), and are unchanged.
+
+| Locale | Decimal | Grouping | Currency precision |
+|---|---|---|---|
+| `en` (en-US display) | `.` | `,` | USD: 0 to 2 decimals; LBP: none |
+| `ar` (ar-LB-u-nu-latn display: `4,50 US$`, `450.000 ل.ل.`) | `,` | `.` | same |
+| any locale | `٫` (U+066B) | `٬` (U+066C) | same |
+
+The separators come from one table, `MONEY_INPUT_SEPARATORS`; another locale is one more row and its catalog text.
+
+**Accepted.**
+- Digits 0–9, Arabic-Indic ٠–٩ or Extended Arabic-Indic ۰–۹, normalized to 0–9. One digit set per amount.
+- Optional grouping in the whole part only: a first group of 1 to 3 digits, not starting with 0, then groups of exactly 3.
+- At most one decimal separator, followed by 1 to `CURRENCY_MINOR_DIGITS` digits. Missing minor digits are zero (`4.5` = 450).
+- Leading zeros in an ungrouped whole part (`007` = 700) and zero itself (`0`, `0.00`).
+- Spaces before and after the amount.
+
+**Refused** (`malformed` unless noted):
+- grouping not in threes (`4,50` in English, `4.50` in Arabic, `1,23,456`, `1,`, `,123`, `0,450`);
+- repeated or mixed separators (`1.2.3`, `1.234,56` in English, `1,234.56` in Arabic), Arabic and ASCII separators in one amount, and mixed digit sets (`1٢3`);
+- a separator with nothing after or before it (`4.`, `.5`);
+- signs (`-5`, `+5`, `−5`, `(5)`), currency symbols and codes (`$5`, `5 US$`, `USD 5`, `ل.ل.`), so a pasted display string is refused rather than read;
+- any inner space, including no-break and narrow no-break spaces; tabs, `_`, `'`, letters, bidirectional marks and isolates;
+- scientific and special notation (`1e3`, `0x10`, `Infinity`, `NaN`);
+- empty or blank text: `empty`, distinct from zero;
+- too many decimals for the currency, or any decimal for LBP (`4.505`, `450.000` in English, `450,000` in Arabic): `precision`;
+- more than 2^53 − 1 minor units: `too_large`. Text over 40 characters is `malformed`.
+
+**Conversion.** The whole and fraction digit strings become `BigInt(whole) × 10^digits + BigInt(fraction padded to digits)`. No floating point is involved, so `0.29` gives 29, not 28.99…. The result is checked against `Number.MAX_SAFE_INTEGER`.
+
+**One meaning across languages.** A group is three digits, and no supported currency has three decimals. So any text that both locales accept means the same amount in both, and a language switch can only keep an amount or make it invalid. A generated test pins this; adding a currency with three decimals would break it.
+
+**Editable text and display.**
+- `moneyInputText(minor, currency, locale)` writes a stored amount in the field's own grammar (`5.00`, `5,00`, `450000`) to prefill an input; it reads back exactly.
+- `formatSpend` and `formatMinor` are display only, and application code never parses their output.
+- In Arabic text, displayed amounts are isolated with U+2066 … U+2069.
+
+**Callers.** The web program builder (`apps/web/components/dashboard/programs/`) reads the Visit card minimum, the Spend Target unit and the fixed reward amount:
+- under the locale the form was created in (`FormState.amountLocale`);
+- shows the localized reason beside the field and marks it invalid, so the browser blocks the submission;
+- keeps the typed text;
+- builds no request body for a refused amount: never zero, a default or another reading.
+
+The dashboard's language link reloads the page, so a form never outlives its locale. Evidence: [status](../delivery/status.md#monetary-input-parsing-and-validation--december-15-2026).

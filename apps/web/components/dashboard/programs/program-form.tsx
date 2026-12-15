@@ -1,16 +1,27 @@
 'use client';
 
-import { useMemo, useState, type FormEvent } from 'react';
-import { PROGRAM_EMBLEMS, maxEndDate, templateOf, type SpendCurrency } from '@tornaki/domain/programs';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import {
+  CURRENCY_MINOR_DIGITS,
+  MONEY_INPUT_SEPARATORS,
+  PROGRAM_EMBLEMS,
+  maxEndDate,
+  moneyInputText,
+  templateOf,
+  type MoneyInputProblem,
+  type SpendCurrency,
+} from '@tornaki/domain/programs';
 import type { MessageKey } from '@tornaki/i18n';
 import { useDashboard } from '../context';
 import { ErrorNote, useAction } from '../shell';
 import {
+  amountProblems,
   ltr,
   requestOf,
   termsOfForm,
   type Builder,
   type Detail,
+  type AmountField,
   type FormState,
   type ProgramView,
 } from './model';
@@ -24,7 +35,6 @@ function NumberField({
   field,
   label,
   params,
-  decimal = false,
   hint,
 }: {
   form: FormState;
@@ -32,7 +42,6 @@ function NumberField({
   field: keyof FormState;
   label: MessageKey;
   params?: Record<string, string>;
-  decimal?: boolean;
   hint?: MessageKey;
 }) {
   const { text } = useDashboard();
@@ -42,10 +51,10 @@ function NumberField({
       <input
         id={`prog-${field}`}
         type="text"
-        inputMode={decimal ? 'decimal' : 'numeric'}
+        inputMode="numeric"
         dir="ltr"
         required
-        pattern={decimal ? '[0-9]+([.][0-9]{1,2})?' : '[0-9]+'}
+        pattern="[0-9]+"
         aria-describedby={hint ? `prog-${field}-hint` : undefined}
         value={form[field] as string}
         onChange={(event) => set(field, event.target.value as never)}
@@ -53,6 +62,86 @@ function NumberField({
       {hint && (
         <p id={`prog-${field}-hint`} className="small muted">
           {text(hint)}
+        </p>
+      )}
+    </div>
+  );
+}
+
+const AMOUNT_PROBLEM: Record<Exclude<MoneyInputProblem, 'empty'>, MessageKey> = {
+  malformed: 'prog.amount.malformed',
+  precision: 'prog.amount.precision',
+  too_large: 'prog.amount.tooLarge',
+};
+
+/**
+ * An amount in the form's currency, read under the form's own locale grammar
+ * (docs/architecture/coding.md, "Monetary input"). The text is kept exactly as typed. A refused
+ * amount is explained beside the field and marked invalid, so the browser blocks the submission
+ * and focuses it; the preview disappears rather than show another amount.
+ */
+function AmountInput({
+  form,
+  set,
+  field,
+  label,
+  hint,
+}: {
+  form: FormState;
+  set: Set;
+  field: AmountField;
+  label: MessageKey;
+  hint?: MessageKey;
+}) {
+  const { text } = useDashboard();
+  const input = useRef<HTMLInputElement>(null);
+  const problem = amountProblems(form)[field];
+  const wholeOnly = CURRENCY_MINOR_DIGITS[form.currency] === 0;
+  const example = moneyInputText(wholeOnly ? 450_000 : 123_450, form.currency, form.amountLocale, {
+    grouped: true,
+  });
+  const message =
+    problem && problem !== 'empty'
+      ? text(problem === 'precision' && wholeOnly ? 'prog.amount.wholeOnly' : AMOUNT_PROBLEM[problem], {
+          currency: form.currency,
+          example: ltr(example),
+        })
+      : '';
+  useEffect(() => {
+    input.current?.setCustomValidity(message);
+  }, [message]);
+  const id = `prog-${field}`;
+  const describedBy = [hint && `${id}-hint`, `${id}-format`, message && `${id}-error`].filter(Boolean);
+  return (
+    <div className="field">
+      <label htmlFor={id}>{text(label, { currency: form.currency })}</label>
+      <input
+        ref={input}
+        id={id}
+        type="text"
+        inputMode={wholeOnly ? 'numeric' : 'decimal'}
+        dir="ltr"
+        required
+        autoComplete="off"
+        aria-invalid={message ? true : undefined}
+        aria-describedby={describedBy.join(' ')}
+        value={form[field]}
+        onChange={(event) => set(field, event.target.value)}
+      />
+      {hint && (
+        <p id={`${id}-hint`} className="small muted">
+          {text(hint)}
+        </p>
+      )}
+      <p id={`${id}-format`} className="small muted">
+        {text(wholeOnly ? 'prog.amount.formatWhole' : 'prog.amount.format', {
+          example: ltr(example),
+          ...MONEY_INPUT_SEPARATORS[form.amountLocale],
+        })}
+      </p>
+      {message && (
+        <p id={`${id}-error`} className="alert alert-error small" aria-live="polite">
+          {message}
         </p>
       )}
     </div>
@@ -105,13 +194,11 @@ function EarningFields({ form, set, builder }: { form: FormState; set: Set; buil
     return (
       <>
         <CurrencyField form={form} set={set} builder={builder} />
-        <NumberField
+        <AmountInput
           form={form}
           set={set}
           field="minSpend"
           label="prog.field.minSpend"
-          params={{ currency: form.currency }}
-          decimal
           hint="prog.field.minSpendHint"
         />
         <NumberField form={form} set={set} field="threshold" label="prog.field.threshold.visits" />
@@ -121,14 +208,7 @@ function EarningFields({ form, set, builder }: { form: FormState; set: Set; buil
   return (
     <>
       <CurrencyField form={form} set={set} builder={builder} />
-      <NumberField
-        form={form}
-        set={set}
-        field="unit"
-        label="prog.field.unit"
-        params={{ currency: form.currency }}
-        decimal
-      />
+      <AmountInput form={form} set={set} field="unit" label="prog.field.unit" />
       <NumberField form={form} set={set} field="pointsPerUnit" label="prog.field.pointsPerUnit" />
       <NumberField form={form} set={set} field="threshold" label="prog.field.threshold.points" />
     </>
@@ -206,14 +286,7 @@ function RewardAndShops({
       {form.rewardKind === 'amount' && (
         <>
           {form.mechanic === 'stamps' && <CurrencyField form={form} set={set} builder={builder} />}
-          <NumberField
-            form={form}
-            set={set}
-            field="amount"
-            label="prog.field.amount"
-            params={{ currency: form.currency }}
-            decimal
-          />
+          <AmountInput form={form} set={set} field="amount" label="prog.field.amount" />
         </>
       )}
       <Radios

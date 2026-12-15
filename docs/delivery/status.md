@@ -1,6 +1,6 @@
 # Delivery status
 
-Last updated: December 15, 2026 (owner decision 31; mobile session and sign-out security correction). Earlier the same day: owner decisions 29 and 30; mobile language switching and state preservation. Earlier the same day: owner decisions 27 and 28; Arabic RTL runtime correction. Earlier: December 14, 2026 (mobile development and testing infrastructure: owner decisions 24 to 26; decision 24 deferred). Earlier the same day: mobile design revision 01 closure and owner decisions 21 to 23 (design acceptance pending). Earlier the same day: mobile design revision 01. Earlier the same day: owner decisions 18 to 20 recorded; Astra's final mobile design package archived and technically reviewed. Earlier the same day: Astra's Stage A and B mobile design references archived. Earlier: December 13, 2026 (Phase 03 closed by the owner; Logo A brand assets imported, owner decision 17). Product baseline: [business flow, revision (4)](../product/business-flow.md).
+Last updated: December 15, 2026 (owner decision 32; monetary input parsing and validation). Earlier the same day: owner decision 31; mobile session and sign-out security correction. Earlier the same day: owner decisions 29 and 30; mobile language switching and state preservation. Earlier the same day: owner decisions 27 and 28; Arabic RTL runtime correction. Earlier: December 14, 2026 (mobile development and testing infrastructure: owner decisions 24 to 26; decision 24 deferred). Earlier the same day: mobile design revision 01 closure and owner decisions 21 to 23 (design acceptance pending). Earlier the same day: mobile design revision 01. Earlier the same day: owner decisions 18 to 20 recorded; Astra's final mobile design package archived and technically reviewed. Earlier the same day: Astra's Stage A and B mobile design references archived. Earlier: December 13, 2026 (Phase 03 closed by the owner; Logo A brand assets imported, owner decision 17). Product baseline: [business flow, revision (4)](../product/business-flow.md).
 
 This file tracks three things separately:
 
@@ -139,6 +139,7 @@ Recorded at the start of the Arabic RTL runtime correction. From this date devel
 | 29. The Arabic RTL runtime correction at `083db0c` accepted, within its documented verification limits | Yes | [Evidence](#arabic-rtl-runtime-correction--december-15-2026) | Delivered. The limits stay open: iOS signed-in, phone, code and cashier states; physical devices; VoiceOver, TalkBack, Dynamic Type and font scaling |
 | 30. Correct mobile language switching, state preservation, localized messages and the offline sign-out screen. Repository public, no expenditure, phase 03 closed, phase 04 on hold | Yes | This record | **Implemented** ([evidence](#mobile-language-switching-and-state-preservation--december-15-2026)) |
 | 31. Correct ST-01 (credential concurrency), ST-02 (sign-out with an expired access token) and ST-03 (false server sign-out confirmation), found in ChatGPT's independent review of `fa90453`. The approved sign-out sequence: stop new authenticated work, coordinate with a refresh in flight, revoke with the current access token or after one coordinated refresh, delete the local tokens whatever the server answered, and show the accurate localized outcome. One session, repository public, no expenditure, phase 03 closed, phase 04 on hold | Yes | [0005, section 5](../decisions/0005-identity-sessions-and-phone-verification.md) | **Implemented** ([evidence](#mobile-session-and-sign-out-security-correction--december-15-2026)). ST-04 (duplicate shift-start audit entries from network retries) stays deferred |
+| 32. (a) The language-switching and state-preservation correction (decision 30) **accepted**. (b) The mobile session and sign-out security correction (decision 31) **accepted within its documented verification limits**: no iOS observation beyond the backend-free start screen, no device secure-storage failure, no physical devices or screen readers. (c) The monetary input parsing and validation assignment **authorized**. (d) **ST-05 and ST-06 are mandatory pre-release security requirements**. (e) **ST-04 stays deferred** to a separately authorized cashier idempotency review. One session, repository public, no expenditure, no paid service, phase 03 closed, phase 04 not started and on hold | Yes | This record; [monetary input contract](../architecture/coding.md#monetary-input); [handover](handover.md#known-issues-and-deferred-checks) for ST-04 to ST-06 | (c) **Implemented** ([evidence](#monetary-input-parsing-and-validation--december-15-2026)). ST-04, ST-05 and ST-06 are recorded, not implemented |
 
 ## Phase 01 evidence
 
@@ -768,6 +769,67 @@ Observed, not changed: in scenario 5 the proxy logged two dropped `DELETE /v1/se
 - If secure storage refuses a delete and the app is closed before **Try again** succeeds, the tokens can remain on the device; the next start would restore that session if the server still accepts it.
 - "Session had already ended" rests on the server refusing the refresh token. Under the strict replay rule this is reliable for every token the device can hold, but it is not a revocation by this sign-out, and the screen does not present it as one.
 - ST-04 (duplicate `shift.started` audit entries when a transport resends the shift request) stays deferred ([handover known issues](handover.md#known-issues-and-deferred-checks)).
+
+## Monetary input parsing and validation · December 15, 2026
+
+A targeted correction under owner decision 32, not a roadmap phase. It prepares for checkout but does not start phase 04. Starting commit: `bec2755`. Phase 03 stays closed; phase 04 stays not started and on hold. No API contract, endpoint, schema, migration, permission, business rule, earning or rounding policy, billing rule, dependency, font, logo or mobile runtime code changed. Cost: $0 (public repository, standard runners, local stack). The contract is [coding: Monetary input](../architecture/coding.md#monetary-input).
+
+**Defects, reproduced on `bec2755`** with the old `parseSpend` and the old program-form model:
+
+| Input | Field | Old result | Cause |
+|---|---|---|---|
+| `4,50` | USD | 45000 ($450), in English and Arabic; the form model built `minSpendMinor: 45000` | Every `,` and whitespace was removed before validation, so grouping was never checked |
+| `1,2,3` | USD | 12300 ($123); request body `12300` | Same |
+| `1 2` | USD | 1200 ($12); request body `1200` | Same |
+| `450.000` | LBP, Arabic | refused | No locale input: `.` was always the decimal, though the Arabic display groups with it |
+| `٤٥٠٫٥`, `١٬٢٣٤`, `۴۵` | any | refused | U+066B, U+066C and Extended Arabic-Indic digits not recognized |
+| `1000000000000` | LBP | refused | A 12-digit cap below the domain's own maximum (`minSpendMinorMax` 10^12) |
+
+Of the 143 input rows in the new matrix, the old parser turned **32 into a different valid amount**. In the web form, the English-only HTML `pattern` stopped the native submission of some of these, but the live terms preview showed the wrong amount ($450 for `4,50`), and Arabic users could not enter the decimal comma or Arabic-Indic digits.
+
+**Correction.**
+
+| File | Change |
+|---|---|
+| `packages/domain/src/programs/spend.ts` | `parseMoneyInput(input, currency, locale)` returns the minor units or `empty`, `malformed`, `precision` or `too_large`. It validates the whole text before any separator is removed and converts with BigInt. `parseSpend` now requires the locale. `MONEY_INPUT_SEPARATORS` holds one row per locale. `moneyInputText` writes editable text in a locale's grammar. `formatSpend` is unchanged |
+| `apps/web/components/dashboard/programs/model.ts` | `FormState.amountLocale`, fixed when the form is created. `emptyForm` and `formFromTerms` take the page locale; the edit prefill is exact (no floating-point `toFixed`). `amountProblems`. `requestOf` builds no body for a refused amount |
+| `apps/web/components/dashboard/programs/program-form.tsx` | `AmountInput` replaces the English-only `pattern` on the three amount fields. It shows a format hint with a locale example and the localized reason beside the field, with `aria-invalid`, and `setCustomValidity`, so the browser blocks the submission and focuses the field. The text is kept as typed |
+| `apps/web/components/dashboard/programs/index.tsx` | Passes the page locale |
+| `apps/web/components/dashboard/programs/terms-preview.tsx` | Arabic amounts isolated (U+2066 … U+2069), as the mobile tiles already do: the preview showed `US$ 4,50` reordered. English strings unchanged |
+| `packages/i18n/src/programs.ts` | Six keys, English and Arabic: `prog.amount.format`, `formatWhole`, `malformed`, `precision`, `wholeOnly`, `tooLarge` |
+
+**Caller inventory.**
+
+| Code | Kind | Outcome |
+|---|---|---|
+| Web program builder: Visit card minimum (`minSpend`), Spend Target unit (`unit`), fixed reward amount (`amount`) | User-entered money, the only `parseSpend` caller | Corrected |
+| `formatSpend`: web terms preview, mobile `cashier-tiles.ts` | Display | Behavior unchanged. Arabic preview now isolated. Mobile unchanged and type-checked |
+| `formatMinor`: landing pricing, `ui/summaries.tsx`, subscription, admin finance | Display (billing) | Unchanged. It assumes two decimals for every currency, which is right for USD billing |
+| Admin finance, bank-transfer proposal (`admin-finance.tsx`): `amountMinor: Number(text)` | User-entered minor units, a separate billing system, not the shared parser | **Not changed; needs separate authorization.** `Number` reads `1e3` as 1000, `0x10` as 16 and blank as 0, and `4,50` gives null. The API requires a positive integer **equal to the invoice total** (`amount_mismatch`), so no differing amount can be recorded |
+| Subscription shop count (`type="number"`), program thresholds, stamps and points per unit, percent | Counts, not money | Unchanged. Integer fields keep `pattern="[0-9]+"`, which refuses Arabic-Indic digits (remaining concern) |
+| API | Receives integer minor units (`@tornaki/contracts`, `termsProblems`) | Unchanged |
+
+| Check | Result | Evidence |
+|---|---|---|
+| Domain matrix | `packages/domain/test/money-input.test.ts`: **150 passed**. Every row gives exact minor units or the exact refusal, for both currencies and both locales. Covers grouping, decimals, Arabic-Indic and Extended Arabic-Indic digits, U+066B and U+066C, zero and leading zeros, empty input, signs, symbols and codes, pasted display strings, inner and no-break spaces, notation, precision, LBP fractions, 2^53 − 1 and above, field maxima, floating-point traps (`0.29`, `1,005.57`), the editable-text round trip, display-to-grammar consistency, and a generated property over more than 100,000 texts: any text accepted under both locales means the same amount | Local |
+| Negative control | The same matrix against the `bec2755` parser, through a shim with the new names: **66 of 150 fail**, including all six regression rows. Separately, 32 rows produced a different valid amount on the old parser | Local |
+| Form model | `apps/web/test/program-model.test.ts`: **26 passed**. Exact request bodies in English and Arabic, USD and LBP. For a refused amount: no request body, no preview, the text kept. A valid zero is sent as zero, and the server refuses it as before. The edit prefill round-trips in both locales. The form's locale binds the meaning. The `bec2755` model built `minSpendMinor` 45000, 12300 and 1200 for `4,50`, `1,2,3` and `1 2` | Local |
+| Browser (Chromium, static export and built API on `tornaki_test`, fake providers, synthetic Retailer A) | `programs.spec.ts`, new journey **passed**, with the two existing programs journeys (3 passed, 3 per-project skips). **English:** `4,50`, `1,2,3`, `1 2`, `$5`, `1e3` and `-5` are refused beside the field, with no preview and the text kept; saving is blocked with `customError` and **no request sent**; `4.505` is refused for precision; `1,234.56` previews $1,234.56, POSTs `minSpendMinor` 123456, and `programs.min_spend_minor` = 123456. **Language switch:** the page reloads and sends no write; the stored amount shows as `1.234,56 US$` and prefills `1234,56`. **Arabic:** `4.50`, `1,234.56`, `4,5,0` and `4,505` are refused; `٤٫٥٠` previews `4,50 US$`; `4,50` POSTs 450, stored 450. **LBP:** `450,000` is refused as "no decimals"; `450.000` POSTs 450000, stored 450000 with `spend_currency` LBP. An unsaved Arabic `4,5` is not carried into English, and nothing is sent. The English edit prefills `450000`, and `4,5` typed in English is refused. Every write was a POST with exactly 123456, 450 and 450000 | [screenshots](../ux/screenshots/money-input/) |
+| Program API and persistence | `programs-api`, `programs`, `templates`, `ledger-integrity` integration: **46 passed** (PostgreSQL 17) | Local |
+| Full unit suite, static checks | `pnpm test` **543 passed** in 27 files; `pnpm typecheck` (all projects, mobile included), `pnpm lint`, `pnpm format:check` pass | Local |
+| Mobile | Only `formatSpend` is used, and its behavior is unchanged; no mobile code changed. No iOS run: the backend-free smoke flow cannot show monetary input, and the app has no money entry yet | — |
+
+**Found, not changed (needs authorization).** The API's CORS policy allows only `GET`, `POST` and `DELETE` (`apps/api/src/main.ts`, since phase 01). The dashboard saves an edited draft with `PUT /v1/retailers/{id}/programs/{id}`, so the browser's preflight blocks **Edit draft → Save** whenever the dashboard and API are on different origins, as they are locally (observed: preflight `Access-Control-Allow-Methods: GET,POST,DELETE`; the page showed "We cannot reach Tornaki"). The endpoint works and is integration-tested. The browser journey therefore verifies persistence through new drafts and checks the edit prefill without saving.
+
+**Remaining concerns.**
+- The conservative choices below are refusals the owner may relax later. None changes a business rule.
+  - `.` as a decimal in Arabic fields (`4.50`) is refused.
+  - Pasted display strings with a symbol or bidirectional mark are refused.
+  - Mixed digit sets are refused.
+  - U+066B and U+066C are accepted in English fields too.
+- Grouping is accepted, so `4,500` in an English USD field means $4,500 and `4.500` in an Arabic one means the same. That follows the locale convention, and the preview shows the amount.
+- The integer fields (thresholds, counts, percent) still refuse Arabic-Indic digits through `pattern="[0-9]+"`.
+- The bank-transfer input and the CORS `PUT` gap above.
 
 ## External qualification
 

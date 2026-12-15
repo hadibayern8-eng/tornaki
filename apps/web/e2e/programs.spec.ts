@@ -338,3 +338,185 @@ test('manager (Arabic, RTL): prepares a draft for their shop and cannot publish'
   expect(overflow).toBeLessThanOrEqual(1);
   await capture(page, 'ar-mobile-detail');
 });
+
+/** Persisted amount columns of a program, by name (owner decision 32 evidence). */
+async function storedAmounts(name: string) {
+  const pool = createPool({
+    connectionString: process.env.TEST_DATABASE_URL as string,
+    max: 1,
+    applicationName: 'e2e-money',
+  });
+  const db = createDb(pool);
+  try {
+    return await db
+      .selectFrom('programs')
+      .select(['spend_currency', 'min_spend_minor'])
+      .where('retailer_id', '=', A.id)
+      .where('name', '=', name)
+      .executeTakeFirstOrThrow();
+  } finally {
+    await db.destroy();
+  }
+}
+
+test('owner: amounts read exactly in English and Arabic; refused text never reaches the API (decision 32)', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop-chromium', 'Monetary input journey on desktop');
+  test.slow();
+  const MONEY_SHOTS = fileURLToPath(new URL('../../../docs/ux/screenshots/money-input/', import.meta.url));
+  const shot = async (name: string) => {
+    if (process.env.CAPTURE_MONEY !== '1') return;
+    mkdirSync(MONEY_SHOTS, { recursive: true });
+    await page.screenshot({ path: `${MONEY_SHOTS}${name}.png`, fullPage: true });
+  };
+  // Every program write the page sends, with its body.
+  const sent: { method: string; earning: Record<string, unknown> }[] = [];
+  page.on('request', (request) => {
+    const path = new URL(request.url()).pathname;
+    if (
+      /\/v1\/retailers\/[^/]+\/programs(\/[^/]+)?$/.test(path) &&
+      ['POST', 'PUT'].includes(request.method())
+    )
+      sent.push({ method: request.method(), earning: request.postDataJSON().earning });
+  });
+  const name = 'Amount check';
+  const save = async (label: string) => {
+    await page.getByRole('button', { name: label }).click();
+    await confirmMfaIfAsked(page);
+  };
+  const refusedLocally = async (label: string, field: ReturnType<Page['getByLabel']>) => {
+    const before = sent.length;
+    await page.getByRole('button', { name: label }).click();
+    await page.waitForTimeout(500);
+    expect(await field.evaluate((input: HTMLInputElement) => input.validity.customError)).toBe(true);
+    await expect(field).toHaveAttribute('aria-invalid', 'true');
+    expect(sent.length).toBe(before);
+  };
+
+  // English: "." decimal, "," grouping.
+  await signIn(page, 'en', 'Synthetic Owner A', '/en/dashboard/programs/');
+  await page.getByRole('button', { name: 'New program' }).click();
+  await page
+    .getByRole('group', { name: 'Choose a template' })
+    .getByRole('radio', { name: /^Visit Card/ })
+    .click();
+  await page.getByLabel('Program name').fill(name);
+  await page.getByLabel('Reward as customers see it').fill('Gift');
+  await page.getByLabel('Start date', { exact: true }).fill(today);
+  await page.getByLabel('End date', { exact: true }).fill(plusDays(today, 10));
+  const minEn = page.getByLabel('Minimum spend in one transaction (in USD)');
+  const preview = page.getByRole('region', { name: 'Customer terms preview' });
+  await expect(page.getByText('Write amounts like ⁦1,234.50⁩: "." before the decimals')).toBeVisible();
+  for (const typed of ['4,50', '1,2,3', '1 2', '$5', '1e3', '-5']) {
+    // On bec2755 the first three became $450, $123 and $12 in the preview.
+    await minEn.fill(typed);
+    await expect(page.getByText(/This amount cannot be read\. Write it like ⁦1,234\.50⁩/)).toBeVisible();
+    await expect(preview).toHaveCount(0);
+    await expect(minEn).toHaveValue(typed);
+  }
+  await minEn.fill('4,50');
+  await shot('en-usd-refused');
+  await refusedLocally('Save draft', minEn);
+  await minEn.fill('4.505');
+  await expect(page.getByText('Amounts in USD have at most two decimal places.')).toBeVisible();
+  await minEn.fill('1,234.56');
+  await expect(page.getByText(/cannot be read|decimal places/)).toHaveCount(0);
+  await expect(preview).toContainText('Each purchase of at least $1,234.56 in one transaction');
+  await shot('en-usd-accepted');
+  await save('Save draft');
+  await expect(page.getByText('Draft', { exact: true })).toBeVisible();
+  expect(sent.at(-1)?.earning).toMatchObject({ mechanic: 'visits', currency: 'USD', minSpendMinor: 123_456 });
+  expect(await storedAmounts(name)).toEqual({ spend_currency: 'USD', min_spend_minor: '123456' });
+
+  // Switch to Arabic: the page reloads; the stored amount is shown and prefilled in Arabic form.
+  let before = sent.length;
+  await page.getByRole('link', { name: 'العربية' }).click();
+  await page.waitForURL('**/ar/dashboard/programs/**');
+  await page.getByRole('button', { name: new RegExp(name) }).click();
+  await expect(page.getByRole('region', { name: 'معاينة الشروط كما يراها العملاء' })).toContainText(
+    '1.234,56',
+  );
+  await page.getByRole('button', { name: 'تعديل المسودة' }).click();
+  const minAr = page.getByLabel('الحد الأدنى للإنفاق في عملية واحدة (بـUSD)');
+  await expect(minAr).toHaveValue('1234,56');
+  expect(sent.length).toBe(before);
+
+  // Arabic: "," decimal, "." grouping; "4.50" is refused, never read as 4.50 or 450. Edits are
+  // not saved here: the API's CORS policy does not allow PUT from the dashboard origin (a
+  // pre-existing gap recorded in the handover), so each amount is saved as a new draft.
+  await minAr.fill('4.50');
+  await expect(page.getByText(/تعذّرت قراءة هذا المبلغ\. اكتبه هكذا: ⁦1\.234,50⁩/)).toBeVisible();
+  await expect(minAr).toHaveAttribute('aria-invalid', 'true');
+  await page.getByRole('button', { name: 'العودة إلى البرامج' }).click();
+
+  const newArabicDraft = async (draftName: string) => {
+    await page.getByRole('button', { name: 'برنامج جديد' }).click();
+    await page
+      .getByRole('group', { name: 'اختر قالبًا' })
+      .getByRole('radio', { name: /^بطاقة الزيارات/ })
+      .click();
+    await page.getByLabel('اسم البرنامج').fill(draftName);
+    await page.getByLabel('المكافأة كما يراها العملاء').fill('هدية');
+    await page.getByLabel('تاريخ البدء', { exact: true }).fill(today);
+    await page.getByLabel('تاريخ الانتهاء', { exact: true }).fill(plusDays(today, 10));
+  };
+  const previewAr = page.getByRole('region', { name: 'معاينة الشروط كما يراها العملاء' });
+  await newArabicDraft(`${name} ar`);
+  const minArNew = page.getByLabel('الحد الأدنى للإنفاق في عملية واحدة (بـUSD)');
+  for (const typed of ['4.50', '1,234.56', '4,5,0', '4,505']) {
+    await minArNew.fill(typed);
+    await expect(previewAr).toHaveCount(0);
+  }
+  await minArNew.fill('4.50');
+  await shot('ar-usd-refused');
+  await refusedLocally('حفظ المسودة', minArNew);
+  await minArNew.fill('٤٫٥٠'); // Arabic-Indic digits and the Arabic decimal separator
+  await expect(previewAr).toContainText('⁦\u200f4,50 US$⁩');
+  await minArNew.fill('4,50');
+  await expect(previewAr).toContainText('بقيمة ⁦\u200f4,50 US$⁩ على الأقل');
+  await shot('ar-usd-accepted');
+  await save('حفظ المسودة');
+  await expect(page.getByText('مسودة', { exact: true })).toBeVisible();
+  expect(sent.at(-1)?.earning).toMatchObject({ currency: 'USD', minSpendMinor: 450 });
+  expect(await storedAmounts(`${name} ar`)).toEqual({ spend_currency: 'USD', min_spend_minor: '450' });
+
+  // LBP in Arabic: "450.000" groups; "450,000" would be decimals, which LBP does not have.
+  await page.getByRole('button', { name: 'العودة إلى البرامج' }).click();
+  await newArabicDraft(`${name} ar lbp`);
+  await page.getByLabel('عملة الإنفاق').selectOption('LBP');
+  const minLbp = page.getByLabel('الحد الأدنى للإنفاق في عملية واحدة (بـLBP)');
+  await minLbp.fill('450,000');
+  await expect(
+    page.getByText(/المبالغ بعملة LBP لا تقبل كسورًا\. اكتب مبلغًا صحيحًا، مثل ⁦450\.000⁩/),
+  ).toBeVisible();
+  await refusedLocally('حفظ المسودة', minLbp);
+  await minLbp.fill('450.000');
+  await expect(previewAr).toContainText('450.000');
+  await shot('ar-lbp-accepted');
+  await save('حفظ المسودة');
+  await expect(page.getByText('مسودة', { exact: true })).toBeVisible();
+  expect(sent.at(-1)?.earning).toMatchObject({ currency: 'LBP', minSpendMinor: 450_000 });
+  expect(await storedAmounts(`${name} ar lbp`)).toEqual({ spend_currency: 'LBP', min_spend_minor: '450000' });
+
+  // An unsaved amount is not carried into another language: the switch reloads the page and
+  // sends nothing; the stored amounts come back in the new language's form.
+  await page.getByRole('button', { name: 'تعديل المسودة' }).click();
+  await page.getByLabel('عملة الإنفاق').selectOption('USD');
+  await page.getByLabel('الحد الأدنى للإنفاق في عملية واحدة (بـUSD)').fill('4,5');
+  before = sent.length;
+  await page.getByRole('link', { name: 'English' }).click();
+  await page.waitForURL('**/en/dashboard/programs/**');
+  await page.getByRole('button', { name: new RegExp(`${name} ar lbp`) }).click();
+  await page.getByRole('button', { name: 'Edit draft' }).click();
+  await expect(page.getByLabel('Minimum spend in one transaction (in LBP)')).toHaveValue('450000');
+  expect(sent.length).toBe(before);
+  expect(await storedAmounts(`${name} ar lbp`)).toEqual({ spend_currency: 'LBP', min_spend_minor: '450000' });
+  // The same text typed in English is refused, not read as 4.5 or 45.
+  await page.getByLabel('Spend currency').selectOption('USD');
+  await page.getByLabel('Minimum spend in one transaction (in USD)').fill('4,5');
+  await expect(page.getByText(/This amount cannot be read/)).toBeVisible();
+  // Every write the page made (an MFA retry repeats one) carried exactly the amounts above.
+  expect(new Set(sent.map((write) => write.method))).toEqual(new Set(['POST']));
+  expect([...new Set(sent.map((write) => write.earning.minSpendMinor))]).toEqual([123_456, 450, 450_000]);
+});
