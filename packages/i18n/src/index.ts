@@ -63,6 +63,10 @@ const signInEn = {
   'signIn.loading': 'Please wait…',
   'signIn.unavailable': 'Sign-in is not available in this environment.',
   'signIn.providerPending': 'This sign-in method is not configured in this environment yet.',
+  'signIn.retry': 'Try again',
+  'signIn.signedOut.unconfirmed':
+    'You are signed out on this device, but Tornaki could not confirm that the session ended on its servers.',
+  'signIn.sessionEnded': 'Your session has ended. Sign in again.',
   'error.invalid_phone': 'Enter a valid mobile number with its country code.',
   'error.rate_limited': 'Too many attempts. Try again in {seconds} seconds.',
   'error.verification_unavailable':
@@ -112,6 +116,10 @@ const signInAr: Record<keyof typeof signInEn, string> = {
   'signIn.loading': 'يرجى الانتظار…',
   'signIn.unavailable': 'تسجيل الدخول غير متاح في هذه البيئة.',
   'signIn.providerPending': 'طريقة تسجيل الدخول هذه غير مُعدّة في هذه البيئة بعد.',
+  'signIn.retry': 'حاول مجددًا',
+  'signIn.signedOut.unconfirmed':
+    'تم تسجيل خروجك على هذا الجهاز، لكن تعذّر على Tornaki تأكيد إنهاء الجلسة على خوادمه.',
+  'signIn.sessionEnded': 'انتهت جلستك. سجّل الدخول مجددًا.',
   'error.invalid_phone': 'أدخل رقم هاتف محمول صحيحًا مع رمز البلد.',
   'error.rate_limited': 'محاولات كثيرة. حاول مجددًا بعد {seconds} ثانية.',
   'error.verification_unavailable':

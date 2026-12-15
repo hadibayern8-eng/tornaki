@@ -1,6 +1,6 @@
 # Delivery status
 
-Last updated: December 15, 2026 (owner decisions 27 and 28; Arabic RTL runtime correction). Earlier: December 14, 2026 (mobile development and testing infrastructure: owner decisions 24 to 26; decision 24 deferred). Earlier the same day: mobile design revision 01 closure and owner decisions 21 to 23 (design acceptance pending). Earlier the same day: mobile design revision 01. Earlier the same day: owner decisions 18 to 20 recorded; Astra's final mobile design package archived and technically reviewed. Earlier the same day: Astra's Stage A and B mobile design references archived. Earlier: December 13, 2026 (Phase 03 closed by the owner; Logo A brand assets imported, owner decision 17). Product baseline: [business flow, revision (4)](../product/business-flow.md).
+Last updated: December 15, 2026 (owner decisions 29 and 30; mobile language switching and state preservation). Earlier the same day: owner decisions 27 and 28; Arabic RTL runtime correction. Earlier: December 14, 2026 (mobile development and testing infrastructure: owner decisions 24 to 26; decision 24 deferred). Earlier the same day: mobile design revision 01 closure and owner decisions 21 to 23 (design acceptance pending). Earlier the same day: mobile design revision 01. Earlier the same day: owner decisions 18 to 20 recorded; Astra's final mobile design package archived and technically reviewed. Earlier the same day: Astra's Stage A and B mobile design references archived. Earlier: December 13, 2026 (Phase 03 closed by the owner; Logo A brand assets imported, owner decision 17). Product baseline: [business flow, revision (4)](../product/business-flow.md).
 
 This file tracks three things separately:
 
@@ -136,6 +136,8 @@ Recorded at the start of the Arabic RTL runtime correction. From this date devel
 |---|---|---|---|
 | 27. Final mobile design **revision 01** accepted as the approved implementation design reference | Yes | [Mobile README](../ux/mobile/README.md#what-is-outstanding); [revision 01](../ux/mobile/revisions/01/README.md#pending-owner-decisions) | A design reference, not an implementation. It authorizes no future-phase functionality, and does not approve every proposed measurement (`proposed.json`, component specifications marked proposed or pending), Astra's open decisions, mobile fonts or Logo A integration. Native-device, font-rendering and accessibility-technology qualification stays pending |
 | 28. Android and iOS development and testing infrastructure accepted, **repository privacy deferred** | Yes | [0016](../decisions/0016-mobile-end-to-end-testing.md) | Already delivered ([evidence](#mobile-development-and-testing-infrastructure--december-14-2026)). Decision 24 stays deferred: the repository remains public, standard runners stay free, no paid service |
+| 29. The Arabic RTL runtime correction at `083db0c` accepted, within its documented verification limits | Yes | [Evidence](#arabic-rtl-runtime-correction--december-15-2026) | Delivered. The limits stay open: iOS signed-in, phone, code and cashier states; physical devices; VoiceOver, TalkBack, Dynamic Type and font scaling |
+| 30. Correct mobile language switching, state preservation, localized messages and the offline sign-out screen. Repository public, no expenditure, phase 03 closed, phase 04 on hold | Yes | This record | **Implemented** ([evidence](#mobile-language-switching-and-state-preservation--december-15-2026)) |
 
 ## Phase 01 evidence
 
@@ -676,7 +678,50 @@ No global `I18nManager` RTL switch was used, so the in-app language switch still
 
 A visible-text assertion proves no alignment, so alignment is judged from the screenshots only. The shared smoke flow gained one screenshot (`smoke-en-again`).
 
-**Found, not changed** ([handover](handover.md#known-issues-and-deferred-checks)): a language switch while signed in restarts the cashier panel and, on the code step, returns to the start step; a message already shown keeps its language; after signing out with the API unreachable the start screen shows only its title; Expo Go once ignored a link sent while its home screen was still starting.
+**Found, not changed** ([handover](handover.md#known-issues-and-deferred-checks)): a language switch while signed in restarts the cashier panel and, on the code step, returns to the start step; a message already shown keeps its language; after signing out with the API unreachable the start screen shows only its title; Expo Go once ignored a link sent while its home screen was still starting. The first three were corrected under decision 30 ([below](#mobile-language-switching-and-state-preservation--december-15-2026)).
+
+## Mobile language switching and state preservation · December 15, 2026
+
+A targeted correction under owner decision 30, not a roadmap phase. Starting commit: `083db0c`. Phase 03 stays closed; phase 04 stays not started and on hold. No business rule, API contract, schema, server code, permission, dependency, font, logo or monetary parsing changed. Cost: $0 (public repository, standard runners, local emulator).
+
+**Root causes**, confirmed on the Android emulator before the change, with the API behind a local request-counting proxy:
+
+| Finding | Cause | Observed on `083db0c` |
+|---|---|---|
+| F1. Switching language reran sign-in start-up | `SignInScreen.tsx`: `showError` was a `useCallback` on `locale`, and the start-up effect depended on `showError`. Each switch re-read the configuration and re-restored the session, replacing the current step | Each switch sent `GET /v1/auth/config` and, when signed in, `GET /v1/session`. On the code step the screen returned to the start step (challenge lost) |
+| F2. Switching language restarted the cashier panel | `CashierTiles.tsx`: `openShop` and `start` were `useCallback`s on `locale`; the start-up effect depended on `start`. A token refresh also restarted it (`authed` depended on the access token) | Switching on the tiles sent `GET /v1/me/assignments` and returned to the shop choice; with one shop it would start the shift again |
+| F3. Messages stayed in the earlier language | Both screens stored translated text (`error` string, `message` string) | — |
+| F4. Signed-out screen showed only its title | The app opened with the API unreachable: `GET /v1/auth/config` failed, its network error was shown, and the stored session was kept (`restore` treats `network` as usable). Sign-out's `run()` cleared that error, and with no configuration the start step rendered neither options nor a message, with no way to read the configuration again | Reproduced: `DROPPED GET /v1/auth/config` at reopen, then sign-out showed the title only ([screenshot](../ux/screenshots/language-switching/android-before-offline-signed-out.png)) |
+
+**Correction.** Locale stays presentation state in the screen. The operational state moved, unchanged in behavior except as listed, into two React-free flows that the screens create once and read through `useSyncExternalStore` (no dependency, no state library):
+
+| File | Responsibility |
+|---|---|
+| `apps/mobile/src/sign-in-flow.ts` (new) | Configuration, session restore, the sign-in steps, entered number and code, busy state, sign-out and `authed` calls. The language is not an input (the phone challenge receives it as the WhatsApp message language, as before). `authed` is one stable function using the current tokens, so a refresh no longer restarts the cashier panel |
+| `apps/mobile/src/cashier-flow.ts` (new) | Assignments, shop choice, shift start, tiles, error with its retry target (start, or the same shop). Each operation drops answers that arrive after a newer one began or after the panel closed |
+| `apps/mobile/src/error-info.ts` (new) | Errors kept as the API code and numbers (`retryAfterSeconds`, `attemptsRemaining`), translated at render with the existing `errorMessage` fallback |
+| `apps/mobile/src/store.ts` (new) | A minimal observable value for `useSyncExternalStore` |
+| `apps/mobile/src/refresh.ts` | `discard()`: local sign-out deletes the stored tokens and voids a refresh in flight, so its late response cannot write tokens back, and a voided refresh that is later refused cannot delete a newer sign-in. Single flight and lost-response handling unchanged |
+| `SignInScreen.tsx`, `CashierTiles.tsx` | Render the flows; layout, styles and the RTL helpers (`text-direction.ts`, `isolateLtr`) unchanged. The cashier panel is keyed by session ID, so a new sign-in still starts a new panel |
+| `packages/i18n/src/index.ts` | Three keys, English and Arabic: `signIn.retry`, `signIn.signedOut.unconfirmed`, `signIn.sessionEnded` |
+
+Sign-out keeps its approved semantics ([0005](../decisions/0005-identity-sessions-and-phone-verification.md) section 5): `DELETE /v1/session`, then the secure-storage tokens are deleted whatever the answer. Only when the server did not confirm (no answer, or an error other than `unauthenticated`) does the start screen say "You are signed out on this device, but Tornaki could not confirm that the session ended on its servers"; it never claims a server revocation. With no configuration, the start screen shows the localized connection error and **Try again**, which reads the configuration again without restarting the app. When a refresh is refused (`signed_out`), the screen now leaves the signed-in state and says "Your session has ended. Sign in again." The tokens were already deleted by the refresher; before, the signed-in screen stayed. "Back" and "Use a different number" are disabled while a request is pending, so a late answer cannot land on another step.
+
+| Check | Result | Evidence |
+|---|---|---|
+| Unit tests | `vitest run --project unit apps/mobile packages/i18n`: **51 passed** in 6 files, 28 of them new (`sign-in-flow.test.ts` 16, `cashier-flow.test.ts` 9, `refresh.test.ts` 3 more). They count requests against scripted APIs: language switches send nothing; challenge, entered values, personas, session, shop, tiles, empty and no-shop states kept; errors with attempts and seconds in both languages; late errors in the current language; shop change and both retry targets reach the server; offline sign-out and recovery; refresh during sign-out; stale and closed-panel answers dropped. Stable over 5 runs | Local |
+| Negative control | Against the `083db0c` `refresh.ts`, `SignInScreen.tsx` and `CashierTiles.tsx`: **8 of the new tests failed** (the refresher race ×3, offline sign-out ×2, late refresh ×1, the structural guard ×2) | Local |
+| Android emulator (`Tornaki_Pixel_7`, Android 16, Expo Go 58.0.7, Maestro 2.13.0), local API on `tornaki_test` with the synthetic Retailer A fixture, fake providers | **Verified.** English → Arabic → English in nine states, each between two request marks: phone entry, active challenge with a partial code, wrong-code error, signed in (phone customer, no shop), shop choice, Shop 1 tiles, empty Shop 2, cashier network error, offline signed-out screen. **0 requests in every one of the nine windows.** State asserted after each switch (number, code `12`, error, shop, tiles). Then: the real code signed in; "Change shop" read the assignments and started the Shop 2 shift; the cashier retry restarted the Shop 1 shift and read its tiles; offline sign-out deleted the tokens and showed the notice, the connection error and Try again; with the API back, Try again read the configuration and the sign-in options returned | [screenshots](../ux/screenshots/language-switching/) `android-after-*`; proxy log (not committed) |
+| Android emulator, before | F1, F2 and F4 reproduced with request counts (above) | `android-before-*` |
+| RTL presentation | Unchanged: every Arabic screenshot right-aligned with the header mirrored, the masked number in order, the LTR phone field, isolated tile amounts | Screenshots |
+| Shared smoke flow, Android | Passed (32 s) | `.local` (not committed) |
+| Static checks | Prettier, ESLint and the mobile type check pass; `@tornaki/i18n` builds | Local |
+| iOS Simulator | Reported with the assignment (the manual workflow runs on the pushed commit) | — |
+| Not observed | iOS states beyond the backend-free start screen (signed in, phone, code, cashier, offline sign-out); physical devices; VoiceOver, TalkBack | Pending |
+
+Observed, not changed: when the proxy reset a reused keep-alive connection, Android's HTTP client resent the shift request once on a new connection (two `DROPPED` lines 41 ms apart). This is the platform's transport retry, not the app; the flow sends one request per tap, as its unit test counts. Here neither copy reached the API. Had both arrived, the server would have set the same active shop twice and written two `shift.started` audit entries.
+
+**Remaining limits.** A sign-out made with an expired access token gets `session_expired` from `DELETE /v1/session`, so the server session stays open until it expires (idle 7 days, [0005](../decisions/0005-identity-sessions-and-phone-verification.md)); the screen now says it could not confirm the sign-out. Refreshing before the sign-out request would close that gap but changes the approved sign-out sequence, so it is left for the owner. React Native component tests remain a phase 04 item ([0004](../decisions/0004-testing-and-quality-tooling.md)); until then a structural test keeps the screens' effects off the language.
 
 ## External qualification
 

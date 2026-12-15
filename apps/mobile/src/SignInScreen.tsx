@@ -1,42 +1,24 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import {
-  CATALOGS,
-  direction,
-  errorMessage,
-  t,
-  toAsciiDigits,
-  type Locale,
-  type MessageKey,
-} from '@tornaki/i18n';
+import { CATALOGS, direction, t, type Locale, type MessageKey } from '@tornaki/i18n';
 import { roles } from '@tornaki/tokens';
 import { CashierTiles } from './CashierTiles';
+import { describeError } from './error-info';
 import { createSessionRefresher, type Http } from './refresh';
-import { clearSession, loadSession, saveSession, type StoredSession } from './session';
+import { clearSession, loadSession, saveSession } from './session';
+import { createSignInFlow, type ApiCall, type ApiError, type Method } from './sign-in-flow';
 import { LTR_FIELD, startAligned } from './text-direction';
 
 /**
  * Customer and cashier sign-in: Google, Apple, Facebook or a mobile number verified by a
  * WhatsApp code (business flow, Customer signup and checkout, step 1). English and Arabic
  * with a right-to-left layout. The server decides every outcome; this screen only shows it.
+ *
+ * The language is this screen's own presentation state. Authentication state lives in the
+ * sign-in flow (sign-in-flow.ts), so switching language never restarts it.
  */
 const API_BASE = process.env.EXPO_PUBLIC_API_BASE_URL ?? 'http://127.0.0.1:3000';
-const SOCIAL = ['google', 'apple', 'facebook'] as const;
-type Method = (typeof SOCIAL)[number];
-type Persona = { id: string; displayName: string; method: string; hasAccount: boolean };
-type Challenge = {
-  challengeId: string;
-  maskedPhone: string;
-  resendAvailableAt: string;
-  delivery: 'sent' | 'uncertain';
-};
-type AuthConfig = { authMode: 'fake' | 'cognito' | 'disabled'; apiPhoneSignIn: boolean };
-type Issued = {
-  sessionId: string;
-  accessToken: string;
-  refreshToken: string;
-  user: { displayName: string | null };
-};
+const SOCIAL = ['google', 'apple', 'facebook'] as const satisfies readonly Method[];
 
 const http: Http = async (method, path, { body, token }) => {
   const response = await fetch(`${API_BASE}${path}`, {
@@ -60,16 +42,13 @@ const refresher = createSessionRefresher({
   save: saveSession,
   clear: clearSession,
 });
-type ApiError = { code?: string; retryAfterSeconds?: number; attemptsRemaining?: number };
 
-type Step =
-  | { kind: 'loading' }
-  | { kind: 'start' }
-  | { kind: 'personas'; personas: Persona[] }
-  | { kind: 'code'; challenge: Challenge }
-  | { kind: 'done'; session: StoredSession };
-
-async function call<T>(method: string, path: string, body?: unknown, token?: string): Promise<T> {
+const call: ApiCall = async <T,>(
+  method: string,
+  path: string,
+  body?: unknown,
+  token?: string,
+): Promise<T> => {
   let response: Response;
   try {
     response = await fetch(`${API_BASE}${path}`, {
@@ -86,147 +65,21 @@ async function call<T>(method: string, path: string, body?: unknown, token?: str
   const payload = response.status === 204 ? {} : await response.json().catch(() => ({}));
   if (!response.ok) throw payload as ApiError;
   return payload as T;
-}
+};
 
 export function SignInScreen() {
   const [locale, setLocale] = useState<Locale>('en');
-  const [config, setConfig] = useState<AuthConfig | null>(null);
-  const [step, setStep] = useState<Step>({ kind: 'loading' });
-  const [phone, setPhone] = useState('');
-  const [code, setCode] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [flow] = useState(() => createSignInFlow({ call, loadSession, saveSession, refresher }));
+  const { config, configLoading, configError, step, phone, code, error, notice, busy } = useSyncExternalStore(
+    flow.subscribe,
+    flow.getState,
+  );
   const text = (key: MessageKey, params?: Record<string, string | number>) => t(locale, key, params);
   const align = startAligned(locale);
 
-  // Authenticated calls for the signed-in screens: one refresh on an expired access token.
-  const sessionToken = step.kind === 'done' ? step.session.accessToken : null;
-  const authed = useCallback(
-    async <T,>(method: string, path: string): Promise<T> => {
-      if (!sessionToken) throw { code: 'unauthenticated' } satisfies ApiError;
-      try {
-        return await call<T>(method, path, undefined, sessionToken);
-      } catch (failure) {
-        if ((failure as ApiError).code !== 'session_expired') throw failure;
-        const outcome = await refresher.refresh();
-        if (outcome.kind !== 'ok') throw failure;
-        setStep({ kind: 'done', session: outcome.session });
-        return call<T>(method, path, undefined, outcome.session.accessToken);
-      }
-    },
-    [sessionToken],
-  );
-
-  const showError = useCallback(
-    (failure: unknown) => {
-      const apiError = (failure ?? {}) as ApiError;
-      setError(
-        errorMessage(locale, apiError.code, {
-          seconds: apiError.retryAfterSeconds ?? 60,
-          attempts: apiError.attemptsRemaining ?? 0,
-        }),
-      );
-    },
-    [locale],
-  );
-
   useEffect(() => {
-    void (async () => {
-      try {
-        setConfig(await call<AuthConfig>('GET', '/v1/auth/config'));
-      } catch (failure) {
-        showError(failure);
-      }
-      setStep((await restore()) ?? { kind: 'start' });
-    })();
-  }, [showError]);
-
-  /**
-   * A stored session counts only if the server still accepts it: after a revocation (sign
-   * out elsewhere, removed staff access does not end the session, but sign-out-all does)
-   * the stored tokens are deleted.
-   */
-  async function restore(): Promise<Step | null> {
-    const stored = await loadSession().catch(() => null);
-    if (!stored) return null;
-    try {
-      await call('GET', '/v1/session', undefined, stored.accessToken);
-      return { kind: 'done', session: stored };
-    } catch (failure) {
-      if ((failure as ApiError).code === 'network') return { kind: 'done', session: stored };
-    }
-    // Single flight, with lost-response handling (src/refresh.ts).
-    const outcome = await refresher.refresh();
-    if (outcome.kind === 'ok') return { kind: 'done', session: outcome.session };
-    if (outcome.kind === 'unavailable') return { kind: 'done', session: stored };
-    return null;
-  }
-
-  async function run(action: () => Promise<void>) {
-    setBusy(true);
-    setError(null);
-    try {
-      await action();
-    } catch (failure) {
-      showError(failure);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function finish(issued: Issued) {
-    const session: StoredSession = {
-      sessionId: issued.sessionId,
-      accessToken: issued.accessToken,
-      refreshToken: issued.refreshToken,
-      displayName: issued.user.displayName,
-    };
-    await saveSession(session);
-    setCode('');
-    setStep({ kind: 'done', session });
-  }
-
-  const choose = (method: Method) =>
-    run(async () => {
-      const { personas } = await call<{ personas: Persona[] }>('GET', '/v1/auth/fake/personas');
-      setStep({ kind: 'personas', personas: personas.filter((persona) => persona.method === method) });
-    });
-
-  const signInAs = (persona: Persona) =>
-    run(async () =>
-      finish(
-        await call<Issued>('POST', '/v1/auth/sessions', {
-          credential: `fake-${persona.id}`,
-          client: 'mobile',
-        }),
-      ),
-    );
-
-  const sendCode = () =>
-    run(async () => {
-      const challenge = await call<Challenge>('POST', '/v1/auth/phone/challenges', {
-        phone: toAsciiDigits(phone),
-        locale,
-      });
-      setStep({ kind: 'code', challenge });
-    });
-
-  const verify = (challenge: Challenge) =>
-    run(async () =>
-      finish(
-        await call<Issued>('POST', `/v1/auth/phone/challenges/${challenge.challengeId}/verify`, {
-          code,
-          client: 'mobile',
-        }),
-      ),
-    );
-
-  const signOut = (session: StoredSession) =>
-    run(async () => {
-      await call('DELETE', '/v1/session', undefined, session.accessToken).catch(() => undefined);
-      await clearSession();
-      setStep({ kind: 'start' });
-    });
+    void flow.start();
+  }, [flow]);
 
   const fake = config?.authMode === 'fake';
   const [labelBefore = '', labelAfter = ''] = CATALOGS[locale]['signIn.code.label'].split('{phone}');
@@ -249,12 +102,31 @@ export function SignInScreen() {
           <Text accessibilityRole="header" style={[styles.title, align]}>
             {step.kind === 'done' ? text('signIn.done.title') : text('signIn.title')}
           </Text>
-          {error && (
-            <Text accessibilityRole="alert" style={[styles.alert, styles.error, align]}>
-              {error}
+          {notice && (
+            <Text accessibilityRole="alert" style={[styles.alert, styles.info, align]}>
+              {text(notice === 'sessionEnded' ? 'signIn.sessionEnded' : 'signIn.signedOut.unconfirmed')}
             </Text>
           )}
-          {step.kind === 'loading' && <ActivityIndicator color={roles['action.primary.background']} />}
+          {error && (
+            <Text accessibilityRole="alert" style={[styles.alert, styles.error, align]}>
+              {describeError(locale, error)}
+            </Text>
+          )}
+          {(step.kind === 'loading' || (step.kind === 'start' && !config && configLoading)) && (
+            <ActivityIndicator color={roles['action.primary.background']} />
+          )}
+
+          {/* No sign-in configuration (the API was unreachable): say why and offer a retry. */}
+          {step.kind === 'start' && !config && !configLoading && (
+            <>
+              <Text accessibilityRole="alert" style={[styles.alert, styles.error, align]}>
+                {describeError(locale, configError ?? { code: 'network' })}
+              </Text>
+              <Pressable accessibilityRole="button" onPress={flow.retryConfig} style={styles.secondary}>
+                <Text style={styles.secondaryText}>{text('signIn.retry')}</Text>
+              </Pressable>
+            </>
+          )}
 
           {step.kind === 'start' && config?.authMode === 'disabled' && (
             <Text style={[styles.alert, styles.warning, align]}>{text('signIn.unavailable')}</Text>
@@ -268,7 +140,7 @@ export function SignInScreen() {
                   accessibilityRole="button"
                   accessibilityState={{ disabled: busy || !fake }}
                   disabled={busy || !fake}
-                  onPress={() => void choose(method)}
+                  onPress={() => void flow.choose(method)}
                   style={[styles.secondary, (busy || !fake) && styles.disabled]}
                 >
                   <Text style={styles.secondaryText}>{text(`signIn.continue.${method}`)}</Text>
@@ -282,7 +154,7 @@ export function SignInScreen() {
                   <TextInput
                     accessibilityLabel={text('signIn.phone.label')}
                     value={phone}
-                    onChangeText={setPhone}
+                    onChangeText={flow.setPhone}
                     keyboardType="phone-pad"
                     autoComplete="tel"
                     textContentType="telephoneNumber"
@@ -291,7 +163,7 @@ export function SignInScreen() {
                   <Pressable
                     accessibilityRole="button"
                     disabled={busy || phone.trim().length === 0}
-                    onPress={() => void sendCode()}
+                    onPress={() => void flow.sendCode(locale)}
                     style={[styles.primary, (busy || phone.trim().length === 0) && styles.disabled]}
                   >
                     <Text style={styles.primaryText}>
@@ -314,17 +186,13 @@ export function SignInScreen() {
                   key={persona.id}
                   accessibilityRole="button"
                   disabled={busy}
-                  onPress={() => void signInAs(persona)}
+                  onPress={() => void flow.signInAs(persona)}
                   style={styles.secondary}
                 >
                   <Text style={styles.secondaryText}>{persona.displayName}</Text>
                 </Pressable>
               ))}
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => setStep({ kind: 'start' })}
-                style={styles.hit}
-              >
+              <Pressable accessibilityRole="button" disabled={busy} onPress={flow.back} style={styles.hit}>
                 <Text style={[styles.link, align]}>{text('signIn.cancel')}</Text>
               </Pressable>
             </>
@@ -343,7 +211,7 @@ export function SignInScreen() {
               <TextInput
                 accessibilityLabel={text('signIn.code.submit')}
                 value={code}
-                onChangeText={(value) => setCode(toAsciiDigits(value).replace(/\D/g, '').slice(0, 6))}
+                onChangeText={flow.setCode}
                 keyboardType="number-pad"
                 autoComplete="sms-otp"
                 textContentType="oneTimeCode"
@@ -353,18 +221,14 @@ export function SignInScreen() {
               <Pressable
                 accessibilityRole="button"
                 disabled={busy || code.length !== 6}
-                onPress={() => void verify(step.challenge)}
+                onPress={() => void flow.verify()}
                 style={[styles.primary, (busy || code.length !== 6) && styles.disabled]}
               >
                 <Text style={styles.primaryText}>
                   {busy ? text('signIn.loading') : text('signIn.code.submit')}
                 </Text>
               </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => setStep({ kind: 'start' })}
-                style={styles.hit}
-              >
+              <Pressable accessibilityRole="button" disabled={busy} onPress={flow.back} style={styles.hit}>
                 <Text style={[styles.link, align]}>{text('signIn.code.changeNumber')}</Text>
               </Pressable>
             </>
@@ -375,11 +239,12 @@ export function SignInScreen() {
               <Text accessibilityRole="text" style={[styles.alert, styles.success, align]}>
                 {text('signIn.done.as', { name: step.session.displayName ?? text('signIn.done.unnamed') })}
               </Text>
-              <CashierTiles locale={locale} call={authed} />
+              {/* One panel per signed-in session; a token refresh keeps it. */}
+              <CashierTiles key={step.session.sessionId} locale={locale} call={flow.authed} />
               <Pressable
                 accessibilityRole="button"
                 disabled={busy}
-                onPress={() => void signOut(step.session)}
+                onPress={() => void flow.signOut()}
                 style={styles.secondary}
               >
                 <Text style={styles.secondaryText}>{text('signIn.signOut')}</Text>

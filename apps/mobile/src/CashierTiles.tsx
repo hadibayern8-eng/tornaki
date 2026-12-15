@@ -1,68 +1,31 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
-import { errorMessage, t, type Locale, type MessageKey } from '@tornaki/i18n';
+import { t, type Locale, type MessageKey } from '@tornaki/i18n';
 import { roles } from '@tornaki/tokens';
-import { cashierShops, tileView, type AssignmentLike, type TilesResponse } from './cashier-tiles';
+import { createCashierFlow, type Call } from './cashier-flow';
+import { tileView } from './cashier-tiles';
+import { describeError } from './error-info';
 import { startAligned } from './text-direction';
 
 /**
  * The cashier's shop and its program tiles (phase 03). Shop choice follows the server's active
  * assignments; starting the shift and reading the tiles are checked by the server on every call.
  * Purchase QR issuance arrives in phase 04, so tiles are not yet actionable.
+ *
+ * The operational state lives in one flow per mount (cashier-flow.ts); `locale` only selects how
+ * it reads. The sign-in screen mounts a new panel for each signed-in session.
  */
-type Call = <T>(method: string, path: string) => Promise<T>;
-
-type State =
-  | { kind: 'loading' }
-  | { kind: 'no-shops' }
-  | { kind: 'choose'; shops: { id: string; name: string; retailer: string }[] }
-  | { kind: 'tiles'; data: TilesResponse; canChange: boolean }
-  | { kind: 'error'; message: string; retry: () => void };
-
 export function CashierTiles({ locale, call }: { locale: Locale; call: Call }) {
-  const [state, setState] = useState<State>({ kind: 'loading' });
+  const [flow] = useState(() => createCashierFlow(call));
+  const state = useSyncExternalStore(flow.subscribe, flow.getState);
   // The sign-in column sets the layout direction; rows and text follow it (text-direction.ts).
   const align = startAligned(locale);
   const text = (key: MessageKey, params?: Record<string, string | number>) => t(locale, key, params);
 
-  const openShop = useCallback(
-    async (shopId: string, canChange: boolean) => {
-      setState({ kind: 'loading' });
-      try {
-        await call('POST', `/v1/shops/${shopId}/shift`);
-        const data = await call<TilesResponse>('GET', `/v1/shops/${shopId}/program-tiles`);
-        setState({ kind: 'tiles', data, canChange });
-      } catch (failure) {
-        setState({
-          kind: 'error',
-          message: errorMessage(locale, (failure as { code?: string }).code),
-          retry: () => void openShop(shopId, canChange),
-        });
-      }
-    },
-    [call, locale],
-  );
-
-  const start = useCallback(async () => {
-    setState({ kind: 'loading' });
-    try {
-      const me = await call<{ assignments: AssignmentLike[] }>('GET', '/v1/me/assignments');
-      const shops = cashierShops(me.assignments);
-      if (shops.length === 0) setState({ kind: 'no-shops' });
-      else if (shops.length === 1) await openShop((shops[0] as { id: string }).id, false);
-      else setState({ kind: 'choose', shops });
-    } catch (failure) {
-      setState({
-        kind: 'error',
-        message: errorMessage(locale, (failure as { code?: string }).code),
-        retry: () => void start(),
-      });
-    }
-  }, [call, locale, openShop]);
-
   useEffect(() => {
-    void start();
-  }, [start]);
+    void flow.start();
+    return flow.close;
+  }, [flow]);
 
   if (state.kind === 'loading') {
     return (
@@ -83,9 +46,9 @@ export function CashierTiles({ locale, call }: { locale: Locale; call: Call }) {
     return (
       <View style={styles.panel}>
         <Text accessibilityRole="alert" style={[styles.alert, align]}>
-          {state.message}
+          {describeError(locale, state.error)}
         </Text>
-        <Pressable accessibilityRole="button" onPress={state.retry} style={styles.secondary}>
+        <Pressable accessibilityRole="button" onPress={() => void flow.retry()} style={styles.secondary}>
           <Text style={styles.secondaryText}>{text('tiles.retry')}</Text>
         </Pressable>
       </View>
@@ -101,7 +64,7 @@ export function CashierTiles({ locale, call }: { locale: Locale; call: Call }) {
           <Pressable
             key={shop.id}
             accessibilityRole="button"
-            onPress={() => void openShop(shop.id, true)}
+            onPress={() => void flow.openShop(shop.id, true)}
             style={styles.choice}
           >
             <Text style={[styles.label, align]}>{shop.name}</Text>
@@ -156,7 +119,7 @@ export function CashierTiles({ locale, call }: { locale: Locale; call: Call }) {
       )}
       <Text style={[styles.muted, align]}>{text('tiles.later')}</Text>
       {state.canChange && (
-        <Pressable accessibilityRole="button" onPress={() => void start()} style={styles.secondary}>
+        <Pressable accessibilityRole="button" onPress={() => void flow.start()} style={styles.secondary}>
           <Text style={styles.secondaryText}>{text('tiles.changeShop')}</Text>
         </Pressable>
       )}

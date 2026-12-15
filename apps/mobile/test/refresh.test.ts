@@ -71,7 +71,14 @@ function setup(server = new StrictServer()) {
       stored = null;
     },
   });
-  return { server, refresher, stored: () => stored };
+  return {
+    server,
+    refresher,
+    stored: () => stored,
+    put: (session: StoredSession) => {
+      stored = session;
+    },
+  };
 }
 
 describe('mobile session refresh', () => {
@@ -128,6 +135,61 @@ describe('mobile session refresh', () => {
     const { refresher, stored } = setup(Object.assign(server, { http: offline }));
     expect(await refresher.refresh()).toEqual({ kind: 'unavailable' });
     expect(stored()).not.toBeNull();
+  });
+
+  it('a sign-out during a refresh is final: the late response writes no tokens back', async () => {
+    const { server, refresher, stored } = setup();
+    const outcome = refresher.refresh();
+    await refresher.discard(); // the server has not answered yet
+    expect(await outcome).toEqual({ kind: 'signed_out' });
+    expect(server.refreshCalls).toBe(1);
+    expect(stored()).toBeNull();
+  });
+
+  it('a sign-out while new tokens are being written deletes them again', async () => {
+    const server = new StrictServer();
+    let stored: StoredSession | null = {
+      sessionId: 's-1',
+      accessToken: server.access,
+      refreshToken: server.current,
+      displayName: null,
+    };
+    let signedOut: Promise<void> | null = null;
+    const refresher: ReturnType<typeof createSessionRefresher> = createSessionRefresher({
+      http: server.http,
+      load: async () => stored,
+      save: async (session) => {
+        signedOut = refresher.discard(); // runs between the write's start and its end
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        stored = session;
+      },
+      clear: async () => {
+        stored = null;
+      },
+    });
+    expect(await refresher.refresh()).toEqual({ kind: 'signed_out' });
+    await signedOut;
+    expect(stored).toBeNull();
+  });
+
+  it('a voided refresh neither joins nor clears a later sign-in', async () => {
+    const { server, refresher, stored, put } = setup();
+    server.revoked = true; // the old flight will be refused
+    const old = refresher.refresh();
+    await refresher.discard();
+    // A new sign-in stores another session before the old flight settles.
+    const fresh: StoredSession = {
+      sessionId: 's-2',
+      accessToken: 'tka_x',
+      refreshToken: 'tkr_x',
+      displayName: null,
+    };
+    put(fresh);
+    const next = refresher.refresh();
+    expect(next).not.toBe(old);
+    expect(await old).toEqual({ kind: 'signed_out' });
+    expect(stored()).toBe(fresh);
+    await next;
   });
 
   it('signs out when the server rejects the refresh token', async () => {

@@ -1,0 +1,213 @@
+import { describe, expect, it } from 'vitest';
+import { createCashierFlow, type Call } from '../src/cashier-flow';
+import { tileView, type Tile, type TilesResponse } from '../src/cashier-tiles';
+import { describeError } from '../src/error-info';
+
+/**
+ * The cashier panel's state (decision 30): a language switch re-renders it without reading the
+ * assignments again, reopening the shop or starting another shift; shop changes and retries still
+ * go to the server; answers that arrive late never replace newer state.
+ */
+const SHOP_1 = { id: 's1', name: 'Cedar Cup · Shop 1' };
+const SHOP_2 = { id: 's2', name: 'Cedar Cup · Shop 2' };
+const retailer = { id: 'r1', name: 'Retailer A' };
+const tile: Tile = {
+  programId: 'p1',
+  version: 1,
+  name: 'Cedar coffee card',
+  emblem: 'cup',
+  earning: { mechanic: 'stamps', threshold: 10, stampsPerItem: 1 },
+  reward: { kind: 'item', description: 'Free coffee' },
+  sharing: 'sharing',
+  endsAt: '2027-03-31T20:00:00.000Z',
+  timeZone: 'Asia/Beirut',
+  status: 'available',
+};
+
+function deferred() {
+  let release!: () => void;
+  const promise = new Promise<void>((resolve) => (release = resolve));
+  return { promise, release };
+}
+
+class FakeApi {
+  requests: string[] = [];
+  shops = [SHOP_1, SHOP_2];
+  failing = new Set<string>();
+  held = new Map<string, Promise<void>>();
+
+  hold(key: string) {
+    const gate = deferred();
+    this.held.set(key, gate.promise);
+    return gate.release;
+  }
+
+  count(key: string) {
+    return this.requests.filter((request) => request === key).length;
+  }
+
+  call: Call = async <T>(method: string, path: string) => {
+    const key = `${method} ${path}`;
+    this.requests.push(key);
+    const gate = this.held.get(key);
+    if (gate) {
+      this.held.delete(key);
+      await gate;
+    }
+    await Promise.resolve();
+    if (this.failing.has(key)) throw { code: 'network' };
+    if (key === 'GET /v1/me/assignments') {
+      return { assignments: this.shops.map((shop) => ({ role: 'cashier', retailer, shop })) } as T;
+    }
+    const shift = /^POST \/v1\/shops\/(\w+)\/shift$/.exec(key);
+    if (shift) return {} as T;
+    const tiles = /^GET \/v1\/shops\/(\w+)\/program-tiles$/.exec(key);
+    if (tiles) {
+      const shop = this.shops.find((candidate) => candidate.id === tiles[1]);
+      if (!shop) throw { code: 'forbidden' };
+      return {
+        shop,
+        operationalStatus: 'active',
+        tiles: shop.id === 's1' ? [tile] : [],
+      } satisfies TilesResponse as T;
+    }
+    throw { code: 'not_found' };
+  };
+}
+
+/** What CashierTiles shows for the state in one language. */
+function shown(state: ReturnType<ReturnType<typeof createCashierFlow>['getState']>, locale: 'en' | 'ar') {
+  if (state.kind === 'error') return [describeError(locale, state.error)];
+  if (state.kind === 'tiles') return state.data.tiles.map((entry) => tileView(entry, locale).title);
+  return [];
+}
+
+describe('cashier flow: language switching keeps the panel', () => {
+  it('keeps the chosen shop and its tiles; no assignment read, shift start or tile read repeats', async () => {
+    const api = new FakeApi();
+    const flow = createCashierFlow(api.call);
+    await flow.start();
+    expect(flow.getState()).toMatchObject({ kind: 'choose' });
+    await flow.openShop('s1', true);
+    const before = flow.getState();
+    const sent = [...api.requests];
+
+    for (const locale of ['ar', 'en'] as const) shown(flow.getState(), locale);
+
+    expect(flow.getState()).toBe(before);
+    expect(api.requests).toEqual(sent);
+    expect(api.requests).toEqual([
+      'GET /v1/me/assignments',
+      'POST /v1/shops/s1/shift',
+      'GET /v1/shops/s1/program-tiles',
+    ]);
+    expect(before).toMatchObject({ kind: 'tiles', canChange: true, data: { shop: SHOP_1 } });
+  });
+
+  it('keeps the shop choice, the empty shop and the no-shop state', async () => {
+    const api = new FakeApi();
+    const flow = createCashierFlow(api.call);
+    await flow.start();
+    const choose = flow.getState();
+    shown(choose, 'ar');
+    expect(flow.getState()).toBe(choose);
+
+    await flow.openShop('s2', true);
+    expect(flow.getState()).toMatchObject({ kind: 'tiles', data: { tiles: [] } });
+
+    const none = new FakeApi();
+    none.shops = [];
+    const empty = createCashierFlow(none.call);
+    await empty.start();
+    expect(empty.getState()).toEqual({ kind: 'no-shops' });
+    expect(none.requests).toEqual(['GET /v1/me/assignments']);
+  });
+
+  it('opens the only shop directly, without a choice', async () => {
+    const api = new FakeApi();
+    api.shops = [SHOP_1];
+    const flow = createCashierFlow(api.call);
+    await flow.start();
+    expect(flow.getState()).toMatchObject({ kind: 'tiles', canChange: false });
+    expect(api.count('POST /v1/shops/s1/shift')).toBe(1);
+  });
+});
+
+describe('cashier flow: shop changes, errors and retries', () => {
+  it('"Change shop" reads the assignments again and opens the new shop on the server', async () => {
+    const api = new FakeApi();
+    const flow = createCashierFlow(api.call);
+    await flow.start();
+    await flow.openShop('s1', true);
+    await flow.start();
+    await flow.openShop('s2', true);
+    expect(api.count('GET /v1/me/assignments')).toBe(2);
+    expect(api.count('POST /v1/shops/s2/shift')).toBe(1);
+    expect(flow.getState()).toMatchObject({ kind: 'tiles', data: { shop: SHOP_2 } });
+  });
+
+  it('keeps an error as its code, in either language, and retries the same shop', async () => {
+    const api = new FakeApi();
+    const flow = createCashierFlow(api.call);
+    await flow.start();
+    api.failing.add('GET /v1/shops/s1/program-tiles');
+    await flow.openShop('s1', true);
+    const failed = flow.getState();
+    expect(failed).toEqual({
+      kind: 'error',
+      error: { code: 'network' },
+      retry: { kind: 'open', shopId: 's1', canChange: true },
+    });
+    expect(shown(failed, 'en')).toEqual(['We cannot reach Tornaki. Check your connection and try again.']);
+    expect(shown(failed, 'ar')).toEqual(['تعذّر الاتصال بـ Tornaki. تحقّق من اتصالك وحاول مجددًا.']);
+    expect(flow.getState()).toBe(failed);
+
+    api.failing.clear();
+    await flow.retry();
+    expect(api.count('POST /v1/shops/s1/shift')).toBe(2);
+    expect(flow.getState()).toMatchObject({ kind: 'tiles', canChange: true, data: { shop: SHOP_1 } });
+  });
+
+  it('retries the start when the assignments could not be read', async () => {
+    const api = new FakeApi();
+    const flow = createCashierFlow(api.call);
+    api.failing.add('GET /v1/me/assignments');
+    await flow.start();
+    expect(flow.getState()).toMatchObject({ kind: 'error', retry: { kind: 'start' } });
+    api.failing.clear();
+    await flow.retry();
+    expect(flow.getState()).toMatchObject({ kind: 'choose' });
+    expect(api.count('GET /v1/me/assignments')).toBe(2);
+  });
+
+  it('renders an unknown error code with the generic message', () => {
+    expect(describeError('en', { code: 'brand_new' })).toBe('Something went wrong. Try again.');
+  });
+});
+
+describe('cashier flow: late answers', () => {
+  it('an older start cannot replace a newer one', async () => {
+    const api = new FakeApi();
+    const flow = createCashierFlow(api.call);
+    const releaseFirst = api.hold('GET /v1/me/assignments');
+    const first = flow.start();
+    api.shops = [SHOP_2];
+    await flow.start(); // newer: one shop, opened directly
+    releaseFirst();
+    await first;
+    expect(flow.getState()).toMatchObject({ kind: 'tiles', data: { shop: SHOP_2 } });
+  });
+
+  it('after the panel closes (sign-out), nothing more is read and no state changes', async () => {
+    const api = new FakeApi();
+    const flow = createCashierFlow(api.call);
+    await flow.start();
+    const release = api.hold('POST /v1/shops/s1/shift');
+    const pending = flow.openShop('s1', true);
+    flow.close();
+    release();
+    await pending;
+    expect(flow.getState()).toEqual({ kind: 'loading' });
+    expect(api.count('GET /v1/shops/s1/program-tiles')).toBe(0);
+  });
+});

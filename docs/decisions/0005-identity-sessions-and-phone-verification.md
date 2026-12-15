@@ -68,6 +68,7 @@ These lifetimes are technical defaults, not business rules. Change them by super
     - If they still work, or only the access token expired, no rotation reached the server, and one retry is safe.
     - If they are no longer recognized, a rotation happened whose response never arrived. The session cannot continue on this device or browser. The client sends the old refresh token once on purpose, so the server revokes the orphaned session, including the tokens nobody received, and then signs out.
     - If even that probe fails, the client keeps its state and tries later.
+  - *Sign-out during a refresh* (mobile, added December 15, 2026 under owner decision 30). Local sign-out deletes the stored tokens and voids any refresh still in flight (`discard()` in `apps/mobile/src/refresh.ts`). A late refresh response is then not saved, and if it was being saved, it is deleted again. Sign-out itself is unchanged: `DELETE /v1/session`, then the local tokens are deleted whatever the answer.
 
   Browsers without the Web Locks API fall back to single flight per tab. Two such tabs refreshing at the same moment can end the session, which is the safe failure.
 - **Every client.** Requests with a body must be `application/json`, so a browser cannot send one cross-origin without a CORS preflight. Responses carry `Cache-Control: no-store`.

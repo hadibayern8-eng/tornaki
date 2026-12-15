@@ -54,6 +54,13 @@ Phase 03 final corrections ([0015, migration 0008](../decisions/0015-historical-
 
 React Native component tests stay in phase 04, with the scanner screens ([0004](../decisions/0004-testing-and-quality-tooling.md)).
 
+Mobile language switching and state preservation (owner decision 30, [status](../delivery/status.md#mobile-language-switching-and-state-preservation--december-15-2026)) adds unit tests for the screens' React-free flows, against scripted APIs that count requests:
+- `apps/mobile/test/sign-in-flow.test.ts`: a language switch keeps the challenge, entered number and code, personas and session and sends nothing; one pending code request; errors kept as codes with attempts and seconds, in either language, including errors that arrive after a switch; offline sign-out (tokens deleted, notice, retry, recovery); a refresh during sign-out; a refused refresh ends the session. A structural guard keeps `SignInScreen.tsx` and `CashierTiles.tsx` effects independent of the language until component tests exist.
+- `apps/mobile/test/cashier-flow.test.ts`: shop, tiles, empty and no-shop states kept with no repeated assignment, shift or tile request; shop changes and both retry targets reach the server; stale and closed-panel answers dropped.
+- `apps/mobile/test/refresh.test.ts`: sign-out during a refresh and during the token write leaves no tokens; a voided refresh neither joins nor clears a later sign-in.
+
+The Android request-count evidence uses local flows and a counting proxy that are not committed; the method is recorded in that status section.
+
 Maestro mobile flows were adopted on December 14, 2026 (owner decisions 25 and 26; [0016](../decisions/0016-mobile-end-to-end-testing.md)).
 
 - **The flow:** `apps/mobile/e2e/smoke.yaml` opens Tornaki in Expo Go, asserts its own sign-in header in English, switches to Arabic (RTL title) and back. It needs no backend.
