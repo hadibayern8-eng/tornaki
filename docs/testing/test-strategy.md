@@ -61,6 +61,11 @@ Mobile language switching and state preservation (owner decision 30, [status](..
 
 The Android request-count evidence uses local flows and a counting proxy that are not committed; the method is recorded in that status section.
 
+Mobile session and sign-out security (owner decision 31, [status](../delivery/status.md#mobile-session-and-sign-out-security-correction--december-15-2026)) stages every race with gates, never with timing. `apps/mobile/test/support/controls.ts` holds a secure-storage operation or a request at a chosen point and releases it in a chosen order, and the sign-out deadline expires only when a test says so. `support/fake-api.ts` applies the server's strict rules: rotation, replay revocation, and `unauthenticated` for rotated-away access tokens.
+- `refresh.test.ts`: obsolete refreshes neither overwrite nor delete a newer sign-in (success, refusal, lost response); storage order under sign-out; a new sign-in waits for an unfinished delete; a refused delete is reported and retried; every sign-out outcome (valid or expired token, a refresh in flight, rotation, refusal, lost refresh and revocation responses, offline, deadline, repeated sign-out).
+- `sign-in-flow.test.ts`: the signing-out and sign-out-failed states, the notice for each outcome in English and Arabic, the reported ST-01 sequence through the screen's flow, and sign-in after sign-out.
+- `sign-out.int.test.ts` (integration project): the app's transport, credential owner and flow against the built API. The outcome is read from the `sessions` row. Expiry is staged by moving `access_expires_at` into the past, so no lifetime changes. Its type check uses `apps/mobile/test/tsconfig.int.json`, because Expo's React Native types conflict with the Node helpers.
+
 Maestro mobile flows were adopted on December 14, 2026 (owner decisions 25 and 26; [0016](../decisions/0016-mobile-end-to-end-testing.md)).
 
 - **The flow:** `apps/mobile/e2e/smoke.yaml` opens Tornaki in Expo Go, asserts its own sign-in header in English, switches to Arabic (RTL title) and back. It needs no backend.

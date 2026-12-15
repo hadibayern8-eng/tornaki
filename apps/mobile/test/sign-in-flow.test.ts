@@ -1,185 +1,52 @@
 import { describe, expect, it } from 'vitest';
 import { CATALOGS, type Locale } from '@tornaki/i18n';
 import { describeError } from '../src/error-info';
-import { createSessionRefresher, type Http, type StoredSession } from '../src/refresh';
-import { createSignInFlow, type ApiCall, type SignInState } from '../src/sign-in-flow';
+import { createSessionRefresher } from '../src/refresh';
+import { createSignInFlow, type Persona, type SignInState } from '../src/sign-in-flow';
 import cashierTilesSource from '../src/CashierTiles.tsx?raw';
 import signInScreenSource from '../src/SignInScreen.tsx?raw';
+import { ControlledStorage, flush, ManualDeadline } from './support/controls';
+import { FakeApi } from './support/fake-api';
 
 /**
- * The sign-in lifecycle behind SignInScreen (decision 30): a language switch keeps every step and
+ * The sign-in lifecycle behind SignInScreen. Decision 30: a language switch keeps every step and
  * sends nothing; errors are kept as codes and translated when shown; sign-out with the API
  * unreachable ends in a usable start screen; late answers never revive an ended session.
+ * Decision 31: sign-out revokes the server session when it can, says so only when the server
+ * confirmed it, and no obsolete work touches a newer session's tokens.
  * React Native component tests arrive with their runner in phase 04 (docs/decisions/0004), so
  * the screen's wiring is guarded structurally below and observed on the Android emulator.
  */
-type Reply = { status: number; body: unknown };
-
-function deferred() {
-  let release!: () => void;
-  const promise = new Promise<void>((resolve) => (release = resolve));
-  return { promise, release };
-}
-
-class FakeApi {
-  online = true;
-  /** Every request that left the app, as "METHOD path". */
-  requests: string[] = [];
-  /** Hold the answer to the next request with this key until released. */
-  held = new Map<string, Promise<void>>();
-  generation = 0;
-  access = 'tka_0';
-  refreshToken = 'tkr_0';
-  accessExpired = false;
-  revoked = false;
-  attemptsRemaining = 4;
-  challengeLocales: string[] = [];
-
-  hold(key: string) {
-    const gate = deferred();
-    this.held.set(key, gate.promise);
-    return gate.release;
-  }
-
-  count(key: string) {
-    return this.requests.filter((request) => request === key).length;
-  }
-
-  private async exchange(method: string, path: string, body: unknown, token?: string): Promise<Reply> {
-    const key = `${method} ${path}`;
-    this.requests.push(key);
-    const gate = this.held.get(key);
-    if (gate) {
-      this.held.delete(key);
-      await gate;
-    }
-    await Promise.resolve();
-    if (!this.online) throw new Error('offline');
-    return this.respond(method, path, body, token);
-  }
-
-  private authorize(token?: string): Reply | null {
-    if (this.revoked || token !== this.access) return { status: 401, body: { code: 'unauthenticated' } };
-    if (this.accessExpired) return { status: 401, body: { code: 'session_expired' } };
-    return null;
-  }
-
-  private issue(): Reply {
-    this.revoked = false;
-    this.accessExpired = false;
-    return {
-      status: 201,
-      body: {
-        sessionId: 's-1',
-        accessToken: this.access,
-        refreshToken: this.refreshToken,
-        user: { displayName: 'Synthetic Cashier A' },
-      },
-    };
-  }
-
-  private respond(method: string, path: string, body: unknown, token?: string): Reply {
-    const key = `${method} ${path}`;
-    if (key === 'GET /v1/auth/config')
-      return { status: 200, body: { authMode: 'fake', apiPhoneSignIn: true } };
-    if (key === 'GET /v1/auth/fake/personas') {
-      return {
-        status: 200,
-        body: {
-          personas: [
-            { id: 'cashier-a', displayName: 'Synthetic Cashier A', method: 'google', hasAccount: true },
-          ],
-        },
-      };
-    }
-    if (key === 'POST /v1/auth/sessions') return this.issue();
-    if (key === 'POST /v1/auth/phone/challenges') {
-      this.challengeLocales.push((body as { locale: string }).locale);
-      return {
-        status: 201,
-        body: {
-          challengeId: 'ch-1',
-          maskedPhone: '+961•••••01',
-          resendAvailableAt: '2026-12-15T10:01:00Z',
-          delivery: 'sent',
-        },
-      };
-    }
-    if (key === 'POST /v1/auth/phone/challenges/ch-1/verify') {
-      if ((body as { code: string }).code === '123456') return this.issue();
-      this.attemptsRemaining -= 1;
-      return { status: 400, body: { code: 'invalid_code', attemptsRemaining: this.attemptsRemaining } };
-    }
-    if (key === 'POST /v1/auth/sessions/refresh') {
-      if (this.revoked || (body as { refreshToken: string }).refreshToken !== this.refreshToken) {
-        return { status: 401, body: { code: 'unauthenticated' } };
-      }
-      this.generation += 1;
-      this.access = `tka_${this.generation}`;
-      this.refreshToken = `tkr_${this.generation}`;
-      this.accessExpired = false;
-      return { status: 200, body: { accessToken: this.access, refreshToken: this.refreshToken } };
-    }
-    const denied = this.authorize(token);
-    if (denied) return denied;
-    if (key === 'GET /v1/session') return { status: 200, body: {} };
-    if (key === 'DELETE /v1/session') {
-      this.revoked = true;
-      return { status: 204, body: {} };
-    }
-    if (key === 'GET /v1/me/assignments') return { status: 200, body: { assignments: [] } };
-    return { status: 404, body: { code: 'not_found' } };
-  }
-
-  /** The screen's call(): API errors are thrown as their body, a lost connection as `network`. */
-  call: ApiCall = async <T>(method: string, path: string, body?: unknown, token?: string) => {
-    let reply: Reply;
-    try {
-      reply = await this.exchange(method, path, body, token);
-    } catch {
-      throw { code: 'network' };
-    }
-    if (reply.status >= 400) throw reply.body;
-    return reply.body as T;
-  };
-
-  /** The refresher's transport. */
-  http: Http = async (method, path, { body, token }) => this.exchange(method, path, body, token);
-}
+const REFRESH = 'POST /v1/auth/sessions/refresh';
+const DELETE = 'DELETE /v1/session';
+const CASHIER_A: Persona = {
+  id: 'cashier-a',
+  displayName: 'Synthetic Cashier A',
+  method: 'google',
+  hasAccount: true,
+};
 
 function setup(options: { stored?: boolean; online?: boolean } = {}) {
   const api = new FakeApi();
   api.online = options.online ?? true;
-  let stored: StoredSession | null = options.stored
-    ? {
-        sessionId: 's-1',
-        accessToken: api.access,
-        refreshToken: api.refreshToken,
-        displayName: 'Synthetic Cashier A',
-      }
-    : null;
-  const storage = {
-    load: async () => stored,
-    save: async (session: StoredSession) => {
-      stored = session;
-    },
-    clear: async () => {
-      stored = null;
-    },
-  };
-  const refresher = createSessionRefresher({ http: api.http, ...storage });
-  const flow = createSignInFlow({
-    call: api.call,
-    loadSession: storage.load,
-    saveSession: storage.save,
-    refresher,
+  const storage = new ControlledStorage();
+  const deadline = new ManualDeadline();
+  if (options.stored) storage.value = FakeApi.stored(api.issue());
+  const refresher = createSessionRefresher({
+    http: api.http,
+    load: storage.load,
+    save: storage.save,
+    clear: storage.clear,
+    signOutDeadline: deadline.start,
   });
-  return { api, flow, stored: () => stored };
+  const flow = createSignInFlow({ call: api.call, refresher });
+  return { api, flow, storage, deadline, refresher, stored: () => storage.value };
 }
 
 /**
  * What SignInScreen shows for this state in one language: every translated line comes from the
- * state and the locale only (the screen's `notice`, `error` and `configError` lines).
+ * state and the locale only (the screen's `notice`, `error`, sign-out failure and `configError`
+ * lines).
  */
 function shown(state: SignInState, locale: Locale): string[] {
   const lines: string[] = [];
@@ -191,6 +58,9 @@ function shown(state: SignInState, locale: Locale): string[] {
     );
   }
   if (state.error) lines.push(describeError(locale, state.error));
+  if (state.step.kind === 'signOutFailed') {
+    lines.push(CATALOGS[locale]['signIn.signOut.failed'], CATALOGS[locale]['signIn.retry']);
+  }
   if (state.step.kind === 'start' && !state.config && !state.configLoading) {
     lines.push(
       describeError(locale, state.configError ?? { code: 'network' }),
@@ -199,8 +69,6 @@ function shown(state: SignInState, locale: Locale): string[] {
   }
   return lines;
 }
-
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe('sign-in flow: language switching keeps the authentication state', () => {
   it('keeps the active challenge, the entered number and code, and sends no request', async () => {
@@ -234,12 +102,12 @@ describe('sign-in flow: language switching keeps the authentication state', () =
     const { api, flow } = setup();
     await flow.start();
     flow.setPhone('+96171123401');
-    const release = api.hold('POST /v1/auth/phone/challenges');
+    const held = api.hold('POST /v1/auth/phone/challenges');
     const pending = flow.sendCode('ar');
     expect(flow.getState()).toMatchObject({ busy: true, step: { kind: 'start' } });
     // A second press while busy (or a re-render in English) sends nothing.
     await flow.sendCode('en');
-    release();
+    held.release();
     await pending;
     expect(api.count('POST /v1/auth/phone/challenges')).toBe(1);
     expect(api.challengeLocales).toEqual(['ar']);
@@ -256,12 +124,7 @@ describe('sign-in flow: language switching keeps the authentication state', () =
     expect(flow.getState()).toBe(personas);
     expect(personas.step.kind).toBe('personas');
 
-    await flow.signInAs({
-      id: 'cashier-a',
-      displayName: 'Synthetic Cashier A',
-      method: 'google',
-      hasAccount: true,
-    });
+    await flow.signInAs(CASHIER_A);
     const signedIn = flow.getState();
     const sent = api.requests.length;
     for (const locale of ['ar', 'en'] as const) shown(flow.getState(), locale);
@@ -277,13 +140,29 @@ describe('sign-in flow: language switching keeps the authentication state', () =
     flow.setPhone('+96171123401');
     await flow.sendCode('en');
     flow.setCode('123456');
-    const release = api.hold('POST /v1/auth/phone/challenges/ch-1/verify');
+    const held = api.hold('POST /v1/auth/phone/challenges/ch-1/verify');
     const pending = flow.verify();
     flow.back();
     expect(flow.getState().step.kind).toBe('code');
-    release();
+    held.release();
     await pending;
     expect(flow.getState().step.kind).toBe('done');
+  });
+
+  it('switching language while signing out sends nothing and keeps the sign-out going', async () => {
+    const { api, flow } = setup({ stored: true });
+    await flow.start();
+    const held = api.hold(DELETE);
+    const signingOut = flow.signOut();
+    await held.reached;
+    const during = flow.getState();
+    const sent = api.requests.length;
+    for (const locale of ['ar', 'en'] as const) shown(flow.getState(), locale);
+    expect(flow.getState()).toBe(during);
+    expect(api.requests.length).toBe(sent);
+    held.release();
+    await signingOut;
+    expect(flow.getState()).toMatchObject({ step: { kind: 'start' }, notice: null });
   });
 });
 
@@ -319,9 +198,9 @@ describe('sign-in flow: errors follow the selected language', () => {
     flow.setPhone('+96171123401');
     await flow.sendCode('en');
     flow.setCode('000000');
-    const release = api.hold('POST /v1/auth/phone/challenges/ch-1/verify');
+    const held = api.hold('POST /v1/auth/phone/challenges/ch-1/verify');
     const pending = flow.verify(); // requested in English
-    release(); // the user switched to Arabic meanwhile
+    held.release(); // the user switched to Arabic meanwhile
     await pending;
     expect(shown(flow.getState(), 'ar')).toEqual(['الرمز غير صحيح. المحاولات المتبقية: 3.']);
   });
@@ -343,7 +222,7 @@ describe('sign-in flow: sign-out with the API unreachable', () => {
     const { api, flow, stored } = setup({ stored: true, online: false });
     await flow.start();
     await flow.signOut();
-    await settle();
+    await flush();
 
     expect(stored()).toBeNull();
     const state = flow.getState();
@@ -354,13 +233,14 @@ describe('sign-in flow: sign-out with the API unreachable', () => {
       'We cannot reach Tornaki. Check your connection and try again.',
       'Try again',
     ]);
+    expect(shown(state, 'ar')[0]).toBe(CATALOGS.ar['signIn.signedOut.unconfirmed']);
     expect(shown(state, 'ar')[1]).toBe(CATALOGS.ar['error.network']);
     // The server was not told; nothing says it was.
-    expect(api.revoked).toBe(false);
+    expect(api.latest.revoked).toBeNull();
 
     api.online = true;
     flow.retryConfig();
-    await settle();
+    await flush();
     expect(flow.getState()).toMatchObject({
       config: { authMode: 'fake' },
       configError: null,
@@ -372,7 +252,8 @@ describe('sign-in flow: sign-out with the API unreachable', () => {
     const { api, flow, stored } = setup({ stored: true });
     await flow.start();
     await flow.signOut();
-    expect(api.revoked).toBe(true);
+    expect(api.latest.revoked).toBe('sign_out');
+    expect(api.count(REFRESH)).toBe(0); // a valid access token is not refreshed first
     expect(stored()).toBeNull();
     expect(flow.getState()).toMatchObject({
       step: { kind: 'start' },
@@ -383,39 +264,214 @@ describe('sign-in flow: sign-out with the API unreachable', () => {
   });
 });
 
-describe('sign-in flow: session lifecycle and late answers', () => {
-  it('refreshes an expired access token with a stable call function and keeps the screen', async () => {
+describe('sign-in flow: server sign-out and accurate notices (decision 31, ST-02 and ST-03)', () => {
+  it('an expired access token: refreshed once, then the server session is revoked, and the screen says nothing extra', async () => {
     const { api, flow, stored } = setup({ stored: true });
     await flow.start();
-    const authed = flow.authed;
-    api.accessExpired = true;
+    api.latest.accessExpired = true;
+    await flow.signOut();
+    expect(api.latest.revoked).toBe('sign_out');
+    expect(api.count(REFRESH)).toBe(1);
+    expect(stored()).toBeNull();
+    expect(flow.getState()).toMatchObject({ step: { kind: 'start' }, notice: null });
+  });
+
+  it('uses the newest stored tokens when another caller rotated them after the screen read its own', async () => {
+    const { api, flow, refresher } = setup({ stored: true });
+    await flow.start();
+    await refresher.refresh(); // the screen still holds tka_1_0, which the server no longer knows
+    await flow.signOut();
+    expect(api.latest.revoked).toBe('sign_out');
+    expect(flow.getState().notice).toBeNull();
+  });
+
+  it('an access token rotated away on the server is never taken as a confirmed sign-out', async () => {
+    const { api, flow, stored } = setup({ stored: true });
+    await flow.start();
+    api.rotateUnseen(api.latest); // a refresh whose response this device never received
+    await flow.signOut();
+    // `unauthenticated` from DELETE proved nothing; the refused replay shows the session ended.
+    expect(api.latest.revoked).toBe('refresh_reuse');
+    expect(stored()).toBeNull();
+    expect(flow.getState()).toMatchObject({ step: { kind: 'start' }, notice: 'sessionEnded' });
+    expect(shown(flow.getState(), 'ar')).toEqual([CATALOGS.ar['signIn.sessionEnded']]);
+  });
+
+  it('a lost revocation response is reported as unconfirmed', async () => {
+    const { api, flow } = setup({ stored: true });
+    await flow.start();
+    api.loseResponse(DELETE);
+    await flow.signOut();
+    expect(api.count(DELETE)).toBe(1);
+    expect(flow.getState()).toMatchObject({ step: { kind: 'start' }, notice: 'signedOutUnconfirmed' });
+  });
+
+  it('closes the signed-in screen at once; a slow server cannot hold the sign-out', async () => {
+    const { api, flow, deadline, stored } = setup({ stored: true });
+    await flow.start();
+    const held = api.hold(DELETE);
+    const signingOut = flow.signOut();
+    await held.reached;
+    // No signed-in screen, no cashier panel, no authenticated call while the server is asked.
+    expect(flow.getState()).toMatchObject({ step: { kind: 'signingOut' }, busy: true });
+    await expect(flow.authed('GET', '/v1/me/assignments')).rejects.toEqual({ code: 'unauthenticated' });
+    expect(api.count('GET /v1/me/assignments')).toBe(0);
+    deadline.expire();
+    await signingOut;
+    expect(stored()).toBeNull();
+    expect(flow.getState()).toMatchObject({ step: { kind: 'start' }, notice: 'signedOutUnconfirmed' });
+    held.release(); // the late answer changes nothing
+    await flush();
+    expect(flow.getState()).toMatchObject({ step: { kind: 'start' }, notice: 'signedOutUnconfirmed' });
+  });
+
+  it('an authenticated request answered after sign-out began neither refreshes nor revives the session', async () => {
+    const { api, flow, stored } = setup({ stored: true });
+    await flow.start();
+    const held = api.hold('GET /v1/me/assignments');
+    const call = flow.authed('GET', '/v1/me/assignments').catch((failure: unknown) => failure);
+    await held.reached;
+    api.latest.accessExpired = true; // its answer will be `session_expired` or `unauthenticated`
+    const signingOut = flow.signOut();
+    held.release();
+    await signingOut;
+    await call;
+    await flush();
+    expect(api.count(REFRESH)).toBe(1); // only the sign-out's own refresh
+    expect(api.latest.revoked).toBe('sign_out');
+    expect(stored()).toBeNull();
+    expect(flow.getState()).toMatchObject({ step: { kind: 'start' }, notice: null });
+  });
+
+  it('repeated sign-out presses send one revocation', async () => {
+    const { api, flow } = setup({ stored: true });
+    await flow.start();
+    await Promise.all([flow.signOut(), flow.signOut(), flow.signOut()]);
+    expect(api.count(DELETE)).toBe(1);
+    expect(flow.getState()).toMatchObject({ step: { kind: 'start' }, notice: null });
+  });
+
+  it('a secure-storage delete failure is not reported as a sign-out; nothing signed-in remains; Try again finishes it', async () => {
+    const { api, flow, storage } = setup({ stored: true });
+    await flow.start();
+    storage.failClears = 2;
+    await flow.signOut();
+    expect(flow.getState()).toMatchObject({ step: { kind: 'signOutFailed', notice: null }, busy: false });
+    expect(shown(flow.getState(), 'en')).toEqual([
+      'Sign-out is not complete: Tornaki could not remove your sign-in from this device. Try again.',
+      'Try again',
+    ]);
+    expect(shown(flow.getState(), 'ar')[0]).toBe(CATALOGS.ar['signIn.signOut.failed']);
+    await expect(flow.authed('GET', '/v1/me/assignments')).rejects.toEqual({ code: 'unauthenticated' });
+    expect(api.latest.revoked).toBe('sign_out');
+
+    await flow.retrySignOut(); // fails again: still not signed out
+    expect(flow.getState().step.kind).toBe('signOutFailed');
+    await flow.retrySignOut();
+    expect(storage.value).toBeNull();
+    expect(flow.getState()).toMatchObject({ step: { kind: 'start' }, notice: null, busy: false });
+  });
+
+  it('signing in again after sign-out works', async () => {
+    const { api, flow, stored } = setup({ stored: true });
+    await flow.start();
+    await flow.signOut();
+    await flow.choose('google');
+    await flow.signInAs(CASHIER_A);
+    expect(flow.getState().step).toMatchObject({ kind: 'done', session: { sessionId: 's-2' } });
+    expect(stored()?.sessionId).toBe('s-2');
     await flow.authed('GET', '/v1/me/assignments');
-    expect(flow.authed).toBe(authed);
-    expect(api.count('POST /v1/auth/sessions/refresh')).toBe(1);
-    expect(flow.getState().step).toMatchObject({ kind: 'done', session: { accessToken: 'tka_1' } });
-    expect(stored()?.refreshToken).toBe('tkr_1');
+    expect(api.sessions[1]?.revoked).toBeNull();
+  });
+});
+
+describe('sign-in flow: credential lifecycle across sign-out and the next sign-in (decision 31, ST-01)', () => {
+  /** The user signs in again as soon as the screen offers it. */
+  async function signInAgainIfOffered(flow: ReturnType<typeof setup>['flow']) {
+    if (flow.getState().step.kind !== 'start' || flow.getState().busy) return;
+    await flow.choose('google');
+    await flow.signInAs(CASHIER_A);
+  }
+
+  it('an obsolete refresh still writing when sign-out ends cannot overwrite or delete the next sign-in', async () => {
+    const { api, flow, storage, deadline } = setup({ stored: true });
+    await flow.start();
+    api.latest.accessExpired = true;
+    const write = storage.hold('save');
+    const call = flow.authed('GET', '/v1/me/assignments').catch((failure: unknown) => failure);
+    await write.reached; // the refresh's new tokens are being written
+    const signingOut = flow.signOut();
+    deadline.expire();
+    await flush();
+    await signInAgainIfOffered(flow);
+    write.release();
+    await signingOut;
+    await call;
+    await flush();
+    await signInAgainIfOffered(flow);
+
+    expect(flow.getState().step).toMatchObject({ kind: 'done', session: { sessionId: 's-2' } });
+    expect(storage.value?.sessionId).toBe('s-2');
+    expect(storage.log.at(-1)).toBe('save s-2 tkr_2_0');
+  });
+
+  it('an obsolete refresh refused after the next sign-in cannot delete it', async () => {
+    const { api, flow, storage, deadline } = setup({ stored: true });
+    await flow.start();
+    api.latest.accessExpired = true;
+    const held = api.hold(REFRESH);
+    const call = flow.authed('GET', '/v1/me/assignments').catch((failure: unknown) => failure);
+    await held.reached;
+    api.latest.revoked = 'sign_out'; // ended elsewhere meanwhile; its tokens are refused from now on
+    const signingOut = flow.signOut();
+    deadline.expire();
+    await signingOut;
+    await signInAgainIfOffered(flow);
+    held.release();
+    await call;
+    await flush();
+    expect(flow.getState().step).toMatchObject({ kind: 'done', session: { sessionId: 's-2' } });
+    expect(storage.value?.sessionId).toBe('s-2');
   });
 
   it('a refresh still in flight at sign-out restores neither the tokens nor the signed-in screen', async () => {
     const { api, flow, stored } = setup({ stored: true });
     await flow.start();
-    api.accessExpired = true;
-    const release = api.hold('POST /v1/auth/sessions/refresh');
+    api.latest.accessExpired = true;
+    const held = api.hold(REFRESH);
     const call = flow.authed('GET', '/v1/me/assignments').catch((failure: unknown) => failure);
-    await settle();
-    await flow.signOut();
-    release();
+    await held.reached;
+    const signingOut = flow.signOut();
+    held.release();
+    await signingOut;
     expect(await call).toEqual({ code: 'unauthenticated' });
-    await settle();
+    await flush();
     expect(stored()).toBeNull();
     expect(flow.getState().step).toEqual({ kind: 'start' });
+    // The sign-out waited for that refresh and revoked the session with its new token.
+    expect(api.latest.revoked).toBe('sign_out');
+    expect(api.count(REFRESH)).toBe(1);
+  });
+});
+
+describe('sign-in flow: session lifecycle and late answers', () => {
+  it('refreshes an expired access token with a stable call function and keeps the screen', async () => {
+    const { api, flow, stored } = setup({ stored: true });
+    await flow.start();
+    const authed = flow.authed;
+    api.latest.accessExpired = true;
+    await flow.authed('GET', '/v1/me/assignments');
+    expect(flow.authed).toBe(authed);
+    expect(api.count(REFRESH)).toBe(1);
+    expect(flow.getState().step).toMatchObject({ kind: 'done', session: { accessToken: 'tka_1_1' } });
+    expect(stored()?.refreshToken).toBe('tkr_1_1');
   });
 
   it('a refresh the server refuses ends the session on this device and says so', async () => {
     const { api, flow, stored } = setup({ stored: true });
     await flow.start();
-    api.accessExpired = true;
-    api.refreshToken = 'tkr_elsewhere';
+    api.latest.accessExpired = true;
+    api.latest.refresh = 'tkr_elsewhere';
     await expect(flow.authed('GET', '/v1/me/assignments')).rejects.toEqual({ code: 'session_expired' });
     expect(stored()).toBeNull();
     expect(flow.getState()).toMatchObject({ step: { kind: 'start' }, notice: 'sessionEnded' });
@@ -447,4 +503,9 @@ describe('sign-in screen wiring (structural guard for findings F1 and F2)', () =
       expect(text).toMatch(/useState\(\(\) => create(SignIn|Cashier)Flow\(/);
     },
   );
+
+  it('the screen keeps no tokens of its own: secure storage is reached only through the refresher', () => {
+    expect(signInScreenSource).toMatch(/createSignInFlow\(\{ call, refresher \}\)/);
+    expect(signInScreenSource.match(/saveSession|clearSession|loadSession/g)).toHaveLength(6); // import + refresher deps
+  });
 });

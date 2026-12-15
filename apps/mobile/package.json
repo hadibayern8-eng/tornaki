@@ -6,7 +6,7 @@
   "scripts": {
     "start": "expo start",
     "build": "expo export --platform android --platform ios --output-dir dist",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit && tsc -p test/tsconfig.int.json"
   },
   "dependencies": {
     "@tornaki/domain": "workspace:*",

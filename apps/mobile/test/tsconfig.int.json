@@ -1,0 +1,13 @@
+{
+  "//": "The API integration tests of the mobile modules run in Node, with the shared helpers in tests/support; Expo's React Native types conflict with Node's there.",
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "preserve",
+    "moduleResolution": "bundler",
+    "noEmit": true,
+    "composite": false,
+    "declaration": false,
+    "declarationMap": false
+  },
+  "include": ["*.int.test.ts"]
+}

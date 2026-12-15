@@ -1,7 +1,7 @@
 # 0005 · Identity, sessions and phone verification
 
 - **Status:** Accepted
-- **Date:** December 10, 2026. Amended December 11, 2026 by the phase 01 independent-review corrections: keyed code digests (section 7), durable refresh-token replay detection (section 4), client refresh coordination (section 5), persistent backup codes (section 8). Migration `0003_auth_hardening`.
+- **Date:** December 10, 2026. Amended December 11, 2026 by the phase 01 independent-review corrections: keyed code digests (section 7), durable refresh-token replay detection (section 4), client refresh coordination (section 5), persistent backup codes (section 8). Migration `0003_auth_hardening`. Amended December 15, 2026 under owner decision 30 (mobile sign-out during a refresh) and owner decision 31, which replaced that sign-out sequence with the coordinated one in section 5 (*Mobile credential ownership*, *Mobile sign-out*). No API, schema, lifetime or replay rule changed.
 - **Decider:** Technical lead (implementation phase 01), within the owner's phase 01 authorization
 - **Context:** The business flow approves Amazon Cognito Lite for shopper accounts, subject to a proof of concept. Its requirements:
   - Sign-in with Google, Apple, Facebook or a mobile number (*Customer signup and checkout*, step 1).
@@ -68,7 +68,26 @@ These lifetimes are technical defaults, not business rules. Change them by super
     - If they still work, or only the access token expired, no rotation reached the server, and one retry is safe.
     - If they are no longer recognized, a rotation happened whose response never arrived. The session cannot continue on this device or browser. The client sends the old refresh token once on purpose, so the server revokes the orphaned session, including the tokens nobody received, and then signs out.
     - If even that probe fails, the client keeps its state and tries later.
-  - *Sign-out during a refresh* (mobile, added December 15, 2026 under owner decision 30). Local sign-out deletes the stored tokens and voids any refresh still in flight (`discard()` in `apps/mobile/src/refresh.ts`). A late refresh response is then not saved, and if it was being saved, it is deleted again. Sign-out itself is unchanged: `DELETE /v1/session`, then the local tokens are deleted whatever the answer.
+  - *Mobile credential ownership* (owner decision 31, December 15, 2026; it supersedes the decision 30 `discard()` described in [status](../delivery/status.md#mobile-language-switching-and-state-preservation--december-15-2026)). `apps/mobile/src/refresh.ts` is the only code that reads, writes or deletes the stored tokens; the sign-in flow goes through it (`current`, `adopt`, `refresh`, `signOut`). Every secure-storage operation runs in one queue, one at a time. Each session on the device has a generation, started anew by a sign-in, a sign-out or a refused refresh. Work begun for a generation checks it inside the queue, immediately before it touches storage, so:
+    - a refresh that belongs to an ended session never writes tokens, and never deletes another session's tokens, whatever order the storage operations finish in;
+    - a delete requested by a sign-out runs after any write already started, and a new sign-in's write runs after that delete;
+    - a refresh for an ended session sends no further request (no probe, no replay), and a newer session never joins it;
+    - if secure storage refuses a delete, the tokens it still holds are never handed out again in that app process, and the delete is retried on the next read or on **Try again**.
+  - *Mobile sign-out* (owner decision 31). Signs out this device only:
+    1. The signed-in screens close at once. No authenticated request or refresh starts for the departing session, and no answer that arrives later changes the screen.
+    2. A refresh already in flight is allowed to settle, because it rotates the tokens. No second refresh is sent for the same token.
+    3. `DELETE /v1/session` with the newest stored access token. If the answer is `session_expired`, or the token is not recognized (`unauthenticated`, which a rotation whose response never arrived also produces), the app makes one coordinated refresh, through the single flight and its lost-response recovery, and sends `DELETE` once more with the new token.
+    4. All network work is bounded by one deadline (10 seconds, `SIGN_OUT_DEADLINE_MS`). After it, or after any failure, the stored tokens are deleted whatever the server answered. There are no retries beyond the above, and no queue for later revocation.
+    5. The outcome is reported as one of:
+
+       | Outcome | Evidence | Screen |
+       |---|---|---|
+       | Revocation confirmed | `DELETE` answered 204 | No notice |
+       | Session had already ended | The server refused the session's refresh token. A retired token also makes the server revoke the session under the replay rule | "Your session has ended. Sign in again." |
+       | Unconfirmed | No answer, the deadline, a lost response or any other answer. An `unauthenticated` answer is never taken as proof | "You are signed out on this device, but Tornaki could not confirm that the session ended on its servers." |
+       | Not signed out on the device | Secure storage refused the delete | "Sign-out is not complete…" with **Try again**; nothing signed-in is shown or allowed |
+
+    The web client already signs out the same way: `request('DELETE', '/v1/session')` makes one coordinated refresh on `session_expired` and retries once (`apps/web/lib/session-client.ts`).
 
   Browsers without the Web Locks API fall back to single flight per tab. Two such tabs refreshing at the same moment can end the session, which is the safe failure.
 - **Every client.** Requests with a body must be `application/json`, so a browser cannot send one cross-origin without a CORS preflight. Responses carry `Cache-Control: no-store`.
@@ -126,13 +145,15 @@ These lifetimes are technical defaults, not business rules. Change them by super
   - `apps/api/test/jwt.test.ts`: Cognito tokens, keys, breaker.
   - `apps/api/test/auth.test.ts`: configuration, fakes, MFA contracts.
   - `apps/api/test/code-keys.test.ts`: keyed digests, key configuration, no secret in output.
-  - `apps/web/test/session-client.test.ts` and `apps/mobile/test/refresh.test.ts`: single flight, tabs, lost responses.
+  - `apps/web/test/session-client.test.ts` and `apps/mobile/test/refresh.test.ts`: single flight, tabs, lost responses; on mobile also credential ownership under staged storage and network orderings, and every sign-out outcome (decision 31).
+  - `apps/mobile/test/sign-in-flow.test.ts`: the sign-out screens, notices and storage failure (decision 31).
   - `packages/domain/test/phone.test.ts`: normalization.
 - Integration on PostgreSQL:
   - `apps/api/test/identity.int.test.ts`
   - `apps/api/test/services.int.test.ts`
   - `apps/api/test/review-corrections.int.test.ts`: replay, rotation, backup codes, revocation races.
   - `apps/api/test/api.int.test.ts`
+  - `apps/mobile/test/sign-out.int.test.ts`: the mobile modules against the API; the outcome read from the `sessions` row (decision 31).
   - `packages/db/test/identity-schema.int.test.ts`
 - Browser: `apps/web/e2e/sign-in.spec.ts` and `apps/web/e2e/session.spec.ts`.
 

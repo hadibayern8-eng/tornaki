@@ -1,6 +1,6 @@
 import { toAsciiDigits, type Locale } from '@tornaki/i18n';
 import { errorInfo, type ErrorInfo } from './error-info';
-import type { SessionRefresher, StoredSession } from './refresh';
+import type { RefreshOutcome, ServerSignOut, SessionRefresher, StoredSession } from './refresh';
 import { createStore } from './store';
 
 /**
@@ -38,13 +38,28 @@ export type Step =
   | { kind: 'start' }
   | { kind: 'personas'; personas: Persona[] }
   | { kind: 'code'; challenge: Challenge }
-  | { kind: 'done'; session: StoredSession };
+  | { kind: 'done'; session: StoredSession }
+  /** Sign-out in progress: the signed-in screens are already closed. */
+  | { kind: 'signingOut' }
+  /**
+   * Secure storage refused to delete the tokens. Nothing signed-in is shown or allowed; the
+   * screen offers to try again. `notice` is what to say once the tokens are gone.
+   */
+  | { kind: 'signOutFailed'; notice: Notice | null };
 
 /**
- * After a sign-out the server did not confirm, or a refresh the server refused. Never says the
- * server ended a session unless it answered.
+ * `signedOutUnconfirmed`: signed out on this device, and the server did not confirm that the
+ * session ended there. `sessionEnded`: the server refused the session's refresh token, so it has
+ * ended. Never says the server ended a session unless it answered (owner decision 31).
  */
 export type Notice = 'signedOutUnconfirmed' | 'sessionEnded';
+
+/** What the screen says after a sign-out; a confirmed revocation needs no notice. */
+const SIGN_OUT_NOTICE: Record<ServerSignOut, Notice | null> = {
+  revoked: null,
+  ended: 'sessionEnded',
+  unconfirmed: 'signedOutUnconfirmed',
+};
 
 export interface SignInState {
   config: AuthConfig | null;
@@ -62,8 +77,7 @@ export interface SignInState {
 
 export interface SignInDeps {
   call: ApiCall;
-  loadSession(): Promise<StoredSession | null>;
-  saveSession(session: StoredSession): Promise<void>;
+  /** The only owner of the stored tokens: every read, write and delete goes through it. */
   refresher: SessionRefresher;
 }
 
@@ -106,7 +120,7 @@ export function createSignInFlow(deps: SignInDeps) {
    * the stored tokens are deleted.
    */
   async function restore(): Promise<Step | null> {
-    const stored = await deps.loadSession().catch(() => null);
+    const stored = await deps.refresher.current().catch(() => null);
     if (!stored) return null;
     try {
       await deps.call('GET', '/v1/session', undefined, stored.accessToken);
@@ -143,15 +157,28 @@ export function createSignInFlow(deps: SignInDeps) {
       displayName: issued.user.displayName,
     };
     if (begunIn !== epoch) return;
-    await deps.saveSession(session);
+    await deps.refresher.adopt(session);
     update({ code: '', step: { kind: 'done', session } });
   }
 
-  /** The server refused this device's session: the stored tokens are already deleted. */
-  function sessionEnded() {
-    epoch += 1;
-    update({ step: { kind: 'start' }, code: '', busy: false, error: null, notice: 'sessionEnded' });
+  /** Back to the start step after the session ended on this device. */
+  function leave(notice: Notice | null) {
+    update({ step: { kind: 'start' }, code: '', busy: false, error: null, notice });
     if (!state().config && !state().configLoading) void loadConfig();
+  }
+
+  /**
+   * A refresh ended this device's session; the refresher has already asked secure storage to
+   * delete the tokens. Only a refusal from the server says the session ended there.
+   */
+  function sessionEnded(outcome: Extract<RefreshOutcome, { kind: 'signed_out' }>) {
+    epoch += 1;
+    const notice: Notice = outcome.reason === 'refused' ? 'sessionEnded' : 'signedOutUnconfirmed';
+    if (deps.refresher.clearPending()) {
+      update({ step: { kind: 'signOutFailed', notice }, code: '', busy: false, error: null, notice: null });
+      return;
+    }
+    leave(notice);
   }
 
   return {
@@ -234,35 +261,32 @@ export function createSignInFlow(deps: SignInDeps) {
     },
 
     /**
-     * Local sign-out (unchanged semantics): ask the server to end the session, then delete the
-     * stored tokens whatever it answered. Only the server's answer may say the session ended
-     * there; otherwise the screen says that it could not confirm it.
+     * Sign this device out (owner decision 31). The signed-in screens close at once and no
+     * authenticated work starts or lands afterwards; the refresher then revokes the session on
+     * the server within a deadline and deletes the tokens whatever the server answered (refresh.ts).
+     * The screen says the server ended the session only when it answered so.
      */
     async signOut() {
       const { step, busy } = state();
       if (step.kind !== 'done' || busy) return;
       epoch += 1;
-      update({ busy: true, error: null, notice: null });
-      let confirmed = true;
-      try {
-        await deps.call('DELETE', '/v1/session', undefined, step.session.accessToken);
-      } catch (failure) {
-        // `unauthenticated`: the server no longer has a live session for this token.
-        confirmed = errorInfo(failure).code === 'unauthenticated';
-      }
-      try {
-        await deps.refresher.discard();
-      } catch (failure) {
-        update({ busy: false, error: errorInfo(failure) });
+      update({ step: { kind: 'signingOut' }, code: '', busy: true, error: null, notice: null });
+      const result = await deps.refresher.signOut();
+      const notice = SIGN_OUT_NOTICE[result.server];
+      if (!result.localCleared) {
+        update({ step: { kind: 'signOutFailed', notice }, busy: false });
         return;
       }
-      update({
-        step: { kind: 'start' },
-        code: '',
-        busy: false,
-        notice: confirmed ? null : 'signedOutUnconfirmed',
-      });
-      if (!state().config && !state().configLoading) void loadConfig();
+      leave(notice);
+    },
+
+    /** After secure storage refused to delete the tokens: try once more. */
+    async retrySignOut() {
+      const { step, busy } = state();
+      if (step.kind !== 'signOutFailed' || busy) return;
+      update({ busy: true });
+      if (await deps.refresher.retryClear()) leave(step.notice);
+      else update({ busy: false });
     },
 
     /**
@@ -281,7 +305,7 @@ export function createSignInFlow(deps: SignInDeps) {
         const outcome = await deps.refresher.refresh();
         if (begunIn !== epoch) throw { code: 'unauthenticated' } satisfies ApiError;
         if (outcome.kind === 'signed_out') {
-          sessionEnded();
+          sessionEnded(outcome);
           throw failure;
         }
         if (outcome.kind !== 'ok') throw failure;

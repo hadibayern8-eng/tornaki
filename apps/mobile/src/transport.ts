@@ -1,0 +1,40 @@
+import type { Http } from './refresh';
+import type { ApiCall, ApiError } from './sign-in-flow';
+
+/**
+ * The app's two views of one HTTP API, free of React Native so the API integration test drives
+ * exactly what the app sends: `http` (status and body, for the refresher) and `call` (the body,
+ * or the API's error body thrown; `{ code: 'network' }` when nothing came back).
+ */
+export function createTransport(base: string): { http: Http; call: ApiCall } {
+  const send = (method: string, path: string, body: unknown, token: string | undefined) =>
+    fetch(`${base}${path}`, {
+      method,
+      headers: {
+        ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+        ...(token ? { authorization: `Bearer ${token}` } : {}),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  const read = (response: Response): Promise<unknown> =>
+    response.status === 204 ? Promise.resolve({}) : response.json().catch(() => ({}));
+
+  const http: Http = async (method, path, { body, token }) => {
+    const response = await send(method, path, body, token);
+    return { status: response.status, body: await read(response) };
+  };
+
+  const call: ApiCall = async <T>(method: string, path: string, body?: unknown, token?: string) => {
+    let response: Response;
+    try {
+      response = await send(method, path, body, token);
+    } catch {
+      throw { code: 'network' } satisfies ApiError;
+    }
+    const payload = await read(response);
+    if (!response.ok) throw payload as ApiError;
+    return payload as T;
+  };
+
+  return { http, call };
+}

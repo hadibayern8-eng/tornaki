@@ -4,10 +4,11 @@ import { CATALOGS, direction, t, type Locale, type MessageKey } from '@tornaki/i
 import { roles } from '@tornaki/tokens';
 import { CashierTiles } from './CashierTiles';
 import { describeError } from './error-info';
-import { createSessionRefresher, type Http } from './refresh';
+import { createSessionRefresher } from './refresh';
 import { clearSession, loadSession, saveSession } from './session';
-import { createSignInFlow, type ApiCall, type ApiError, type Method } from './sign-in-flow';
+import { createSignInFlow, type Method } from './sign-in-flow';
 import { LTR_FIELD, startAligned } from './text-direction';
+import { createTransport } from './transport';
 
 /**
  * Customer and cashier sign-in: Google, Apple, Facebook or a mobile number verified by a
@@ -20,22 +21,12 @@ import { LTR_FIELD, startAligned } from './text-direction';
 const API_BASE = process.env.EXPO_PUBLIC_API_BASE_URL ?? 'http://127.0.0.1:3000';
 const SOCIAL = ['google', 'apple', 'facebook'] as const satisfies readonly Method[];
 
-const http: Http = async (method, path, { body, token }) => {
-  const response = await fetch(`${API_BASE}${path}`, {
-    method,
-    headers: {
-      ...(body === undefined ? {} : { 'content-type': 'application/json' }),
-      ...(token ? { authorization: `Bearer ${token}` } : {}),
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  return {
-    status: response.status,
-    body: response.status === 204 ? {} : await response.json().catch(() => ({})),
-  };
-};
+const { http, call } = createTransport(API_BASE);
 
-/** The app's one refresher: every screen shares its single flight. */
+/**
+ * The app's one owner of the stored tokens (refresh.ts): every screen shares its single flight,
+ * and secure storage is read, written and deleted only through it.
+ */
 const refresher = createSessionRefresher({
   http,
   load: () => loadSession().catch(() => null),
@@ -43,33 +34,9 @@ const refresher = createSessionRefresher({
   clear: clearSession,
 });
 
-const call: ApiCall = async <T,>(
-  method: string,
-  path: string,
-  body?: unknown,
-  token?: string,
-): Promise<T> => {
-  let response: Response;
-  try {
-    response = await fetch(`${API_BASE}${path}`, {
-      method,
-      headers: {
-        ...(body === undefined ? {} : { 'content-type': 'application/json' }),
-        ...(token ? { authorization: `Bearer ${token}` } : {}),
-      },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-  } catch {
-    throw { code: 'network' } satisfies ApiError;
-  }
-  const payload = response.status === 204 ? {} : await response.json().catch(() => ({}));
-  if (!response.ok) throw payload as ApiError;
-  return payload as T;
-};
-
 export function SignInScreen() {
   const [locale, setLocale] = useState<Locale>('en');
-  const [flow] = useState(() => createSignInFlow({ call, loadSession, saveSession, refresher }));
+  const [flow] = useState(() => createSignInFlow({ call, refresher }));
   const { config, configLoading, configError, step, phone, code, error, notice, busy } = useSyncExternalStore(
     flow.subscribe,
     flow.getState,
@@ -100,7 +67,11 @@ export function SignInScreen() {
 
         <View style={styles.panel}>
           <Text accessibilityRole="header" style={[styles.title, align]}>
-            {step.kind === 'done' ? text('signIn.done.title') : text('signIn.title')}
+            {step.kind === 'done'
+              ? text('signIn.done.title')
+              : step.kind === 'signingOut' || step.kind === 'signOutFailed'
+                ? text('signIn.signOut')
+                : text('signIn.title')}
           </Text>
           {notice && (
             <Text accessibilityRole="alert" style={[styles.alert, styles.info, align]}>
@@ -114,6 +85,31 @@ export function SignInScreen() {
           )}
           {(step.kind === 'loading' || (step.kind === 'start' && !config && configLoading)) && (
             <ActivityIndicator color={roles['action.primary.background']} />
+          )}
+
+          {/* Signing out: the signed-in screens are already closed; the server is being asked. */}
+          {step.kind === 'signingOut' && (
+            <View accessibilityLiveRegion="polite">
+              <ActivityIndicator color={roles['action.primary.background']} />
+              <Text style={[styles.muted, styles.center]}>{text('signIn.loading')}</Text>
+            </View>
+          )}
+
+          {/* Secure storage kept the tokens: nothing signed-in is offered until they are gone. */}
+          {step.kind === 'signOutFailed' && (
+            <>
+              <Text accessibilityRole="alert" style={[styles.alert, styles.error, align]}>
+                {text('signIn.signOut.failed')}
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                disabled={busy}
+                onPress={() => void flow.retrySignOut()}
+                style={[styles.secondary, busy && styles.disabled]}
+              >
+                <Text style={styles.secondaryText}>{text('signIn.retry')}</Text>
+              </Pressable>
+            </>
           )}
 
           {/* No sign-in configuration (the API was unreachable): say why and offer a retry. */}

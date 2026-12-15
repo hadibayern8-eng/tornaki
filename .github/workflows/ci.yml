@@ -59,6 +59,8 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm build:server
+      # The mobile sign-out integration test runs the app's sign-in flow, which uses the translations.
+      - run: pnpm --filter @tornaki/i18n run build
       - name: Migrate a clean database twice (all shipped migrations once, then none)
         run: |
           set -o pipefail

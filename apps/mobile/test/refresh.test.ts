@@ -1,201 +1,429 @@
 import { describe, expect, it } from 'vitest';
-import { createSessionRefresher, type Http, type HttpResponse, type StoredSession } from '../src/refresh';
+import { createSessionRefresher, type StoredSession } from '../src/refresh';
+import { ControlledStorage, flush, ManualDeadline } from './support/controls';
+import { FakeApi } from './support/fake-api';
 
 /**
- * Mobile single-flight refresh against a scripted server that applies the API's strict rule:
- * any second use of a rotated refresh token revokes the session.
+ * The mobile credential owner (refresh.ts) against a scripted server with the API's strict rule:
+ * any second use of a rotated refresh token revokes the session. Races are staged with gates on
+ * the network and on secure storage (support/controls.ts), never with timing.
  */
-class StrictServer {
-  current = 'tkr_0';
-  access = 'tka_0';
-  retired = new Set<string>();
-  revoked = false;
-  generation = 0;
-  refreshCalls = 0;
-  /** Lose the response of the next refresh after the server has applied it. */
-  loseNextResponseAfterCommit = false;
-  /** Fail the next refresh before it reaches the server. */
-  failNextBeforeServer = false;
+const REFRESH = 'POST /v1/auth/sessions/refresh';
+const DELETE = 'DELETE /v1/session';
+const PROBE = 'GET /v1/session';
 
-  http: Http = async (method, path, { body, token }) => {
-    await new Promise((resolve) => setTimeout(resolve, 5));
-    if (method === 'GET' && path === '/v1/session') {
-      if (this.revoked || token !== this.access) return { status: 401, body: { code: 'unauthenticated' } };
-      return { status: 200, body: {} };
-    }
-    if (method === 'POST' && path === '/v1/auth/sessions/refresh') {
-      if (this.failNextBeforeServer) {
-        this.failNextBeforeServer = false;
-        throw new Error('network');
-      }
-      this.refreshCalls += 1;
-      const presented = (body as { refreshToken: string }).refreshToken;
-      if (this.revoked) return { status: 401, body: { code: 'unauthenticated' } };
-      if (this.retired.has(presented)) {
-        this.revoked = true;
-        return { status: 401, body: { code: 'unauthenticated' } };
-      }
-      if (presented !== this.current) return { status: 401, body: { code: 'unauthenticated' } };
-      this.retired.add(presented);
-      this.generation += 1;
-      this.current = `tkr_${this.generation}`;
-      this.access = `tka_${this.generation}`;
-      const response: HttpResponse = {
-        status: 200,
-        body: { accessToken: this.access, refreshToken: this.current },
-      };
-      if (this.loseNextResponseAfterCommit) {
-        this.loseNextResponseAfterCommit = false;
-        throw new Error('connection reset');
-      }
-      return response;
-    }
-    return { status: 404, body: {} };
-  };
-}
-
-function setup(server = new StrictServer()) {
-  let stored: StoredSession | null = {
-    sessionId: 's-1',
-    accessToken: server.access,
-    refreshToken: server.current,
-    displayName: 'Synthetic Customer 1',
-  };
+function setup(options: { signedIn?: boolean } = {}) {
+  const api = new FakeApi();
+  const storage = new ControlledStorage();
+  const deadline = new ManualDeadline();
+  if (options.signedIn ?? true) storage.value = FakeApi.stored(api.issue());
   const refresher = createSessionRefresher({
-    http: server.http,
-    load: async () => stored,
-    save: async (session) => {
-      stored = session;
-    },
-    clear: async () => {
-      stored = null;
-    },
+    http: api.http,
+    load: storage.load,
+    save: storage.save,
+    clear: storage.clear,
+    signOutDeadline: deadline.start,
   });
-  return {
-    server,
-    refresher,
-    stored: () => stored,
-    put: (session: StoredSession) => {
-      stored = session;
-    },
-  };
+  return { api, storage, deadline, refresher };
 }
 
-describe('mobile session refresh', () => {
+/** A second sign-in on the device, as sign-in-flow.ts stores it. */
+function newSignIn(api: FakeApi): StoredSession {
+  return FakeApi.stored(api.issue(), 'Synthetic Cashier B');
+}
+
+describe('mobile session refresh: single flight, replay and lost responses (unchanged)', () => {
   it('shares one refresh among simultaneous callers, so the session survives', async () => {
-    const { server, refresher, stored } = setup();
+    const { api, refresher, storage } = setup();
     const outcomes = await Promise.all(Array.from({ length: 6 }, () => refresher.refresh()));
-    expect(server.refreshCalls).toBe(1);
-    expect(server.revoked).toBe(false);
+    expect(api.count(REFRESH)).toBe(1);
+    expect(api.latest.revoked).toBeNull();
     expect(outcomes.every((outcome) => outcome.kind === 'ok')).toBe(true);
-    expect(stored()?.refreshToken).toBe(server.current);
+    expect(storage.value?.refreshToken).toBe(api.latest.refresh);
   });
 
   it('refreshes again later with the token the previous refresh stored', async () => {
-    const { server, refresher, stored } = setup();
+    const { api, refresher, storage } = setup();
     await refresher.refresh();
     await refresher.refresh();
-    expect(server.refreshCalls).toBe(2);
-    expect(server.revoked).toBe(false);
-    expect(stored()?.refreshToken).toBe('tkr_2');
+    expect(api.refreshTokens).toEqual(['tkr_1_0', 'tkr_1_1']);
+    expect(api.latest.revoked).toBeNull();
+    expect(storage.value?.refreshToken).toBe('tkr_1_2');
   });
 
   it('without single flight the same calls would end the session (the server rule it protects against)', async () => {
-    const server = new StrictServer();
-    const token = server.current;
+    const api = new FakeApi();
+    const session = api.issue();
+    const token = session.refresh;
     await Promise.all([
-      server.http('POST', '/v1/auth/sessions/refresh', { body: { refreshToken: token } }),
-      server.http('POST', '/v1/auth/sessions/refresh', { body: { refreshToken: token } }),
+      api.http('POST', '/v1/auth/sessions/refresh', { body: { refreshToken: token } }),
+      api.http('POST', '/v1/auth/sessions/refresh', { body: { refreshToken: token } }),
     ]);
-    expect(server.revoked).toBe(true);
+    expect(session.revoked).toBe('refresh_reuse');
   });
 
   it('retries safely when the request never reached the server', async () => {
-    const { server, refresher, stored } = setup();
-    server.failNextBeforeServer = true;
+    const { api, refresher, storage } = setup();
+    api.dropRequest(REFRESH);
     expect((await refresher.refresh()).kind).toBe('ok');
-    expect(server.revoked).toBe(false);
-    expect(stored()?.refreshToken).toBe(server.current);
+    expect(api.latest.revoked).toBeNull();
+    expect(storage.value?.refreshToken).toBe(api.latest.refresh);
   });
 
   it('after a response lost post-rotation, revokes the orphaned session on purpose and signs out', async () => {
-    const { server, refresher, stored } = setup();
-    server.loseNextResponseAfterCommit = true;
-    expect(await refresher.refresh()).toEqual({ kind: 'signed_out' });
+    const { api, refresher, storage } = setup();
+    api.loseResponse(REFRESH);
+    expect(await refresher.refresh()).toEqual({ kind: 'signed_out', reason: 'refused' });
     // The tokens the server issued but the device never received are dead too.
-    expect(server.revoked).toBe(true);
-    expect(stored()).toBeNull();
+    expect(api.latest.revoked).toBe('refresh_reuse');
+    expect(storage.value).toBeNull();
+  });
+
+  it('a lost rotation whose deliberate replay gets no answer either signs out without claiming the server ended it', async () => {
+    const { api, refresher, storage } = setup();
+    api.loseResponse(REFRESH); // rotated, response lost
+    const probe = api.hold(PROBE, 'after'); // the probe finds the access token rotated away
+    const outcome = refresher.refresh();
+    await probe.reached;
+    api.online = false; // the deliberate replay never arrives
+    probe.release();
+    expect(await outcome).toEqual({ kind: 'signed_out', reason: 'orphaned' });
+    expect(api.latest.revoked).toBeNull();
+    expect(storage.value).toBeNull();
   });
 
   it('keeps the stored session when the outcome is unknown (offline)', async () => {
-    const server = new StrictServer();
-    const offline: Http = async () => {
-      throw new Error('offline');
-    };
-    const { refresher, stored } = setup(Object.assign(server, { http: offline }));
+    const { api, refresher, storage } = setup();
+    api.online = false;
     expect(await refresher.refresh()).toEqual({ kind: 'unavailable' });
-    expect(stored()).not.toBeNull();
-  });
-
-  it('a sign-out during a refresh is final: the late response writes no tokens back', async () => {
-    const { server, refresher, stored } = setup();
-    const outcome = refresher.refresh();
-    await refresher.discard(); // the server has not answered yet
-    expect(await outcome).toEqual({ kind: 'signed_out' });
-    expect(server.refreshCalls).toBe(1);
-    expect(stored()).toBeNull();
-  });
-
-  it('a sign-out while new tokens are being written deletes them again', async () => {
-    const server = new StrictServer();
-    let stored: StoredSession | null = {
-      sessionId: 's-1',
-      accessToken: server.access,
-      refreshToken: server.current,
-      displayName: null,
-    };
-    let signedOut: Promise<void> | null = null;
-    const refresher: ReturnType<typeof createSessionRefresher> = createSessionRefresher({
-      http: server.http,
-      load: async () => stored,
-      save: async (session) => {
-        signedOut = refresher.discard(); // runs between the write's start and its end
-        await new Promise((resolve) => setTimeout(resolve, 5));
-        stored = session;
-      },
-      clear: async () => {
-        stored = null;
-      },
-    });
-    expect(await refresher.refresh()).toEqual({ kind: 'signed_out' });
-    await signedOut;
-    expect(stored).toBeNull();
-  });
-
-  it('a voided refresh neither joins nor clears a later sign-in', async () => {
-    const { server, refresher, stored, put } = setup();
-    server.revoked = true; // the old flight will be refused
-    const old = refresher.refresh();
-    await refresher.discard();
-    // A new sign-in stores another session before the old flight settles.
-    const fresh: StoredSession = {
-      sessionId: 's-2',
-      accessToken: 'tka_x',
-      refreshToken: 'tkr_x',
-      displayName: null,
-    };
-    put(fresh);
-    const next = refresher.refresh();
-    expect(next).not.toBe(old);
-    expect(await old).toEqual({ kind: 'signed_out' });
-    expect(stored()).toBe(fresh);
-    await next;
+    expect(storage.value).not.toBeNull();
   });
 
   it('signs out when the server rejects the refresh token', async () => {
-    const { server, refresher, stored } = setup();
-    server.revoked = true;
-    expect(await refresher.refresh()).toEqual({ kind: 'signed_out' });
-    expect(stored()).toBeNull();
+    const { api, refresher, storage } = setup();
+    api.latest.revoked = 'sign_out';
+    expect(await refresher.refresh()).toEqual({ kind: 'signed_out', reason: 'refused' });
+    expect(storage.value).toBeNull();
+  });
+});
+
+describe('credential lifecycle: obsolete work never touches a newer session (ST-01)', () => {
+  it('a refresh answered after sign-out writes nothing back and sends nothing more', async () => {
+    const { api, storage, deadline, refresher } = setup();
+    const held = api.hold(REFRESH, 'after'); // the server rotates; the answer is slow
+    const refresh = refresher.refresh();
+    await held.reached;
+    const signOut = refresher.signOut();
+    deadline.expire(); // the server is too slow: finish on the device
+    expect(await signOut).toEqual({ server: 'unconfirmed', localCleared: true });
+    held.release();
+    expect(await refresh).toEqual({ kind: 'signed_out', reason: 'superseded' });
+    await flush();
+    expect(storage.value).toBeNull();
+    expect(storage.log).toEqual(['clear']);
+    expect(api.requests).toEqual([REFRESH]);
+  });
+
+  it('sign-out during a secure-storage write: the write lands first, then the delete, then the revocation uses the new token', async () => {
+    const { api, storage, refresher } = setup();
+    const write = storage.hold('save');
+    const refresh = refresher.refresh();
+    await write.reached; // the server rotated and the new tokens are being written
+    const signOut = refresher.signOut();
+    await flush();
+    expect(api.count(DELETE)).toBe(0); // waits for the newest tokens
+    write.release();
+    expect((await refresh).kind).toBe('ok');
+    expect(await signOut).toEqual({ server: 'revoked', localCleared: true });
+    expect(api.latest.revoked).toBe('sign_out');
+    expect(storage.log).toEqual(['save s-1 tkr_1_1', 'clear']);
+    expect(storage.value).toBeNull();
+  });
+
+  it('sign-out that gives up during a write still deletes after the write, in order', async () => {
+    const { storage, deadline, refresher } = setup();
+    const write = storage.hold('save');
+    const refresh = refresher.refresh();
+    await write.reached;
+    const signOut = refresher.signOut();
+    deadline.expire();
+    await flush();
+    write.release();
+    expect(await signOut).toEqual({ server: 'unconfirmed', localCleared: true });
+    expect(await refresh).toEqual({ kind: 'signed_out', reason: 'superseded' });
+    expect(storage.log).toEqual(['save s-1 tkr_1_1', 'clear']);
+    expect(storage.value).toBeNull();
+  });
+
+  it('obsolete refresh success cannot overwrite, and its cleanup cannot delete, a newer sign-in', async () => {
+    // The reported sequence: the obsolete refresh starts writing, sign-out completes, a new sign-in
+    // saves, then the obsolete write lands and its cleanup runs.
+    const { api, storage, deadline, refresher } = setup();
+    const write = storage.hold('save');
+    const refresh = refresher.refresh();
+    await write.reached;
+    const signOut = refresher.signOut();
+    deadline.expire();
+    await flush();
+    const fresh = newSignIn(api);
+    const adopted = refresher.adopt(fresh);
+    write.release();
+    await Promise.all([refresh, signOut, adopted]);
+    expect(storage.log).toEqual(['save s-1 tkr_1_1', 'clear', 'save s-2 tkr_2_0']);
+    expect(storage.value).toEqual(fresh);
+    expect(await refresher.current()).toEqual(fresh);
+  });
+
+  it('obsolete refresh answered after a newer sign-in cannot overwrite it', async () => {
+    const { api, storage, deadline, refresher } = setup();
+    const held = api.hold(REFRESH, 'after');
+    const refresh = refresher.refresh();
+    await held.reached;
+    const signOut = refresher.signOut();
+    deadline.expire();
+    await signOut;
+    const fresh = newSignIn(api);
+    await refresher.adopt(fresh);
+    held.release();
+    expect(await refresh).toEqual({ kind: 'signed_out', reason: 'superseded' });
+    await flush();
+    expect(storage.value).toEqual(fresh);
+  });
+
+  it('obsolete refresh rejection cannot delete a newer sign-in', async () => {
+    const { api, storage, deadline, refresher } = setup();
+    api.latest.revoked = 'sign_out'; // the old session will be refused
+    const held = api.hold(REFRESH);
+    const refresh = refresher.refresh();
+    await held.reached;
+    const signOut = refresher.signOut();
+    deadline.expire();
+    await signOut;
+    const fresh = newSignIn(api);
+    await refresher.adopt(fresh);
+    held.release();
+    expect(await refresh).toEqual({ kind: 'signed_out', reason: 'refused' });
+    await flush();
+    expect(storage.value).toEqual(fresh);
+    expect(storage.log).toEqual(['clear', 'save s-2 tkr_2_0']);
+  });
+
+  it('an obsolete refresh whose answer was lost sends no probe or replay for the old session', async () => {
+    const { api, storage, deadline, refresher } = setup();
+    api.loseResponse(REFRESH);
+    const held = api.hold(REFRESH);
+    const refresh = refresher.refresh();
+    await held.reached;
+    const signOut = refresher.signOut();
+    deadline.expire();
+    await signOut;
+    const fresh = newSignIn(api);
+    await refresher.adopt(fresh);
+    held.release();
+    expect(await refresh).toEqual({ kind: 'signed_out', reason: 'superseded' });
+    expect(api.count(PROBE)).toBe(0);
+    expect(api.count(REFRESH)).toBe(1);
+    expect(storage.value).toEqual(fresh);
+  });
+
+  it('a discarded refresh is never joined by the newer session, which starts its own with its own token', async () => {
+    const { api, storage, deadline, refresher } = setup();
+    const held = api.hold(REFRESH);
+    const old = refresher.refresh();
+    await held.reached;
+    const signOut = refresher.signOut();
+    deadline.expire();
+    await signOut;
+    const fresh = newSignIn(api);
+    await refresher.adopt(fresh);
+    const next = refresher.refresh();
+    expect(next).not.toBe(old);
+    expect((await next).kind).toBe('ok');
+    held.release();
+    await old;
+    await flush();
+    expect(api.refreshTokens).toEqual(['tkr_2_0', 'tkr_1_0']);
+    expect(storage.value?.refreshToken).toBe('tkr_2_1');
+    expect(api.sessions[1]?.revoked).toBeNull();
+  });
+
+  it('reads wait for queued writes and deletes: storage is never seen half-way', async () => {
+    const { storage, refresher } = setup();
+    const write = storage.hold('save');
+    const refresh = refresher.refresh();
+    await write.reached;
+    const read = refresher.current();
+    await flush();
+    write.release();
+    await refresh;
+    expect((await read)?.refreshToken).toBe('tkr_1_1');
+  });
+
+  it('a new sign-in waits for an unfinished delete instead of racing it', async () => {
+    const { api, storage, refresher } = setup();
+    const erase = storage.hold('clear');
+    const signOut = refresher.signOut();
+    await erase.reached;
+    const fresh = newSignIn(api);
+    const adopted = refresher.adopt(fresh);
+    await flush();
+    expect(storage.log).toEqual([]);
+    erase.release();
+    await Promise.all([signOut, adopted]);
+    expect(storage.log).toEqual(['clear', 'save s-2 tkr_2_0']);
+    expect(storage.value).toEqual(fresh);
+  });
+
+  it('a delete that secure storage refuses is reported, its tokens are never handed out, and it can be retried', async () => {
+    const { api, storage, refresher } = setup();
+    storage.failClears = 2;
+    expect(await refresher.signOut()).toEqual({ server: 'revoked', localCleared: false });
+    expect(storage.value).not.toBeNull(); // still on the device
+    expect(refresher.clearPending()).toBe(true);
+    expect(await refresher.current()).toBeNull(); // tries the delete again, which fails again
+    expect(await refresher.refresh()).toEqual({ kind: 'signed_out', reason: 'superseded' });
+    expect(api.count(REFRESH)).toBe(0);
+    expect(await refresher.retryClear()).toBe(true);
+    expect(storage.value).toBeNull();
+    expect(refresher.clearPending()).toBe(false);
+  });
+});
+
+describe('server sign-out: confirmed only by the server (ST-02, ST-03)', () => {
+  it('a valid access token: one DELETE, no refresh, confirmed', async () => {
+    const { api, storage, refresher } = setup();
+    expect(await refresher.signOut()).toEqual({ server: 'revoked', localCleared: true });
+    expect(api.requests).toEqual([DELETE]);
+    expect(api.latest.revoked).toBe('sign_out');
+    expect(storage.value).toBeNull();
+  });
+
+  it('an expired access token: one coordinated refresh, then DELETE with the new token, confirmed', async () => {
+    const { api, storage, refresher } = setup();
+    api.latest.accessExpired = true;
+    expect(await refresher.signOut()).toEqual({ server: 'revoked', localCleared: true });
+    expect(api.requests).toEqual([DELETE, REFRESH, DELETE]);
+    expect(api.latest.revoked).toBe('sign_out');
+    expect(storage.value).toBeNull();
+  });
+
+  it('joins a refresh already in flight instead of sending a competing one', async () => {
+    const { api, refresher } = setup();
+    api.latest.accessExpired = true;
+    const held = api.hold(REFRESH);
+    const refresh = refresher.refresh();
+    await held.reached;
+    const signOut = refresher.signOut();
+    await flush();
+    expect(api.requests).toEqual([REFRESH]);
+    held.release();
+    expect(await signOut).toEqual({ server: 'revoked', localCleared: true });
+    expect((await refresh).kind).toBe('ok');
+    expect(api.requests).toEqual([REFRESH, DELETE]);
+    expect(api.refreshTokens).toEqual(['tkr_1_0']);
+    expect(api.latest.revoked).toBe('sign_out');
+  });
+
+  it('no new refresh starts for the departing session once sign-out began', async () => {
+    const { api, refresher } = setup();
+    const held = api.hold(DELETE);
+    const signOut = refresher.signOut();
+    await held.reached;
+    expect(await refresher.refresh()).toEqual({ kind: 'signed_out', reason: 'superseded' });
+    held.release();
+    await signOut;
+    expect(api.count(REFRESH)).toBe(0);
+  });
+
+  it('an access token rotated away by a refresh this device never received: ended, never reported as revoked', async () => {
+    const { api, storage, refresher } = setup();
+    api.rotateUnseen(api.latest);
+    expect(await refresher.signOut()).toEqual({ server: 'ended', localCleared: true });
+    // DELETE says `unauthenticated`, which proves nothing; the refresh token replay settles it.
+    expect(api.requests).toEqual([DELETE, REFRESH]);
+    expect(api.latest.revoked).toBe('refresh_reuse');
+    expect(storage.value).toBeNull();
+  });
+
+  it('an unrecognized access token with the server unreachable for the refresh: unconfirmed', async () => {
+    const { api, refresher } = setup();
+    api.rotateUnseen(api.latest);
+    api.dropRequest(REFRESH);
+    api.dropRequest(PROBE);
+    expect(await refresher.signOut()).toEqual({ server: 'unconfirmed', localCleared: true });
+    expect(api.latest.revoked).toBeNull();
+  });
+
+  it('a refresh the server refuses: ended, and the tokens are gone', async () => {
+    const { api, storage, refresher } = setup();
+    api.latest.accessExpired = true;
+    api.latest.revoked = 'sign_out'; // ended elsewhere
+    expect(await refresher.signOut()).toEqual({ server: 'ended', localCleared: true });
+    expect(storage.value).toBeNull();
+  });
+
+  it('a lost refresh response during sign-out: the existing recovery revokes the orphaned session', async () => {
+    const { api, refresher } = setup();
+    api.latest.accessExpired = true;
+    api.loseResponse(REFRESH);
+    expect(await refresher.signOut()).toEqual({ server: 'ended', localCleared: true });
+    expect(api.requests).toEqual([DELETE, REFRESH, PROBE, REFRESH]);
+    expect(api.latest.revoked).toBe('refresh_reuse');
+  });
+
+  it('a refresh lost before the server during sign-out: one safe retry, then a confirmed revocation', async () => {
+    const { api, refresher } = setup();
+    api.latest.accessExpired = true;
+    api.dropRequest(REFRESH);
+    expect(await refresher.signOut()).toEqual({ server: 'revoked', localCleared: true });
+    expect(api.requests).toEqual([DELETE, REFRESH, PROBE, REFRESH, DELETE]);
+    expect(api.latest.revoked).toBe('sign_out');
+  });
+
+  it('a lost revocation response is unconfirmed, with no retry', async () => {
+    const { api, refresher } = setup();
+    api.loseResponse(DELETE);
+    expect(await refresher.signOut()).toEqual({ server: 'unconfirmed', localCleared: true });
+    expect(api.requests).toEqual([DELETE]);
+    expect(api.latest.revoked).toBe('sign_out'); // it did happen; the device cannot know
+  });
+
+  it('offline: the tokens are deleted and nothing claims the server ended the session', async () => {
+    const { api, storage, refresher } = setup();
+    api.online = false;
+    expect(await refresher.signOut()).toEqual({ server: 'unconfirmed', localCleared: true });
+    expect(api.requests).toEqual([DELETE]); // one attempt, no retry loop
+    expect(storage.value).toBeNull();
+    expect(api.latest.revoked).toBeNull();
+  });
+
+  it('a slow server cannot hold sign-out: the deadline finishes it on the device, and nothing follows', async () => {
+    const { api, storage, deadline, refresher } = setup();
+    api.latest.accessExpired = true;
+    const held = api.hold(DELETE, 'after');
+    const signOut = refresher.signOut();
+    await held.reached;
+    deadline.expire();
+    expect(await signOut).toEqual({ server: 'unconfirmed', localCleared: true });
+    expect(storage.value).toBeNull();
+    held.release(); // `session_expired` arrives late: no refresh is sent for an ended session
+    await flush();
+    expect(api.requests).toEqual([DELETE]);
+  });
+
+  it('repeated sign-out requests share one sign-out', async () => {
+    const { api, refresher, deadline } = setup();
+    const first = refresher.signOut();
+    const second = refresher.signOut();
+    expect(second).toBe(first);
+    expect(await first).toEqual({ server: 'revoked', localCleared: true });
+    expect(api.count(DELETE)).toBe(1);
+    expect(deadline.started).toBe(1);
+  });
+
+  it('signing out with nothing stored deletes and reports unconfirmed without a request', async () => {
+    const { api, refresher } = setup({ signedIn: false });
+    expect(await refresher.signOut()).toEqual({ server: 'unconfirmed', localCleared: true });
+    expect(api.requests).toEqual([]);
   });
 });
