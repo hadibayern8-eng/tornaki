@@ -1,5 +1,5 @@
 import { formatSpend, type SpendCurrency } from '@tornaki/domain/programs';
-import { t, type Locale } from '@tornaki/i18n';
+import { isolateLtr, t, type Locale } from '@tornaki/i18n';
 
 /**
  * Cashier program tiles (phase 03; business flow: Cashier checkout, "one tile per active loyalty
@@ -119,6 +119,10 @@ export interface TileView {
 }
 
 export function tileView(tile: Tile, locale: Locale): TileView {
+  // Inside Arabic text an amount is an isolated left-to-right run (owner decision 22): without
+  // the isolate, the formatter's leading RLM reorders "1 US$" to read "$US 1".
+  const money = (minor: number, currency: SpendCurrency) =>
+    locale === 'ar' ? isolateLtr(formatSpend(minor, currency, locale)) : formatSpend(minor, currency, locale);
   const rule = tile.earning;
   const earning =
     rule.mechanic === 'stamps'
@@ -131,12 +135,12 @@ export function tileView(tile: Tile, locale: Locale): TileView {
         : t(locale, 'tiles.earn.stamps', { perItem: rule.stampsPerItem, threshold: rule.threshold })
       : rule.mechanic === 'visits'
         ? t(locale, 'tiles.earn.visits', {
-            min: formatSpend(rule.minSpendMinor, rule.currency, locale),
+            min: money(rule.minSpendMinor, rule.currency),
             threshold: rule.threshold,
           })
         : t(locale, 'tiles.earn.points', {
             points: rule.pointsPerUnit,
-            unit: formatSpend(rule.unitMinor, rule.currency, locale),
+            unit: money(rule.unitMinor, rule.currency),
             threshold: rule.threshold,
           });
   const input = !tile.input
@@ -151,7 +155,7 @@ export function tileView(tile: Tile, locale: Locale): TileView {
       ? tile.reward.description
       : 'percent' in tile.reward
         ? `${tile.reward.description} (${tile.reward.percent}%)`
-        : `${tile.reward.description} (${formatSpend(tile.reward.amountMinor, tile.reward.currency, locale)})`;
+        : `${tile.reward.description} (${money(tile.reward.amountMinor, tile.reward.currency)})`;
   const ends = new Intl.DateTimeFormat(locale === 'ar' ? 'ar-LB-u-nu-latn' : 'en-GB', {
     dateStyle: 'medium',
     timeStyle: 'short',

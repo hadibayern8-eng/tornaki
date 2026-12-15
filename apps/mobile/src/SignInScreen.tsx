@@ -13,6 +13,7 @@ import { roles } from '@tornaki/tokens';
 import { CashierTiles } from './CashierTiles';
 import { createSessionRefresher, type Http } from './refresh';
 import { clearSession, loadSession, saveSession, type StoredSession } from './session';
+import { LTR_FIELD, startAligned } from './text-direction';
 
 /**
  * Customer and cashier sign-in: Google, Apple, Facebook or a mobile number verified by a
@@ -95,12 +96,8 @@ export function SignInScreen() {
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const rtl = direction(locale) === 'rtl';
   const text = (key: MessageKey, params?: Record<string, string | number>) => t(locale, key, params);
-  const align = {
-    textAlign: rtl ? ('right' as const) : ('left' as const),
-    writingDirection: direction(locale),
-  };
+  const align = startAligned(locale);
 
   // Authenticated calls for the signed-in screens: one refresh on an expired access token.
   const sessionToken = step.kind === 'done' ? step.session.accessToken : null;
@@ -289,7 +286,7 @@ export function SignInScreen() {
                     keyboardType="phone-pad"
                     autoComplete="tel"
                     textContentType="telephoneNumber"
-                    style={[styles.input, { writingDirection: 'ltr', textAlign: 'left' }]}
+                    style={[styles.input, LTR_FIELD]}
                   />
                   <Pressable
                     accessibilityRole="button"

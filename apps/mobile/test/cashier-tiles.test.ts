@@ -67,6 +67,25 @@ describe('tile view', () => {
     expect(view.endsAt).not.toMatch(/[٠-٩]/);
   });
 
+  it('isolates each amount inside Arabic text so it keeps its order, and leaves English unchanged', () => {
+    const points = tile({
+      earning: { mechanic: 'points', threshold: 100, currency: 'USD', unitMinor: 100, pointsPerUnit: 1 },
+      reward: { kind: 'discount', description: 'Discount', amountMinor: 500, currency: 'USD' },
+    });
+    const arabic = tileView(points, 'ar');
+    expect(arabic.earning).toContain('⁦‏1 US$⁩');
+    expect(arabic.reward).toBe('المكافأة: Discount (⁦‏5 US$⁩)');
+    const visits = tileView(
+      tile({ earning: { mechanic: 'visits', threshold: 5, currency: 'USD', minSpendMinor: 450 } }),
+      'ar',
+    );
+    expect(visits.earning).toContain('⁦‏4,50 US$⁩');
+    const english = tileView(points, 'en');
+    expect(english.earning).toBe('1 point(s) per $1 · reward at 100');
+    expect(english.reward).toBe('Reward: Discount ($5)');
+    expect(english.earning + english.reward).not.toMatch(/[⁦-⁩]/);
+  });
+
   it('marks an inactive tile as not actionable', () => {
     expect(tileView(tile({ status: 'inactive' }), 'en')).toMatchObject({
       status: 'Inactive',

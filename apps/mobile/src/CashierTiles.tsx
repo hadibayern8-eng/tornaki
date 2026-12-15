@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
-import { direction, errorMessage, t, type Locale, type MessageKey } from '@tornaki/i18n';
+import { errorMessage, t, type Locale, type MessageKey } from '@tornaki/i18n';
 import { roles } from '@tornaki/tokens';
 import { cashierShops, tileView, type AssignmentLike, type TilesResponse } from './cashier-tiles';
+import { startAligned } from './text-direction';
 
 /**
  * The cashier's shop and its program tiles (phase 03). Shop choice follows the server's active
@@ -20,11 +21,8 @@ type State =
 
 export function CashierTiles({ locale, call }: { locale: Locale; call: Call }) {
   const [state, setState] = useState<State>({ kind: 'loading' });
-  const rtl = direction(locale) === 'rtl';
-  const align = {
-    textAlign: rtl ? ('right' as const) : ('left' as const),
-    writingDirection: rtl ? ('rtl' as const) : ('ltr' as const),
-  };
+  // The sign-in column sets the layout direction; rows and text follow it (text-direction.ts).
+  const align = startAligned(locale);
   const text = (key: MessageKey, params?: Record<string, string | number>) => t(locale, key, params);
 
   const openShop = useCallback(
@@ -131,7 +129,7 @@ export function CashierTiles({ locale, call }: { locale: Locale; call: Call }) {
             accessibilityState={{ disabled: !tile.enabled }}
             style={[styles.tile, !tile.enabled && styles.tileDisabled]}
           >
-            <View style={[styles.tileHead, rtl && styles.reverse]}>
+            <View style={styles.tileHead}>
               <Text style={styles.glyph}>{tile.glyph}</Text>
               <Text style={[styles.tileTitle, align]}>{tile.title}</Text>
             </View>
@@ -204,7 +202,6 @@ const styles = StyleSheet.create({
   },
   tileDisabled: { backgroundColor: roles['control.disabled'] },
   tileHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  reverse: { flexDirection: 'row-reverse' },
   glyph: { fontSize: 22, color: roles['action.primary.background'] },
   tileTitle: { flex: 1, fontSize: 17, fontWeight: '700', color: roles['action.primary.background'] },
   badge: {

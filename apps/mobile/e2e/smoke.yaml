@@ -32,3 +32,6 @@ tags:
 - extendedWaitUntil:
     visible: Sign in to Tornaki|You are signed in
     timeout: 15000
+# Visible text cannot show alignment; these screenshots are the runtime evidence for the Arabic
+# RTL correction (smoke-ar: right-aligned title and alert; smoke-en-again: English restored).
+- takeScreenshot: smoke-en-again
