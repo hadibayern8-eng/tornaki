@@ -22,23 +22,23 @@ tags:
 - tapOn:
     text: Open
     optional: true
-# The first bundle can take minutes on a cold runner (169 s in run 49514939847, which gave up
-# 6 s before the app rendered).
+# The first bundle can take minutes on a cold or overloaded runner (169 s in run 49514939847; the app
+# appeared after 330 s in run 49519453351, whose simulator log was flooded by apsd).
 - extendedWaitUntil:
     visible: Sign in to Tornaki|You are signed in
-    timeout: 360000
+    timeout: 480000
 - assertVisible: العربية
 - takeScreenshot: smoke-en
 - tapOn: العربية
 - extendedWaitUntil:
     visible: تسجيل الدخول إلى Tornaki|تم تسجيل دخولك
-    timeout: 15000
+    timeout: 60000
 - assertVisible: English
 - takeScreenshot: smoke-ar
 - tapOn: English
 - extendedWaitUntil:
     visible: Sign in to Tornaki|You are signed in
-    timeout: 15000
+    timeout: 60000
 # Visible text cannot show alignment; these screenshots are the runtime evidence for the Arabic
 # RTL correction (smoke-ar: right-aligned title and alert; smoke-en-again: English restored).
 - takeScreenshot: smoke-en-again

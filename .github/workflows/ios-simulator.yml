@@ -81,7 +81,7 @@ jobs:
           echo $! >"$OUT/metro.pid"
 
       - name: Maestro smoke flow
-        timeout-minutes: 15
+        timeout-minutes: 25
         run: |
           maestro --version
           MAESTRO_DEVICE="$(cat "$OUT/simulator-udid")" MAESTRO_OUTPUT=.local/maestro/ios \
