@@ -13,7 +13,12 @@ tags:
 - launchApp:
     stopApp: true
 - openLink: ${APP_URL}
-# iOS asks once whether to open the exp:// link in Expo Go.
+# iOS asks once whether to open the exp:// link in Expo Go. Wait for that prompt or the app first:
+# on a slow runner the prompt appeared after an immediate optional tap had already given up
+# (run 49511435711).
+- extendedWaitUntil:
+    visible: Open|Sign in to Tornaki|You are signed in
+    timeout: 180000
 - tapOn:
     text: Open
     optional: true
