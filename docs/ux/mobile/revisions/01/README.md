@@ -1,6 +1,6 @@
 # Mobile design · revision 01 (technical corrections)
 
-**Status: corrected design candidate with its [closure amendment](#closure-amendment--december-14-2026), awaiting the owner's acceptance decision after ChatGPT's final review.** Revision 01 is Claude's technical correction of Astra's final mobile design package, done on the owner's instruction instead of returning the package to Astra. It resolves the findings of the [independent technical review](../../final-review.md) (F-01 to F-11) and adds the parked-sale resumption flow that review identified as undrawn. ChatGPT reviews it next; the owner decides design acceptance. It approves nothing, and phase 04 stays on hold.
+**Status: corrected design candidate with its [closure amendment](#closure-amendment--december-14-2026), accepted by the owner on December 15, 2026 (owner decision 27) as the approved implementation design reference.** Revision 01 is Claude's technical correction of Astra's final mobile design package, done on the owner's instruction instead of returning the package to Astra. It resolves the findings of the [independent technical review](../../final-review.md) (F-01 to F-11) and adds the parked-sale resumption flow that review identified as undrawn. ChatGPT reviews it next; the owner decides design acceptance. It approves nothing, and phase 04 stays on hold.
 
 | What | Where | State |
 |---|---|---|
@@ -83,7 +83,7 @@ The two PDFs are Astra's originals and are **not regenerated**. Where they show 
 
 | Matter | State |
 |---|---|
-| Final design acceptance | **Pending** the owner, after ChatGPT's final review |
+| Final design acceptance | **Decided: owner decision 27** (December 15, 2026): revision 01 is the approved implementation design reference. Proposed measurements, the open matters below, native qualification and future-phase functionality are not approved by it ([status](../../../../delivery/status.md#owner-decisions--december-15-2026)) |
 | `.gitattributes` exceptions for imported CSV assets | **Decided: owner decision 21** (keep both scoped rules unchanged; revision CSVs keep using LF) |
 | Arabic numeral display convention (F-04) | **Decided: owner decision 22** (Western digits 0-9 for every displayed number in both languages). The current monetary parser is not approved by it; see the backlog below |
 | Reminder consent policy | **Decided: owner decision 23**, business-flow revision R14 (marketing consent for every nontransactional reminder; factual receipts, reward-earned and requested pickup confirmations, authentication and complaint responses are separate). Not implemented; phase 06 |
@@ -105,7 +105,7 @@ The final amendment to revision 01, after ChatGPT's independent review of `3f379
 
 | Item | Where | Next step |
 |---|---|---|
-| Arabic text renders left-aligned on the Android emulator (titles, labels, banners, tile text) although the header reverses | `apps/mobile` (`SignInScreen.tsx`, `CashierTiles.tsx`, shared text styles) | Targeted runtime investigation on its own assignment, before phase 04 |
+| Arabic text renders left-aligned on the Android emulator (titles, labels, banners, tile text) although the header reverses | `apps/mobile` (`SignInScreen.tsx`, `CashierTiles.tsx`, shared text styles) | Targeted runtime investigation on its own assignment, before phase 04. **Corrected December 15, 2026** ([status](../../../../delivery/status.md#arabic-rtl-runtime-correction--december-15-2026)) |
 | `parseSpend` reads the Arabic display "4,50" as 450 and rejects the Arabic LBP display "450.000" | `packages/domain/src/programs/spend.ts` and its callers | Pre-phase 04 review: keep integer minor units, accept only explicitly supported locale input, reject ambiguous input (decision 22) |
 
 Both are recorded in the [handover](../../../../delivery/handover.md#known-issues-and-deferred-checks). Neither reopens the original design package or phase 03.

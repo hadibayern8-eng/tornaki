@@ -1,6 +1,6 @@
 # Delivery status
 
-Last updated: December 14, 2026 (mobile development and testing infrastructure: owner decisions 24 to 26; decision 24 deferred). Earlier the same day: mobile design revision 01 closure and owner decisions 21 to 23 (design acceptance pending). Earlier the same day: mobile design revision 01. Earlier the same day: owner decisions 18 to 20 recorded; Astra's final mobile design package archived and technically reviewed. Earlier the same day: Astra's Stage A and B mobile design references archived. Earlier: December 13, 2026 (Phase 03 closed by the owner; Logo A brand assets imported, owner decision 17). Product baseline: [business flow, revision (4)](../product/business-flow.md).
+Last updated: December 15, 2026 (owner decisions 27 and 28; Arabic RTL runtime correction). Earlier: December 14, 2026 (mobile development and testing infrastructure: owner decisions 24 to 26; decision 24 deferred). Earlier the same day: mobile design revision 01 closure and owner decisions 21 to 23 (design acceptance pending). Earlier the same day: mobile design revision 01. Earlier the same day: owner decisions 18 to 20 recorded; Astra's final mobile design package archived and technically reviewed. Earlier the same day: Astra's Stage A and B mobile design references archived. Earlier: December 13, 2026 (Phase 03 closed by the owner; Logo A brand assets imported, owner decision 17). Product baseline: [business flow, revision (4)](../product/business-flow.md).
 
 This file tracks three things separately:
 
@@ -127,6 +127,15 @@ Decisions 18 to 20 were approved by the project owner through ChatGPT after Astr
 | 24. Change the repository visibility from public to private | **Deferred** by the owner the same day: keep the repository public until further authorization. The GitHub billing safeguards could not be verified with the available token, and the owner chose not to grant billing permissions. | [0016](../decisions/0016-mobile-end-to-end-testing.md) | Not applied; the repository is public |
 | 25. Adopt GitHub Actions macOS runners for iOS testing (standard runners, free on a public repository; no paid service) | Yes | [0016](../decisions/0016-mobile-end-to-end-testing.md); [local development](../operations/local-development.md#ios-simulator-github-actions-manual) | Manual workflow `ios-simulator.yml` ([evidence](#mobile-development-and-testing-infrastructure--december-14-2026)) |
 | 26. Adopt Maestro for mobile end-to-end testing (free CLI) | Yes | [0016](../decisions/0016-mobile-end-to-end-testing.md); [0004](../decisions/0004-testing-and-quality-tooling.md) (amended) | Maestro 2.13.0; shared smoke flow ([evidence](#mobile-development-and-testing-infrastructure--december-14-2026)) |
+
+## Owner decisions · December 15, 2026
+
+Recorded at the start of the Arabic RTL runtime correction. From this date development continues through one Claude Code session, one focused assignment at a time, each on its own owner authorization.
+
+| Decision | Approved | Recorded in | Implemented |
+|---|---|---|---|
+| 27. Final mobile design **revision 01** accepted as the approved implementation design reference | Yes | [Mobile README](../ux/mobile/README.md#what-is-outstanding); [revision 01](../ux/mobile/revisions/01/README.md#pending-owner-decisions) | A design reference, not an implementation. It authorizes no future-phase functionality, and does not approve every proposed measurement (`proposed.json`, component specifications marked proposed or pending), Astra's open decisions, mobile fonts or Logo A integration. Native-device, font-rendering and accessibility-technology qualification stays pending |
+| 28. Android and iOS development and testing infrastructure accepted, **repository privacy deferred** | Yes | [0016](../decisions/0016-mobile-end-to-end-testing.md) | Already delivered ([evidence](#mobile-development-and-testing-infrastructure--december-14-2026)). Decision 24 stays deferred: the repository remains public, standard runners stay free, no paid service |
 
 ## Phase 01 evidence
 
@@ -637,6 +646,37 @@ This is a separate infrastructure assignment, not a roadmap phase. It covers own
 | Existing CI | Unchanged, and green on each push of this assignment: [49396884274](https://github.com/hadibayern8-eng/tornaki/actions/runs/49396884274) (`18e28d7`) and [49400999306](https://github.com/hadibayern8-eng/tornaki/actions/runs/49400999306) (`fe00e55`) | GitHub Actions |
 | Static checks | `pnpm format:check` and `pnpm lint` (whole repository) and the mobile type check pass. Workflow and flow YAML parsed. `bash -n` on the shell script. The `@tornaki/mobile^...` filter checked in bash. | Local |
 | Fast Refresh on file edits | Not verified: it needs an application edit, which is out of scope | — |
+
+## Arabic RTL runtime correction · December 15, 2026
+
+A targeted runtime defect correction authorized by the owner, not a roadmap phase and not a redesign. Starting commit: `e22dfcc`. Owner decisions 27 and 28 were recorded at its start ([above](#owner-decisions--december-15-2026)). Phase 03 stays closed; phase 04 stays not started and on hold. No business rule, API, schema, authentication or authorization behavior, dependency, font or logo changed. Cost: $0 (public repository, standard runners, local emulator).
+
+**Root cause.** React Native 0.88.2 resolves `textAlign: 'left' | 'right'` against the **inherited layout direction**, treating them as start and end. On iOS, `RCTResolveTextAlignment` maps `Right` to `Left` when the layout is RTL (`RCTAttributedTextUtils.mm`). On Android, `TextLayoutManager.getTextAlignment` maps "right" to the paragraph's end. The sign-in column sets `direction: 'rtl'` in Arabic, which is why the header row reversed correctly. `SignInScreen.tsx` and `CashierTiles.tsx` then set `textAlign: rtl ? 'right' : 'left'`, which RN flipped back, so Arabic text rendered at the physical **left** on both platforms. This was reproduced before the change on the Android emulator and seen in the December 14 iOS run's `smoke-ar` screenshot. The same investigation found three related defects:
+
+| Defect | Cause | Correction |
+|---|---|---|
+| Arabic text left-aligned (titles, alerts, labels, links, tile lines) | `'right'` under an inherited RTL direction | `startAligned(locale)` in `apps/mobile/src/text-direction.ts`: `textAlign: 'start'` and `writingDirection` (iOS base direction), used by both screens |
+| Tile glyph on the left in Arabic | `row-reverse` added on top of the inherited RTL direction (double reversal) | Removed; the row follows the column's direction |
+| Arabic amounts reversed ("1 US$" shown as "$US 1", "(5 US$)" as "($US 5)") | `formatSpend`'s Arabic output starts with U+200F, unisolated inside Arabic text | Tile amounts wrapped in `isolateLtr` (U+2066 … U+2069) in Arabic only (decision 22); English strings unchanged |
+| Phone field alignment platform-dependent (`'left'` is absolute on Android's EditText, resolved by iOS) | Same RN rule | `LTR_FIELD`: the field carries its own `direction: 'ltr'` |
+
+No global `I18nManager` RTL switch was used, so the in-app language switch still applies at once, with no restart.
+
+| Check | Result | Evidence |
+|---|---|---|
+| Android emulator, before | Defect reproduced: start, personas, shop choice, tiles, phone, code and error states all left-aligned in Arabic; tile glyph on the left; amounts reversed | [screenshots](../ux/screenshots/rtl-correction/) `android-before-*` |
+| Android emulator, after (`Tornaki_Pixel_7`, Android 16, Expo Go 58.0.7, Maestro 2.13.0) | **Verified.** Arabic, right-aligned: start, local personas (info alert), phone entry (LTR field on the left), code step (masked number `+120••••••93` in order, uncertain-delivery info, wrong-code error, centered code field), signed in (success banner), shop choice, tiles (glyph at the start, status badge, Western digits, "1 US$", "(5 US$)", "5 US$", the 55-character Arabic program name and the Arabic reward wrapping without clipping, published Latin names unchanged), empty shop, no shops, tiles network error with retry, sign-in unavailable warning. English unchanged. English → Arabic → English → Arabic in one session on the tiles, the empty state and the code step. A local walk of 64 steps and three state flows passed | `android-after-*`; local API on `tornaki_test` with a synthetic paid Retailer A and three programs (fixture not committed) |
+| iOS Simulator, before | Defect visible: Arabic title and error alert left-aligned | `ios-before-smoke-ar.png` (December 14 run [49401008501](https://github.com/hadibayern8-eng/tornaki/actions/runs/49401008501)) |
+| iOS Simulator, after (`macos-26`, macOS 26.7.3, Xcode 26.6, iPhone 17 on iOS 26.5, Expo Go 58.0.9, Maestro 2.13.0) | **Verified** for the states the backend-free flow reaches: the Arabic title and the network-error alert (both lines) right-aligned, the header mirrored; English restored after switching back. [Run 49534455837](https://github.com/hadibayern8-eng/tornaki/actions/runs/49534455837) on `0f775f4`: smoke flow **passed** (4 min 3 s; job 13 min) | `ios-after-smoke-ar.png`, `ios-after-smoke-en-again.png` |
+| iOS runs that failed first, each investigated before the next dispatch | [49509159110](https://github.com/hadibayern8-eng/tornaki/actions/runs/49509159110) (`e28256c`): the XCTest driver started 2 s after Maestro's default wait, so no step ran → `MAESTRO_DRIVER_STARTUP_TIMEOUT` 300000 (`82611ed`). [49511435711](https://github.com/hadibayern8-eng/tornaki/actions/runs/49511435711): the "Open in Expo Go?" prompt appeared after the optional tap had given up → wait for the prompt or the app first (`451d970`). [49514939847](https://github.com/hadibayern8-eng/tornaki/actions/runs/49514939847): the first bundle took 169 s and the wait ended 6 s before the app rendered → 360 s (`e1be496`). [49519453351](https://github.com/hadibayern8-eng/tornaki/actions/runs/49519453351): a degraded simulator (about 530,000 `apsd` log lines, 330 s to render, 11.7 s per tap) did not render the language switch within 15 s → 480 s first wait, 60 s after each switch, Maestro step bound 25 minutes (`0f775f4`). None reached a defect in the app; the Android flow passed after each change | Run artifacts (3 days); [0016](../decisions/0016-mobile-end-to-end-testing.md) |
+| Unit tests | `vitest run --project unit apps/mobile`: **16 passed** (2 new: `text-direction.test.ts`; Arabic amount isolation and unchanged English in `cashier-tiles.test.ts`). Negative control: with the previous `cashier-tiles.ts`, the new isolation test **failed** | Local |
+| Static checks | Mobile type check, ESLint and Prettier on `apps/mobile`: passed | Local |
+| CI | All jobs green on every pushed commit: [49509150371](https://github.com/hadibayern8-eng/tornaki/actions/runs/49509150371) (`e28256c`), [49511432746](https://github.com/hadibayern8-eng/tornaki/actions/runs/49511432746) (`82611ed`), [49514936960](https://github.com/hadibayern8-eng/tornaki/actions/runs/49514936960) (`451d970`), [49519451512](https://github.com/hadibayern8-eng/tornaki/actions/runs/49519451512) (`e1be496`), [49534452674](https://github.com/hadibayern8-eng/tornaki/actions/runs/49534452674) (`0f775f4`). The commit recording this evidence is checked by its own run | GitHub Actions |
+| Not observed | Loading state (transient); iOS signed-in, phone, code and cashier states (the iOS workflow has no backend); physical devices; VoiceOver, TalkBack, Dynamic Type and font scaling | Pending |
+
+A visible-text assertion proves no alignment, so alignment is judged from the screenshots only. The shared smoke flow gained one screenshot (`smoke-en-again`).
+
+**Found, not changed** ([handover](handover.md#known-issues-and-deferred-checks)): a language switch while signed in restarts the cashier panel and, on the code step, returns to the start step; a message already shown keeps its language; after signing out with the API unreachable the start screen shows only its title; Expo Go once ignored a link sent while its home screen was still starting.
 
 ## External qualification
 

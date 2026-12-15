@@ -17,7 +17,7 @@ Where a design differs from these, the repository governs.
 | Item | Where | State |
 |---|---|---|
 | Owner decisions 17 to 20 | [Below](#approved-owner-decisions) | Approved and recorded |
-| **Corrected candidate: revision 01** (December 14, 2026) | [revisions/01/](revisions/01/README.md) | **Current review entry point.** Claude's technical correction of F-01 to F-11 and the parked-sale gap, as replacement and added files over the unchanged originals. **Awaiting** ChatGPT's independent review and the owner's acceptance |
+| **Corrected candidate: revision 01** (December 14, 2026) | [revisions/01/](revisions/01/README.md) | **Current review entry point.** Claude's technical correction of F-01 to F-11 and the parked-sale gap, as replacement and added files over the unchanged originals. **Accepted** by the owner as the approved implementation design reference (owner decision 27, December 15, 2026) |
 | Final design candidate, Astra's original (December 14, 2026) | [final-design/](final-design/) | Received and archived unchanged; corrected by revision 01 |
 | Independent technical review of the original candidate | [final-review.md](final-review.md) | Historical; its findings are resolved in the [revision 01 register](revisions/01/finding-resolution.md) |
 | Import manifest for the final candidate | [import-manifest.csv](import-manifest.csv) | One row per original file, with checksums |
@@ -131,14 +131,15 @@ Use your own clone path if it differs. If scripts are blocked, use [Journey-map.
 
 | Item | State |
 |---|---|
-| Final design acceptance | **Pending** the owner, after ChatGPT's independent review of [revision 01](revisions/01/README.md) |
+| Final design acceptance | **Accepted: owner decision 27** (December 15, 2026). [Revision 01](revisions/01/README.md) is the approved implementation design reference. It authorizes no future-phase functionality and approves no proposed measurement, open decision, font or logo integration below; native-device and accessibility qualification stays pending ([status](../../delivery/status.md#owner-decisions--december-15-2026)) |
 | Arabic numeral display convention; reminder consent policy; `.gitattributes` exception | **Decided** on December 14, 2026: owner decisions 22, 23 (business-flow revision R14) and 21 ([status](../../delivery/status.md#owner-decisions--december-14-2026)). Runtime parsing and notification behavior are not implemented |
 | Astra's open decisions (deletion wording, identity providers by market, POS parking and settlement capability, replay retention, exceptional pickup cutoff, wordmark licence and trademark, photography rights, device classes and native appearance, proximity pilot markets) | Open; classified in the [review](final-review.md#outstanding-decisions). Not decided here. |
 | Proposed mobile measurements (`proposed.json`), typography sizes | Engineering review; `packages/tokens` unchanged |
 | Mobile fonts (decision 20) | Approved direction; native TTF or OTF files, licensing, checksums and device rendering are future tasks ([0012, section 4](../../decisions/0012-web-typography-and-spacing-tokens.md)) |
 | Logo A integration, launcher icons, native splash | Separate authorization; `apps/mobile/app.json` unchanged |
 | Native rendering, devices, accessibility technology, store review | Not done; stays pending until observed |
-| Android and iOS development environment | Separate assignment, not started |
+| Android and iOS development environment | Delivered December 14 ([0016](../../decisions/0016-mobile-end-to-end-testing.md)); **accepted: owner decision 28**, repository privacy deferred |
+| Arabic RTL runtime alignment of the existing sign-in and cashier screens | **Corrected** December 15, 2026; verified on the Android emulator and the iOS Simulator within the limits recorded in [status](../../delivery/status.md#arabic-rtl-runtime-correction--december-15-2026) |
 | Phase 04 | Not started; on hold |
 
 ## Stage A and B (historical exploration)

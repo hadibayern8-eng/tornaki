@@ -119,7 +119,7 @@ The workflow `.github/workflows/ios-simulator.yml` ("iOS simulator smoke") runs 
 5. Run the same flow.
 6. Keep the evidence for 3 days, then delete the simulator.
 
-The job is limited to 45 minutes. Only one run at a time is allowed.
+The job is limited to 45 minutes, and the Maestro step to 25. Only one run at a time is allowed. The artifact can be tens of megabytes (the simulator log); on a slow connection `gh run download` may drop, and `curl -C -` against `/repos/<owner>/<repo>/actions/artifacts/<id>/zip` resumes it.
 
 ```sh
 gh workflow run ios-simulator.yml --ref main
@@ -143,6 +143,7 @@ gh run download <run-id> -n ios-simulator-smoke -D .local/ios-simulator-smoke
 |---|---|
 | `device offline` or `Device server died` in Maestro while `adb shell` works (seen after the host slept) | Restart the emulator with a **cold boot** (`emulator -avd Tornaki_Pixel_7 -no-snapshot-load`). A quick boot restores the same state. |
 | The home screen covers Expo Go right after a restart | The flow starts with `launchApp: stopApp: true`, which waits for Expo Go before `openLink`. A bare `stopApp` immediately followed by `openLink` raced the force-stop transition. |
+| Expo Go stays on its own home screen ("Development servers") after `openLink`, seen once on Android on December 15, 2026 | The link arrived about 0.4 s after launch, while Expo Go's home activity was still starting. Re-run the flow. Local evidence flows wait for `Development servers\|Enter URL` before `openLink`; the shared smoke flow is unchanged. |
 | Expo Go shows "Metro has encountered an error … `@tornaki/i18n` … could not be resolved" | The workspace packages are not built (`dist/` is gitignored). Build them, as above. This was seen on the first iOS workflow run, which then gained a build step. |
 | Expo Go shows "Failed to download remote update" | Metro is not reachable. Check `http://127.0.0.1:8081/status`, and on Android re-run `adb reverse tcp:8081 tcp:8081` (lost when adb restarts). |
 | "We cannot reach Tornaki" in the app | The API is not running or `EXPO_PUBLIC_API_BASE_URL` is wrong. Use `10.0.2.2` on the Android emulator and `127.0.0.1` on the iOS Simulator. The smoke flow does not need the API. |
