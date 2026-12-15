@@ -716,7 +716,8 @@ Sign-out keeps its approved semantics ([0005](../decisions/0005-identity-session
 | RTL presentation | Unchanged: every Arabic screenshot right-aligned with the header mirrored, the masked number in order, the LTR phone field, isolated tile amounts | Screenshots |
 | Shared smoke flow, Android | Passed (32 s) | `.local` (not committed) |
 | Static checks | Prettier, ESLint and the mobile type check pass; `@tornaki/i18n` builds | Local |
-| iOS Simulator | Reported with the assignment (the manual workflow runs on the pushed commit) | — |
+| iOS Simulator (`macos-26`, iPhone 17, iOS 26.5, Expo Go 58.0.9, Maestro 2.13.0) | **Verified** for the backend-free start screen: [run 49568718547](https://github.com/hadibayern8-eng/tornaki/actions/runs/49568718547) on `8fa2764`, smoke flow **passed** (job 13 min). With no API, the start screen now shows the connection error and Try again, right-aligned in Arabic with the header mirrored. The same error rendered in English after switching back (it was raised before the switch). No other state is reachable without a backend | `ios-after-smoke-ar.png`, `ios-after-smoke-en-again.png` |
+| CI | [Run 49568702132](https://github.com/hadibayern8-eng/tornaki/actions/runs/49568702132) on `8fa2764`: all five jobs green. The commit recording this evidence is checked by its own run | GitHub Actions |
 | Not observed | iOS states beyond the backend-free start screen (signed in, phone, code, cashier, offline sign-out); physical devices; VoiceOver, TalkBack | Pending |
 
 Observed, not changed: when the proxy reset a reused keep-alive connection, Android's HTTP client resent the shift request once on a new connection (two `DROPPED` lines 41 ms apart). This is the platform's transport retry, not the app; the flow sends one request per tap, as its unit test counts. Here neither copy reached the API. Had both arrived, the server would have set the same active shop twice and written two `shift.started` audit entries.
