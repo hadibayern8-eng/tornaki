@@ -22,9 +22,11 @@ tags:
 - tapOn:
     text: Open
     optional: true
+# The first bundle can take minutes on a cold runner (169 s in run 49514939847, which gave up
+# 6 s before the app rendered).
 - extendedWaitUntil:
     visible: Sign in to Tornaki|You are signed in
-    timeout: 180000
+    timeout: 360000
 - assertVisible: العربية
 - takeScreenshot: smoke-en
 - tapOn: العربية
