@@ -28,6 +28,9 @@ env:
   EXPO_NO_TELEMETRY: '1'
   MAESTRO_CLI_NO_ANALYTICS: 'true'
   MAESTRO_DISABLE_UPDATE_CHECK: 'true'
+  # Milliseconds. Run 49509159110 failed when the XCTest driver's server started about 2 s after
+  # Maestro's default start-up wait ended, on a cold simulator.
+  MAESTRO_DRIVER_STARTUP_TIMEOUT: '300000'
   OUT: .local/ci
 
 jobs:
