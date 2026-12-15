@@ -55,7 +55,7 @@ describe('visit card minimum spend: the exact minor units sent', () => {
     ['ar', 'LBP', '450000', 450_000],
     ['en', 'USD', '0', 0], // a valid zero is sent as zero; the server refuses it (min_spend_invalid)
   ] as const)('%s %s %j → %d', (locale, currency, text, minor) => {
-    expect(minSpendSent(visits(locale, { currency, minSpend: text }))).toBe(minor);
+    expect(minSpendSent(visits(locale, { earningCurrency: currency, minSpend: text }))).toBe(minor);
   });
 
   it.each([
@@ -71,7 +71,7 @@ describe('visit card minimum spend: the exact minor units sent', () => {
     ['en', 'USD', '1e3', 'malformed'],
     ['en', 'USD', '', 'empty'],
   ] as const)('%s %s %j is refused (%s): no request, no preview', (locale, currency, text, problem) => {
-    const form = visits(locale, { currency, minSpend: text });
+    const form = visits(locale, { earningCurrency: currency, minSpend: text });
     expect(amountProblems(form)).toEqual({ minSpend: problem });
     expect(requestOf(form)).toBeNull();
     expect(termsOfForm(form)).toBeNull();

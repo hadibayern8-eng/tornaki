@@ -16,9 +16,11 @@ import { useDashboard } from '../context';
 import { ErrorNote, useAction } from '../shell';
 import {
   amountProblems,
+  currencyOf,
   ltr,
   requestOf,
   termsOfForm,
+  withEarningCurrency,
   type Builder,
   type Detail,
   type AmountField,
@@ -28,6 +30,7 @@ import {
 import { TermsPreview } from './terms-preview';
 
 type Set = <K extends keyof FormState>(key: K, value: FormState[K]) => void;
+type SetForm = (next: (current: FormState) => FormState) => void;
 
 function NumberField({
   form,
@@ -75,8 +78,8 @@ const AMOUNT_PROBLEM: Record<Exclude<MoneyInputProblem, 'empty'>, MessageKey> = 
 };
 
 /**
- * An amount in the form's currency, read under the form's own locale grammar
- * (docs/architecture/coding.md, "Monetary input"). The text is kept exactly as typed. A refused
+ * An amount in its own field's currency (spend or discount: currencyOf), read under the form's
+ * own locale grammar (docs/architecture/coding.md, "Monetary input"). The text is kept exactly as typed. A refused
  * amount is explained beside the field and marked invalid, so the browser blocks the submission
  * and focuses it; the preview disappears rather than show another amount.
  */
@@ -96,14 +99,15 @@ function AmountInput({
   const { text } = useDashboard();
   const input = useRef<HTMLInputElement>(null);
   const problem = amountProblems(form)[field];
-  const wholeOnly = CURRENCY_MINOR_DIGITS[form.currency] === 0;
-  const example = moneyInputText(wholeOnly ? 450_000 : 123_450, form.currency, form.amountLocale, {
+  const currency = currencyOf(form, field);
+  const wholeOnly = CURRENCY_MINOR_DIGITS[currency] === 0;
+  const example = moneyInputText(wholeOnly ? 450_000 : 123_450, currency, form.amountLocale, {
     grouped: true,
   });
   const message =
     problem && problem !== 'empty'
       ? text(problem === 'precision' && wholeOnly ? 'prog.amount.wholeOnly' : AMOUNT_PROBLEM[problem], {
-          currency: form.currency,
+          currency,
           example: ltr(example),
         })
       : '';
@@ -114,7 +118,7 @@ function AmountInput({
   const describedBy = [hint && `${id}-hint`, `${id}-format`, message && `${id}-error`].filter(Boolean);
   return (
     <div className="field">
-      <label htmlFor={id}>{text(label, { currency: form.currency })}</label>
+      <label htmlFor={id}>{text(label, { currency })}</label>
       <input
         ref={input}
         id={id}
@@ -148,15 +152,40 @@ function AmountInput({
   );
 }
 
-function CurrencyField({ form, set, builder }: { form: FormState; set: Set; builder: Builder }) {
+/**
+ * The spend currency (earning) or the fixed discount's own currency (reward). Only the person's
+ * choice here changes a currency; the discount follows the spend currency only when
+ * form.rewardFollowsSpend (withEarningCurrency).
+ */
+function CurrencyField({
+  form,
+  setForm,
+  builder,
+  kind,
+}: {
+  form: FormState;
+  setForm: SetForm;
+  builder: Builder;
+  kind: 'earning' | 'reward';
+}) {
   const { text } = useDashboard();
+  const id = kind === 'earning' ? 'prog-currency' : 'prog-rewardCurrency';
   return (
     <div className="field">
-      <label htmlFor="prog-currency">{text('prog.field.currency')}</label>
+      <label htmlFor={id}>
+        {text(kind === 'earning' ? 'prog.field.currency' : 'prog.field.rewardCurrency')}
+      </label>
       <select
-        id="prog-currency"
-        value={form.currency}
-        onChange={(event) => set('currency', event.target.value as SpendCurrency)}
+        id={id}
+        value={kind === 'earning' ? form.earningCurrency : form.rewardCurrency}
+        onChange={(event) => {
+          const currency = event.target.value as SpendCurrency;
+          setForm((current) =>
+            kind === 'earning'
+              ? withEarningCurrency(current, currency)
+              : { ...current, rewardCurrency: currency },
+          );
+        }}
       >
         {builder.currencies.map((currency) => (
           <option key={currency} value={currency}>
@@ -169,7 +198,17 @@ function CurrencyField({ form, set, builder }: { form: FormState; set: Set; buil
 }
 
 /** Step 1: only the conditions of the chosen template. */
-function EarningFields({ form, set, builder }: { form: FormState; set: Set; builder: Builder }) {
+function EarningFields({
+  form,
+  set,
+  setForm,
+  builder,
+}: {
+  form: FormState;
+  set: Set;
+  setForm: SetForm;
+  builder: Builder;
+}) {
   const { text } = useDashboard();
   if (form.mechanic === 'stamps') {
     return (
@@ -193,7 +232,7 @@ function EarningFields({ form, set, builder }: { form: FormState; set: Set; buil
   if (form.mechanic === 'visits') {
     return (
       <>
-        <CurrencyField form={form} set={set} builder={builder} />
+        <CurrencyField form={form} setForm={setForm} builder={builder} kind="earning" />
         <AmountInput
           form={form}
           set={set}
@@ -207,7 +246,7 @@ function EarningFields({ form, set, builder }: { form: FormState; set: Set; buil
   }
   return (
     <>
-      <CurrencyField form={form} set={set} builder={builder} />
+      <CurrencyField form={form} setForm={setForm} builder={builder} kind="earning" />
       <AmountInput form={form} set={set} field="unit" label="prog.field.unit" />
       <NumberField form={form} set={set} field="pointsPerUnit" label="prog.field.pointsPerUnit" />
       <NumberField form={form} set={set} field="threshold" label="prog.field.threshold.points" />
@@ -251,7 +290,7 @@ function RewardAndShops({
 }: {
   form: FormState;
   set: Set;
-  setForm: (next: (current: FormState) => FormState) => void;
+  setForm: SetForm;
   builder: Builder;
 }) {
   const { text } = useDashboard();
@@ -285,7 +324,9 @@ function RewardAndShops({
       )}
       {form.rewardKind === 'amount' && (
         <>
-          {form.mechanic === 'stamps' && <CurrencyField form={form} set={set} builder={builder} />}
+          {!form.rewardFollowsSpend && (
+            <CurrencyField form={form} setForm={setForm} builder={builder} kind="reward" />
+          )}
           <AmountInput form={form} set={set} field="amount" label="prog.field.amount" />
         </>
       )}
@@ -516,7 +557,7 @@ export function ProgramForm({
         </div>
         <fieldset className="builder-step">
           <legend>{text('prog.step.conditions')}</legend>
-          <EarningFields form={form} set={set} builder={builder} />
+          <EarningFields form={form} set={set} setForm={setForm} builder={builder} />
         </fieldset>
         <fieldset className="builder-step">
           <legend>{text('prog.step.reward')}</legend>

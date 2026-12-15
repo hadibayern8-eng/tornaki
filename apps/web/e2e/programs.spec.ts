@@ -442,9 +442,8 @@ test('owner: amounts read exactly in English and Arabic; refused text never reac
   await expect(minAr).toHaveValue('1234,56');
   expect(sent.length).toBe(before);
 
-  // Arabic: "," decimal, "." grouping; "4.50" is refused, never read as 4.50 or 450. Edits are
-  // not saved here: the API's CORS policy does not allow PUT from the dashboard origin (a
-  // pre-existing gap recorded in the handover), so each amount is saved as a new draft.
+  // Arabic: "," decimal, "." grouping; "4.50" is refused, never read as 4.50 or 450. Each amount
+  // is saved as a new draft here; saving edits (PUT) is the decision 33 journey below.
   await minAr.fill('4.50');
   await expect(page.getByText(/تعذّرت قراءة هذا المبلغ\. اكتبه هكذا: ⁦1\.234,50⁩/)).toBeVisible();
   await expect(minAr).toHaveAttribute('aria-invalid', 'true');
@@ -519,4 +518,277 @@ test('owner: amounts read exactly in English and Arabic; refused text never reac
   // Every write the page made (an MFA retry repeats one) carried exactly the amounts above.
   expect(new Set(sent.map((write) => write.method))).toEqual(new Set(['POST']));
   expect([...new Set(sent.map((write) => write.earning.minSpendMinor))]).toEqual([123_456, 450, 450_000]);
+});
+
+/** Persisted monetary columns and revision of a program, by name (owner decision 33 evidence). */
+async function storedTerms(name: string) {
+  const pool = createPool({
+    connectionString: process.env.TEST_DATABASE_URL as string,
+    max: 1,
+    applicationName: 'e2e-currency',
+  });
+  const db = createDb(pool);
+  try {
+    return await db
+      .selectFrom('programs')
+      .select([
+        'draft_revision',
+        'spend_currency',
+        'min_spend_minor',
+        'reward_amount_minor',
+        'reward_currency',
+      ])
+      .where('retailer_id', '=', A.id)
+      .where('name', '=', name)
+      .executeTakeFirstOrThrow();
+  } finally {
+    await db.destroy();
+  }
+}
+
+test('owner: saves edited drafts cross-origin and keeps every amount in its own currency (decision 33)', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop-chromium', 'Draft editing journey on desktop');
+  test.slow();
+  // Every program write the page sends, with its body, and every PUT response. The dashboard
+  // (localhost:4173) and the API (localhost:4100) are different origins, so each PUT is preceded by
+  // a real CORS preflight; on 6be78ad the browser refused it before the request was sent.
+  type Write = {
+    method: string;
+    earning: Record<string, unknown>;
+    reward: Record<string, unknown>;
+    draftRevision?: number;
+  };
+  const sent: Write[] = [];
+  const putResponses: { status: number; allowOrigin: string | null }[] = [];
+  const failed: string[] = [];
+  const isProgramWrite = (url: string) =>
+    /\/v1\/retailers\/[^/]+\/programs(\/[^/]+)?$/.test(new URL(url).pathname);
+  page.on('request', (request) => {
+    if (isProgramWrite(request.url()) && ['POST', 'PUT'].includes(request.method())) {
+      const body = request.postDataJSON() as Write;
+      sent.push({ ...body, method: request.method() });
+    }
+  });
+  page.on('response', (response) => {
+    if (isProgramWrite(response.url()) && response.request().method() === 'PUT')
+      putResponses.push({
+        status: response.status(),
+        allowOrigin: response.headers()['access-control-allow-origin'] ?? null,
+      });
+  });
+  page.on('requestfailed', (request) => {
+    if (isProgramWrite(request.url())) failed.push(`${request.method()} ${request.failure()?.errorText}`);
+  });
+  const save = async (label: string) => {
+    const before = putResponses.length + sent.filter((write) => write.method === 'POST').length;
+    await page.getByRole('button', { name: label }).click();
+    await confirmMfaIfAsked(page);
+    await expect
+      .poll(() => putResponses.length + sent.filter((write) => write.method === 'POST').length)
+      .toBeGreaterThan(before);
+  };
+  /** The last PUT succeeded in the browser, with the CORS grant for the dashboard origin. */
+  const putSucceeded = () => {
+    expect(putResponses.at(-1)).toEqual({ status: 200, allowOrigin: 'http://localhost:4173' });
+    expect(failed).toEqual([]);
+  };
+  const refusedLocally = async (label: string, field: ReturnType<Page['getByLabel']>) => {
+    const before = sent.length;
+    await page.getByRole('button', { name: label }).click();
+    await page.waitForTimeout(500);
+    expect(await field.evaluate((input: HTMLInputElement) => input.validity.customError)).toBe(true);
+    await expect(field).toHaveAttribute('aria-invalid', 'true');
+    expect(sent.length).toBe(before);
+  };
+  const lbp = (amountMinor: number) => ({ amountMinor, currency: 'LBP' });
+  const usd = (amountMinor: number) => ({ amountMinor, currency: 'USD' });
+
+  // 1. English: a stamp card with a fixed LBP 100,000 discount (the reported MI-02 defect).
+  const stampName = 'Currency stamp card';
+  await signIn(page, 'en', 'Synthetic Owner A', '/en/dashboard/programs/');
+  await page.getByRole('button', { name: 'New program' }).click();
+  await page
+    .getByRole('group', { name: 'Choose a template' })
+    .getByRole('radio', { name: /^Item Stamp Card/ })
+    .click();
+  await page.getByLabel('Qualifying item, as customers see it').fill('coffee cup');
+  await page.getByLabel('Program name').fill(stampName);
+  await page.getByLabel('A fixed discount').check();
+  await page.getByLabel('Reward as customers see it').fill('Discount');
+  await page.getByLabel('Discount currency').selectOption('LBP');
+  const amountLbp = page.getByLabel('Discount amount (in LBP)');
+  await amountLbp.fill('100,000');
+  await page.getByLabel('Start date', { exact: true }).fill(today);
+  await page.getByLabel('End date', { exact: true }).fill(plusDays(today, 10));
+  const preview = page.getByRole('region', { name: 'Customer terms preview' });
+  await expect(preview).toContainText(/Discount \(LBP\s100,000\)/);
+  await save('Save draft');
+  await expect(page.getByText('Draft', { exact: true })).toBeVisible();
+  expect(sent.at(-1)).toMatchObject({ method: 'POST', reward: lbp(100_000) });
+  expect(await storedTerms(stampName)).toMatchObject({
+    draft_revision: 1,
+    reward_amount_minor: '100000',
+    reward_currency: 'LBP',
+  });
+
+  // 2-3. Reopen: the discount is still LBP 100,000, never USD.
+  await page.getByRole('button', { name: 'Edit draft' }).click();
+  await expect(page.getByLabel('Discount currency')).toHaveValue('LBP');
+  await expect(page.getByLabel('Discount amount (in LBP)')).toHaveValue('100000');
+  await expect(page.getByLabel(/Discount amount \(in USD\)/)).toHaveCount(0);
+  await expect(preview).toContainText(/Discount \(LBP\s100,000\)/);
+
+  // 4-7. Save unchanged: the PUT succeeds cross-origin and carries exactly the stored terms.
+  await save('Save draft');
+  await expect(page.getByText('Draft', { exact: true })).toBeVisible();
+  putSucceeded();
+  expect(sent.at(-1)).toMatchObject({ method: 'PUT', draftRevision: 1, reward: lbp(100_000) });
+  expect(await storedTerms(stampName)).toMatchObject({
+    draft_revision: 2,
+    reward_amount_minor: '100000',
+    reward_currency: 'LBP',
+  });
+
+  // 8. Reopen again: unchanged.
+  await page.getByRole('button', { name: 'Edit draft' }).click();
+  await expect(page.getByLabel('Discount amount (in LBP)')).toHaveValue('100000');
+
+  // Malformed or over-precise text is refused before any request.
+  const editLbp = page.getByLabel('Discount amount (in LBP)');
+  await editLbp.fill('250.000'); // English: "." is a decimal point, and LBP has no decimals
+  await expect(page.getByText(/Amounts in LBP have no decimals/)).toBeVisible();
+  await refusedLocally('Save draft', editLbp);
+  await editLbp.fill('250,00'); // groups of three only
+  await refusedLocally('Save draft', editLbp);
+
+  // 9-10. A deliberate edit is saved exactly.
+  await editLbp.fill('250,000');
+  await expect(preview).toContainText(/Discount \(LBP\s250,000\)/);
+  await save('Save draft');
+  await expect(page.getByText('Draft', { exact: true })).toBeVisible();
+  putSucceeded();
+  expect(sent.at(-1)).toMatchObject({ method: 'PUT', draftRevision: 2, reward: lbp(250_000) });
+  expect(await storedTerms(stampName)).toMatchObject({
+    draft_revision: 3,
+    reward_amount_minor: '250000',
+    reward_currency: 'LBP',
+  });
+
+  // Arabic, LBP: the same draft reopens as LBP 250000 and saves unchanged.
+  await page.getByRole('link', { name: 'العربية' }).click();
+  await page.waitForURL('**/ar/dashboard/programs/**');
+  await page.getByRole('button', { name: new RegExp(stampName) }).click();
+  await page.getByRole('button', { name: 'تعديل المسودة' }).click();
+  await expect(page.getByLabel('عملة الخصم')).toHaveValue('LBP');
+  await expect(page.getByLabel('مبلغ الخصم (بـLBP)')).toHaveValue('250000');
+  await save('حفظ المسودة');
+  await expect(page.getByText('مسودة', { exact: true })).toBeVisible();
+  putSucceeded();
+  expect(sent.at(-1)).toMatchObject({ method: 'PUT', draftRevision: 3, reward: lbp(250_000) });
+  expect(await storedTerms(stampName)).toMatchObject({
+    draft_revision: 4,
+    reward_amount_minor: '250000',
+    reward_currency: 'LBP',
+  });
+  // Arabic grouping for LBP: "1.500.000"; "1.500,5" would be decimals, which LBP does not have.
+  await page.getByRole('button', { name: 'تعديل المسودة' }).click();
+  const arLbp = page.getByLabel('مبلغ الخصم (بـLBP)');
+  await arLbp.fill('1.500,5');
+  await refusedLocally('حفظ المسودة', arLbp);
+  await arLbp.fill('١٬٥٠٠٬٠٠٠'); // Arabic-Indic digits and the Arabic grouping separator
+  await save('حفظ المسودة');
+  await expect(page.getByText('مسودة', { exact: true })).toBeVisible();
+  putSucceeded();
+  expect(sent.at(-1)).toMatchObject({ method: 'PUT', draftRevision: 4, reward: lbp(1_500_000) });
+  expect(await storedTerms(stampName)).toMatchObject({
+    draft_revision: 5,
+    reward_amount_minor: '1500000',
+    reward_currency: 'LBP',
+  });
+
+  // Arabic, USD: a visit card with a USD minimum and a USD discount in the program currency.
+  const visitName = 'Currency visit card';
+  await page.getByRole('button', { name: 'العودة إلى البرامج' }).click();
+  await page.getByRole('button', { name: 'برنامج جديد' }).click();
+  await page
+    .getByRole('group', { name: 'اختر قالبًا' })
+    .getByRole('radio', { name: /^بطاقة الزيارات/ })
+    .click();
+  await page.getByLabel('اسم البرنامج').fill(visitName);
+  await page.getByLabel('الحد الأدنى للإنفاق في عملية واحدة (بـUSD)').fill('4,50');
+  await page.getByLabel('خصم بمبلغ ثابت').check();
+  await page.getByLabel('المكافأة كما يراها العملاء').fill('خصم');
+  // The discount follows the spend currency: there is one currency choice, not two.
+  await expect(page.getByLabel('عملة الخصم')).toHaveCount(0);
+  await page.getByLabel('مبلغ الخصم (بـUSD)').fill('2,50');
+  await page.getByLabel('تاريخ البدء', { exact: true }).fill(today);
+  await page.getByLabel('تاريخ الانتهاء', { exact: true }).fill(plusDays(today, 10));
+  await save('حفظ المسودة');
+  await expect(page.getByText('مسودة', { exact: true })).toBeVisible();
+  expect(sent.at(-1)).toMatchObject({
+    method: 'POST',
+    earning: { mechanic: 'visits', currency: 'USD', minSpendMinor: 450 },
+    reward: usd(250),
+  });
+  await page.getByRole('button', { name: 'تعديل المسودة' }).click();
+  await expect(page.getByLabel('الحد الأدنى للإنفاق في عملية واحدة (بـUSD)')).toHaveValue('4,50');
+  const arUsd = page.getByLabel('مبلغ الخصم (بـUSD)');
+  await expect(arUsd).toHaveValue('2,50');
+  await save('حفظ المسودة');
+  await expect(page.getByText('مسودة', { exact: true })).toBeVisible();
+  putSucceeded();
+  expect(sent.at(-1)).toMatchObject({
+    method: 'PUT',
+    draftRevision: 1,
+    earning: { currency: 'USD', minSpendMinor: 450 },
+    reward: usd(250),
+  });
+  expect(await storedTerms(visitName)).toEqual({
+    draft_revision: 2,
+    spend_currency: 'USD',
+    min_spend_minor: '450',
+    reward_amount_minor: '250',
+    reward_currency: 'USD',
+  });
+  await page.getByRole('button', { name: 'تعديل المسودة' }).click();
+  await arUsd.fill('2.50'); // "." groups in Arabic: refused, never 2.50 or 250
+  await refusedLocally('حفظ المسودة', arUsd);
+  await arUsd.fill('1.234,56');
+  await save('حفظ المسودة');
+  await expect(page.getByText('مسودة', { exact: true })).toBeVisible();
+  putSucceeded();
+  expect(sent.at(-1)).toMatchObject({ method: 'PUT', draftRevision: 2, reward: usd(123_456) });
+  expect(await storedTerms(visitName)).toMatchObject({
+    draft_revision: 3,
+    reward_amount_minor: '123456',
+    reward_currency: 'USD',
+  });
+
+  // English, USD: the Arabic draft reopens in English grammar and saves unchanged.
+  await page.getByRole('link', { name: 'English' }).click();
+  await page.waitForURL('**/en/dashboard/programs/**');
+  await page.getByRole('button', { name: new RegExp(visitName) }).click();
+  await page.getByRole('button', { name: 'Edit draft' }).click();
+  await expect(page.getByLabel('Minimum spend in one transaction (in USD)')).toHaveValue('4.50');
+  await expect(page.getByLabel('Discount amount (in USD)')).toHaveValue('1234.56');
+  await save('Save draft');
+  await expect(page.getByText('Draft', { exact: true })).toBeVisible();
+  putSucceeded();
+  expect(sent.at(-1)).toMatchObject({
+    method: 'PUT',
+    draftRevision: 3,
+    earning: { currency: 'USD', minSpendMinor: 450 },
+    reward: usd(123_456),
+  });
+  expect(await storedTerms(visitName)).toEqual({
+    draft_revision: 4,
+    spend_currency: 'USD',
+    min_spend_minor: '450',
+    reward_amount_minor: '123456',
+    reward_currency: 'USD',
+  });
+  // Every PUT the browser sent succeeded; none was blocked by CORS.
+  expect(putResponses.map((response) => response.status)).toEqual(Array(putResponses.length).fill(200));
 });

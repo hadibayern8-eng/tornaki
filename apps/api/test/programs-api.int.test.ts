@@ -36,6 +36,7 @@ import {
  * (local cutoff, grace, expiry) are in programs.int.test.ts with a fake clock.
  */
 const API = 'apps/api/dist/main.js';
+const WEB_ORIGIN = 'http://localhost:4173';
 const SECRET = 'synthetic-test-only-webhook-secret-p03h';
 const BEIRUT = 'Asia/Beirut';
 const pool = testPool();
@@ -181,6 +182,7 @@ beforeAll(async () => {
     WHATSAPP_MODE: 'disabled',
     MFA_MODE: 'fake',
     VERIFICATION_CODE_KEYS: TEST_CODE_KEYS,
+    CORS_ORIGINS: WEB_ORIGIN,
     TRUST_PROXY_HOPS: '1',
     DATABASE_URL: testDatabaseUrl(),
     PAYMENT_GATEWAY_MODE: 'fake',
@@ -440,6 +442,139 @@ describe('phase 03 through the API', () => {
       body: { programs: [{ programId: '00000000-0000-4000-8000-0000000000ff', itemCount: 3 }] },
     });
     expect(unrelated.status).toBe(422);
+  });
+
+  it('MI-01: lets the dashboard origin preflight PUT, and nothing else is loosened (decision 33)', async () => {
+    const preflight = (method: string, origin: string) =>
+      fetch(`${base}/v1/retailers/${A.id}/programs/${programId}`, {
+        method: 'OPTIONS',
+        headers: {
+          origin,
+          'access-control-request-method': method,
+          'access-control-request-headers': 'content-type,x-csrf-token',
+        },
+      });
+    // The dashboard origin may send every method the dashboard uses, PUT included (on 6be78ad the
+    // allowed methods were GET, POST and DELETE, so the browser refused to send the draft edit).
+    for (const method of ['GET', 'POST', 'PUT', 'DELETE']) {
+      const response = await preflight(method, WEB_ORIGIN);
+      expect(response.status, method).toBe(204);
+      expect(response.headers.get('access-control-allow-origin')).toBe(WEB_ORIGIN);
+      expect(response.headers.get('access-control-allow-credentials')).toBe('true');
+      const methods = (response.headers.get('access-control-allow-methods') ?? '').split(',');
+      expect(methods).toEqual(['GET', 'POST', 'PUT', 'DELETE']);
+      expect(response.headers.get('access-control-allow-headers')).toBe(
+        'content-type,authorization,x-csrf-token,idempotency-key',
+      );
+    }
+    // No wildcard: another origin gets no CORS grant, so its browser cannot read or send.
+    for (const origin of ['https://attacker.invalid', 'http://localhost:4174', 'null']) {
+      const response = await preflight('PUT', origin);
+      expect(response.headers.get('access-control-allow-origin'), origin).toBeNull();
+    }
+  });
+
+  it('MI-01: a cookie-session PUT still needs the CSRF token, an allowed origin, scope and the current revision', async () => {
+    // A web (cookie) session for the owner, as the dashboard has.
+    const signIn = await fetch(`${base}/v1/auth/sessions`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        origin: WEB_ORIGIN,
+        'x-forwarded-for': '198.51.100.233',
+      },
+      body: JSON.stringify({ credential: ['fake', 'synthetic-owner-a'].join('-'), client: 'web' }),
+    });
+    expect(signIn.status).toBe(201);
+    const { csrfToken } = (await signIn.json()) as { csrfToken: string };
+    const cookie =
+      signIn.headers
+        .getSetCookie()
+        .find((value) => value.startsWith('__Host-tornaki_access='))
+        ?.split(';')[0] ?? '';
+    const web = (extra: Record<string, string> = {}) => ({
+      cookie,
+      origin: WEB_ORIGIN,
+      'x-csrf-token': csrfToken,
+      ...extra,
+    });
+    expect(
+      (await api(base, 'POST', '/v1/auth/mfa/verify', { headers: web(), body: { code: '000000' } })).status,
+    ).toBe(200);
+
+    // A stamp card with a fixed LBP 100,000 discount: the MI-02 configuration.
+    const lbpReward = { kind: 'discount', description: 'LBP off', amountMinor: 100_000, currency: 'LBP' };
+    const created = await api<{ program: { id: string; draftRevision: number } }>(
+      base,
+      'POST',
+      `/v1/retailers/${A.id}/programs`,
+      { headers: web(), body: draft({ name: 'Web edit', reward: lbpReward }) },
+    );
+    expect(created.status, JSON.stringify(created.body)).toBe(201);
+    const id = created.body.program.id;
+    const path = `/v1/retailers/${A.id}/programs/${id}`;
+    const edit = { ...draft({ name: 'Web edit', reward: lbpReward }), draftRevision: 1 };
+
+    // CSRF protection is unchanged for PUT: no token, a wrong token, or a foreign origin.
+    const noCsrf = await api(base, 'PUT', path, { headers: { cookie, origin: WEB_ORIGIN }, body: edit });
+    expect([noCsrf.status, code(noCsrf)]).toEqual([403, 'csrf_rejected']);
+    const wrongCsrf = await api(base, 'PUT', path, {
+      headers: web({ 'x-csrf-token': 'tkc_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA' }),
+      body: edit,
+    });
+    expect([wrongCsrf.status, code(wrongCsrf)]).toEqual([403, 'csrf_rejected']);
+    const foreign = await api(base, 'PUT', path, {
+      headers: web({ origin: 'https://attacker.invalid' }),
+      body: edit,
+    });
+    expect([foreign.status, code(foreign)]).toEqual([403, 'csrf_rejected']);
+    // Body validation is unchanged.
+    const invalid = await api(base, 'PUT', path, { headers: web(), body: { ...edit, draftRevision: 'one' } });
+    expect([invalid.status, code(invalid)]).toEqual([400, 'invalid_request']);
+    // Nothing above reached the draft.
+    const unchanged = await db
+      .selectFrom('programs')
+      .select(['draft_revision', 'reward_amount_minor', 'reward_currency'])
+      .where('id', '=', id)
+      .executeTakeFirstOrThrow();
+    expect(unchanged).toEqual({ draft_revision: 1, reward_amount_minor: '100000', reward_currency: 'LBP' });
+
+    // The dashboard's request: accepted, with the CORS grant for its origin.
+    const saved = await api<{ program: { draftRevision: number; terms: { reward: unknown } } }>(
+      base,
+      'PUT',
+      path,
+      { headers: web(), body: edit },
+    );
+    expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+    expect(saved.headers.get('access-control-allow-origin')).toBe(WEB_ORIGIN);
+    expect(saved.body.program.draftRevision).toBe(2);
+    expect(saved.body.program.terms.reward).toEqual(lbpReward);
+
+    // Concurrency is unchanged: the same revision again is stale.
+    const stale = await api(base, 'PUT', path, { headers: web(), body: edit });
+    expect([stale.status, code(stale), detailsOf(stale)]).toEqual([409, 'draft_stale', { draftRevision: 2 }]);
+
+    // Authorization is unchanged: another retailer's owner and a cashier cannot edit it.
+    for (const persona of ['synthetic-owner-b', 'synthetic-cashier-a']) {
+      const denied = await api(base, 'PUT', path, {
+        token: await as(persona, persona === 'synthetic-owner-b'),
+        body: { ...edit, draftRevision: 2 },
+      });
+      expect([denied.status, code(denied)], persona).toEqual([403, 'forbidden']);
+    }
+    // A manager cannot move it to a shop outside their assignment.
+    const manager = await api(base, 'PUT', path, {
+      token: await as('synthetic-manager-a', false),
+      body: { ...edit, draftRevision: 2 },
+    });
+    expect(manager.status).toBe(403);
+    const persisted = await db
+      .selectFrom('programs')
+      .select(['draft_revision', 'reward_amount_minor', 'reward_currency'])
+      .where('id', '=', id)
+      .executeTakeFirstOrThrow();
+    expect(persisted).toEqual({ draft_revision: 2, reward_amount_minor: '100000', reward_currency: 'LBP' });
   });
 
   it('exposes no route that grants loyalty credit', async () => {

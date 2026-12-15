@@ -75,7 +75,8 @@ export interface FormState {
   threshold: string;
   stampsPerItem: string;
   qualifyingItem: string;
-  currency: SpendCurrency;
+  /** The spend currency of a Visit Card or Spend Target (minSpend, unit). Unused by stamps. */
+  earningCurrency: SpendCurrency;
   minSpend: string;
   unit: string;
   pointsPerUnit: string;
@@ -83,6 +84,19 @@ export interface FormState {
   rewardDescription: string;
   percent: string;
   amount: string;
+  /**
+   * The currency of a fixed discount (amount), stored separately from the spend currency
+   * (`Reward.currency`). An existing reward keeps its own currency (owner decision 33).
+   */
+  rewardCurrency: SpendCurrency;
+  /**
+   * True when the discount is in the program's spend currency and follows it: a spend-based
+   * program whose reward is new, not a fixed amount, or already in the spend currency. Choosing
+   * the spend currency then sets both, as one visible choice. False for stamp cards and for a
+   * stored reward in another currency: the discount then has its own currency field and nothing
+   * else changes it. Fixed for the form's life.
+   */
+  rewardFollowsSpend: boolean;
   sharing: 'sharing' | 'exclusive';
   returnPolicy: 'honor_until_deadline' | 'pause_until_requalified';
   timeZone: string;
@@ -97,9 +111,33 @@ export interface FormState {
   amountLocale: MoneyInputLocale;
 }
 
-/** The amount fields of the form, each read with the form's currency and amountLocale. */
+/** The amount fields of the form, each read with its own currency and the form's amountLocale. */
 export const AMOUNT_FIELDS = ['minSpend', 'unit', 'amount'] as const;
 export type AmountField = (typeof AMOUNT_FIELDS)[number];
+
+/** Which currency gives each amount field its meaning: spend amounts, or the fixed discount. */
+const AMOUNT_CURRENCY: Record<AmountField, 'earningCurrency' | 'rewardCurrency'> = {
+  minSpend: 'earningCurrency',
+  unit: 'earningCurrency',
+  amount: 'rewardCurrency',
+};
+
+/** The currency an amount field is read, validated, labelled and sent in. */
+export const currencyOf = (form: FormState, field: AmountField): SpendCurrency =>
+  form[AMOUNT_CURRENCY[field]];
+
+/**
+ * The person chose a spend currency. The discount follows only when it is in the spend currency
+ * (rewardFollowsSpend); a discount with its own currency is never changed by this choice. Typed
+ * text is kept and read again under the new currency: never converted or rescaled.
+ */
+export function withEarningCurrency(form: FormState, currency: SpendCurrency): FormState {
+  return {
+    ...form,
+    earningCurrency: currency,
+    rewardCurrency: form.rewardFollowsSpend ? currency : form.rewardCurrency,
+  };
+}
 
 /** Keep a date, time or zone left-to-right inside Arabic text (Unicode isolate), never reordered. */
 export const ltr = (value: string) => `⁦${value}⁩`;
@@ -137,7 +175,7 @@ export function emptyForm(
     threshold: '10',
     stampsPerItem: '1',
     qualifyingItem: '',
-    currency: 'USD',
+    earningCurrency: 'USD',
     minSpend: '5',
     unit: '1',
     pointsPerUnit: '1',
@@ -145,6 +183,8 @@ export function emptyForm(
     rewardDescription: '',
     percent: '10',
     amount: '5',
+    rewardCurrency: 'USD',
+    rewardFollowsSpend: mechanic !== 'stamps',
     sharing: 'sharing',
     returnPolicy: 'honor_until_deadline',
     timeZone: brand?.shops[0]?.timeZone ?? 'Asia/Beirut',
@@ -156,13 +196,19 @@ export function emptyForm(
   };
 }
 
-/** A stored program, as editable text in the page locale's own input grammar ("5.00", "5,00"). */
+/**
+ * A stored program, as editable text in the page locale's own input grammar ("5.00", "5,00").
+ * Each amount keeps its own stored currency: the spend amounts their earning currency, a fixed
+ * discount its reward currency (owner decision 33), so an unchanged edit sends the stored terms.
+ */
 export function formFromTerms(program: ProgramView, amountLocale: MoneyInputLocale): FormState {
   const major = (minor: number, code: SpendCurrency) => moneyInputText(minor, code, amountLocale);
   const terms = program.terms;
   const earning = terms.earning;
   const reward = terms.reward;
-  const currency = earning.mechanic === 'stamps' ? 'USD' : earning.currency;
+  const earningCurrency = earning.mechanic === 'stamps' ? 'USD' : earning.currency;
+  const fixed = reward.kind === 'discount' && 'amountMinor' in reward ? reward : null;
+  const rewardCurrency = fixed ? fixed.currency : earningCurrency;
   return {
     brandId: program.brand.id,
     shopIds: program.shops.map((shop) => shop.id),
@@ -173,17 +219,16 @@ export function formFromTerms(program: ProgramView, amountLocale: MoneyInputLoca
     threshold: String(earning.threshold),
     stampsPerItem: earning.mechanic === 'stamps' ? String(earning.stampsPerItem) : '1',
     qualifyingItem: earning.mechanic === 'stamps' ? (earning.qualifyingItem ?? '') : '',
-    currency,
-    minSpend: earning.mechanic === 'visits' ? major(earning.minSpendMinor, currency) : '5',
-    unit: earning.mechanic === 'points' ? major(earning.unitMinor, currency) : '1',
+    earningCurrency,
+    minSpend: earning.mechanic === 'visits' ? major(earning.minSpendMinor, earningCurrency) : '5',
+    unit: earning.mechanic === 'points' ? major(earning.unitMinor, earningCurrency) : '1',
     pointsPerUnit: earning.mechanic === 'points' ? String(earning.pointsPerUnit) : '1',
     rewardKind: reward.kind === 'item' ? 'item' : 'percent' in reward ? 'percent' : 'amount',
     rewardDescription: reward.description,
     percent: reward.kind === 'discount' && 'percent' in reward ? String(reward.percent) : '10',
-    amount:
-      reward.kind === 'discount' && 'amountMinor' in reward
-        ? major(reward.amountMinor, reward.currency)
-        : '5',
+    amount: fixed ? major(fixed.amountMinor, fixed.currency) : '5',
+    rewardCurrency,
+    rewardFollowsSpend: earning.mechanic !== 'stamps' && rewardCurrency === earningCurrency,
     sharing: terms.sharing,
     returnPolicy: terms.returnPolicy,
     timeZone: terms.schedule.timeZone,
@@ -210,14 +255,14 @@ export function activeAmountFields(form: FormState): AmountField[] {
 export function amountProblems(form: FormState): Partial<Record<AmountField, MoneyInputProblem>> {
   const problems: Partial<Record<AmountField, MoneyInputProblem>> = {};
   for (const field of activeAmountFields(form)) {
-    const result = parseMoneyInput(form[field], form.currency, form.amountLocale);
+    const result = parseMoneyInput(form[field], currencyOf(form, field), form.amountLocale);
     if (!result.ok) problems[field] = result.problem;
   }
   return problems;
 }
 
 const amountOf = (form: FormState, field: AmountField): number | null => {
-  const result = parseMoneyInput(form[field], form.currency, form.amountLocale);
+  const result = parseMoneyInput(form[field], currencyOf(form, field), form.amountLocale);
   return result.ok ? result.minor : null;
 };
 
@@ -235,7 +280,7 @@ function earningOf(form: FormState) {
     const minSpendMinor = amountOf(form, 'minSpend');
     return minSpendMinor === null
       ? null
-      : ({ mechanic: 'visits', threshold, currency: form.currency, minSpendMinor } as const);
+      : ({ mechanic: 'visits', threshold, currency: form.earningCurrency, minSpendMinor } as const);
   }
   const unitMinor = amountOf(form, 'unit');
   return unitMinor === null
@@ -243,7 +288,7 @@ function earningOf(form: FormState) {
     : ({
         mechanic: 'points',
         threshold,
-        currency: form.currency,
+        currency: form.earningCurrency,
         unitMinor,
         pointsPerUnit: Number(form.pointsPerUnit),
       } as const);
@@ -270,7 +315,12 @@ export function requestOf(form: FormState) {
         ? { kind: 'item', description: form.rewardDescription }
         : form.rewardKind === 'percent'
           ? { kind: 'discount', description: form.rewardDescription, percent: Number(form.percent) }
-          : { kind: 'discount', description: form.rewardDescription, amountMinor, currency: form.currency },
+          : {
+              kind: 'discount',
+              description: form.rewardDescription,
+              amountMinor,
+              currency: form.rewardCurrency,
+            },
     sharing: form.sharing,
     returnPolicy: form.returnPolicy,
     schedule: {

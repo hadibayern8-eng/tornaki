@@ -82,7 +82,9 @@ async function bootstrap(): Promise<void> {
     app.enableCors({
       origin: config.CORS_ORIGINS,
       credentials: true,
-      methods: ['GET', 'POST', 'DELETE'],
+      // PUT saves an edited program draft (owner decision 33). Every unsafe method still needs
+      // the session, the CSRF token and an allowed Origin (SessionGuard).
+      methods: ['GET', 'POST', 'PUT', 'DELETE'],
       allowedHeaders: ['content-type', 'authorization', 'x-csrf-token', 'idempotency-key'],
       maxAge: 600,
     });

@@ -53,6 +53,7 @@ The separators come from one table, `MONEY_INPUT_SEPARATORS`; another locale is 
 
 **Callers.** The web program builder (`apps/web/components/dashboard/programs/`) reads the Visit card minimum, the Spend Target unit and the fixed reward amount:
 - under the locale the form was created in (`FormState.amountLocale`);
+- each in its own currency (`currencyOf`, owner decision 33): the minimum and unit in the program's spend currency (`earningCurrency`), the fixed reward in the reward's own currency (`rewardCurrency`, stored as `Reward.currency`). That currency gives the field its prefill, label, example, precision, preview and request. An edit opens with each stored currency and sends it back unchanged. Only the person's choice changes a currency: a stamp card's reward, or a stored reward in another currency than the spend, has its own **Discount currency** field; a spend program's reward in the spend currency follows the **Spend currency** choice (`rewardFollowsSpend`). Typed text is never converted or rescaled; under a new currency it is read again or refused;
 - shows the localized reason beside the field and marks it invalid, so the browser blocks the submission;
 - keeps the typed text;
 - builds no request body for a refused amount: never zero, a default or another reading.
