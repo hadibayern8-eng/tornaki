@@ -41,6 +41,7 @@ describe('0006_programs_ledger on a populated 0005 database', () => {
       '0006_programs_ledger',
       '0007_loyalty_integrity',
       '0008_phase03_closure',
+      '0009_checkout',
     ]);
     expect((await pool.query(snapshot)).rows).toEqual(before);
     const columns = await pool.query(

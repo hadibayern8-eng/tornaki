@@ -22,6 +22,8 @@ export const workerConfigSchema = z
     LOCAL_MAILBOX_DIR: z.string().default('.local/mailbox'),
     // Phase 02 billing loop: callbacks, renewals, retries, lookups, grace limits, reminders, outbox.
     BILLING_INTERVAL_MS: z.coerce.number().int().min(1_000).max(3_600_000).default(30_000),
+    // Phase 04 checkout sweeps (QR, pending-claim and parking expiry) and reward-ready notices.
+    CHECKOUT_INTERVAL_MS: z.coerce.number().int().min(500).max(300_000).default(5_000),
     PAYMENT_GATEWAY_MODE: z.enum(['fake', 'disabled']).default('disabled'),
     LOCAL_GATEWAY_DIR: z.string().min(1).default('.local/gateway'),
     PAYMENT_WEBHOOK_SECRET: z.string().optional(),

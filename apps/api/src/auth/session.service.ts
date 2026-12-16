@@ -353,6 +353,23 @@ export class SessionService {
     return row !== undefined;
   }
 
+  /**
+   * Whether a session is still usable now (not revoked or expired, user active), without locking:
+   * for a long-lived read such as the checkout long poll, which rechecks before every answer.
+   */
+  async stillActive(sessionId: string): Promise<boolean> {
+    const row = await this.db
+      .selectFrom('sessions')
+      .innerJoin('users', 'users.id', 'sessions.user_id')
+      .select('sessions.id')
+      .where('sessions.id', '=', sessionId)
+      .where('sessions.revoked_at', 'is', null)
+      .where('sessions.expires_at', '>', this.clock.now())
+      .where('users.status', '=', 'active')
+      .executeTakeFirst();
+    return row !== undefined;
+  }
+
   async revoke(sessionId: string, actorUserId: string, reason: SessionRevokeReason): Promise<void> {
     await this.db.transaction().execute(async (trx) => {
       const revoked = await trx

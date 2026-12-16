@@ -36,6 +36,28 @@ export function createPool(options: PoolOptions): pg.Pool {
   });
 }
 
+/**
+ * One dedicated connection for PostgreSQL LISTEN (phase 04 long-poll wake-ups; docs/decisions/0017).
+ * It is outside every bounded pool and holds no transaction: one per API process, counted in the
+ * connection budget (docs/decisions/0003). The caller connects, listens and reconnects.
+ */
+export interface ListenerClient {
+  connect(): Promise<unknown>;
+  query(text: string): Promise<unknown>;
+  end(): Promise<void>;
+  on(event: 'notification', listener: (message: { channel: string; payload?: string }) => void): unknown;
+  on(event: 'error' | 'end', listener: (error?: Error) => void): unknown;
+  removeAllListeners(): unknown;
+}
+
+export function createListenerClient(connectionString: string, applicationName: string): ListenerClient {
+  return new pg.Client({
+    connectionString,
+    application_name: applicationName,
+    connectionTimeoutMillis: 3_000,
+  });
+}
+
 /** Typed query builder over an existing pool. Closing the Kysely instance closes the pool. */
 export function createDb(pool: pg.Pool): Kysely<Database> {
   return new Kysely<Database>({ dialect: new PostgresDialect({ pool }) });

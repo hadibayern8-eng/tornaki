@@ -12,6 +12,7 @@ import { createDb, createPool, type Database } from '@tornaki/db';
 import { DisabledEmailSender, LocalFileMailbox, SystemClock, type Clock } from '@tornaki/platform';
 import type { BillingDeps, OutboxSinks } from '@tornaki/billing';
 import { billingDeps, billingPass, outboxSinks } from './billing.js';
+import { runCheckoutSweeps } from './checkout.js';
 import type { WorkerConfig } from './config.js';
 import { Heartbeat } from './heartbeat.js';
 import { runHousekeeping } from './housekeeping.js';
@@ -138,6 +139,48 @@ export class BillingService implements OnApplicationBootstrap, OnApplicationShut
   }
 }
 
+/**
+ * Checkout loop (phase 04): QR first-scan expiry, pending-claim expiry, parking expiry and
+ * reward-ready notices, on a short fixed interval. One pass at a time per process; every write
+ * rechecks committed state under a SKIP LOCKED sale lock, so several workers are safe.
+ */
+@Injectable()
+export class CheckoutSweepService implements OnApplicationBootstrap, OnApplicationShutdown {
+  readonly #logger = new Logger('Checkout');
+  #timer: NodeJS.Timeout | undefined;
+  #running = false;
+
+  constructor(
+    @Inject(DB) private readonly db: Kysely<Database>,
+    @Inject(CLOCK) private readonly clock: Clock,
+    @Inject(WORKER_CONFIG) private readonly config: WorkerConfig,
+  ) {}
+
+  onApplicationBootstrap(): void {
+    this.#timer = setInterval(() => void this.#run(), this.config.CHECKOUT_INTERVAL_MS);
+    this.#timer.unref();
+  }
+
+  onApplicationShutdown(): void {
+    clearInterval(this.#timer);
+  }
+
+  async #run(): Promise<void> {
+    if (this.#running) return;
+    this.#running = true;
+    try {
+      const report = await runCheckoutSweeps(this.db, this.clock);
+      if (Object.values(report).some((count) => count > 0)) {
+        this.#logger.log(JSON.stringify({ event: 'checkout_sweep', ...report }));
+      }
+    } catch (error) {
+      this.#logger.error(JSON.stringify({ event: 'checkout_sweep_failed', error: (error as Error).message }));
+    } finally {
+      this.#running = false;
+    }
+  }
+}
+
 @Module({})
 export class WorkerModule {
   static forRoot(config: WorkerConfig): DynamicModule {
@@ -169,6 +212,7 @@ export class WorkerModule {
         HeartbeatService,
         HousekeepingService,
         BillingService,
+        CheckoutSweepService,
       ],
     };
   }

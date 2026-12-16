@@ -69,6 +69,7 @@ describe('identity housekeeping', () => {
     );
 
     expect(await runHousekeeping(db, clock)).toEqual({
+      checkoutReplayRecords: 0,
       rateLimitCounters: 1,
       phoneChallenges: 1,
       sessions: 2,
@@ -80,11 +81,36 @@ describe('identity housekeeping', () => {
     const retired = await pool.query('SELECT left(token_digest, 1) AS d FROM retired_refresh_tokens');
     expect(retired.rows).toEqual([{ d: '3' }]);
     expect(await runHousekeeping(db, clock)).toEqual({
+      checkoutReplayRecords: 0,
       rateLimitCounters: 0,
       phoneChallenges: 0,
       sessions: 0,
       retiredRefreshTokens: 0,
     });
+  });
+
+  it('deletes checkout replay records after 30 days and never shift-start or billing records (ADR 0017)', async () => {
+    const clock = new FakeClock('2027-03-01T00:00:00Z');
+    const record = (command: string, key: string, ageMs: number) =>
+      pool.query(
+        `INSERT INTO idempotency_records (actor_user_id, command, idempotency_key, request_hash, response_status, response_body, created_at)
+         VALUES ($1, $2, $3, repeat('a', 64), 200, '{}', $4)`,
+        [user, command, key, new Date(clock.now().getTime() - ageMs)],
+      );
+    await record('checkout.claim', 'old-checkout-key', RETENTION.checkoutReplayMs + 1);
+    await record('checkout.confirm_paid', 'new-checkout-key', RETENTION.checkoutReplayMs - 1);
+    await record('shift.start', 'old-shift-key', 400 * DAY);
+    await record('subscription.change', 'old-billing-key', 400 * DAY);
+    const result = await runHousekeeping(db, clock);
+    expect(result.checkoutReplayRecords).toBe(1);
+    const { rows } = await pool.query(
+      `SELECT idempotency_key FROM idempotency_records WHERE idempotency_key LIKE '%-key' ORDER BY 1`,
+    );
+    expect(rows.map((row) => row.idempotency_key)).toEqual([
+      'new-checkout-key',
+      'old-billing-key',
+      'old-shift-key',
+    ]);
   });
 
   it('deleting a session deletes its retired refresh-token digests', async () => {

@@ -57,6 +57,25 @@ export const LIMITS = {
   evidenceUpload: (userId: string): RateRule[] => [
     { bucket: `evidence:user:${userId}:1h`, limit: 60, windowSeconds: HOUR },
   ],
+  /**
+   * Phase 04 pilot defaults (ADR 0008, phase 04 rows; ADR 0017). A first scan or pending-claim read
+   * is anonymous: limited per client address (as resolved through the configured trusted proxies,
+   * never a raw forwarded header) and per token digest, so guessing tokens is slow and one shared
+   * shop network still serves its customers.
+   */
+  claimScan: (input: { ip: string; tokenDigest: string }): RateRule[] => [
+    { bucket: `scan:ip:${keyOf(input.ip)}:10m`, limit: 60, windowSeconds: 10 * MINUTE },
+    { bucket: `scan:token:${input.tokenDigest.slice(0, 32)}:10m`, limit: 20, windowSeconds: 10 * MINUTE },
+  ],
+  /** Signed-in claim attempts (ordinary and promotional) per customer. */
+  claimAttempt: (userId: string): RateRule[] => [
+    { bucket: `claim:user:${userId}:10m`, limit: 30, windowSeconds: 10 * MINUTE },
+    { bucket: `claim:user:${userId}:1d`, limit: 200, windowSeconds: DAY },
+  ],
+  /** Outage receipt submissions per customer (each carries a proof upload). */
+  outageSubmission: (userId: string): RateRule[] => [
+    { bucket: `outage:user:${userId}:1d`, limit: 10, windowSeconds: DAY },
+  ],
 } as const;
 
 /** Per-challenge code attempts, enforced on the challenge row itself. */

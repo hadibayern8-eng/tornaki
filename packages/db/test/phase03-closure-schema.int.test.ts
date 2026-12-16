@@ -173,7 +173,7 @@ describe('0008_phase03_closure on a populated 0007 database', () => {
              (SELECT json_agg(c ORDER BY id) FROM (SELECT id, unavailable_from, unavailable_until, suggested_amount_minor, status FROM entitlement_compensations) c) AS compensations`;
     const before = (await query(snapshot)).rows;
 
-    expect((await migrate(pool, MIGRATIONS_DIR)).applied).toEqual(['0008_phase03_closure']);
+    expect((await migrate(pool, MIGRATIONS_DIR)).applied).toEqual(['0008_phase03_closure', '0009_checkout']);
     expect((await query(snapshot)).rows).toEqual(before);
     const activation = async (id: string) =>
       (

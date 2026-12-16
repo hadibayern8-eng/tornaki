@@ -466,3 +466,124 @@ export const programSelectionRequest = z.strictObject({
   transactionSpendMinor: intIn(0, 1_000_000_000_000).optional(),
   programs: z.array(programSelectionInput).max(50).default([]),
 });
+
+// ---------------------------------------------------------------------------------------
+// Phase 04: checkout, web claims, settlement and outage receipts
+// (docs/architecture/data-api.md, Checkout API; docs/decisions/0017-checkout-transactions.md)
+// ---------------------------------------------------------------------------------------
+
+/**
+ * A receipt reference or till as typed: validated and normalized by the server
+ * (`normalizeReceiptReference`, `normalizeTillId` in @tornaki/domain); identifiers, never numbers.
+ */
+const identifierText = (max: number) => z.string().min(1).max(max);
+/** The purchase QR's bearer token: `tq_` and 43 base64url characters (32 random bytes). */
+export const qrTokenShape = /^tq_[A-Za-z0-9_-]{43}$/;
+/** The private pending claim's bearer token: `tp_` and 43 base64url characters. */
+export const pendingTokenShape = /^tp_[A-Za-z0-9_-]{43}$/;
+const expectedVersion = intIn(1, 1_000_000);
+
+/**
+ * POST /v1/shops/{shopId}/sales (Idempotency-Key): create a purchase and issue its first QR. The
+ * purchase inputs follow `programSelectionRequest` (transaction facts once, program facts per
+ * program). `offerId` attaches a capped or customer-specific offer; `posCanPark` states that this
+ * shop's POS can suspend the bill.
+ */
+export const createSaleRequest = z.strictObject({
+  currency: spendCurrency.optional(),
+  transactionSpendMinor: intIn(0, 1_000_000_000_000).optional(),
+  programs: z.array(programSelectionInput).max(50).default([]),
+  offerId: z.uuid().optional(),
+  posCanPark: z.boolean().default(false),
+  receiptReference: identifierText(80).optional(),
+  tillId: identifierText(40).optional(),
+});
+export type CreateSaleRequest = z.infer<typeof createSaleRequest>;
+
+/** POST /v1/sales/{saleId}/edit (Idempotency-Key): invalidate the live QR before its first scan. */
+export const saleVersionRequest = z.strictObject({ expectedVersion });
+
+/**
+ * POST /v1/sales/{saleId}/qr (Idempotency-Key): issue a fresh QR after Edit (with the corrected
+ * inputs) or after the first-scan window expired unscanned (inputs omitted: the existing ones).
+ */
+export const issueQrRequest = z.strictObject({
+  expectedVersion,
+  inputs: z
+    .strictObject({
+      currency: spendCurrency.optional(),
+      transactionSpendMinor: intIn(0, 1_000_000_000_000).optional(),
+      programs: z.array(programSelectionInput).max(50).default([]),
+      receiptReference: identifierText(80).optional(),
+      tillId: identifierText(40).optional(),
+    })
+    .optional(),
+});
+
+/** POST /v1/sales/{saleId}/confirm-paid (Idempotency-Key). */
+export const confirmPaidRequest = z.strictObject({
+  expectedVersion,
+  receiptReference: identifierText(80).optional(),
+  tillId: identifierText(40).optional(),
+});
+
+/** POST /v1/sales/{saleId}/void (Idempotency-Key): only after a failed payment or a cancelled POS bill. */
+export const voidSaleRequest = z.strictObject({
+  expectedVersion,
+  reason: z.enum(['payment_failed', 'bill_cancelled']),
+});
+
+/** POST /v1/claims/scan (public, rate-limited): register a first scan, or reopen one's own. */
+export const scanRequest = z.strictObject({
+  qrToken: z.string().regex(qrTokenShape),
+  pendingToken: z.string().regex(pendingTokenShape).optional(),
+});
+
+/** POST /v1/claims/pending (public): read one's own open pending claim. */
+export const pendingClaimReadRequest = z.strictObject({ pendingToken: z.string().regex(pendingTokenShape) });
+
+/**
+ * POST /v1/claims (signed in; Idempotency-Key): complete a pending claim. `programIds` is the
+ * customer's choice when an exclusive program is eligible: exactly one offered option.
+ */
+export const claimRequest = z.strictObject({
+  pendingToken: z.string().regex(pendingTokenShape),
+  programIds: z.array(z.uuid()).max(50).optional(),
+});
+
+/** POST /v1/claims/lookup (signed in): a camera re-read of a consumed QR by its claimant. */
+export const claimLookupRequest = z.strictObject({ qrToken: z.string().regex(qrTokenShape) });
+
+/**
+ * POST /v1/outage-claims (signed in; Idempotency-Key): an outage receipt claim with its proof of
+ * purchase (5 MB decoded at most; the server sniffs the real type).
+ */
+export const outageClaimRequest = z.strictObject({
+  shopId: z.uuid(),
+  purchasedAt: z.iso.datetime({ offset: true }),
+  receiptReference: identifierText(80),
+  tillId: identifierText(40).optional(),
+  evidence: z.strictObject({
+    contentType: z.enum(['application/pdf', 'image/jpeg', 'image/png']),
+    dataBase64: z.string().min(4).max(7_000_000),
+  }),
+});
+
+/**
+ * POST /v1/shops/{shopId}/outage-claims/{id}/decision (same-shop manager; Idempotency-Key). An
+ * approval states the purchase inputs the manager confirmed against the POS record and, when an
+ * exclusive program was eligible, the customer's chosen option.
+ */
+export const outageDecisionRequest = z.strictObject({
+  expectedVersion,
+  decision: z.enum(['approve', 'reject', 'refer_to_support']),
+  reason: z.string().trim().min(1).max(500),
+  inputs: z
+    .strictObject({
+      currency: spendCurrency.optional(),
+      transactionSpendMinor: intIn(0, 1_000_000_000_000).optional(),
+      programs: z.array(programSelectionInput).max(50).default([]),
+    })
+    .optional(),
+  programIds: z.array(z.uuid()).max(50).optional(),
+});

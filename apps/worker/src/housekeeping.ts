@@ -14,6 +14,15 @@ export const RETENTION = {
   phoneChallengesMs: 24 * 60 * 60 * 1000,
   /** Ended sessions (expired or revoked) are deleted 30 days after they ended. */
   endedSessionsMs: 30 * 24 * 60 * 60 * 1000,
+  /**
+   * Checkout replay records (commands named checkout.*), deleted 30 days after creation
+   * (docs/decisions/0017, replay retention). That covers the 24-hour pending claim, shift-close
+   * reconciliation and the 48-hour outage window with margin. A retry after that never repeats an
+   * effect: sale creation and outage submission keep their keys permanently on their own rows, a
+   * claim is unique per sale, and every other command needs the sale's current version. Shift-start
+   * and billing records are not touched: they have no such permanent guard (decision recorded).
+   */
+  checkoutReplayMs: 30 * 24 * 60 * 60 * 1000,
 } as const;
 
 export interface HousekeepingResult {
@@ -21,6 +30,7 @@ export interface HousekeepingResult {
   phoneChallenges: number;
   sessions: number;
   retiredRefreshTokens: number;
+  checkoutReplayRecords: number;
 }
 
 export async function runHousekeeping(db: Kysely<Database>, clock: Clock): Promise<HousekeepingResult> {
@@ -50,7 +60,13 @@ export async function runHousekeeping(db: Kysely<Database>, clock: Clock): Promi
     .deleteFrom('sessions')
     .where((eb) => eb.or([eb('expires_at', '<', sessionCutoff), eb('revoked_at', '<', sessionCutoff)]))
     .executeTakeFirst();
+  const replay = await db
+    .deleteFrom('idempotency_records')
+    .where('command', 'like', 'checkout.%')
+    .where('created_at', '<', new Date(now - RETENTION.checkoutReplayMs))
+    .executeTakeFirst();
   return {
+    checkoutReplayRecords: Number(replay.numDeletedRows),
     rateLimitCounters: Number(counters.numDeletedRows),
     phoneChallenges: Number(challenges.numDeletedRows),
     sessions: Number(sessions.numDeletedRows),

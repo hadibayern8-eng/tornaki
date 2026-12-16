@@ -1,4 +1,11 @@
-import { Inject, Injectable, Module, type DynamicModule, type OnApplicationShutdown } from '@nestjs/common';
+import {
+  Inject,
+  Injectable,
+  Module,
+  type DynamicModule,
+  type OnApplicationBootstrap,
+  type OnApplicationShutdown,
+} from '@nestjs/common';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import type { Kysely } from 'kysely';
 import {
@@ -8,7 +15,7 @@ import {
   type BillingDeps,
   type PaymentGateway,
 } from '@tornaki/billing';
-import { createDb, createPool, type Database, type DbPool } from '@tornaki/db';
+import { createDb, createListenerClient, createPool, type Database, type DbPool } from '@tornaki/db';
 import {
   DisabledEvidenceStore,
   DisabledMalwareScanner,
@@ -24,6 +31,13 @@ import {
   type VerificationCodeSender,
 } from '@tornaki/platform';
 import { BillingErrorFilter } from './billing/billing-error.filter.js';
+import { CheckoutController } from './checkout/checkout.controller.js';
+import { ClaimsService } from './checkout/claims.service.js';
+import { OutageService } from './checkout/outage.service.js';
+import { SalesService } from './checkout/sales.service.js';
+import { SettlementService } from './checkout/settlement.service.js';
+import { SaleStatusListener } from './checkout/status-listener.js';
+import { SaleStatusService } from './checkout/status.service.js';
 import {
   FakeCheckoutController,
   SubscriptionController,
@@ -66,6 +80,7 @@ import {
   AUTHORIZATION_SERVICE,
   BILLING,
   CASHIER_PROGRAMS_SERVICE,
+  CLAIMS_SERVICE,
   CLOCK,
   CONTACT_EMAIL_SERVICE,
   DB,
@@ -75,6 +90,7 @@ import {
   INVITATION_SERVICE,
   MALWARE_SCANNER,
   MFA_ADAPTER,
+  OUTAGE_SERVICE,
   PG_POOL,
   PHONE_SERVICE,
   PLATFORM_AUTHZ,
@@ -85,7 +101,11 @@ import {
   RETAIL_SERVICE,
   VERIFICATION_SERVICE,
   REVIEW_SERVICE,
+  SALE_STATUS_LISTENER,
+  SALE_STATUS_SERVICE,
+  SALES_SERVICE,
   SESSION_SERVICE,
+  SETTLEMENT_SERVICE,
   STAFF_SERVICE,
 } from './tokens.js';
 
@@ -95,6 +115,20 @@ class PoolCloser implements OnApplicationShutdown {
 
   async onApplicationShutdown(): Promise<void> {
     await this.pool.end();
+  }
+}
+
+/** The long-poll listener's one dedicated connection opens with the API and closes with it. */
+@Injectable()
+class SaleStatusListenerLifecycle implements OnApplicationBootstrap, OnApplicationShutdown {
+  constructor(@Inject(SALE_STATUS_LISTENER) private readonly listener: SaleStatusListener) {}
+
+  async onApplicationBootstrap(): Promise<void> {
+    await this.listener.start();
+  }
+
+  async onApplicationShutdown(): Promise<void> {
+    await this.listener.stop();
   }
 }
 
@@ -125,6 +159,7 @@ export class AppModule {
         FakeCheckoutController,
         PlatformController,
         ProgramsController,
+        CheckoutController,
       ],
       providers: [
         { provide: API_CONFIG, useValue: config },
@@ -332,6 +367,58 @@ export class AppModule {
               : new ContactEmailService(db, clock, authz, sessions, null, null),
           inject: [DB, CLOCK, AUTHORIZATION_SERVICE, SESSION_SERVICE],
         },
+        // Phase 04: checkout, claims, settlement, outage receipts and long-poll wake-ups.
+        {
+          provide: SALE_STATUS_LISTENER,
+          useFactory: () =>
+            new SaleStatusListener(() => createListenerClient(config.DATABASE_URL, 'tornaki-api-listen')),
+        },
+        {
+          provide: SALES_SERVICE,
+          useFactory: (db: AnyDb, clock: Clock, authz: AuthorizationService, sessions: SessionService) =>
+            new SalesService(db, clock, authz, sessions, config.PUBLIC_WEB_BASE_URL),
+          inject: [DB, CLOCK, AUTHORIZATION_SERVICE, SESSION_SERVICE],
+        },
+        {
+          provide: SETTLEMENT_SERVICE,
+          useFactory: (db: AnyDb, clock: Clock, authz: AuthorizationService, sessions: SessionService) =>
+            new SettlementService(db, clock, authz, sessions),
+          inject: [DB, CLOCK, AUTHORIZATION_SERVICE, SESSION_SERVICE],
+        },
+        {
+          provide: CLAIMS_SERVICE,
+          useFactory: (db: AnyDb, clock: Clock, sessions: SessionService, limiter: PostgresRateLimiter) =>
+            new ClaimsService(db, clock, sessions, limiter),
+          inject: [DB, CLOCK, SESSION_SERVICE, RATE_LIMITER],
+        },
+        {
+          provide: OUTAGE_SERVICE,
+          useFactory: (
+            db: AnyDb,
+            clock: Clock,
+            authz: AuthorizationService,
+            sessions: SessionService,
+            limiter: PostgresRateLimiter,
+            store: EvidenceStore,
+            scanner: MalwareScanner,
+          ) => new OutageService(db, clock, authz, sessions, limiter, store, scanner),
+          inject: [
+            DB,
+            CLOCK,
+            AUTHORIZATION_SERVICE,
+            SESSION_SERVICE,
+            RATE_LIMITER,
+            EVIDENCE_STORE,
+            MALWARE_SCANNER,
+          ],
+        },
+        {
+          provide: SALE_STATUS_SERVICE,
+          useFactory: (sales: SalesService, listener: SaleStatusListener, sessions: SessionService) =>
+            new SaleStatusService(sales, listener, sessions),
+          inject: [SALES_SERVICE, SALE_STATUS_LISTENER, SESSION_SERVICE],
+        },
+        SaleStatusListenerLifecycle,
         { provide: APP_FILTER, useClass: BillingErrorFilter },
         // Deny by default: every route needs a session unless marked @Public().
         { provide: APP_GUARD, useClass: SessionGuard },

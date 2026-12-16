@@ -840,7 +840,7 @@ export interface ProgramVersionsTable {
 }
 
 export type LedgerEntryKind = 'earn' | 'reversal' | 'adjustment';
-export type LedgerSourceKind = 'sale' | 'manager_correction' | 'synthetic';
+export type LedgerSourceKind = 'sale' | 'manager_correction' | 'synthetic' | 'outage_claim';
 
 export interface LedgerEntriesTable {
   id: Generated<string>;
@@ -905,7 +905,260 @@ export interface LedgerOperationsTable {
   recorded_at: Timestamp;
 }
 
+// 0009_checkout (phase 04; docs/decisions/0017-checkout-transactions.md)
+
+export type SaleStatus =
+  | 'issued'
+  | 'editing'
+  | 'qr_expired'
+  | 'scanned'
+  | 'parked'
+  | 'approved'
+  | 'claimed'
+  | 'settled'
+  | 'voided'
+  | 'expired';
+export type OfferStatus =
+  'none' | 'open' | 'approved' | 'settled' | 'released' | 'closed_without_offer' | 'lapsed';
+type DateCol = ColumnType<Date, string, string>;
+type Int8Null = ColumnType<
+  string | null,
+  number | string | bigint | null | undefined,
+  number | string | bigint | null
+>;
+
+export interface ServiceOutagesTable {
+  id: Generated<string>;
+  started_at: Timestamp;
+  restored_at: Timestamp;
+  note: Opt<string>;
+  is_synthetic: Opt<boolean>;
+  created_at: Timestamp;
+}
+
+export interface OffersTable {
+  id: Generated<string>;
+  retailer_id: string;
+  brand_id: string;
+  title: string;
+  kind: 'capped' | 'customer_specific';
+  value_minor: Int8;
+  currency: 'USD' | 'LBP';
+  earns_loyalty: boolean;
+  once_per_number: Opt<boolean>;
+  starts_at: Timestamp;
+  ends_at: Timestamp;
+  global_cap: OptNull<number>;
+  global_remaining: OptNull<number>;
+  cashier_limit: OptNull<number>;
+  is_synthetic: Opt<boolean>;
+  created_at: Timestamp;
+}
+
+export interface OfferBranchAllocationsTable {
+  offer_id: string;
+  retailer_id: string;
+  shop_id: string;
+  allocated: number;
+  remaining: number;
+}
+
+export interface OfferRecipientsTable {
+  offer_id: string;
+  retailer_id: string;
+  customer_id: string;
+}
+
+export interface SalesTable {
+  id: Generated<string>;
+  retailer_id: string;
+  shop_id: string;
+  reference: string;
+  issued_by: string;
+  create_key: string;
+  status: SaleStatus;
+  version: Opt<number>;
+  purchased_at: Timestamp;
+  business_date: DateCol;
+  inputs: Json;
+  selection: Json;
+  pos_can_park: Opt<boolean>;
+  offer_id: OptNull<string>;
+  offer_status: Opt<OfferStatus>;
+  offer_refusal: OptNull<string>;
+  receipt_reference: OptNull<string>;
+  till_id: OptNull<string>;
+  parked_at: OptNull<Date>;
+  park_expires_at: OptNull<Date>;
+  parked_by: OptNull<string>;
+  customer_id: OptNull<string>;
+  claimed_at: OptNull<Date>;
+  approved_at: OptNull<Date>;
+  settled_at: OptNull<Date>;
+  settled_by: OptNull<string>;
+  voided_at: OptNull<Date>;
+  voided_by: OptNull<string>;
+  void_reason: OptNull<'payment_failed' | 'bill_cancelled'>;
+  offer_closed_at: OptNull<Date>;
+  offer_closed_by: OptNull<string>;
+  closed_at: OptNull<Date>;
+  created_at: Timestamp;
+  updated_at: Timestamp;
+}
+
+export interface QrTokensTable {
+  id: Generated<string>;
+  retailer_id: string;
+  sale_id: string;
+  token_digest: string;
+  issued_at: Timestamp;
+  first_scan_deadline: Timestamp;
+  scanned_at: OptNull<Date>;
+  invalidated_at: OptNull<Date>;
+  invalidated_reason: OptNull<'edited' | 'regenerated' | 'expired' | 'voided'>;
+}
+
+export interface PendingClaimsTable {
+  id: Generated<string>;
+  retailer_id: string;
+  sale_id: string;
+  qr_token_id: string;
+  token_digest: string;
+  status: 'open' | 'completed' | 'expired';
+  created_at: Timestamp;
+  expires_at: Timestamp;
+  completed_at: OptNull<Date>;
+  customer_id: OptNull<string>;
+}
+
+export interface ClaimsTable {
+  id: Generated<string>;
+  retailer_id: string;
+  sale_id: string;
+  pending_claim_id: string;
+  qr_token_id: string;
+  customer_id: string;
+  kind: 'ordinary' | 'promotional';
+  selection_kind: 'automatic' | 'sharing_set' | 'exclusive' | 'none';
+  receipt: Json;
+  created_at: Timestamp;
+}
+
+export interface SaleCreditsTable {
+  sale_id: string;
+  retailer_id: string;
+  program_id: string;
+  program_version: number;
+  quantity: Int8;
+  inputs: Json;
+  status: 'provisional' | 'credited' | 'cancelled';
+  ledger_entry_id: OptNull<string>;
+  balance_after: Int8Null;
+  reward_id: OptNull<string>;
+  created_at: Timestamp;
+  resolved_at: OptNull<Date>;
+}
+
+export interface RedemptionsTable {
+  id: Generated<string>;
+  retailer_id: string;
+  offer_id: string;
+  sale_id: string;
+  shop_id: string;
+  customer_id: string;
+  verified_phone_id: string;
+  per_number_key: OptNull<string>;
+  issued_by: string;
+  status: 'approved' | 'settled' | 'voided';
+  approved_at: Timestamp;
+  settled_at: OptNull<Date>;
+  voided_at: OptNull<Date>;
+}
+
+export interface ReceiptGroupsTable {
+  retailer_id: string;
+  shop_id: string;
+  business_date: DateCol;
+  receipt_reference: string;
+}
+
+export interface ReceiptCreditsTable {
+  id: Generated<string>;
+  retailer_id: string;
+  shop_id: string;
+  business_date: DateCol;
+  receipt_reference: string;
+  till_id: OptNull<string>;
+  source_kind: 'sale' | 'outage_claim';
+  sale_id: OptNull<string>;
+  outage_claim_id: OptNull<string>;
+  created_at: Timestamp;
+}
+
+export interface OutageClaimsTable {
+  id: Generated<string>;
+  retailer_id: string;
+  shop_id: string;
+  customer_id: string;
+  outage_id: string;
+  submit_key: string;
+  purchased_at: Timestamp;
+  business_date: DateCol;
+  receipt_reference: string;
+  till_id: OptNull<string>;
+  status: 'pending' | 'approved' | 'rejected' | 'needs_support';
+  version: Opt<number>;
+  submitted_at: Timestamp;
+  inputs: ColumnType<unknown, string | null | undefined, string | null>;
+  credited: ColumnType<unknown, string | null | undefined, string | null>;
+  decided_at: OptNull<Date>;
+  decided_by: OptNull<string>;
+  decision_reason: OptNull<string>;
+  closed_at: OptNull<Date>;
+}
+
+export interface OutageEvidenceTable {
+  id: Generated<string>;
+  retailer_id: string;
+  outage_claim_id: string;
+  object_key: string;
+  content_type: 'application/pdf' | 'image/jpeg' | 'image/png';
+  byte_size: number;
+  sha256: string;
+  scan_status: 'quarantined' | 'clean' | 'rejected';
+  uploaded_by: string;
+  uploaded_at: Timestamp;
+  scanned_at: OptNull<Date>;
+  retain_until: OptNull<Date>;
+  deleted_at: OptNull<Date>;
+}
+
+export interface CustomerNoticesTable {
+  id: Generated<string>;
+  customer_id: string;
+  retailer_id: string;
+  kind: 'reward_ready';
+  reward_id: string;
+  outbox_event_id: string;
+  delivered_at: Timestamp;
+}
+
 export interface Database {
+  service_outages: ServiceOutagesTable;
+  offers: OffersTable;
+  offer_branch_allocations: OfferBranchAllocationsTable;
+  offer_recipients: OfferRecipientsTable;
+  sales: SalesTable;
+  qr_tokens: QrTokensTable;
+  pending_claims: PendingClaimsTable;
+  claims: ClaimsTable;
+  sale_credits: SaleCreditsTable;
+  redemptions: RedemptionsTable;
+  receipt_groups: ReceiptGroupsTable;
+  receipt_credits: ReceiptCreditsTable;
+  outage_claims: OutageClaimsTable;
+  outage_evidence: OutageEvidenceTable;
+  customer_notices: CustomerNoticesTable;
   ledger_operations: LedgerOperationsTable;
   contact_email_challenges: ContactEmailChallengesTable;
   programs: ProgramsTable;

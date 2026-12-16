@@ -1,0 +1,155 @@
+import { HttpStatus } from '@nestjs/common';
+import type { Kysely, Selectable, Transaction, Updateable } from 'kysely';
+import { safeInteger, type Database, type SalesTable } from '@tornaki/db';
+import { isOpen, receiptRequired, releasesCashier, type SaleStatus } from '@tornaki/domain';
+import { ApiError, forbidden } from '../errors.js';
+import type { SelectionView } from './selection.js';
+
+export type SaleRow = Selectable<SalesTable>;
+type Db = Kysely<Database> | Transaction<Database>;
+type Trx = Transaction<Database>;
+
+/** A sale's tenant and shop, read without a lock to authorize before anything is locked. */
+export async function saleScope(db: Db, saleId: string): Promise<{ retailerId: string; shopId: string }> {
+  const row = await db
+    .selectFrom('sales')
+    .select(['retailer_id', 'shop_id'])
+    .where('id', '=', saleId)
+    .executeTakeFirst();
+  // An unknown sale answers exactly like another shop's: no existence oracle.
+  if (!row) throw forbidden();
+  return { retailerId: row.retailer_id, shopId: row.shop_id };
+}
+
+/** Lock the sale row for a state change (lock order: after the session, before tokens and offers). */
+export async function lockSale(trx: Trx, saleId: string, retailerId: string): Promise<SaleRow> {
+  const sale = await trx
+    .selectFrom('sales')
+    .selectAll()
+    .where('id', '=', saleId)
+    .where('retailer_id', '=', retailerId)
+    .forUpdate()
+    .executeTakeFirst();
+  if (!sale) throw forbidden();
+  return sale;
+}
+
+/**
+ * Write a state change: the version rises by exactly one (the database refuses anything else) and
+ * the commit wakes long polls through the sales trigger's NOTIFY.
+ */
+export async function updateSale(
+  trx: Trx,
+  sale: SaleRow,
+  set: Omit<Updateable<SalesTable>, 'version' | 'updated_at'>,
+  now: Date,
+): Promise<SaleRow> {
+  const updated = await trx
+    .updateTable('sales')
+    .set({ ...set, version: sale.version + 1, updated_at: now })
+    .where('id', '=', sale.id)
+    .where('version', '=', sale.version)
+    .returningAll()
+    .executeTakeFirst();
+  if (!updated) throw new Error('Sale changed while locked');
+  return updated;
+}
+
+export const stateConflict = (code: string, message: string, sale?: Record<string, unknown>) =>
+  new ApiError(HttpStatus.CONFLICT, code, message, sale ? { details: { sale } } : {});
+
+/** The status a reader sees: a lapsed first-scan window or pending claim reads as what it is. */
+export function effectiveStatus(
+  sale: Pick<SaleRow, 'status'>,
+  liveTokenDeadline: Date | null,
+  pendingExpiresAt: Date | null,
+  now: Date,
+): SaleStatus {
+  if (sale.status === 'issued' && liveTokenDeadline && !isOpen(liveTokenDeadline, now)) return 'qr_expired';
+  if (sale.status === 'scanned' && pendingExpiresAt && !isOpen(pendingExpiresAt, now)) return 'expired';
+  return sale.status;
+}
+
+/**
+ * The cashier's view of a sale: committed state only, read now. No shopper identity, no token, no
+ * receipt image. `releasesCashier` tells the app when to return to the tiles.
+ */
+export async function cashierView(db: Db, sale: SaleRow, now: Date) {
+  const [token, pending, offer, credits] = await Promise.all([
+    db
+      .selectFrom('qr_tokens')
+      .select(['first_scan_deadline'])
+      .where('sale_id', '=', sale.id)
+      .where('scanned_at', 'is', null)
+      .where('invalidated_at', 'is', null)
+      .executeTakeFirst(),
+    db
+      .selectFrom('pending_claims')
+      .select(['expires_at', 'status'])
+      .where('sale_id', '=', sale.id)
+      .executeTakeFirst(),
+    sale.offer_id
+      ? db
+          .selectFrom('offers')
+          .select(['id', 'title', 'kind', 'value_minor', 'currency', 'earns_loyalty', 'ends_at'])
+          .where('id', '=', sale.offer_id)
+          .executeTakeFirst()
+      : Promise.resolve(undefined),
+    db
+      .selectFrom('sale_credits as c')
+      .innerJoin('programs as p', 'p.id', 'c.program_id')
+      .select(['c.program_id', 'p.name', 'c.quantity', 'c.status'])
+      .where('c.sale_id', '=', sale.id)
+      .orderBy('c.program_id')
+      .execute(),
+  ]);
+  const qrDeadline = token?.first_scan_deadline ?? null;
+  const pendingDeadline = pending?.status === 'open' ? pending.expires_at : null;
+  const status = effectiveStatus(sale, qrDeadline, pendingDeadline, now);
+  const offerView = offer
+    ? {
+        id: offer.id,
+        title: offer.title,
+        kind: offer.kind,
+        valueMinor: safeInteger(offer.value_minor),
+        currency: offer.currency,
+        earnsLoyalty: offer.earns_loyalty,
+        endsAt: offer.ends_at.toISOString(),
+      }
+    : null;
+  return {
+    id: sale.id,
+    reference: sale.reference,
+    shopId: sale.shop_id,
+    status,
+    version: sale.version,
+    purchasedAt: sale.purchased_at.toISOString(),
+    offerStatus: sale.offer_status,
+    offerRefusal: sale.offer_refusal,
+    offer: offerView,
+    posCanPark: sale.pos_can_park,
+    parkExpiresAt: sale.park_expires_at?.toISOString() ?? null,
+    qrDeadline: status === 'issued' && qrDeadline ? qrDeadline.toISOString() : null,
+    pendingClaimExpiresAt: pendingDeadline?.toISOString() ?? null,
+    receiptRequired: receiptRequired(
+      offerView
+        ? { kind: offerView.kind, valueMinor: offerView.valueMinor, currency: offerView.currency }
+        : null,
+    ),
+    receiptReference: sale.receipt_reference,
+    tillId: sale.till_id,
+    inputs: sale.inputs,
+    selection: sale.selection as SelectionView,
+    credits: credits.map((credit) => ({
+      programId: credit.program_id,
+      name: credit.name,
+      quantity: safeInteger(credit.quantity),
+      status: credit.status,
+    })),
+    voidReason: sale.void_reason,
+    releasesCashier: releasesCashier({ status, offerStatus: sale.offer_status }),
+    serverTime: now.toISOString(),
+  };
+}
+
+export type CashierSaleView = Awaited<ReturnType<typeof cashierView>>;

@@ -56,7 +56,25 @@ export type AuditAction =
   | 'program.corrected'
   | 'program.extended'
   | 'ledger.reversed'
-  | 'ledger.adjusted';
+  | 'ledger.adjusted'
+  // Phase 04 (details hold identifiers and outcomes only: never a QR or pending-claim token,
+  // a receipt image or a phone number)
+  | 'sale.created'
+  | 'sale.qr_issued'
+  | 'sale.edited'
+  | 'sale.scanned'
+  | 'sale.parked'
+  | 'sale.resumed'
+  | 'sale.offer_closed'
+  | 'sale.claimed'
+  | 'sale.offer_approved'
+  | 'sale.offer_refused'
+  | 'sale.settled'
+  | 'sale.voided'
+  | 'outage_claim.submitted'
+  | 'outage_claim.decided'
+  | 'outage_evidence.scanned'
+  | 'outage_evidence.accessed';
 
 export interface AuditEvent {
   action: AuditAction;

@@ -20,6 +20,8 @@ interface RawResponse {
 const BODY_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 const DEFAULT_BODY_LIMIT = 100 * 1024;
 const EVIDENCE_UPLOAD = /^\/v1\/retailers\/[0-9a-f-]{36}\/cases\/[0-9a-f-]{36}\/evidence$/;
+/** Outage receipt claims carry their proof of purchase (5 MB as base64), as evidence uploads do. */
+const OUTAGE_UPLOAD = /^\/v1\/outage-claims$/;
 
 async function bootstrap(): Promise<void> {
   let config: ApiConfig;
@@ -68,9 +70,10 @@ async function bootstrap(): Promise<void> {
       response.status(415).json({ code: 'unsupported_media_type', message: 'Send application/json' });
       return;
     }
-    // Only evidence uploads may be large (5 MB files as base64). Everything else stays small.
+    // Only evidence and outage-proof uploads may be large (5 MB files as base64). Everything else stays small.
     const length = Number(request.headers['content-length'] ?? 0);
-    if (length > DEFAULT_BODY_LIMIT && !EVIDENCE_UPLOAD.test(request.url ?? '')) {
+    const url = request.url ?? '';
+    if (length > DEFAULT_BODY_LIMIT && !EVIDENCE_UPLOAD.test(url) && !OUTAGE_UPLOAD.test(url)) {
       response.status(413).json({ code: 'payload_too_large', message: 'The request body is too large' });
       return;
     }

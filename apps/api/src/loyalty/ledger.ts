@@ -74,8 +74,8 @@ export interface EarnInput {
   programId: string;
   customerId: string;
   shopId: string;
-  /** The originating transaction: a sale (phase 04) or a synthetic fixture. */
-  sourceKind: 'sale' | 'synthetic';
+  /** The originating transaction: a sale or an approved outage claim (phase 04), or a synthetic fixture. */
+  sourceKind: 'sale' | 'outage_claim' | 'synthetic';
   sourceRef: string;
   /**
    * This program's own inputs: phase 04 derives them from the purchase with
