@@ -1220,7 +1220,7 @@ No file was renamed or deleted. No migration, dependency, API contract or mobile
 | Static checks | `pnpm format:check`, `pnpm lint`, `pnpm typecheck`; API, worker and web builds | Local |
 | Android | **Not run**: no mobile code changed | — |
 | iOS | **Not run, by decision 39 (c)** | — |
-| CI | Pending the push of this change | GitHub Actions |
+| CI | [Run 49840396560](https://github.com/hadibayern8-eng/tornaki/actions/runs/49840396560) on `3708ebf`: **all five jobs green**. Unit **1,234** passed in 36 files (720 before, 514 new); PostgreSQL integration **317** passed in 25 files (315 before, 2 new); browser **58** passed, 10 project skips (57 before, plus the finance journey; the per-address sign-in limit held); gitleaks found no leaks. No iOS workflow ran. The commit recording this evidence is checked by its own run | GitHub Actions |
 
 **Other numeric input found, not changed** (not authorized here): the shop form sends `latitude: Number(text)` and `longitude: Number(text)` (`apps/web/components/dashboard/shops.tsx`), so a blank coordinate becomes 0, which is a real place, and `1e1` is accepted. The finance form's other labels are the untranslated keys `invoiceReference`, `bankReference` and `valueDate`. The subscription page's count and term use native number and select inputs (`subscription.tsx`) and were not assessed further.
 
