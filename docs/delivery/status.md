@@ -1161,7 +1161,7 @@ No file was renamed or deleted.
 | Static checks | `pnpm format:check`, `pnpm lint`, `pnpm typecheck` (all projects, tests included); API, worker and web builds | Local |
 | Android | **Not rerun**: no mobile runtime code changed (one comment in `operation-id.ts`). The shared catalog gained the two error messages, which the app shows through `describeError`; that rendering was not observed on the emulator | — |
 | iOS | **Not run, by decision 38 (c)** | — |
-| CI | Recorded with the evidence commit after this change | GitHub Actions |
+| CI | [Run 49823548998](https://github.com/hadibayern8-eng/tornaki/actions/runs/49823548998) on `f73ad3c`: **all five jobs green**. Unit **720** passed in 33 files (706 before, 14 new); PostgreSQL integration **315** passed in 24 files (298 before, 17 new); browser **57** passed, 9 project skips (no new sign-in: the per-address limit held); gitleaks found no leaks. No iOS workflow ran. The commit recording this evidence is checked by its own run | GitHub Actions |
 
 **Remaining limits.**
 - Lock order now relies on two rules recorded in [0006](../decisions/0006-tenant-isolation.md). Nothing that holds a session may wait for a stronger-than-`FOR SHARE` lock on its user. A future user-disable procedure must lock sessions before the user row. No such procedure exists; tests disable users directly.
