@@ -207,6 +207,9 @@ export const programsEn = {
   'prog.amount.precision': 'Amounts in {currency} have at most two decimal places.',
   'prog.amount.wholeOnly': 'Amounts in {currency} have no decimals. Write a whole amount, like {example}.',
   'prog.amount.tooLarge': 'This amount is too large.',
+  'prog.integer.range': 'Enter a whole number from {min} to {max}.',
+  'prog.integer.malformed':
+    'Use digits only, with no signs, decimals, spaces or separators. Enter a whole number from {min} to {max}.',
   'prog.preview.earn.stampsItem':
     'Earn {perItem} stamp(s) for each {item}. Collect {threshold} stamps to get the reward.',
   'prog.preview.earn.visits':
@@ -418,6 +421,9 @@ export const programsAr: Record<ProgramsKey, string> = {
   'prog.amount.precision': 'المبالغ بعملة {currency} تقبل خانتين عشريتين على الأكثر.',
   'prog.amount.wholeOnly': 'المبالغ بعملة {currency} لا تقبل كسورًا. اكتب مبلغًا صحيحًا، مثل {example}.',
   'prog.amount.tooLarge': 'هذا المبلغ كبير جدًا.',
+  'prog.integer.range': 'أدخل عددًا صحيحًا من {min} إلى {max}.',
+  'prog.integer.malformed':
+    'استخدم الأرقام فقط، من دون إشارات أو كسور أو مسافات أو فواصل. أدخل عددًا صحيحًا من {min} إلى {max}.',
   'prog.preview.earn.stampsItem':
     'اكسب {perItem} ختم/أختام عن كل {item}. اجمع {threshold} ختمًا للحصول على المكافأة.',
   'prog.preview.earn.visits':

@@ -1,9 +1,103 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { isolateLtr, type MessageKey } from '@tornaki/i18n';
+import type { IntegerInputProblem } from '@tornaki/domain/billing';
 import { formatDate, money } from '../ui/summaries';
 import { useDashboard } from './context';
+import {
+  EMPTY_TRANSFER,
+  bankTransferRequestOf,
+  transferAmountProblem,
+  type TransferForm,
+} from './finance-model';
 import { ErrorNote, useAction } from './shell';
+
+const AMOUNT_PROBLEM: Record<IntegerInputProblem, MessageKey> = {
+  empty: 'admin.amount.required',
+  malformed: 'admin.amount.malformed',
+  too_small: 'admin.amount.positive',
+  too_large: 'admin.amount.tooLarge',
+};
+
+/**
+ * Propose a bank transfer against an invoice (owner decision 39, MI-03). The amount is a positive
+ * whole number of the invoice currency's minor units, sent exactly as typed once validated
+ * (finance-model.ts). A refused amount is explained and marked invalid, so the browser blocks the
+ * submission; the submit handler refuses it again, so no request is sent. The server still checks
+ * that it equals the invoice total, and every other rule (value date, bank reference, roles, MFA,
+ * dual approval) is unchanged.
+ */
+function BankTransferForm({ onPropose }: { onPropose: (body: unknown) => Promise<unknown> }) {
+  const { text } = useDashboard();
+  const [transfer, setTransfer] = useState<TransferForm>(EMPTY_TRANSFER);
+  const [attempted, setAttempted] = useState(false);
+  const amountInput = useRef<HTMLInputElement>(null);
+  const problem = transferAmountProblem(transfer);
+  const validity = problem ? text(AMOUNT_PROBLEM[problem]) : '';
+  // A blank field is explained only once a proposal was attempted; the browser blocks it regardless.
+  const shown = problem === 'empty' && !attempted ? '' : validity;
+  useEffect(() => {
+    amountInput.current?.setCustomValidity(validity);
+  }, [validity]);
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    setAttempted(true);
+    const body = bankTransferRequestOf(transfer);
+    if (!body) {
+      amountInput.current?.focus();
+      return;
+    }
+    void onPropose(body);
+  };
+  const describedBy = ['bt-amountMinor-hint', shown && 'bt-amountMinor-error'].filter(Boolean).join(' ');
+  return (
+    <form className="card toolbar" onSubmit={submit}>
+      {(['invoiceReference', 'amountMinor', 'bankReference', 'valueDate'] as const).map((key) =>
+        key === 'amountMinor' ? (
+          <div className="field" key={key}>
+            <label htmlFor="bt-amountMinor">{text('admin.amount')}</label>
+            <input
+              ref={amountInput}
+              id="bt-amountMinor"
+              type="text"
+              inputMode="numeric"
+              dir="ltr"
+              autoComplete="off"
+              aria-invalid={shown ? true : undefined}
+              aria-describedby={describedBy}
+              value={transfer.amountMinor}
+              onInvalid={() => setAttempted(true)}
+              onChange={(event) => setTransfer({ ...transfer, amountMinor: event.target.value })}
+            />
+            <p id="bt-amountMinor-hint" className="small muted">
+              {text('admin.amount.hint', { major: isolateLtr('USD 12.50'), minor: isolateLtr('1250') })}
+            </p>
+            {shown && (
+              <p id="bt-amountMinor-error" className="alert alert-error small" aria-live="polite">
+                {shown}
+              </p>
+            )}
+          </div>
+        ) : (
+          <div className="field" key={key}>
+            <label htmlFor={`bt-${key}`}>{key}</label>
+            <input
+              id={`bt-${key}`}
+              type={key === 'valueDate' ? 'date' : 'text'}
+              dir="ltr"
+              value={transfer[key]}
+              onChange={(event) => setTransfer({ ...transfer, [key]: event.target.value })}
+            />
+          </div>
+        ),
+      )}
+      <button type="submit" className="button button-primary">
+        {text('admin.propose')}
+      </button>
+    </form>
+  );
+}
 
 /**
  * Finance tab of the platform console (docs/product/billing.md, dual control). Every money
@@ -62,12 +156,6 @@ export function Finance({ capabilities }: { capabilities: string[] }) {
   const [proposal, setProposal] = useState<
     Record<string, { resolution: string; evidence: string; capturedAt: string }>
   >({});
-  const [transfer, setTransfer] = useState({
-    invoiceReference: '',
-    amountMinor: '',
-    bankReference: '',
-    valueDate: '',
-  });
   const action = useAction();
   const can = (cap: string) => capabilities.includes(cap);
   const load = useCallback(
@@ -230,29 +318,7 @@ export function Finance({ capabilities }: { capabilities: string[] }) {
         </div>
       ))}
       {can('finance.bank_transfer.propose') && (
-        <div className="card toolbar">
-          {(['invoiceReference', 'amountMinor', 'bankReference', 'valueDate'] as const).map((key) => (
-            <div className="field" key={key}>
-              <label htmlFor={`bt-${key}`}>{key === 'amountMinor' ? text('admin.amount') : key}</label>
-              <input
-                id={`bt-${key}`}
-                type={key === 'valueDate' ? 'date' : 'text'}
-                dir="ltr"
-                value={transfer[key]}
-                onChange={(event) => setTransfer({ ...transfer, [key]: event.target.value })}
-              />
-            </div>
-          ))}
-          <button
-            type="button"
-            className="button button-primary"
-            onClick={() =>
-              void post('bank-transfers', { ...transfer, amountMinor: Number(transfer.amountMinor) })
-            }
-          >
-            {text('admin.propose')}
-          </button>
-        </div>
+        <BankTransferForm onPropose={(body) => post('bank-transfers', body)} />
       )}
       <h2>{text('admin.compensations')}</h2>
       {data.compensations.map((row) => (

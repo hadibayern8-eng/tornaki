@@ -122,6 +122,8 @@ export const PROGRAM_LIMITS = {
   thresholdMax: 1_000_000,
   stampsPerItemMax: 10,
   pointsPerUnitMax: 1_000,
+  /** A percentage discount is a whole percent from 1 to this. */
+  rewardPercentMax: 100,
   unitMinorMax: 100_000_000,
   discountAmountMax: 100_000_000,
   itemCountMax: 1_000,
@@ -240,7 +242,7 @@ export function termsProblems(terms: ProgramTerms): TermsProblem[] {
   if (rewardText.length > PROGRAM_LIMITS.rewardDescriptionMax) problems.push('reward_description_too_long');
   if (reward?.kind === 'discount') {
     if ('percent' in reward) {
-      if (!isInt(reward.percent, 1, 100)) problems.push('reward_percent_invalid');
+      if (!isInt(reward.percent, 1, PROGRAM_LIMITS.rewardPercentMax)) problems.push('reward_percent_invalid');
     } else if (
       !isInt(reward.amountMinor, 1, PROGRAM_LIMITS.discountAmountMax) ||
       !(SPEND_CURRENCIES as readonly string[]).includes(reward.currency)

@@ -1,8 +1,12 @@
 import {
+  PROGRAM_LIMITS,
   moneyInputText,
+  parseIntegerInput,
   parseMoneyInput,
   rewardCurrencyMismatch,
   templateById,
+  type IntegerBounds,
+  type IntegerInputProblem,
   type MoneyInputLocale,
   type MoneyInputProblem,
   type ProgramEmblem,
@@ -282,15 +286,63 @@ const amountOf = (form: FormState, field: AmountField): number | null => {
   return result.ok ? result.minor : null;
 };
 
+/** The whole-number fields of the form (owner decision 39, MI-04). */
+export const INTEGER_FIELDS = ['threshold', 'stampsPerItem', 'pointsPerUnit', 'percent'] as const;
+export type IntegerField = (typeof INTEGER_FIELDS)[number];
+
+/** Each field's existing business limits, from the domain's PROGRAM_LIMITS (also termsProblems). */
+export const INTEGER_BOUNDS: Readonly<Record<IntegerField, IntegerBounds>> = {
+  threshold: { min: 1, max: PROGRAM_LIMITS.thresholdMax },
+  stampsPerItem: { min: 1, max: PROGRAM_LIMITS.stampsPerItemMax },
+  pointsPerUnit: { min: 1, max: PROGRAM_LIMITS.pointsPerUnitMax },
+  percent: { min: 1, max: PROGRAM_LIMITS.rewardPercentMax },
+};
+
+/** The whole-number fields the chosen template and reward use; hidden ones never block a save. */
+export function activeIntegerFields(form: FormState): IntegerField[] {
+  const fields: IntegerField[] = ['threshold'];
+  if (form.mechanic === 'stamps') fields.push('stampsPerItem');
+  if (form.mechanic === 'points') fields.push('pointsPerUnit');
+  if (form.rewardKind === 'percent') fields.push('percent');
+  return fields;
+}
+
+/**
+ * Why each active whole-number field cannot be used, if it cannot: its text is not plain digits of
+ * one set, or the value is outside the field's limits (docs/architecture/coding.md, "Integer input").
+ */
+export function integerProblems(form: FormState): Partial<Record<IntegerField, IntegerInputProblem>> {
+  const problems: Partial<Record<IntegerField, IntegerInputProblem>> = {};
+  for (const field of activeIntegerFields(form)) {
+    const result = parseIntegerInput(form[field], INTEGER_BOUNDS[field]);
+    if (!result.ok) problems[field] = result.problem;
+  }
+  return problems;
+}
+
+/** The exact value of a whole-number field, or null: never zero, a truncation or a stripped prefix. */
+export const integerOf = (form: FormState, field: IntegerField): number | null => {
+  const result = parseIntegerInput(form[field], INTEGER_BOUNDS[field]);
+  return result.ok ? result.value : null;
+};
+
+/**
+ * A valid whole-number field's text in Western digits (`١٠` → `10`, `007` → `7`), for when the
+ * person leaves the field; anything refused is kept exactly as typed so it can be corrected.
+ */
+export function normalizedIntegerText(form: FormState, field: IntegerField): string {
+  const value = integerOf(form, field);
+  return value === null ? form[field] : String(value);
+}
+
 function earningOf(form: FormState) {
-  const threshold = Number(form.threshold);
+  const threshold = integerOf(form, 'threshold');
+  if (threshold === null) return null;
   if (form.mechanic === 'stamps') {
-    return {
-      mechanic: 'stamps',
-      threshold,
-      stampsPerItem: Number(form.stampsPerItem),
-      qualifyingItem: form.qualifyingItem,
-    } as const;
+    const stampsPerItem = integerOf(form, 'stampsPerItem');
+    return stampsPerItem === null
+      ? null
+      : ({ mechanic: 'stamps', threshold, stampsPerItem, qualifyingItem: form.qualifyingItem } as const);
   }
   if (form.mechanic === 'visits') {
     const minSpendMinor = amountOf(form, 'minSpend');
@@ -299,26 +351,29 @@ function earningOf(form: FormState) {
       : ({ mechanic: 'visits', threshold, currency: form.earningCurrency, minSpendMinor } as const);
   }
   const unitMinor = amountOf(form, 'unit');
-  return unitMinor === null
+  const pointsPerUnit = integerOf(form, 'pointsPerUnit');
+  return unitMinor === null || pointsPerUnit === null
     ? null
     : ({
         mechanic: 'points',
         threshold,
         currency: form.earningCurrency,
         unitMinor,
-        pointsPerUnit: Number(form.pointsPerUnit),
+        pointsPerUnit,
       } as const);
 }
 
 /**
- * The request body for the form; null when an amount cannot be read, so a refused amount is never
- * replaced by zero, a default or another reading.
+ * The request body for the form; null when an amount or a whole number cannot be read, so a
+ * refused value is never replaced by zero, a default or another reading.
  */
 export function requestOf(form: FormState) {
   const earning = earningOf(form);
   const amountMinor = form.rewardKind === 'amount' ? amountOf(form, 'amount') : null;
+  const percent = form.rewardKind === 'percent' ? integerOf(form, 'percent') : null;
   if (!earning) return null;
   if (form.rewardKind === 'amount' && amountMinor === null) return null;
+  if (form.rewardKind === 'percent' && percent === null) return null;
   return {
     brandId: form.brandId,
     shopIds: form.shopIds,
@@ -330,7 +385,7 @@ export function requestOf(form: FormState) {
       form.rewardKind === 'item'
         ? { kind: 'item', description: form.rewardDescription }
         : form.rewardKind === 'percent'
-          ? { kind: 'discount', description: form.rewardDescription, percent: Number(form.percent) }
+          ? { kind: 'discount', description: form.rewardDescription, percent }
           : {
               kind: 'discount',
               description: form.rewardDescription,

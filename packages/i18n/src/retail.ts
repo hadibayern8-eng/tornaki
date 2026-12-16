@@ -431,6 +431,13 @@ export const retailEn = {
   'admin.lookups': 'Lookups',
   'admin.dualControl': 'A different finance approver must approve.',
   'admin.amount': 'Amount (minor units)',
+  'admin.amount.hint':
+    'The invoice total as a whole number in the smallest unit of the invoice currency, for example cents: {major} is {minor}. It is sent exactly as entered and never converted.',
+  'admin.amount.required': 'Enter the amount.',
+  'admin.amount.malformed':
+    'Use digits only (a whole number of minor units), with no signs, decimals, spaces, separators or symbols.',
+  'admin.amount.positive': 'The amount must be greater than zero.',
+  'admin.amount.tooLarge': 'This amount is too large.',
   'admin.note': 'Note',
   'admin.decline': 'Decline',
   // Errors
@@ -879,6 +886,13 @@ export const retailAr: Record<RetailKey, string> = {
   'admin.lookups': 'الاستعلامات',
   'admin.dualControl': 'يجب أن يوافق مسؤول مالي آخر.',
   'admin.amount': 'المبلغ (بأصغر وحدة)',
+  'admin.amount.hint':
+    'إجمالي الفاتورة عددًا صحيحًا بأصغر وحدة لعملة الفاتورة، مثل السنتات: {major} تُكتب {minor}. يُرسَل كما أُدخل تمامًا ولا يُحوَّل أبدًا.',
+  'admin.amount.required': 'أدخل المبلغ.',
+  'admin.amount.malformed':
+    'استخدم الأرقام فقط (عددًا صحيحًا بأصغر وحدة)، من دون إشارات أو كسور أو مسافات أو فواصل أو رموز.',
+  'admin.amount.positive': 'يجب أن يكون المبلغ أكبر من صفر.',
+  'admin.amount.tooLarge': 'هذا المبلغ كبير جدًا.',
   'admin.note': 'ملاحظة',
   'admin.decline': 'رفض',
   'error.mfa_required': 'أكّد بالعامل الثاني للمتابعة.',

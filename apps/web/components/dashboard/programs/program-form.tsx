@@ -15,9 +15,12 @@ import type { MessageKey } from '@tornaki/i18n';
 import { useDashboard } from '../context';
 import { ErrorNote, useAction } from '../shell';
 import {
+  INTEGER_BOUNDS,
   amountProblems,
   currencyOf,
+  integerProblems,
   ltr,
+  normalizedIntegerText,
   requestOf,
   rewardCurrencyConflict,
   termsOfForm,
@@ -26,6 +29,7 @@ import {
   type Detail,
   type AmountField,
   type FormState,
+  type IntegerField,
   type ProgramView,
 } from './model';
 import { TermsPreview } from './terms-preview';
@@ -33,39 +37,69 @@ import { TermsPreview } from './terms-preview';
 type Set = <K extends keyof FormState>(key: K, value: FormState[K]) => void;
 type SetForm = (next: (current: FormState) => FormState) => void;
 
+/**
+ * A whole-number field (docs/architecture/coding.md, "Integer input"; owner decision 39, MI-04).
+ * Digits 0-9, ٠-٩ or ۰-۹ are accepted, one set per value. The text is kept as typed while editing,
+ * and a valid value is shown in Western digits when the person leaves the field. A refused value is
+ * explained beside the field and marked invalid, so the browser blocks the submission and focuses
+ * it; the preview disappears rather than show another number.
+ */
 function NumberField({
   form,
   set,
   field,
   label,
-  params,
   hint,
 }: {
   form: FormState;
   set: Set;
-  field: keyof FormState;
+  field: IntegerField;
   label: MessageKey;
-  params?: Record<string, string>;
   hint?: MessageKey;
 }) {
   const { text } = useDashboard();
+  const input = useRef<HTMLInputElement>(null);
+  const problem = integerProblems(form)[field];
+  const bounds = INTEGER_BOUNDS[field];
+  const message = problem
+    ? text(problem === 'malformed' ? 'prog.integer.malformed' : 'prog.integer.range', {
+        min: ltr(String(bounds.min)),
+        max: ltr(String(bounds.max)),
+      })
+    : '';
+  useEffect(() => {
+    input.current?.setCustomValidity(message);
+  }, [message]);
+  const id = `prog-${field}`;
+  const describedBy = [hint && `${id}-hint`, message && `${id}-error`].filter(Boolean);
   return (
     <div className="field">
-      <label htmlFor={`prog-${field}`}>{text(label, params)}</label>
+      <label htmlFor={id}>{text(label)}</label>
       <input
-        id={`prog-${field}`}
+        ref={input}
+        id={id}
         type="text"
         inputMode="numeric"
         dir="ltr"
         required
-        pattern="[0-9]+"
-        aria-describedby={hint ? `prog-${field}-hint` : undefined}
-        value={form[field] as string}
-        onChange={(event) => set(field, event.target.value as never)}
+        autoComplete="off"
+        aria-invalid={message ? true : undefined}
+        aria-describedby={describedBy.length ? describedBy.join(' ') : undefined}
+        value={form[field]}
+        onChange={(event) => set(field, event.target.value)}
+        onBlur={() => {
+          const normalized = normalizedIntegerText(form, field);
+          if (normalized !== form[field]) set(field, normalized);
+        }}
       />
       {hint && (
-        <p id={`prog-${field}-hint`} className="small muted">
+        <p id={`${id}-hint`} className="small muted">
           {text(hint)}
+        </p>
+      )}
+      {message && (
+        <p id={`${id}-error`} className="alert alert-error small" aria-live="polite">
+          {message}
         </p>
       )}
     </div>

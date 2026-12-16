@@ -976,7 +976,7 @@ async function storedVersions(programId: string) {
   }
 }
 
-test('owner: one currency for spend programs; a mixed draft from before R15 is shown, explained, corrected and published (decision 35)', async ({
+test('owner: one currency for spend programs; a mixed draft from before R15 is shown, explained, corrected and published (decision 35); whole numbers in Arabic-Indic digits (decision 39)', async ({
   page,
 }, info) => {
   test.skip(info.project.name !== 'desktop-chromium', 'R15 journey on desktop');
@@ -1172,4 +1172,207 @@ test('owner: one currency for spend programs; a mixed draft from before R15 is s
     if (body?.earning?.currency && body.reward?.currency)
       expect(body.reward.currency, write.path).toBe(body.earning.currency);
   }
+
+  // 9-14. Owner decision 39 (MI-04), in this signed-in journey to spare a browser sign-in (the
+  // API allows 30 per address in 10 minutes): whole numbers typed with Arabic-Indic digits are
+  // sent and stored exactly, shown in Western digits, and anything else is refused before sending.
+  const MI04_SHOTS = fileURLToPath(new URL('../../../docs/ux/screenshots/integer-input/', import.meta.url));
+  const mi04Shot = async (name: string) => {
+    if (process.env.CAPTURE_MI04 !== '1') return;
+    mkdirSync(MI04_SHOTS, { recursive: true });
+    await page.screenshot({ path: `${MI04_SHOTS}${name}.png`, fullPage: true });
+  };
+  const refusedBeforeSending = async (label: string, field: ReturnType<Page['getByLabel']>) => {
+    const count = sent.length;
+    await page.getByRole('button', { name: label }).click();
+    await page.waitForTimeout(500);
+    expect(await field.evaluate((input: HTMLInputElement) => input.validity.customError)).toBe(true);
+    await expect(field).toHaveAttribute('aria-invalid', 'true');
+    expect(sent.length).toBe(count);
+  };
+
+  // 9. Arabic Stamp Card with a percentage discount, every count typed in Arabic-Indic digits.
+  await page.getByRole('button', { name: 'العودة إلى البرامج' }).click();
+  await page.getByRole('button', { name: 'برنامج جديد' }).click();
+  await page
+    .getByRole('group', { name: 'اختر قالبًا' })
+    .getByRole('radio', { name: /^بطاقة أختام المنتجات/ })
+    .click();
+  await page.getByLabel('اسم البرنامج').fill('MI-04 stamp card');
+  await page.getByLabel('المنتج المؤهَّل كما يراه العملاء').fill('فنجان قهوة');
+  await page.getByLabel('خصم بنسبة مئوية').check();
+  await page.getByLabel('المكافأة كما يراها العملاء').fill('خصم');
+  await page.getByLabel('تاريخ البدء', { exact: true }).fill(today);
+  await page.getByLabel('تاريخ الانتهاء', { exact: true }).fill(plusDays(today, 10));
+  const arThreshold = page.getByLabel('عدد الأختام اللازمة للمكافأة');
+  const arPerItem = page.getByLabel('أختام لكل منتج مؤهَّل');
+  const arPercent = page.getByLabel('الخصم (%)');
+  const arPreview = page.getByRole('region', { name: 'معاينة الشروط كما يراها العملاء' });
+  // On 6d56bb4 pattern="[0-9]+" refused these and the model read them as NaN.
+  await expect(arThreshold).not.toHaveAttribute('pattern');
+  // 10. Technical and mixed formats are refused beside the field, in Arabic; the preview hides.
+  for (const typed of ['1e1', '0x10', '4.5', '-1', '1,0', '١0']) {
+    await arThreshold.fill(typed);
+    await expect(
+      page.getByText(/استخدم الأرقام فقط، من دون إشارات أو كسور أو مسافات أو فواصل/),
+    ).toBeVisible();
+    await expect(arPreview).toHaveCount(0);
+    await expect(arThreshold).toHaveValue(typed);
+  }
+  await arThreshold.fill('١0');
+  await mi04Shot('ar-threshold-mixed-refused');
+  await refusedBeforeSending('حفظ المسودة', arThreshold);
+  await arThreshold.fill('٠');
+  await expect(page.getByText('أدخل عددًا صحيحًا من ⁦1⁩ إلى ⁦1000000⁩.')).toBeVisible();
+  await arPerItem.fill('١١');
+  await expect(page.getByText('أدخل عددًا صحيحًا من ⁦1⁩ إلى ⁦10⁩.')).toBeVisible();
+  await arPercent.fill('١٠١');
+  await expect(page.getByText('أدخل عددًا صحيحًا من ⁦1⁩ إلى ⁦100⁩.')).toBeVisible();
+  await mi04Shot('ar-out-of-range-refused');
+  await refusedBeforeSending('حفظ المسودة', arPercent);
+  // 11. Valid Arabic-Indic digits: shown in Western digits on leaving the field, sent exactly.
+  await arThreshold.fill('١٠');
+  await arPerItem.fill('٢');
+  await arPercent.fill('٢٠');
+  await arThreshold.press('Tab');
+  await expect(arThreshold).toHaveValue('10');
+  await expect(arPerItem).toHaveValue('2');
+  await arPerItem.press('Tab');
+  await arPercent.press('Tab');
+  await expect(arPercent).toHaveValue('20');
+  await expect(arThreshold).toHaveCSS('direction', 'ltr');
+  await expect(page.getByText(/استخدم الأرقام فقط|أدخل عددًا صحيحًا/)).toHaveCount(0);
+  await expect(arPreview).toBeVisible();
+  await mi04Shot('ar-stamp-card-normalized');
+  await save('حفظ المسودة');
+  await expect(page.getByText('مسودة', { exact: true })).toBeVisible();
+  expect(sent.at(-1)).toMatchObject({
+    method: 'POST',
+    body: {
+      earning: { mechanic: 'stamps', threshold: 10, stampsPerItem: 2 },
+      reward: { kind: 'discount', percent: 20 },
+    },
+  });
+  expect(await storedIntegers('MI-04 stamp card')).toEqual({
+    draft_revision: 1,
+    threshold: 10,
+    stamps_per_item: 2,
+    points_per_unit: null,
+    reward_percent: 20,
+    min_spend_minor: null,
+  });
+
+  // 12. Editing the draft: Western digits prefilled; an Extended Arabic-Indic edit saved exactly.
+  await page.getByRole('button', { name: 'تعديل المسودة' }).click();
+  await expect(arThreshold).toHaveValue('10');
+  await expect(arPerItem).toHaveValue('2');
+  await expect(arPercent).toHaveValue('20');
+  await arThreshold.fill('۱۵');
+  await save('حفظ المسودة');
+  await expect(page.getByText('مسودة', { exact: true })).toBeVisible();
+  expect(sent.at(-1)).toMatchObject({
+    method: 'PUT',
+    body: { draftRevision: 1, earning: { threshold: 15, stampsPerItem: 2 }, reward: { percent: 20 } },
+  });
+  expect(await storedIntegers('MI-04 stamp card')).toMatchObject({ draft_revision: 2, threshold: 15 });
+
+  // 13. English Visit Card: an Arabic-Indic threshold; the minimum spend keeps the money grammar.
+  await page.getByRole('link', { name: 'English' }).click();
+  await page.waitForURL('**/en/dashboard/programs/**');
+  await page.getByRole('button', { name: 'New program' }).click();
+  await page
+    .getByRole('group', { name: 'Choose a template' })
+    .getByRole('radio', { name: /^Visit Card/ })
+    .click();
+  await page.getByLabel('Program name').fill('MI-04 visit card');
+  await page.getByLabel('Reward as customers see it').fill('Gift');
+  await page.getByLabel('Start date', { exact: true }).fill(today);
+  await page.getByLabel('End date', { exact: true }).fill(plusDays(today, 10));
+  await page.getByLabel('Minimum spend in one transaction (in USD)').fill('4.50');
+  const visitsField = page.getByLabel('Visits needed for the reward');
+  await visitsField.fill('0x10');
+  await expect(
+    page.getByText('Use digits only, with no signs, decimals, spaces or separators.', { exact: false }),
+  ).toBeVisible();
+  await mi04Shot('en-visits-hex-refused');
+  await refusedBeforeSending('Save draft', visitsField);
+  await visitsField.fill('');
+  await expect(page.getByText('Enter a whole number from ⁦1⁩ to ⁦1000000⁩.')).toBeVisible();
+  await visitsField.fill('٥');
+  await visitsField.press('Tab');
+  await expect(visitsField).toHaveValue('5');
+  await save('Save draft');
+  await expect(page.getByText('Draft', { exact: true })).toBeVisible();
+  expect(sent.at(-1)?.body).toMatchObject({
+    earning: { mechanic: 'visits', threshold: 5, currency: 'USD', minSpendMinor: 450 },
+  });
+  expect(await storedIntegers('MI-04 visit card')).toMatchObject({ threshold: 5, min_spend_minor: '450' });
+
+  // 14. English Spend Target: points threshold and points per unit typed in Arabic-Indic digits.
+  await page.getByRole('button', { name: 'Back to programs' }).click();
+  await page.getByRole('button', { name: 'New program' }).click();
+  await page
+    .getByRole('group', { name: 'Choose a template' })
+    .getByRole('radio', { name: /^Spend Target/ })
+    .click();
+  await page.getByLabel('Program name').fill('MI-04 spend target');
+  await page.getByLabel('Reward as customers see it').fill('Gift');
+  await page.getByLabel('Start date', { exact: true }).fill(today);
+  await page.getByLabel('End date', { exact: true }).fill(plusDays(today, 10));
+  const pointsField = page.getByLabel('Points needed for the reward');
+  const perUnitField = page.getByLabel('Points per earning unit');
+  await perUnitField.fill('١٠٠١');
+  await expect(page.getByText('Enter a whole number from ⁦1⁩ to ⁦1000⁩.')).toBeVisible();
+  await refusedBeforeSending('Save draft', perUnitField);
+  await pointsField.fill('١٠٠');
+  await perUnitField.fill('٣');
+  await perUnitField.press('Tab');
+  await expect(pointsField).toHaveValue('100');
+  await expect(perUnitField).toHaveValue('3');
+  await expect(page.getByRole('region', { name: 'Customer terms preview' })).toBeVisible();
+  await mi04Shot('en-spend-target-normalized');
+  await save('Save draft');
+  await expect(page.getByText('Draft', { exact: true })).toBeVisible();
+  expect(sent.at(-1)?.body).toMatchObject({
+    earning: { mechanic: 'points', threshold: 100, pointsPerUnit: 3 },
+  });
+  expect(await storedIntegers('MI-04 spend target')).toMatchObject({ threshold: 100, points_per_unit: 3 });
+  // Every whole number the page ever sent was an integer, never a string, NaN or a fraction.
+  for (const write of sent) {
+    const body = write.body as { earning?: Record<string, unknown>; reward?: Record<string, unknown> } | null;
+    for (const value of [
+      body?.earning?.threshold,
+      body?.earning?.stampsPerItem,
+      body?.earning?.pointsPerUnit,
+      body?.reward?.percent,
+    ])
+      if (value !== undefined) expect(Number.isSafeInteger(value), write.path).toBe(true);
+  }
 });
+
+/** Persisted whole-number columns of a program, by name (owner decision 39 evidence). */
+async function storedIntegers(name: string) {
+  const pool = createPool({
+    connectionString: process.env.TEST_DATABASE_URL as string,
+    max: 1,
+    applicationName: 'e2e-mi04',
+  });
+  const db = createDb(pool);
+  try {
+    return await db
+      .selectFrom('programs')
+      .select([
+        'draft_revision',
+        'threshold',
+        'stamps_per_item',
+        'points_per_unit',
+        'reward_percent',
+        'min_spend_minor',
+      ])
+      .where('retailer_id', '=', A.id)
+      .where('name', '=', name)
+      .executeTakeFirstOrThrow();
+  } finally {
+    await db.destroy();
+  }
+}

@@ -4,3 +4,4 @@ export * from './templates.js';
 export * from './versions.js';
 export * from './selection.js';
 export * from './spend.js';
+export * from '../integer-input.js';

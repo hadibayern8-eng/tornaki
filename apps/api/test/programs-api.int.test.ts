@@ -578,6 +578,116 @@ describe('phase 03 through the API', () => {
     expect(persisted).toEqual({ draft_revision: 2, reward_amount_minor: '100000', reward_currency: 'LBP' });
   });
 
+  it('MI-04: stores whole-number terms exactly at their limits on create and update; out-of-range values stay refused (decision 39)', async () => {
+    const owner = await as('synthetic-owner-a');
+    const columns = (id: string) =>
+      db
+        .selectFrom('programs')
+        .select(['threshold', 'stamps_per_item', 'points_per_unit', 'reward_percent', 'draft_revision'])
+        .where('id', '=', id)
+        .executeTakeFirstOrThrow();
+    // What the builder sends for "١٠٠٠٠٠٠", "١٠" and "١٠٠" (apps/web/test/program-integers.test.ts).
+    const stamps = await api<{ program: { id: string; draftRevision: number } }>(
+      base,
+      'POST',
+      `/v1/retailers/${A.id}/programs`,
+      {
+        token: owner,
+        body: draft({
+          name: 'MI-04 stamps',
+          earning: {
+            mechanic: 'stamps',
+            threshold: 1_000_000,
+            stampsPerItem: 10,
+            qualifyingItem: 'Coffee cup',
+          },
+          reward: { kind: 'discount', description: 'Off', percent: 100 },
+        }),
+      },
+    );
+    expect(stamps.status, JSON.stringify(stamps.body)).toBe(201);
+    expect(await columns(stamps.body.program.id)).toEqual({
+      threshold: 1_000_000,
+      stamps_per_item: 10,
+      points_per_unit: null,
+      reward_percent: 100,
+      draft_revision: 1,
+    });
+    const target = await api<{ program: { id: string } }>(base, 'POST', `/v1/retailers/${A.id}/programs`, {
+      token: owner,
+      body: draft({
+        name: 'MI-04 target',
+        earning: { mechanic: 'points', threshold: 1, currency: 'USD', unitMinor: 100, pointsPerUnit: 1_000 },
+        reward: { kind: 'discount', description: 'Off', percent: 1 },
+      }),
+    });
+    expect(target.status, JSON.stringify(target.body)).toBe(201);
+    expect(await columns(target.body.program.id)).toMatchObject({
+      threshold: 1,
+      points_per_unit: 1_000,
+      reward_percent: 1,
+    });
+
+    // An edit ("٧", "٢", "٢٠" typed in Arabic) is stored exactly too.
+    const updated = await api(base, 'PUT', `/v1/retailers/${A.id}/programs/${stamps.body.program.id}`, {
+      token: owner,
+      body: {
+        ...draft({
+          name: 'MI-04 stamps',
+          earning: { mechanic: 'stamps', threshold: 7, stampsPerItem: 2, qualifyingItem: 'Coffee cup' },
+          reward: { kind: 'discount', description: 'Off', percent: 20 },
+        }),
+        draftRevision: 1,
+      },
+    });
+    expect(updated.status, JSON.stringify(updated.body)).toBe(200);
+    expect(await columns(stamps.body.program.id)).toEqual({
+      threshold: 7,
+      stamps_per_item: 2,
+      points_per_unit: null,
+      reward_percent: 20,
+      draft_revision: 2,
+    });
+
+    // The server still refuses everything outside the limits or not an integer, writing nothing.
+    const before = await db
+      .selectFrom('programs')
+      .select((eb) => eb.fn.countAll().as('n'))
+      .executeTakeFirstOrThrow();
+    for (const [earning, reward] of [
+      [{ mechanic: 'stamps', threshold: 1_000_001, stampsPerItem: 1, qualifyingItem: 'Cup' }, undefined],
+      [{ mechanic: 'stamps', threshold: 0, stampsPerItem: 1, qualifyingItem: 'Cup' }, undefined],
+      [{ mechanic: 'stamps', threshold: 10, stampsPerItem: 11, qualifyingItem: 'Cup' }, undefined],
+      [{ mechanic: 'stamps', threshold: 10, stampsPerItem: 0, qualifyingItem: 'Cup' }, undefined],
+      [{ mechanic: 'stamps', threshold: '10', stampsPerItem: 1, qualifyingItem: 'Cup' }, undefined],
+      [{ mechanic: 'stamps', threshold: '١٠', stampsPerItem: 1, qualifyingItem: 'Cup' }, undefined],
+      [
+        { mechanic: 'points', threshold: 10, currency: 'USD', unitMinor: 100, pointsPerUnit: 1_001 },
+        undefined,
+      ],
+      [undefined, { kind: 'discount', description: 'Off', percent: 101 }],
+      [undefined, { kind: 'discount', description: 'Off', percent: 0 }],
+      [undefined, { kind: 'discount', description: 'Off', percent: 12.5 }],
+    ] as const) {
+      const refused = await api(base, 'POST', `/v1/retailers/${A.id}/programs`, {
+        token: owner,
+        body: draft({
+          name: 'MI-04 refused',
+          ...(earning ? { earning } : {}),
+          ...(reward ? { reward } : {}),
+        }),
+      });
+      expect([400, 422], `${JSON.stringify({ earning, reward })} → ${refused.status}`).toContain(
+        refused.status,
+      );
+    }
+    const after = await db
+      .selectFrom('programs')
+      .select((eb) => eb.fn.countAll().as('n'))
+      .executeTakeFirstOrThrow();
+    expect(Number(after.n)).toBe(Number(before.n));
+  });
+
   it('R15: refuses mixed-currency spend programs on create, update and publish; a corrected draft publishes', async () => {
     const owner = await as('synthetic-owner-a');
     const visitsUsd = { mechanic: 'visits', threshold: 5, currency: 'USD', minSpendMinor: 500 };
