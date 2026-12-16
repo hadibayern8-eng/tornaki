@@ -251,7 +251,11 @@ export function DashboardProvider({ locale, children }: { locale: Locale; childr
   );
 }
 
-/** A unique key per command attempt; a retried click reuses the same key. */
+/**
+ * A new operation key (Idempotency-Key) for one logical command; its retries reuse it. The
+ * server keys records by user, command and key (the session only in the request hash), so a key
+ * must be unique across all of the user's sessions for that command (ST-09): a random UUID is.
+ */
 export function newIdempotencyKey(): string {
   return `web-${crypto.randomUUID()}`;
 }

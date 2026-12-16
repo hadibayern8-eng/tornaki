@@ -185,9 +185,9 @@ export class SessionService {
    * refresh with the same token, even a legitimate concurrent one, is treated the same way.
    * Clients refresh single-flight instead (docs/decisions/0005, section 5).
    *
-   * Concurrency: the current row is locked FOR UPDATE. Two refreshes with one token
-   * serialize; the second re-reads the row after the first commits, no longer matches the
-   * rotated digest, finds the token retired and revokes the session.
+   * Concurrency: the current row is locked FOR UPDATE (its user FOR SHARE). Two refreshes with
+   * one token serialize; the second re-reads the row after the first commits, no longer matches
+   * the rotated digest, finds the token retired and revokes the session.
    */
   async refresh(refreshToken: string): Promise<RefreshedSession | null> {
     if (!isTokenShaped(refreshToken, 'refresh')) return null;
@@ -213,7 +213,11 @@ export class SessionService {
         .where('sessions.revoked_at', 'is', null)
         .where('sessions.idle_expires_at', '>', now)
         .where('sessions.expires_at', '>', now)
-        .forUpdate()
+        // The user only FOR SHARE (it is read, not changed): a status change still waits, and a
+        // shift start that already holds the user FOR KEY SHARE through its claim's foreign key
+        // is not waited for while this holds the session, which would deadlock (owner decision 38).
+        .forUpdate('sessions')
+        .forShare('users')
         .executeTakeFirst();
 
       if (!current) {
@@ -322,6 +326,29 @@ export class SessionService {
       .where('sessions.expires_at', '>', this.clock.now())
       .where('users.status', '=', 'active')
       .forShare()
+      .executeTakeFirst();
+    return row !== undefined;
+  }
+
+  /**
+   * As lockActive, for a write that then updates the acting session's own row (the shift
+   * start's active shop, ST-07). The session is locked FOR NO KEY UPDATE, the mode its UPDATE
+   * takes, so a second such write on the same session waits here before it holds any session
+   * lock, instead of both holding FOR SHARE and deadlocking when each upgrades to update. The
+   * user stays FOR SHARE, so a status change still waits for the write, and nothing else is
+   * locked more strongly than before. Same position in the lock order as lockActive.
+   */
+  async lockActiveForChange(trx: Transaction<Database>, sessionId: string): Promise<boolean> {
+    const row = await trx
+      .selectFrom('sessions')
+      .innerJoin('users', 'users.id', 'sessions.user_id')
+      .select('sessions.id')
+      .where('sessions.id', '=', sessionId)
+      .where('sessions.revoked_at', 'is', null)
+      .where('sessions.expires_at', '>', this.clock.now())
+      .where('users.status', '=', 'active')
+      .forNoKeyUpdate('sessions')
+      .forShare('users')
       .executeTakeFirst();
     return row !== undefined;
   }

@@ -36,7 +36,10 @@ export class StaffService {
    *    A concurrent request with the same key waits here on the primary key until the first
    *    transaction ends, then sees its record (committed) or claims the key itself (rolled back),
    *    so at most one of them ever reaches step 4. It holds no session lock while it waits;
-   * 3. the session is locked FOR SHARE and must still be usable (401 after sign-out);
+   * 3. the session is locked FOR NO KEY UPDATE (its user FOR SHARE) and must still be usable
+   *    (401 after sign-out). Shift starts with different keys on one session queue here, one at
+   *    a time, each holding no session lock until its turn (ST-07, owner decision 38); none takes
+   *    a shared lock it would later have to upgrade;
    * 4. new operation: the active shop is recorded and `shift.started` audited. Replay: nothing is
    *    written; it answers with the present state only while the session's active shop is still
    *    this one, and 409 `shift_superseded` once the cashier has selected another.
@@ -51,7 +54,7 @@ export class StaffService {
     return this.db.transaction().execute(async (trx) => {
       const access = await this.authz.requireShop(principal, shopId, 'shift.start', trx);
       const claim = await this.#claimShiftOperation(trx, principal, access, operationKey);
-      if (!(await this.sessions.lockActive(trx, principal.sessionId))) throw unauthenticated();
+      if (!(await this.sessions.lockActiveForChange(trx, principal.sessionId))) throw unauthenticated();
       if (claim === 'replay') {
         const current = await trx
           .selectFrom('sessions')

@@ -55,6 +55,17 @@ describe('locale catalogs', () => {
     expect(errorMessage('en', undefined)).toBe(CATALOGS.en['error.generic']);
   });
 
+  it('explain refused shift-start replays specifically, in both languages (decision 38)', () => {
+    for (const locale of LOCALES) {
+      for (const code of ['shift_superseded', 'idempotency_key_reused']) {
+        expect(errorMessage(locale, code)).not.toBe(CATALOGS[locale]['error.generic']);
+      }
+    }
+    expect(errorMessage('en', 'shift_superseded')).toBe(
+      'This shop selection is no longer current. Select your shop again.',
+    );
+  });
+
   it('accept Arabic-Indic digits in codes', () => {
     expect(toAsciiDigits('١٢٣٤٥٦')).toBe('123456');
     expect(toAsciiDigits('۱۲۳۴۵۶')).toBe('123456');

@@ -1,7 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import type { MessageKey } from '@tornaki/i18n';
+import { ShiftStarts } from '../../lib/shift-start';
 import { formatDate } from '../ui/summaries';
 import { newIdempotencyKey, useDashboard } from './context';
 import { ErrorNote, useAction } from './shell';
@@ -30,7 +31,7 @@ interface MyAssignment {
  * user's own shops with shift start and the retailer's operational status.
  */
 export function Staff() {
-  const { text, call, locale, retailerId, retailers } = useDashboard();
+  const { text, call, errorText, locale, retailerId, retailers, session } = useDashboard();
   const [shops, setShops] = useState<{ id: string; name: string }[]>([]);
   const [shopId, setShopId] = useState<string>('');
   const [assignments, setAssignments] = useState<Assignment[]>([]);
@@ -38,9 +39,17 @@ export function Staff() {
   const [mine, setMine] = useState<MyAssignment[]>([]);
   const [invite, setInvite] = useState({ role: 'cashier', userId: '' });
   const [link, setLink] = useState<{ url: string; expiresAt: string } | null>(null);
-  /** The shift start awaiting a confirmed answer, if any, and its operation key. */
-  const pendingShift = useRef<{ shopId: string; key: string } | null>(null);
+  /** The shop whose shift start is being sent; every start button is disabled meanwhile. */
+  const [sendingShop, setSendingShop] = useState<string | null>(null);
+  /** Shift starts, one at a time, each with its operation key (ST-04, ST-08). */
+  const [shifts] = useState(() => {
+    const starts: ShiftStarts = new ShiftStarts(newIdempotencyKey, () =>
+      setSendingShop(starts.sendingShopId),
+    );
+    return starts;
+  });
   const [status, setStatus] = useState<string | null>(null);
+  const [shiftError, setShiftError] = useState<string | null>(null);
   const action = useAction();
   const role = retailers.find((row) => row.id === retailerId)?.role;
 
@@ -81,6 +90,10 @@ export function Staff() {
     void action.run(load);
   }, [load]);
 
+  // A pending operation belongs to this signed-in session and page: when either ends, results
+  // still on their way are ignored. A retailer change keeps it (the shops below span retailers).
+  useEffect(() => () => shifts.reset(), [shifts, session]);
+
   const sendInvite = (event: FormEvent) => {
     event.preventDefault();
     void action.run(async () => {
@@ -111,38 +124,30 @@ export function Staff() {
   };
 
   /**
-   * One shift start is one operation key (ST-04, owner decision 37). Pressing the same shop's
-   * button again after a failure retries that operation with its key, so a start whose answer
-   * was lost is not applied twice; a success, or another shop, begins a new operation.
+   * One shift start is one operation key (ST-04, owner decision 37), sent one at a time (ST-08,
+   * decision 38; lib/shift-start.ts). Pressing the same shop again after an uncertain failure
+   * retries that operation with its key, so a start whose answer was lost is not applied twice;
+   * a success, a refused replay, or another shop begins a new operation. The status shown is
+   * always the outcome of the start that completed, never an earlier one.
    */
-  const startShift = (shop: { id: string; name: string }) =>
-    action.run(async () => {
-      const pending =
-        pendingShift.current?.shopId === shop.id
-          ? pendingShift.current
-          : { shopId: shop.id, key: newIdempotencyKey() };
-      pendingShift.current = pending;
-      let context: { operationalStatus?: string };
-      try {
-        context = await call<{ operationalStatus?: string }>(
-          'POST',
-          `/v1/shops/${shop.id}/shift`,
-          undefined,
-          {
-            'idempotency-key': pending.key,
-          },
-        );
-      } catch (failure) {
-        const code = (failure as { code?: string }).code;
-        // The server will not replay this key: the next press is a new operation.
-        if (code === 'shift_superseded' || code === 'idempotency_key_reused') pendingShift.current = null;
-        throw failure;
-      }
-      pendingShift.current = null;
+  const startShift = async (shop: { id: string; name: string }) => {
+    if (shifts.busy) return;
+    setStatus(null);
+    setShiftError(null);
+    const result = await shifts.start(shop.id, (key) =>
+      call<{ operationalStatus?: string }>('POST', `/v1/shops/${shop.id}/shift`, undefined, {
+        'idempotency-key': key,
+      }),
+    );
+    if (result.kind === 'started') {
       setStatus(
-        `${text('staff.shiftStarted', { shop: shop.name })} ${text(`staff.operational.${context.operationalStatus ?? 'inactive'}` as MessageKey)}`,
+        `${text('staff.shiftStarted', { shop: shop.name })} ${text(`staff.operational.${result.value.operationalStatus ?? 'inactive'}` as MessageKey)}`,
       );
-    });
+    } else if (result.kind === 'failed') {
+      setShiftError(errorText(result.error));
+    }
+  };
+  const sendingName = mine.find((row) => row.shop?.id === sendingShop)?.shop?.name;
 
   return (
     <>
@@ -247,9 +252,10 @@ export function Staff() {
       )}
       <section aria-labelledby="mine-title">
         <h2 id="mine-title">{text('staff.myShops')}</h2>
-        {status && (
+        <ErrorNote error={shiftError} />
+        {(sendingShop || status) && (
           <p className="alert alert-info" role="status">
-            {status}
+            {sendingShop ? text('staff.shiftStarting', { shop: sendingName ?? '' }) : status}
           </p>
         )}
         <div className="table-scroll">
@@ -266,6 +272,8 @@ export function Staff() {
                       <button
                         type="button"
                         className="button button-secondary button-small"
+                        disabled={sendingShop !== null}
+                        aria-busy={sendingShop === row.shop?.id}
                         onClick={() => row.shop && void startShift(row.shop)}
                       >
                         {text('staff.startShift')}

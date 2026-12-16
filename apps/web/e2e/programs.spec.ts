@@ -358,9 +358,11 @@ test('manager (Arabic, RTL): prepares a draft for their shop and cannot publish'
   const since = new Date(Date.now() - 1000);
   await page.goto('/ar/dashboard/staff/');
   const start = page.getByRole('button', { name: 'ابدأ المناوبة هنا' }).first();
+  // The shift error note (Next.js's route announcer is an empty role="alert" too).
+  const shiftAlert = page.locator('p.alert-error');
   await start.click();
-  await expect(page.getByRole('alert')).toBeVisible();
-  expect(await shiftEventsSince(since)).toBe(1);
+  await expect(shiftAlert).toBeVisible();
+  await expect.poll(() => shiftEventsSince(since)).toBe(1);
   await start.click();
   await expect(page.getByRole('status')).toContainText('بدأت المناوبة في');
   expect(keys).toHaveLength(2);
@@ -371,6 +373,53 @@ test('manager (Arabic, RTL): prepares a draft for their shop and cannot publish'
   await expect.poll(() => keys.length).toBe(3);
   expect(keys[2]).not.toBe(keys[0]);
   await expect.poll(() => shiftEventsSince(since)).toBe(2);
+  await expect(page.getByRole('status')).toContainText('بدأت المناوبة في');
+
+  // ST-08 (owner decision 38), still in this session: one shift start at a time. While a start is
+  // out (held here), the button is disabled and a double click sends one request; the status
+  // names the start that completed; a refused replay is explained and the next press is new.
+  await page.unroute('**/v1/shops/*/shift');
+  const sent: string[] = [];
+  let release: () => void = () => undefined;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  let refuseNext = false;
+  await page.route('**/v1/shops/*/shift', async (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    sent.push(route.request().headers()['idempotency-key'] ?? '');
+    if (refuseNext) {
+      refuseNext = false;
+      return route.fulfill({
+        status: 409,
+        contentType: 'application/json',
+        body: JSON.stringify({ code: 'shift_superseded', message: 'superseded' }),
+      });
+    }
+    await held;
+    return route.continue();
+  });
+  await start.dblclick();
+  await expect(start).toBeDisabled();
+  await expect(page.getByRole('status')).toContainText('جارٍ بدء المناوبة في');
+  await expect.poll(() => sent.length).toBe(1);
+  release();
+  await expect(page.getByRole('status')).toContainText('بدأت المناوبة في');
+  await expect(start).toBeEnabled();
+  expect(sent).toHaveLength(1);
+  expect(sent[0]).not.toBe(keys[2]);
+  await expect.poll(() => shiftEventsSince(since)).toBe(3);
+
+  refuseNext = true;
+  await start.click();
+  await expect(shiftAlert).toHaveText('لم يعد اختيار هذا المتجر ساريًا. اختر متجرك مرة أخرى.');
+  await expect(page.getByRole('status')).toHaveCount(0);
+  await expect(start).toBeEnabled();
+  await start.click();
+  await expect(page.getByRole('status')).toContainText('بدأت المناوبة في');
+  await expect(shiftAlert).toHaveCount(0);
+  expect(sent).toHaveLength(3);
+  expect(new Set(sent).size).toBe(3);
+  // Exactly one audit event per applied logical start: two (ST-04 above), the held one, the last.
+  await expect.poll(() => shiftEventsSince(since)).toBe(4);
 });
 
 /** Manager A's `shift.started` audit events since a moment (ST-04 evidence). */

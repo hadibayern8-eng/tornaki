@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { newOperationId } from '../src/operation-id';
 
 /** Operation identities (ST-04): always in the server's Idempotency-Key format, and distinct. */
@@ -17,6 +17,24 @@ describe('operation identities', () => {
     const plain = Array.from({ length: 1000 }, () => newOperationId({}));
     for (const id of plain) expect(id).toMatch(KEY_FORMAT);
     expect(new Set(plain).size).toBe(1000);
+  });
+
+  it('fallback keys made in the same millisecond, even by a restarted app, still differ', async () => {
+    // Keys are unique per user and command across sessions (ST-09), so a second app process
+    // whose counter starts again must not repeat the first one's keys. A finite sample, not a proof.
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_765_000_000_000);
+    try {
+      const first = Array.from({ length: 500 }, () => newOperationId({}));
+      vi.resetModules();
+      const restarted = (await import('../src/operation-id')).newOperationId;
+      const second = Array.from({ length: 500 }, () => restarted({}));
+      for (const id of [...first, ...second]) expect(id).toMatch(KEY_FORMAT);
+      expect(new Set([...first, ...second]).size).toBe(1000);
+      // The restarted counter repeats; only the random part tells the keys apart.
+      expect(second[0]?.split('-').slice(0, 3)).toEqual(['m', (1_765_000_000_000).toString(36), '1']);
+    } finally {
+      now.mockRestore();
+    }
   });
 
   it("the test runtime's own crypto gives distinct keys in the server format", () => {
