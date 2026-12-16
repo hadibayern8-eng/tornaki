@@ -1,6 +1,7 @@
 import { mkdtemp, readdir, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   DEFAULT_SETTINGS,
@@ -575,6 +576,210 @@ describe('phase 03 through the API', () => {
       .where('id', '=', id)
       .executeTakeFirstOrThrow();
     expect(persisted).toEqual({ draft_revision: 2, reward_amount_minor: '100000', reward_currency: 'LBP' });
+  });
+
+  it('R15: refuses mixed-currency spend programs on create, update and publish; a corrected draft publishes', async () => {
+    const owner = await as('synthetic-owner-a');
+    const visitsUsd = { mechanic: 'visits', threshold: 5, currency: 'USD', minSpendMinor: 500 };
+    const pointsLbp = {
+      mechanic: 'points',
+      threshold: 100,
+      currency: 'LBP',
+      unitMinor: 10_000,
+      pointsPerUnit: 1,
+    };
+    const fixed = (amountMinor: number, currency: string) => ({
+      kind: 'discount',
+      description: 'Off',
+      amountMinor,
+      currency,
+    });
+    const programCount = async () =>
+      Number(
+        (
+          await db
+            .selectFrom('programs')
+            .select((eb) => eb.fn.countAll().as('n'))
+            .executeTakeFirstOrThrow()
+        ).n,
+      );
+    const create = (body: Record<string, unknown>) =>
+      api<{ program: { id: string; terms: { reward: unknown } } }>(
+        base,
+        'POST',
+        `/v1/retailers/${A.id}/programs`,
+        {
+          token: owner,
+          body: draft(body),
+        },
+      );
+
+    // Accepted: one currency, and Stamp Card fixed rewards in either currency.
+    for (const [name, earning, reward] of [
+      ['R15 visit USD', visitsUsd, fixed(250, 'USD')],
+      ['R15 target LBP', pointsLbp, fixed(50_000, 'LBP')],
+      ['R15 stamps LBP', undefined, fixed(100_000, 'LBP')],
+      ['R15 stamps USD', undefined, fixed(500, 'USD')],
+      ['R15 target percent', pointsLbp, { kind: 'discount', description: 'Off', percent: 10 }],
+    ] as const) {
+      const accepted = await create({ name, ...(earning ? { earning } : {}), reward });
+      expect(accepted.status, `${name} ${JSON.stringify(accepted.body)}`).toBe(201);
+      expect(accepted.body.program.terms.reward).toEqual(reward);
+    }
+
+    // Refused before anything is written, by owners and managers alike.
+    const manager = await as('synthetic-manager-a', false);
+    const count = await programCount();
+    for (const [token, earning, reward] of [
+      [owner, visitsUsd, fixed(100_000, 'LBP')],
+      [owner, pointsLbp, fixed(1_234, 'USD')],
+      [manager, visitsUsd, fixed(100_000, 'LBP')],
+    ] as const) {
+      const refused = await api(base, 'POST', `/v1/retailers/${A.id}/programs`, {
+        token,
+        body: draft({ name: 'R15 mixed', shopIds: [CEDAR1], earning, reward }),
+      });
+      expect([refused.status, code(refused), detailsOf(refused)]).toEqual([
+        422,
+        'program_invalid',
+        { problems: ['reward_currency_mismatch'] },
+      ]);
+    }
+    expect(await programCount()).toBe(count);
+
+    // A draft stored before R15: written as a valid draft, then given the mixed reward directly,
+    // as only the earlier code could have stored it (synthetic fixture).
+    const legacy = await create({ name: 'R15 legacy draft', earning: visitsUsd, reward: fixed(250, 'USD') });
+    expect(legacy.status).toBe(201);
+    const id = legacy.body.program.id;
+    await db
+      .updateTable('programs')
+      .set({ reward_currency: 'LBP', reward_amount_minor: 100_000 })
+      .where('id', '=', id)
+      .execute();
+    const path = `/v1/retailers/${A.id}/programs/${id}`;
+    const stored = () =>
+      db
+        .selectFrom('programs')
+        .select([
+          'status',
+          'draft_revision',
+          'spend_currency',
+          'min_spend_minor',
+          'reward_amount_minor',
+          'reward_currency',
+          'current_version',
+          'published_at',
+          'updated_at',
+        ])
+        .where('id', '=', id)
+        .executeTakeFirstOrThrow();
+    const sideEffects = async () => ({
+      versions: (
+        await db.selectFrom('program_versions').select('version').where('program_id', '=', id).execute()
+      ).length,
+      published: (
+        await db
+          .selectFrom('audit_events')
+          .select('id')
+          .where('action', '=', 'program.published')
+          .where(sql<boolean>`details->>'programId' = ${id}`)
+          .execute()
+      ).length,
+      outbox: (
+        await db
+          .selectFrom('outbox')
+          .select('id')
+          .where(sql<boolean>`payload->>'programId' = ${id}`)
+          .execute()
+      ).length,
+    });
+    const original = await stored();
+    expect(original).toMatchObject({
+      status: 'draft',
+      draft_revision: 1,
+      spend_currency: 'USD',
+      min_spend_minor: '500',
+      reward_amount_minor: '100000',
+      reward_currency: 'LBP',
+      current_version: null,
+    });
+    // It is read back exactly as stored: no conversion and no substitution.
+    const read = await api<{ program: { terms: { reward: unknown } } }>(base, 'GET', path, { token: owner });
+    expect(read.body.program.terms.reward).toEqual(fixed(100_000, 'LBP'));
+
+    // Publication refuses it, changing nothing.
+    const publishLegacy = await api(base, 'POST', `${path}/publish`, { token: owner });
+    expect([publishLegacy.status, code(publishLegacy), detailsOf(publishLegacy)]).toEqual([
+      422,
+      'program_invalid',
+      { problems: ['reward_currency_mismatch'] },
+    ]);
+    // Saving it unchanged is refused too.
+    const unchanged = {
+      ...draft({ name: 'R15 legacy draft', earning: visitsUsd, reward: fixed(100_000, 'LBP') }),
+    };
+    const resave = await api(base, 'PUT', path, { token: owner, body: { ...unchanged, draftRevision: 1 } });
+    expect([resave.status, code(resave), detailsOf(resave)]).toEqual([
+      422,
+      'program_invalid',
+      { problems: ['reward_currency_mismatch'] },
+    ]);
+    expect(await stored()).toEqual(original);
+    expect(await sideEffects()).toEqual({ versions: 0, published: 0, outbox: 0 });
+
+    // Authorization, then concurrency, are still checked first: another retailer's owner and a
+    // cashier are forbidden, a manager cannot publish, and a stale revision is stale.
+    const corrected = draft({ name: 'R15 legacy draft', earning: visitsUsd, reward: fixed(2_500, 'USD') });
+    for (const persona of ['synthetic-owner-b', 'synthetic-cashier-a']) {
+      const denied = await api(base, 'PUT', path, {
+        token: await as(persona, persona === 'synthetic-owner-b'),
+        body: { ...corrected, draftRevision: 1 },
+      });
+      expect([denied.status, code(denied)], persona).toEqual([403, 'forbidden']);
+    }
+    expect((await api(base, 'POST', `${path}/publish`, { token: manager })).status).toBe(403);
+    const stale = await api(base, 'PUT', path, { token: owner, body: { ...corrected, draftRevision: 7 } });
+    expect([stale.status, code(stale), detailsOf(stale)]).toEqual([409, 'draft_stale', { draftRevision: 1 }]);
+    expect(await stored()).toEqual(original);
+    expect(await sideEffects()).toEqual({ versions: 0, published: 0, outbox: 0 });
+
+    // The owner's explicit correction: USD 25.00 chosen by the person, saved exactly, then published.
+    const saved = await api<{ program: { draftRevision: number; terms: { reward: unknown } } }>(
+      base,
+      'PUT',
+      path,
+      {
+        token: owner,
+        body: { ...corrected, draftRevision: 1 },
+      },
+    );
+    expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+    expect(saved.body.program).toMatchObject({ draftRevision: 2, terms: { reward: fixed(2_500, 'USD') } });
+    expect(await stored()).toMatchObject({
+      status: 'draft',
+      draft_revision: 2,
+      spend_currency: 'USD',
+      min_spend_minor: '500',
+      reward_amount_minor: '2500',
+      reward_currency: 'USD',
+    });
+    const published = await api<{ program: { status: string; currentVersion: number } }>(
+      base,
+      'POST',
+      `${path}/publish`,
+      { token: owner },
+    );
+    expect(published.status, JSON.stringify(published.body)).toBe(200);
+    expect(published.body.program).toMatchObject({ status: 'published', currentVersion: 1 });
+    const snapshot = await db
+      .selectFrom('program_versions')
+      .select('terms')
+      .where('program_id', '=', id)
+      .executeTakeFirstOrThrow();
+    expect((snapshot.terms as { earning: unknown; reward: unknown }).reward).toEqual(fixed(2_500, 'USD'));
+    expect((snapshot.terms as { earning: unknown; reward: unknown }).earning).toEqual(visitsUsd);
+    expect(await sideEffects()).toMatchObject({ versions: 1, published: 1 });
   });
 
   it('exposes no route that grants loyalty credit', async () => {

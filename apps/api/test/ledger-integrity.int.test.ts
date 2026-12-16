@@ -609,3 +609,200 @@ describe('contradictory legacy snapshots fail closed (finding 5)', () => {
     ]);
   });
 });
+
+describe('R15 leaves programs published before it intact (owner decision 35)', () => {
+  /**
+   * A Spend Target published before revision R15 with a USD spend condition and a fixed LBP
+   * reward. Today's API refuses to publish such terms, so the fixture writes them as the earlier
+   * code did: a draft (mutable) holding the mixed terms, then publication in one transaction with
+   * the snapshot of the row. Every database guard stays enabled: the schema accepts the record.
+   */
+  async function publishedBeforeR15() {
+    const owner = await as('synthetic-owner-a');
+    const created = await h.programs.createDraft(owner, A.id, {
+      brandId: CEDAR,
+      shopIds: [CEDAR1, CEDAR2],
+      name: 'Pre-R15 spend target',
+      description: '',
+      emblem: 'star',
+      earning: { mechanic: 'points', threshold: 10, currency: 'USD', unitMinor: 100, pointsPerUnit: 1 },
+      reward: { kind: 'discount', description: 'LBP off', amountMinor: 250, currency: 'USD' },
+      sharing: 'sharing',
+      returnPolicy: 'honor_until_deadline',
+      schedule: { timeZone: BEIRUT, startDate: '2027-06-01', endDate: '2027-07-15', endCutoff: '22:00' },
+    } as never);
+    const id = created.program.id;
+    await db
+      .updateTable('programs')
+      .set({ reward_currency: 'LBP', reward_amount_minor: 100_000 })
+      .where('id', '=', id)
+      .execute();
+    await db.transaction().execute(async (trx) => {
+      await trx
+        .updateTable('programs')
+        .set({ status: 'published', current_version: 1, published_at: h.clock.now(), published_by: OWNER_A })
+        .where('id', '=', id)
+        .execute();
+      await sql`
+        INSERT INTO program_versions (program_id, retailer_id, version, change_kind, terms, shop_ids, ends_at, created_by, created_at)
+        SELECT id, retailer_id, 1, 'publication', program_terms_snapshot(p), ARRAY[${CEDAR1}, ${CEDAR2}]::uuid[],
+               ends_at, ${OWNER_A}, ${h.clock.now()}
+          FROM programs p WHERE id = ${id}`.execute(trx);
+    });
+    return id;
+  }
+
+  const history = async (programId: string) => ({
+    entries: await db
+      .selectFrom('ledger_entries')
+      .selectAll()
+      .where('program_id', '=', programId)
+      .orderBy('recorded_at')
+      .orderBy('id')
+      .execute(),
+    operations: await db
+      .selectFrom('ledger_operations')
+      .selectAll()
+      .where('program_id', '=', programId)
+      .orderBy('recorded_at')
+      .orderBy('entry_id')
+      .execute(),
+    rewards: await db.selectFrom('program_rewards').selectAll().where('program_id', '=', programId).execute(),
+    progress: await db
+      .selectFrom('program_progress')
+      .selectAll()
+      .where('program_id', '=', programId)
+      .orderBy('customer_id')
+      .execute(),
+  });
+
+  it('earns, completes, corrects, extends and resolves versions without rewriting terms or history', async () => {
+    await paidRetailerA();
+    const id = await publishedBeforeR15();
+    const usd = (spendMinor: number) => ({ spendMinor, currency: 'USD' });
+
+    // Purchases credit under the published (mixed-currency) version; the reward is earned.
+    expect((await earn(id, CUSTOMER_1, CEDAR1, 'pre-1', usd(500))).balance).toBe(5);
+    const completing = await earn(id, CUSTOMER_1, CEDAR2, 'pre-2', usd(700));
+    expect([completing.balance, completing.completedNow, completing.programVersion]).toEqual([12, true, 1]);
+    expect((await earn(id, CUSTOMER_2, CEDAR1, 'pre-3', usd(300))).balance).toBe(3);
+    const before = await history(id);
+    expect(before.rewards).toHaveLength(1);
+    const v1 = await db
+      .selectFrom('program_versions')
+      .select(['terms', 'ends_at', 'created_at'])
+      .where('program_id', '=', id)
+      .where('version', '=', 1)
+      .executeTakeFirstOrThrow();
+    expect((v1.terms as { reward: unknown }).reward).toEqual({
+      kind: 'discount',
+      description: 'LBP off',
+      amountMinor: 100_000,
+      currency: 'LBP',
+    });
+
+    // Version resolution, the cashier tile and the selection preview still read it.
+    expect(await resolveProgramVersionAt(db, id, h.clock.now())).toMatchObject({
+      ok: true,
+      version: { version: 1, earning: { currency: 'USD' } },
+    });
+    const tiles = await h.cashier.tiles(await as('synthetic-cashier-a', false), CEDAR1);
+    expect(tiles.tiles.find((tile) => tile.programId === id)?.reward).toEqual({
+      kind: 'discount',
+      description: 'LBP off',
+      amountMinor: 100_000,
+      currency: 'LBP',
+    });
+    const preview = await h.cashier.selectionPreview(await as('synthetic-manager-a', false), CEDAR1, {
+      currency: 'USD',
+      programs: [{ programId: id, eligibleSpendMinor: 500 }],
+    } as never);
+    expect(preview.excluded).toEqual([]);
+
+    // A repeated publication returns the published program; a draft edit is still refused.
+    const owner = await as('synthetic-owner-a');
+    expect((await h.programs.publish(owner, A.id, id)).program).toMatchObject({
+      status: 'published',
+      currentVersion: 1,
+    });
+    expect(
+      await refusal(
+        h.programs.updateDraft(owner, A.id, id, {
+          ...(await h.programs.get(owner, A.id, id)).program.terms,
+          brandId: CEDAR,
+          shopIds: [CEDAR1, CEDAR2],
+          draftRevision: 1,
+        } as never),
+      ),
+    ).toBe('program_published');
+
+    // Content correction and extension keep working and carry the original terms forward.
+    h.clock.set(local('2027-06-05', '12:00'));
+    await h.programs.correct(await as('synthetic-owner-a'), A.id, id, {
+      name: 'Royal points',
+      reason: 'Clearer name',
+    } as never);
+    h.clock.set(local('2027-07-10', '12:00'));
+    await h.programs.extend(await as('synthetic-owner-a'), A.id, id, '2027-08-31');
+    const versions = await db
+      .selectFrom('program_versions')
+      .select(['version', 'change_kind', 'terms', 'ends_at', 'created_at'])
+      .where('program_id', '=', id)
+      .orderBy('version')
+      .execute();
+    expect(versions.map((row) => row.change_kind)).toEqual([
+      'publication',
+      'content_correction',
+      'extension',
+    ]);
+    for (const row of versions) {
+      const terms = row.terms as {
+        earning: { currency: string };
+        reward: { currency: string; amountMinor: number };
+      };
+      expect([terms.earning.currency, terms.reward.currency, terms.reward.amountMinor]).toEqual([
+        'USD',
+        'LBP',
+        100_000,
+      ]);
+    }
+    // Version 1 is exactly as published.
+    expect(versions[0]).toMatchObject({
+      version: 1,
+      terms: v1.terms,
+      ends_at: v1.ends_at,
+      created_at: v1.created_at,
+    });
+    const row = await db
+      .selectFrom('programs')
+      .select(['spend_currency', 'unit_minor', 'reward_currency', 'reward_amount_minor', 'current_version'])
+      .where('id', '=', id)
+      .executeTakeFirstOrThrow();
+    expect(row).toEqual({
+      spend_currency: 'USD',
+      unit_minor: '100',
+      reward_currency: 'LBP',
+      reward_amount_minor: '100000',
+      current_version: 3,
+    });
+
+    // A purchase under the extension credits normally; a retry of an earlier one returns its
+    // original result; earlier entries, results, progress and the earned reward are unchanged.
+    expect((await earn(id, CUSTOMER_2, CEDAR1, 'post-ext', usd(200))).programVersion).toBe(3);
+    const retry = await earn(id, CUSTOMER_1, CEDAR2, 'pre-2', usd(700), local('2027-06-01', '10:00'));
+    expect([retry.duplicate, retry.balance, retry.completedNow, retry.programVersion]).toEqual([
+      true,
+      12,
+      true,
+      1,
+    ]);
+    const after = await history(id);
+    expect(after.entries.slice(0, before.entries.length)).toEqual(before.entries);
+    expect(after.operations.slice(0, before.operations.length)).toEqual(before.operations);
+    expect(after.rewards).toEqual(before.rewards);
+    expect(after.progress.find((p) => p.customer_id === CUSTOMER_1)).toEqual(
+      before.progress.find((p) => p.customer_id === CUSTOMER_1),
+    );
+    expect(after.progress.find((p) => p.customer_id === CUSTOMER_2)?.balance).toBe('5');
+  });
+});

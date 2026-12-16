@@ -157,6 +157,7 @@ export type TermsProblem =
   | 'reward_description_too_long'
   | 'reward_percent_invalid'
   | 'reward_amount_invalid'
+  | 'reward_currency_mismatch'
   | 'sharing_unknown'
   | 'return_policy_unknown'
   | 'time_zone_invalid'
@@ -171,7 +172,35 @@ const isInt = (value: unknown, min: number, max: number): value is number =>
 
 const trimmed = (value: string) => value.trim();
 
-/** Structural validation of draft or published terms. Coverage and verification are separate. */
+const isSpendCurrency = (value: unknown): value is SpendCurrency =>
+  typeof value === 'string' && (SPEND_CURRENCIES as readonly string[]).includes(value);
+
+/**
+ * Business-flow revision R15 (owner decision 34), the one implementation of the rule: a Visit
+ * Card or Spend Target pays a fixed monetary reward in its spend currency. True only when both
+ * currencies are supported and differ; an unsupported currency is reported on its own
+ * (`currency_unsupported`, `reward_amount_invalid`). An item stamp card has no spend currency, so
+ * its fixed reward may use any supported currency; item and percentage rewards carry none. Never
+ * converts: it compares currency codes only.
+ */
+export function rewardCurrencyMismatch(
+  earning: { mechanic: string; currency?: unknown },
+  reward: { kind: string; currency?: unknown; percent?: unknown },
+): boolean {
+  if (earning.mechanic !== 'visits' && earning.mechanic !== 'points') return false;
+  if (reward.kind !== 'discount' || 'percent' in reward) return false;
+  return isSpendCurrency(earning.currency) && isSpendCurrency(reward.currency)
+    ? earning.currency !== reward.currency
+    : false;
+}
+
+/**
+ * Validation of terms being authored: a draft created or updated, and a draft at publication.
+ * Coverage and verification are separate. It applies the current authoring rules, R15 included,
+ * so it is never used to judge a stored version snapshot: published versions are read with
+ * `earningRuleOf` and `snapshotProblems` (versions.ts), which check form and agreement with the
+ * program only, so a program published before a later rule stays valid history.
+ */
 export function termsProblems(terms: ProgramTerms): TermsProblem[] {
   const problems: TermsProblem[] = [];
   const name = trimmed(terms.name ?? '');
@@ -219,6 +248,7 @@ export function termsProblems(terms: ProgramTerms): TermsProblem[] {
       problems.push('reward_amount_invalid');
     }
   }
+  if (earning && reward && rewardCurrencyMismatch(earning, reward)) problems.push('reward_currency_mismatch');
 
   if (!(SHARING_MODES as readonly string[]).includes(terms.sharing)) problems.push('sharing_unknown');
   if (!(RETURN_POLICIES as readonly string[]).includes(terms.returnPolicy))

@@ -19,6 +19,7 @@ import {
   currencyOf,
   ltr,
   requestOf,
+  rewardCurrencyConflict,
   termsOfForm,
   withEarningCurrency,
   type Builder,
@@ -155,7 +156,9 @@ function AmountInput({
 /**
  * The spend currency (earning) or the fixed discount's own currency (reward). Only the person's
  * choice here changes a currency; the discount follows the spend currency only when
- * form.rewardFollowsSpend (withEarningCurrency).
+ * form.rewardFollowsSpend (withEarningCurrency). A spend program's discount in another currency
+ * (a draft stored before revision R15) is explained here and marked invalid, so the browser blocks
+ * the submission and focuses this field until the person chooses (rewardCurrencyConflict).
  */
 function CurrencyField({
   form,
@@ -169,14 +172,25 @@ function CurrencyField({
   kind: 'earning' | 'reward';
 }) {
   const { text } = useDashboard();
+  const select = useRef<HTMLSelectElement>(null);
   const id = kind === 'earning' ? 'prog-currency' : 'prog-rewardCurrency';
+  const message =
+    kind === 'reward' && rewardCurrencyConflict(form)
+      ? text('prog.currency.mismatch', { spend: ltr(form.earningCurrency), reward: ltr(form.rewardCurrency) })
+      : '';
+  useEffect(() => {
+    select.current?.setCustomValidity(message);
+  }, [message]);
   return (
     <div className="field">
       <label htmlFor={id}>
         {text(kind === 'earning' ? 'prog.field.currency' : 'prog.field.rewardCurrency')}
       </label>
       <select
+        ref={select}
         id={id}
+        aria-invalid={message ? true : undefined}
+        aria-describedby={message ? `${id}-error` : undefined}
         value={kind === 'earning' ? form.earningCurrency : form.rewardCurrency}
         onChange={(event) => {
           const currency = event.target.value as SpendCurrency;
@@ -193,6 +207,11 @@ function CurrencyField({
           </option>
         ))}
       </select>
+      {message && (
+        <p id={`${id}-error`} className="alert alert-error small" aria-live="polite">
+          {message}
+        </p>
+      )}
     </div>
   );
 }
@@ -327,7 +346,13 @@ function RewardAndShops({
           {!form.rewardFollowsSpend && (
             <CurrencyField form={form} setForm={setForm} builder={builder} kind="reward" />
           )}
-          <AmountInput form={form} set={set} field="amount" label="prog.field.amount" />
+          <AmountInput
+            form={form}
+            set={set}
+            field="amount"
+            label="prog.field.amount"
+            hint={form.rewardFollowsSpend ? 'prog.field.amountFollowsSpend' : undefined}
+          />
         </>
       )}
       <Radios
@@ -497,6 +522,8 @@ export function ProgramForm({
     void save.run(async () => {
       const body = requestOf(form);
       if (!body) throw { code: 'program_invalid' };
+      if (rewardCurrencyConflict(form))
+        throw { code: 'program_invalid', details: { problems: ['reward_currency_mismatch'] } };
       const result = editing
         ? await call<Detail>('PUT', `/v1/retailers/${retailerId}/programs/${editing.id}`, {
             ...body,

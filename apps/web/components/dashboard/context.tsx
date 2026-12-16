@@ -10,7 +10,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { errorMessage, t, type Locale, type MessageKey } from '@tornaki/i18n';
+import { CATALOGS, errorMessage, t, type Locale, type MessageKey } from '@tornaki/i18n';
 import { browserSessionClient, type ApiFailure, type SessionClient } from '../../lib/session-client';
 
 export const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://localhost:3000';
@@ -84,7 +84,13 @@ export function DashboardProvider({ locale, children }: { locale: Locale; childr
       }
       if (body.retryAfterSeconds !== undefined) params.seconds = body.retryAfterSeconds;
       if (body.attemptsRemaining !== undefined) params.attempts = body.attemptsRemaining;
-      return errorMessage(locale, body.code ?? undefined, params);
+      // A refusal that names its problems (program_invalid) uses a specific message when the
+      // catalog has one, such as error.program_invalid.reward_currency_mismatch (revision R15).
+      const problems = Array.isArray(body.details?.problems) ? body.details.problems : [];
+      const specific = problems
+        .map((problem) => `${body.code}.${String(problem)}`)
+        .find((candidate) => `error.${candidate}` in CATALOGS.en);
+      return errorMessage(locale, specific ?? body.code ?? undefined, params);
     },
     [locale],
   );

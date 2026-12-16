@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { rewardCurrencyMismatch } from '@tornaki/domain/programs';
 import type { MessageKey } from '@tornaki/i18n';
 import { useDashboard } from '../context';
 import { ErrorNote, useAction } from '../shell';
@@ -233,6 +234,18 @@ export function ProgramDetail({
   if (!detail) return <ErrorNote error={load.error} />;
   const program = detail.program;
   const live = program.status === 'published' && program.phase !== 'expired';
+  // Revision R15: a draft stored before the rule may pay a fixed discount in another currency
+  // than its spend condition. It is shown exactly as stored, explained, and not offered for
+  // publication (the server refuses it too). Published terms are history and are never flagged.
+  const { earning, reward } = program.terms;
+  const mismatch =
+    program.status === 'draft' &&
+    earning.mechanic !== 'stamps' &&
+    reward.kind === 'discount' &&
+    'currency' in reward &&
+    rewardCurrencyMismatch(earning, reward)
+      ? { spend: earning.currency, reward: reward.currency }
+      : null;
 
   return (
     <div className="stack">
@@ -248,6 +261,14 @@ export function ProgramDetail({
       </div>
       <p className="muted">{program.brand.name}</p>
       <TermsPreview terms={program.terms} shops={program.shops.map((shop) => shop.name)} />
+      {mismatch && (
+        <p className="alert alert-error" role="status">
+          {text('prog.currency.mismatchDetail', {
+            spend: ltr(mismatch.spend),
+            reward: ltr(mismatch.reward),
+          })}
+        </p>
+      )}
       {program.status === 'draft' && (
         <div className="row">
           <button type="button" className="button button-secondary" onClick={() => onEdit(program)}>
@@ -257,7 +278,7 @@ export function ProgramDetail({
             <button
               type="button"
               className="button button-primary"
-              disabled={publish.busy}
+              disabled={publish.busy || mismatch !== null}
               onClick={() =>
                 void publish.run(async () => {
                   setDetail(await call<Detail>('POST', `/v1/retailers/${retailerId}/programs/${id}/publish`));

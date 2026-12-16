@@ -1,6 +1,7 @@
 import {
   moneyInputText,
   parseMoneyInput,
+  rewardCurrencyMismatch,
   templateById,
   type MoneyInputLocale,
   type MoneyInputProblem,
@@ -94,7 +95,8 @@ export interface FormState {
    * program whose reward is new, not a fixed amount, or already in the spend currency. Choosing
    * the spend currency then sets both, as one visible choice. False for stamp cards and for a
    * stored reward in another currency: the discount then has its own currency field and nothing
-   * else changes it. Fixed for the form's life.
+   * else changes it. Fixed for the form's life. A spend program's stored discount in another
+   * currency predates revision R15 and must be corrected before saving (rewardCurrencyConflict).
    */
   rewardFollowsSpend: boolean;
   sharing: 'sharing' | 'exclusive';
@@ -137,6 +139,20 @@ export function withEarningCurrency(form: FormState, currency: SpendCurrency): F
     earningCurrency: currency,
     rewardCurrency: form.rewardFollowsSpend ? currency : form.rewardCurrency,
   };
+}
+
+/**
+ * Revision R15: a Visit Card or Spend Target pays a fixed discount in its spend currency
+ * (`rewardCurrencyMismatch`, the domain's one rule). A new spend program cannot reach this: its
+ * discount follows the spend currency. A draft stored before R15 can: the form shows its stored
+ * currencies unchanged, explains the conflict and refuses to send it until the person chooses
+ * the currency and amount themselves. Nothing is converted.
+ */
+export function rewardCurrencyConflict(form: FormState): boolean {
+  return rewardCurrencyMismatch(
+    { mechanic: form.mechanic, currency: form.earningCurrency },
+    form.rewardKind === 'amount' ? { kind: 'discount', currency: form.rewardCurrency } : { kind: 'item' },
+  );
 }
 
 /** Keep a date, time or zone left-to-right inside Arabic text (Unicode isolate), never reordered. */

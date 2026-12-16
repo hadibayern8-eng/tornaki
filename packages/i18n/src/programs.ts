@@ -44,6 +44,11 @@ export const programsEn = {
   'prog.field.percent': 'Discount (%)',
   'prog.field.amount': 'Discount amount (in {currency})',
   'prog.field.rewardCurrency': 'Discount currency',
+  'prog.field.amountFollowsSpend': "A fixed discount uses the program's spend currency.",
+  'prog.currency.mismatch':
+    "The fixed discount must use the same currency as the program's spend condition ({spend}). This discount is in {reward}. Choose the discount currency, then check the amount: nothing is converted.",
+  'prog.currency.mismatchDetail':
+    'This draft cannot be published yet: its fixed discount ({reward}) must use the same currency as its spend condition ({spend}). Edit the draft to choose the discount currency and amount.',
   'prog.field.sharing': 'Combining with other programs',
   'prog.sharing.sharing': 'Purchases may also earn in other sharing programs',
   'prog.sharing.exclusive': 'Exclusive: a purchase credits this program only, if the customer chooses it',
@@ -146,6 +151,8 @@ export const programsEn = {
   // Errors (codes from the API)
   'error.cross_brand_shops': 'Every participating shop must belong to the program brand.',
   'error.program_invalid': 'Some program details are not valid. Check the highlighted fields.',
+  'error.program_invalid.reward_currency_mismatch':
+    "The fixed discount must use the same currency as the program's spend condition. Edit the draft to choose the discount currency and amount.",
   'error.brand_not_found': 'That brand does not belong to this retailer.',
   'error.contact_verification_required': 'Verify the contact email and mobile number before publishing.',
   'error.verification_required':
@@ -260,6 +267,11 @@ export const programsAr: Record<ProgramsKey, string> = {
   'prog.field.percent': 'الخصم (%)',
   'prog.field.amount': 'مبلغ الخصم (بـ{currency})',
   'prog.field.rewardCurrency': 'عملة الخصم',
+  'prog.field.amountFollowsSpend': 'يُحتسب الخصم الثابت بعملة الإنفاق في البرنامج.',
+  'prog.currency.mismatch':
+    'يجب أن يكون الخصم الثابت بعملة شرط الإنفاق نفسها في البرنامج ({spend}). هذا الخصم بعملة {reward}. اختر عملة الخصم ثم تحقّق من المبلغ: لا يُحوَّل أي مبلغ.',
+  'prog.currency.mismatchDetail':
+    'لا يمكن نشر هذه المسودة بعد: يجب أن يكون خصمها الثابت ({reward}) بعملة شرط الإنفاق نفسها ({spend}). عدّل المسودة لاختيار عملة الخصم ومبلغه.',
   'prog.field.sharing': 'الجمع مع برامج أخرى',
   'prog.sharing.sharing': 'يمكن أن تكسب المشتريات أيضًا في برامج أخرى تسمح بالمشاركة',
   'prog.sharing.exclusive': 'حصري: يُحتسب الشراء لهذا البرنامج وحده إذا اختاره العميل',
@@ -357,6 +369,8 @@ export const programsAr: Record<ProgramsKey, string> = {
   'tiles.noShops': 'ليس لديك تكليف نشط في أي متجر.',
   'error.cross_brand_shops': 'يجب أن ينتمي كل متجر مشارك إلى علامة البرنامج التجارية.',
   'error.program_invalid': 'بعض تفاصيل البرنامج غير صالحة. تحقّق من الحقول المحددة.',
+  'error.program_invalid.reward_currency_mismatch':
+    'يجب أن يكون الخصم الثابت بعملة شرط الإنفاق نفسها في البرنامج. عدّل المسودة لاختيار عملة الخصم ومبلغه.',
   'error.brand_not_found': 'هذه العلامة التجارية لا تتبع هذا التاجر.',
   'error.contact_verification_required': 'تحقّق من البريد الإلكتروني ورقم الهاتف للتواصل قبل النشر.',
   'error.verification_required': 'يجب التحقق من النشاط التجاري والعلامة التجارية وكل متجر مشارك أولًا.',

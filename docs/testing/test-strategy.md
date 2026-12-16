@@ -59,6 +59,13 @@ Mobile language switching and state preservation (owner decision 30, [status](..
 - `apps/mobile/test/cashier-flow.test.ts`: shop, tiles, empty and no-shop states kept with no repeated assignment, shift or tile request; shop changes and both retry targets reach the server; stale and closed-panel answers dropped.
 - `apps/mobile/test/refresh.test.ts`: sign-out during a refresh and during the token write leaves no tokens; a voided refresh neither joins nor clears a later sign-in.
 
+Single-currency program enforcement (business-flow revision R15, owner decision 35, [status](../delivery/status.md#single-currency-program-enforcement-r15--december-16-2026)) adds:
+- `packages/domain/test/reward-currency.test.ts`: Visit Card and Spend Target in all four USD and LBP pairs; Stamp Card fixed rewards in both currencies; item and percentage rewards for every mechanic; unsupported currencies reported as before; problem order beside amount problems; no conversion; a mixed-currency version snapshot still valid history.
+- `apps/web/test/program-r15.test.ts`: new USD and LBP spend programs; a valid draft; a mixed draft opened exactly as stored, flagged and corrected only by an explicit currency and amount choice; Stamp Card, item and percentage rewards; the English and Arabic messages and the API problem mapping.
+- `apps/api/test/programs-api.int.test.ts`: accepted and refused creation (owner and manager), refused unchanged update and publication of a stored mixed draft with stored values, versions, audit and outbox unchanged; authorization and `draft_stale` first; the corrected draft saved and published.
+- `apps/api/test/ledger-integrity.int.test.ts`: a program published before R15 (fixture written with every database guard enabled) earns, completes a reward, resolves versions, shows on the cashier tile and preview, is corrected and extended, and keeps its terms, versions, ledger entries, stored results, progress and reward.
+- `apps/web/e2e/programs.spec.ts`: the decision 35 journey (English and Arabic, desktop).
+
 The Android request-count evidence uses local flows and a counting proxy that are not committed; the method is recorded in that status section.
 
 Mobile session and sign-out security (owner decision 31, [status](../delivery/status.md#mobile-session-and-sign-out-security-correction--december-15-2026)) stages every race with gates, never with timing. `apps/mobile/test/support/controls.ts` holds a secure-storage operation or a request at a chosen point and releases it in a chosen order, and the sign-out deadline expires only when a test says so. `support/fake-api.ts` applies the server's strict rules: rotation, replay revocation, and `unauthenticated` for rotated-away access tokens.

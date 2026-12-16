@@ -17,6 +17,7 @@ import {
   type BillingDeps,
 } from '@tornaki/billing';
 import { createDb, createPool, SYNTHETIC_PERSONAS, SYNTHETIC_TENANTS } from '@tornaki/db';
+import { zonedToUtc } from '@tornaki/domain';
 import { SystemClock } from '@tornaki/platform';
 import { CODE_SINK_DIR, MAILBOX_DIR } from './paths';
 
@@ -791,4 +792,283 @@ test('owner: saves edited drafts cross-origin and keeps every amount in its own 
   });
   // Every PUT the browser sent succeeded; none was blocked by CORS.
   expect(putResponses.map((response) => response.status)).toEqual(Array(putResponses.length).fill(200));
+});
+
+/**
+ * A Visit Card draft stored before revision R15, with a USD spend condition and a fixed LBP
+ * 100,000 discount. The API no longer accepts such terms, so the synthetic fixture writes the row
+ * directly, as only the earlier code could have stored it.
+ */
+async function storeMixedDraft(name: string) {
+  const pool = createPool({
+    connectionString: process.env.TEST_DATABASE_URL as string,
+    max: 1,
+    applicationName: 'e2e-r15',
+  });
+  const db = createDb(pool);
+  const end = plusDays(today, 10);
+  try {
+    const now = new Date();
+    const program = await db
+      .insertInto('programs')
+      .values({
+        retailer_id: A.id,
+        brand_id: A.brands.cedarCup.id,
+        name,
+        description: '',
+        emblem: 'gift',
+        mechanic: 'visits',
+        threshold: 5,
+        min_spend_minor: 500,
+        spend_currency: 'USD',
+        reward_kind: 'discount',
+        reward_description: 'Discount',
+        reward_amount_minor: 100_000,
+        reward_currency: 'LBP',
+        sharing: 'sharing',
+        return_policy: 'honor_until_deadline',
+        time_zone: 'Asia/Beirut',
+        start_date: today,
+        end_date: end,
+        end_cutoff: '22:00',
+        starts_at: zonedToUtc(today, '00:00', 'Asia/Beirut'),
+        ends_at: zonedToUtc(end, '22:00', 'Asia/Beirut'),
+        created_by: OWNER_A,
+        created_at: now,
+        updated_by: OWNER_A,
+        updated_at: now,
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    await db
+      .insertInto('program_shops')
+      .values(
+        [CEDAR1, CEDAR2].map((shopId) => ({
+          program_id: program.id,
+          retailer_id: A.id,
+          brand_id: A.brands.cedarCup.id,
+          shop_id: shopId,
+        })),
+      )
+      .execute();
+    return program.id;
+  } finally {
+    await db.destroy();
+  }
+}
+
+async function storedVersions(programId: string) {
+  const pool = createPool({
+    connectionString: process.env.TEST_DATABASE_URL as string,
+    max: 1,
+    applicationName: 'e2e-r15',
+  });
+  const db = createDb(pool);
+  try {
+    return await db
+      .selectFrom('program_versions')
+      .select(['version', 'terms'])
+      .where('program_id', '=', programId)
+      .execute();
+  } finally {
+    await db.destroy();
+  }
+}
+
+test('owner: one currency for spend programs; a mixed draft from before R15 is shown, explained, corrected and published (decision 35)', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop-chromium', 'R15 journey on desktop');
+  test.slow();
+  const R15_SHOTS = fileURLToPath(new URL('../../../docs/ux/screenshots/r15/', import.meta.url));
+  const shot = async (name: string) => {
+    if (process.env.CAPTURE_R15 !== '1') return;
+    mkdirSync(R15_SHOTS, { recursive: true });
+    await page.screenshot({ path: `${R15_SHOTS}${name}.png`, fullPage: true });
+  };
+  // Every program write the page sends (POST, PUT, publish), with its body.
+  const sent: { method: string; path: string; body: Record<string, unknown> | null }[] = [];
+  page.on('request', (request) => {
+    const path = new URL(request.url()).pathname;
+    if (/\/v1\/retailers\/[^/]+\/programs(\/|$)/.test(path) && ['POST', 'PUT'].includes(request.method()))
+      sent.push({
+        method: request.method(),
+        path,
+        body: request.postDataJSON() as Record<string, unknown> | null,
+      });
+  });
+  const save = async (label: string) => {
+    const before = sent.length;
+    await page.getByRole('button', { name: label }).click();
+    await confirmMfaIfAsked(page);
+    await expect.poll(() => sent.length).toBeGreaterThan(before);
+  };
+
+  // 1. English: a new USD Visit Card with a fixed discount has one currency choice.
+  await signIn(page, 'en', 'Synthetic Owner A', '/en/dashboard/programs/');
+  await page.getByRole('button', { name: 'New program' }).click();
+  await page
+    .getByRole('group', { name: 'Choose a template' })
+    .getByRole('radio', { name: /^Visit Card/ })
+    .click();
+  await page.getByLabel('Program name').fill('R15 visit card');
+  await page.getByLabel('Minimum spend in one transaction (in USD)').fill('5.00');
+  await page.getByLabel('A fixed discount').check();
+  await page.getByLabel('Reward as customers see it').fill('Discount');
+  await expect(page.getByLabel('Discount currency')).toHaveCount(0);
+  await expect(page.getByText("A fixed discount uses the program's spend currency.")).toBeVisible();
+  await page.getByLabel('Discount amount (in USD)').fill('2.50');
+  await page.getByLabel('Start date', { exact: true }).fill(today);
+  await page.getByLabel('End date', { exact: true }).fill(plusDays(today, 10));
+  await shot('en-new-visit-card');
+  await save('Save draft');
+  await expect(page.getByText('Draft', { exact: true })).toBeVisible();
+  expect(sent.at(-1)?.body).toMatchObject({
+    earning: { currency: 'USD', minSpendMinor: 500 },
+    reward: { amountMinor: 250, currency: 'USD' },
+  });
+  expect(await storedTerms('R15 visit card')).toEqual({
+    draft_revision: 1,
+    spend_currency: 'USD',
+    min_spend_minor: '500',
+    reward_amount_minor: '250',
+    reward_currency: 'USD',
+  });
+
+  // 2. Arabic: a Stamp Card's fixed discount has its own currency field (here USD).
+  await page.getByRole('link', { name: 'العربية' }).click();
+  await page.waitForURL('**/ar/dashboard/programs/**');
+  await page.getByRole('button', { name: 'برنامج جديد' }).click();
+  await page
+    .getByRole('group', { name: 'اختر قالبًا' })
+    .getByRole('radio', { name: /^بطاقة أختام المنتجات/ })
+    .click();
+  await page.getByLabel('المنتج المؤهَّل كما يراه العملاء').fill('فنجان قهوة');
+  await page.getByLabel('اسم البرنامج').fill('R15 stamp card');
+  await page.getByLabel('خصم بمبلغ ثابت').check();
+  await page.getByLabel('المكافأة كما يراها العملاء').fill('خصم');
+  await expect(page.getByLabel('عملة الخصم')).toHaveValue('USD');
+  await page.getByLabel('مبلغ الخصم (بـUSD)').fill('5,00');
+  await page.getByLabel('تاريخ البدء', { exact: true }).fill(today);
+  await page.getByLabel('تاريخ الانتهاء', { exact: true }).fill(plusDays(today, 10));
+  await save('حفظ المسودة');
+  await expect(page.getByText('مسودة', { exact: true })).toBeVisible();
+  expect(sent.at(-1)?.body).toMatchObject({ reward: { amountMinor: 500, currency: 'USD' } });
+  expect(await storedTerms('R15 stamp card')).toMatchObject({
+    spend_currency: null,
+    reward_amount_minor: '500',
+    reward_currency: 'USD',
+  });
+
+  // 3. A mixed-currency draft stored before R15 opens exactly as stored, in English.
+  const mixedName = 'R15 legacy visit card';
+  const mixedId = await storeMixedDraft(mixedName);
+  const original = await storedTerms(mixedName);
+  expect(original).toEqual({
+    draft_revision: 1,
+    spend_currency: 'USD',
+    min_spend_minor: '500',
+    reward_amount_minor: '100000',
+    reward_currency: 'LBP',
+  });
+  await page.getByRole('link', { name: 'English' }).click();
+  await page.waitForURL('**/en/dashboard/programs/**');
+  await page.getByRole('button', { name: new RegExp(mixedName) }).click();
+  const preview = page.getByRole('region', { name: 'Customer terms preview' });
+  await expect(preview).toContainText(/Discount \(LBP\s100,000\)/);
+  await expect(page.getByText(/This draft cannot be published yet: its fixed discount/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Publish', exact: true })).toBeDisabled();
+  await shot('en-mixed-detail');
+  await page.getByRole('button', { name: 'Edit draft' }).click();
+  await expect(page.getByLabel('Spend currency')).toHaveValue('USD');
+  await expect(page.getByLabel('Minimum spend in one transaction (in USD)')).toHaveValue('5.00');
+  const rewardCurrency = page.getByLabel('Discount currency');
+  await expect(rewardCurrency).toHaveValue('LBP');
+  await expect(page.getByLabel('Discount amount (in LBP)')).toHaveValue('100000');
+  // 4. Explained beside the field, in words.
+  await expect(
+    page.getByText(
+      /The fixed discount must use the same currency as the program's spend condition \(\u2066USD\u2069\)\. This discount is in \u2066LBP\u2069\./,
+    ),
+  ).toBeVisible();
+  await expect(rewardCurrency).toHaveAttribute('aria-invalid', 'true');
+  await shot('en-mixed-form');
+  // Saving is refused in the browser: nothing is sent, nothing changes.
+  let before = sent.length;
+  await page.getByRole('button', { name: 'Save draft' }).click();
+  await page.waitForTimeout(500);
+  expect(await rewardCurrency.evaluate((select: HTMLSelectElement) => select.validity.customError)).toBe(
+    true,
+  );
+  expect(sent.length).toBe(before);
+  expect(await storedTerms(mixedName)).toEqual(original);
+
+  // The same draft in Arabic: the message is localized and reads right to left.
+  await page.getByRole('link', { name: 'العربية' }).click();
+  await page.waitForURL('**/ar/dashboard/programs/**');
+  await page.getByRole('button', { name: new RegExp(mixedName) }).click();
+  await expect(page.getByText(/لا يمكن نشر هذه المسودة بعد/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'نشر', exact: true })).toBeDisabled();
+  await page.getByRole('button', { name: 'تعديل المسودة' }).click();
+  const arCurrency = page.getByLabel('عملة الخصم');
+  await expect(arCurrency).toHaveValue('LBP');
+  await expect(page.getByLabel('مبلغ الخصم (بـLBP)')).toHaveValue('100000');
+  const arMessage = page.getByText(/يجب أن يكون الخصم الثابت بعملة شرط الإنفاق نفسها في البرنامج/);
+  await expect(arMessage).toBeVisible();
+  expect(await arMessage.evaluate((node) => getComputedStyle(node).direction)).toBe('rtl');
+  await shot('ar-mixed-form');
+  before = sent.length;
+  await page.getByRole('button', { name: 'حفظ المسودة' }).click();
+  await page.waitForTimeout(500);
+  expect(sent.length).toBe(before);
+
+  // 5-7. The owner's explicit correction: USD, then the intended amount. The text is never
+  // converted: "100000" now reads as USD and is replaced by the amount the owner means.
+  await arCurrency.selectOption('USD');
+  await expect(arMessage).toHaveCount(0);
+  const arAmount = page.getByLabel('مبلغ الخصم (بـUSD)');
+  await expect(arAmount).toHaveValue('100000');
+  await arAmount.fill('25,00');
+  // The preview states the denomination before saving: USD 25, not LBP and not USD 100,000.
+  await expect(page.getByRole('region', { name: 'معاينة الشروط كما يراها العملاء' })).toContainText(
+    'Discount (\u2066\u200f25 US$\u2069)',
+  );
+  await shot('ar-mixed-corrected');
+  await save('حفظ المسودة');
+  await expect(page.getByText('مسودة', { exact: true })).toBeVisible();
+  expect(sent.at(-1)).toMatchObject({
+    method: 'PUT',
+    body: {
+      draftRevision: 1,
+      earning: { mechanic: 'visits', currency: 'USD', minSpendMinor: 500 },
+      reward: { amountMinor: 2_500, currency: 'USD' },
+    },
+  });
+  expect(await storedTerms(mixedName)).toEqual({
+    draft_revision: 2,
+    spend_currency: 'USD',
+    min_spend_minor: '500',
+    reward_amount_minor: '2500',
+    reward_currency: 'USD',
+  });
+
+  // 8. Published through the owner's normal workflow.
+  await expect(page.getByText(/لا يمكن نشر هذه المسودة بعد/)).toHaveCount(0);
+  await page.getByRole('button', { name: 'نشر', exact: true }).click();
+  await confirmMfaIfAsked(page);
+  await expect(page.getByText('نشط', { exact: true })).toBeVisible();
+  const versions = await storedVersions(mixedId);
+  expect(versions).toHaveLength(1);
+  expect((versions[0]?.terms as { reward: unknown }).reward).toEqual({
+    kind: 'discount',
+    description: 'Discount',
+    amountMinor: 2_500,
+    currency: 'USD',
+  });
+  // No write the page sent ever carried a mixed-currency spend program.
+  for (const write of sent) {
+    const body = write.body as { earning?: { currency?: string }; reward?: { currency?: string } } | null;
+    if (body?.earning?.currency && body.reward?.currency)
+      expect(body.reward.currency, write.path).toBe(body.earning.currency);
+  }
 });
