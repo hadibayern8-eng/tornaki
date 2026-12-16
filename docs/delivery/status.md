@@ -1291,7 +1291,7 @@ No file was renamed or deleted.
 | Static checks | `pnpm format:check`, `pnpm lint`, `pnpm typecheck` | Local |
 | Local data | `tornaki` (development) database, read only: 4 synthetic seeded shops, none with a pin, none at 0 or 0, 0. Nothing to report or repair. No production data exists | Local |
 | Android, iOS | Not run: no mobile code changed; iOS deferred (decision 40) | — |
-| CI | Recorded in the evidence commit that follows | GitHub Actions |
+| CI | [Run 49860844217](https://github.com/hadibayern8-eng/tornaki/actions/runs/49860844217) on `d01d346`: **all five jobs green**. Unit **1,369** passed (1,234 before, 135 new); PostgreSQL integration **317** passed (unchanged count: `retail.int` was extended in place); browser **58** passed, 10 project skips (no new sign-in; the per-address limit held); gitleaks found no leaks. No iOS workflow ran. The commit recording this evidence is checked by its own run | GitHub Actions |
 
 **Remaining limits.** Chromium only; Safari, Firefox, screen readers and devices not observed. The API still accepts more than 6 decimals from other clients and PostgreSQL rounds them (unchanged, documented). Map search, geocoding and pin review stay as before (phase 06 and Amazon Location).
 
