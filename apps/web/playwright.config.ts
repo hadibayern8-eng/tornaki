@@ -53,6 +53,11 @@ export default defineConfig({
         LOCAL_CODE_SINK_DIR: CODE_SINK_DIR,
         VERIFICATION_CODE_KEYS: 'test-1:synthetic-test-only-verification-code-key-1',
         CORS_ORIGINS: `http://localhost:${WEB_PORT}`,
+        // One trusted proxy hop, as in production behind CloudFront: a request without
+        // X-Forwarded-For keeps its socket address (every earlier spec), and the phase 04 checkout
+        // journeys present their own client address, so the per-address sign-in limit (30 per
+        // 10 minutes, unchanged) applies to them separately (docs/testing/test-strategy.md).
+        TRUST_PROXY_HOPS: '1',
         // Phase 02 local fakes: synthetic gateway, private evidence folder, malware scanner.
         PAYMENT_GATEWAY_MODE: 'fake',
         LOCAL_GATEWAY_DIR: join(tmpdir(), 'tornaki-e2e-gateway'),

@@ -45,8 +45,9 @@ services:
       # Synthetic code-digest key, local only (refused outside local and test). Format: <id>:<secret>.
       VERIFICATION_CODE_KEYS: local-1:synthetic-local-only-verification-code-key
       MFA_MODE: fake
-      # The web sign-in screen served by the Next.js development server.
-      CORS_ORIGINS: http://localhost:3001
+      # The web sign-in screen served by the Next.js development server. Override both to reach the
+      # web from a phone or an emulator on this network (docs/operations/local-development.md).
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3001}
       DATABASE_URL: *database-url
       DB_POOL_MAX: '10'
       PORT: '3000'
@@ -59,7 +60,8 @@ services:
       EVIDENCE_STORE_MODE: local
       LOCAL_EVIDENCE_DIR: /home/node/evidence
       MALWARE_SCAN_MODE: fake
-      PUBLIC_WEB_BASE_URL: http://localhost:3001
+      # Phase 04: purchase QR claim links point here (<web>/c/#t=...).
+      PUBLIC_WEB_BASE_URL: ${PUBLIC_WEB_BASE_URL:-http://localhost:3001}
       API_PUBLIC_BASE_URL: http://127.0.0.1:3000
       # Phase 03: contact-email codes go to the local mailbox volume shared with the worker.
       EMAIL_MODE: local

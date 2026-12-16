@@ -512,7 +512,10 @@ describe('sign-in screen wiring (structural guard for findings F1 and F2)', () =
       const effects = [...text.matchAll(/useEffect\(\(\) => \{[\s\S]*?\}, \[([^\]]*)\]\);/g)].map(
         (match) => match[1],
       );
-      expect(effects).toEqual(['flow']);
+      // The start-up effect depends on the flow alone. Phase 04's per-shop checkout flow in
+      // CashierTiles follows the shop and its tiles; no effect ever depends on the language.
+      expect(effects).toEqual(file === 'CashierTiles.tsx' ? ['call, shopId, tiles', 'flow'] : ['flow']);
+      expect(effects.join(' ')).not.toMatch(/locale/);
       expect(text).toMatch(/useState\(\(\) => create(SignIn|Cashier)Flow\(/);
     },
   );

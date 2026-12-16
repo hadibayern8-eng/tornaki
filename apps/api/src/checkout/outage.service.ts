@@ -118,7 +118,11 @@ export class OutageService {
         'No platform outage was recorded at this purchase time',
       );
     }
-    const outage = outages.find((row) => isOpen(outageSubmissionDeadline(row.restored_at), now));
+    // After restoration, and before restoration + 48 hours.
+    const outage = outages.find(
+      (row) =>
+        row.restored_at.getTime() <= now.getTime() && isOpen(outageSubmissionDeadline(row.restored_at), now),
+    );
     if (!outage) {
       throw new ApiError(
         HttpStatus.UNPROCESSABLE_ENTITY,
@@ -277,6 +281,22 @@ export class OutageService {
     });
     if (verdict !== 'clean') await this.store.delete(row.object_key);
     return verdict === 'clean' ? 'clean' : 'rejected';
+  }
+
+  /**
+   * Active shops a customer can name in an outage claim (name and brand only: public business
+   * facts). Discovery and search arrive in phase 06; this list is bounded.
+   */
+  async shops() {
+    const rows = await this.db
+      .selectFrom('shops as s')
+      .innerJoin('brands as b', 'b.id', 's.brand_id')
+      .select(['s.id', 's.name', 'b.name as brand'])
+      .where('s.lifecycle_status', '=', 'active')
+      .orderBy('s.name')
+      .limit(200)
+      .execute();
+    return { shops: rows };
   }
 
   /** The customer's own outage claims. */

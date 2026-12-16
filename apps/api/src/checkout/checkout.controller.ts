@@ -101,6 +101,11 @@ export class CheckoutController {
     return this.sales.open(principal, requireUuid(shopId), scope ?? 'open');
   }
 
+  @Get('shops/:shopId/offers')
+  offers(@CurrentPrincipal() principal: Principal, @Param('shopId') shopId: string) {
+    return this.sales.offers(principal, requireUuid(shopId));
+  }
+
   @Get('shops/:shopId/sales/by-reference/:reference')
   saleByReference(
     @CurrentPrincipal() principal: Principal,
@@ -288,6 +293,11 @@ export class CheckoutController {
   @HttpCode(HttpStatus.CREATED)
   submitOutage(@CurrentPrincipal() principal: Principal, @Req() request: HttpRequest, @Body() body: unknown) {
     return this.outage.submit(principal, operationKey(request), parseBody(outageClaimRequest, body));
+  }
+
+  @Get('outage-claims/shops')
+  outageShops() {
+    return this.outage.shops();
   }
 
   @Get('me/outage-claims')

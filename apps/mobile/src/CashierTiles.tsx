@@ -1,8 +1,10 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { t, type Locale, type MessageKey } from '@tornaki/i18n';
 import { roles } from '@tornaki/tokens';
-import { createCashierFlow, type Call } from './cashier-flow';
+import { createCashierFlow } from './cashier-flow';
+import { createCheckoutFlow, type CheckoutCall, type CheckoutFlow } from './checkout-flow';
+import { CheckoutScreen } from './CheckoutScreen';
 import { tileView } from './cashier-tiles';
 import { describeError } from './error-info';
 import { startAligned } from './text-direction';
@@ -10,14 +12,40 @@ import { startAligned } from './text-direction';
 /**
  * The cashier's shop and its program tiles (phase 03). Shop choice follows the server's active
  * assignments; starting the shift and reading the tiles are checked by the server on every call.
- * Purchase QR issuance arrives in phase 04, so tiles are not yet actionable.
+ * Phase 04: an available tile opens the purchase (checkout-flow.ts, CheckoutScreen.tsx); one
+ * checkout flow per shop shown, closed when the shop changes or the panel closes (sign-out).
  *
  * The operational state lives in one flow per mount (cashier-flow.ts); `locale` only selects how
  * it reads. The sign-in screen mounts a new panel for each signed-in session.
  */
-export function CashierTiles({ locale, call }: { locale: Locale; call: Call }) {
+export function CashierTiles({ locale, call }: { locale: Locale; call: CheckoutCall }) {
   const [flow] = useState(() => createCashierFlow(call));
   const state = useSyncExternalStore(flow.subscribe, flow.getState);
+  const localeRef = useRef(locale);
+  localeRef.current = locale;
+  const shopId = state.kind === 'tiles' ? state.data.shop.id : null;
+  const tiles = state.kind === 'tiles' ? state.data.tiles : null;
+  const [checkout, setCheckout] = useState<CheckoutFlow | null>(null);
+  useEffect(() => {
+    if (!shopId || !tiles) {
+      setCheckout(null);
+      return;
+    }
+    const created = createCheckoutFlow({
+      call,
+      shopId,
+      programs: tiles
+        .filter((tile) => tile.status === 'available' && tile.input)
+        .map((tile) => ({ programId: tile.programId, input: tile.input as NonNullable<typeof tile.input> })),
+      locale: () => localeRef.current,
+    });
+    setCheckout(created);
+    return created.close;
+  }, [call, shopId, tiles]);
+  const checkoutState = useSyncExternalStore(
+    checkout?.subscribe ?? noopSubscribe,
+    checkout?.getState ?? closedState,
+  );
   // The sign-in column sets the layout direction; rows and text follow it (text-direction.ts).
   const align = startAligned(locale);
   const text = (key: MessageKey, params?: Record<string, string | number>) => t(locale, key, params);
@@ -75,16 +103,19 @@ export function CashierTiles({ locale, call }: { locale: Locale; call: Call }) {
     );
   }
 
-  const tiles = state.data.tiles.map((tile) => tileView(tile, locale));
+  if (checkout && checkoutState.kind !== 'closed') {
+    return <CheckoutScreen flow={checkout} locale={locale} tiles={state.data.tiles} />;
+  }
+  const views = state.data.tiles.map((tile) => tileView(tile, locale));
   return (
     <View style={styles.panel}>
       <Text accessibilityRole="header" style={[styles.title, align]}>
         {text('tiles.title', { shop: state.data.shop.name })}
       </Text>
-      {tiles.length === 0 ? (
+      {views.length === 0 ? (
         <Text style={[styles.muted, align]}>{text('tiles.empty')}</Text>
       ) : (
-        tiles.map((tile) => (
+        views.map((tile) => (
           <View
             key={tile.key}
             accessible
@@ -114,10 +145,28 @@ export function CashierTiles({ locale, call }: { locale: Locale; call: Call }) {
             <Text style={[styles.body, align]}>{tile.reward}</Text>
             {tile.exclusive && <Text style={[styles.muted, align]}>{tile.exclusive}</Text>}
             <Text style={[styles.muted, align]}>{tile.endsAt}</Text>
+            {tile.enabled && checkout && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`${text('checkout.new')}: ${tile.title}`}
+                onPress={() => checkout.open(tile.key)}
+                style={styles.primary}
+              >
+                <Text style={styles.primaryText}>{text('checkout.new')}</Text>
+              </Pressable>
+            )}
           </View>
         ))
       )}
-      <Text style={[styles.muted, align]}>{text('tiles.later')}</Text>
+      {checkout && (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => void checkout.openParked()}
+          style={styles.secondary}
+        >
+          <Text style={styles.secondaryText}>{text('checkout.parked.title')}</Text>
+        </Pressable>
+      )}
       {state.canChange && (
         <Pressable accessibilityRole="button" onPress={() => void flow.start()} style={styles.secondary}>
           <Text style={styles.secondaryText}>{text('tiles.changeShop')}</Text>
@@ -127,7 +176,18 @@ export function CashierTiles({ locale, call }: { locale: Locale; call: Call }) {
   );
 }
 
+const noopSubscribe = () => () => undefined;
+const closedState = () => ({ kind: 'closed' }) as const;
+
 const styles = StyleSheet.create({
+  primary: {
+    minHeight: 48,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: roles['action.primary.background'],
+  },
+  primaryText: { color: roles['action.primary.text'], fontSize: 16, fontWeight: '700' },
   panel: {
     backgroundColor: roles['surface.card'],
     borderColor: roles['border.decorative'],

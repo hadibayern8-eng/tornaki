@@ -114,6 +114,19 @@ export const SYNTHETIC_PERSONAS = {
       },
     ],
   },
+  // Phase 04 (db/seeds/0004_synthetic_checkout_staff.sql): Harbor Pages Shop 1's manager.
+  'synthetic-manager-b': {
+    displayName: 'Synthetic Manager B',
+    method: 'google',
+    userId: '00000000-0000-4000-8000-0000000d000f',
+    assignments: [
+      {
+        role: 'manager',
+        retailerId: SYNTHETIC_TENANTS.retailerB.id,
+        shopId: SYNTHETIC_TENANTS.retailerB.brands.harborPages.shops.one.id,
+      },
+    ],
+  },
   'synthetic-customer-1': {
     displayName: 'Synthetic Customer 1',
     method: 'google',

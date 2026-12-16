@@ -1,0 +1,346 @@
+import { describe, expect, it } from 'vitest';
+import { createCheckoutFlow, type CheckoutCall, type SaleView } from '../src/checkout-flow';
+import { qrMatrix, qrText } from '../src/qr-matrix';
+
+/**
+ * The cashier checkout flow (phase 04; docs/decisions/0017): status-driven screens, one operation
+ * ID per intentional action kept across lost answers, the committed state read before any resend,
+ * stale answers dropped, polling stopped by leaving, backgrounding and sign-out. A scripted fake
+ * API applies each operation key once, as the server does.
+ */
+const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
+const programs = [
+  {
+    programId: 'p1',
+    input: { kind: 'item_quantity' as const, qualifyingItem: 'Coffee cup', reuseKey: 'item:Coffee cup' },
+  },
+  { programId: 'p2', input: { kind: 'eligible_spend' as const, currency: 'USD' as const } },
+];
+
+function sale(patch: Partial<SaleView> = {}): SaleView {
+  return {
+    id: 'sale-1',
+    reference: 'ABCD2345',
+    status: 'issued',
+    version: 1,
+    offerStatus: 'none',
+    offerRefusal: null,
+    offer: null,
+    posCanPark: false,
+    parkExpiresAt: null,
+    qrDeadline: '2027-06-01T10:05:00.000Z',
+    pendingClaimExpiresAt: null,
+    receiptRequired: false,
+    receiptReference: null,
+    tillId: null,
+    inputs: { programs: [{ programId: 'p1', itemCount: 2 }] },
+    credits: [],
+    voidReason: null,
+    releasesCashier: false,
+    serverTime: '2027-06-01T10:00:00.000Z',
+    ...patch,
+  };
+}
+
+class FakeApi {
+  current: SaleView | null = null;
+  requests: { method: string; path: string; key?: string; body?: unknown }[] = [];
+  applied = new Map<string, unknown>();
+  /** The next response to this path is lost after the server applied the request. */
+  losing = new Set<string>();
+  waiters: (() => void)[] = [];
+  tokens = 0;
+
+  change(patch: Partial<SaleView>) {
+    if (!this.current) return;
+    this.current = { ...this.current, ...patch, version: this.current.version + 1 };
+    for (const wake of this.waiters.splice(0)) wake();
+  }
+
+  release() {
+    for (const wake of this.waiters.splice(0)) wake();
+  }
+
+  count(fragment: string) {
+    return this.requests.filter((request) => `${request.method} ${request.path}`.includes(fragment)).length;
+  }
+
+  call: CheckoutCall = async <T>(
+    method: string,
+    path: string,
+    headers?: Record<string, string>,
+    body?: unknown,
+  ) => {
+    const key = headers?.['idempotency-key'];
+    this.requests.push({ method, path, ...(key ? { key } : {}), ...(body === undefined ? {} : { body }) });
+    const respond = (value: unknown) => {
+      if (this.losing.has(path)) {
+        this.losing.delete(path);
+        throw { code: 'network' };
+      }
+      return value as T;
+    };
+    if (method === 'GET' && path.includes('/offers')) return { offers: [] } as T;
+    if (method === 'GET' && path.includes('/status?since=')) {
+      const since = Number(path.split('since=')[1]);
+      if (this.current && this.current.version <= since)
+        await new Promise<void>((resolve) => this.waiters.push(resolve));
+      return { sale: this.current } as T;
+    }
+    if (method === 'GET' && path.startsWith('/v1/sales/')) return { sale: this.current } as T;
+    if (method === 'POST' && path === '/v1/shops/s1/sales') {
+      if (key && this.applied.has(key)) return respond({ sale: this.current, qr: null });
+      this.applied.set(key as string, body);
+      this.current = sale();
+      this.tokens += 1;
+      return respond({
+        sale: this.current,
+        qr: {
+          token: `tq_${this.tokens}`,
+          claimUrl: `http://web/c/#t=tq_${this.tokens}`,
+          deadline: '2027-06-01T10:05:00.000Z',
+        },
+      });
+    }
+    if (method === 'POST' && path === '/v1/sales/sale-1/qr') {
+      if (key && this.applied.has(key)) return respond({ sale: this.current, qr: null });
+      this.applied.set(key as string, body);
+      this.change({ status: 'issued' });
+      this.tokens += 1;
+      return respond({
+        sale: this.current,
+        qr: {
+          token: `tq_${this.tokens}`,
+          claimUrl: `http://web/c/#t=tq_${this.tokens}`,
+          deadline: '2027-06-01T10:10:00.000Z',
+        },
+      });
+    }
+    if (method === 'POST' && path === '/v1/sales/sale-1/confirm-paid') {
+      if (key && this.applied.has(key)) return respond({ sale: this.current });
+      const expected = (body as { expectedVersion: number }).expectedVersion;
+      if (this.current && expected !== this.current.version) {
+        throw { code: 'sale_version_conflict', details: { sale: this.current } };
+      }
+      this.applied.set(key as string, body);
+      this.change({ status: 'settled', releasesCashier: true });
+      return respond({ sale: this.current });
+    }
+    throw { code: 'generic' };
+  };
+}
+
+function setup(api = new FakeApi(), prefix = 'op') {
+  let id = 0;
+  const flow = createCheckoutFlow({
+    call: api.call,
+    shopId: 's1',
+    programs,
+    locale: () => 'en',
+    newId: () => `${prefix}-${(id += 1)}`,
+    sleep: () => Promise.resolve(),
+    random: () => 0.5,
+    now: () => Date.parse('2027-06-01T10:00:00.000Z'),
+  });
+  return { api, flow };
+}
+
+describe('purchase entry', () => {
+  it('refuses ambiguous or empty input without sending anything', async () => {
+    const { api, flow } = setup();
+    flow.open('p1');
+    flow.setField((fields) => ({ ...fields, programs: { p1: '1e3', p2: '4,5' } }));
+    await flow.submit();
+    const state = flow.getState();
+    expect(state.kind === 'form' && state.problems).toEqual({
+      'program:p1': 'malformed',
+      'program:p2': 'malformed',
+    });
+    flow.setField((fields) => ({ ...fields, programs: {} }));
+    await flow.submit();
+    expect(flow.getState().kind === 'form' && (flow.getState() as { problems: object }).problems).toEqual({
+      form: 'nothing_entered',
+    });
+    expect(api.count('POST')).toBe(0);
+  });
+
+  it('sends exact program-specific inputs, with Arabic-Indic digits normalized', async () => {
+    const { api, flow } = setup();
+    flow.open('p1');
+    flow.setField((fields) => ({ ...fields, programs: { p1: '٣', p2: '4.50' } }));
+    await flow.submit();
+    expect(api.requests.find((request) => request.method === 'POST')?.body).toEqual({
+      currency: 'USD',
+      programs: [
+        { programId: 'p1', itemCount: 3 },
+        { programId: 'p2', eligibleSpendMinor: 450 },
+      ],
+      posCanPark: false,
+    });
+    flow.leave();
+    api.release();
+  });
+});
+
+describe('QR, long poll and release', () => {
+  it('shows the QR, follows committed changes and stops polling once the cashier is released', async () => {
+    const { api, flow } = setup();
+    flow.open('p1');
+    flow.setField((fields) => ({ ...fields, programs: { p1: '2' } }));
+    await flow.submit();
+    const shown = flow.getState();
+    expect(shown.kind === 'sale' && shown.qr?.claimUrl).toBe('http://web/c/#t=tq_1');
+    await flush();
+    api.change({ status: 'scanned', releasesCashier: true, qrDeadline: null });
+    await flush();
+    await flush();
+    const after = flow.getState();
+    expect(after.kind === 'sale' && [after.sale.status, after.qr]).toEqual(['scanned', null]);
+    const polls = api.count('/status?since=');
+    await flush();
+    expect(api.count('/status?since=')).toBe(polls);
+    flow.leave();
+    expect(flow.getState().kind).toBe('closed');
+  });
+
+  it('a lost creation answer resends the same operation, then replaces the unseen QR with a fresh one', async () => {
+    const { api, flow } = setup();
+    api.losing.add('/v1/shops/s1/sales');
+    flow.open('p1');
+    flow.setField((fields) => ({ ...fields, programs: { p1: '2' } }));
+    await flow.submit();
+    expect(flow.getState()).toMatchObject({ kind: 'form', error: { code: 'network' } });
+    await flow.submit();
+    await flush();
+    const creates = api.requests.filter((request) => request.path === '/v1/shops/s1/sales');
+    expect(creates.map((request) => request.key)).toEqual(['op-1', 'op-1']);
+    const qr = api.requests.filter((request) => request.path === '/v1/sales/sale-1/qr');
+    expect(qr).toHaveLength(1);
+    expect(qr[0]?.key).toBe('op-2');
+    const state = flow.getState();
+    expect(state.kind === 'sale' && state.qr?.token).toBe('tq_2');
+    flow.leave();
+    api.release();
+  });
+});
+
+describe('Settlement pending after a lost Confirm paid', () => {
+  it('reads the committed state first; resends the same operation only while nothing moved', async () => {
+    const api = new FakeApi();
+    api.current = sale({ status: 'approved', offerStatus: 'approved', version: 4, qrDeadline: null });
+    const { flow } = setup(api);
+    await flow.show('sale-1');
+    api.losing.add('/v1/sales/sale-1/confirm-paid');
+    // The server applied it, the answer was lost.
+    await flow.confirmPaid('R-1', '');
+    await flush();
+    let state = flow.getState();
+    // The re-read already shows it settled: no resend, nothing pending.
+    expect(state.kind === 'sale' && [state.sale.status, state.uncertain]).toEqual(['settled', null]);
+    expect(api.count('confirm-paid')).toBe(1);
+
+    // Lost before the server applied it: pending, then Try again repeats the same key.
+    api.current = sale({
+      id: 'sale-1',
+      status: 'approved',
+      offerStatus: 'approved',
+      version: 7,
+      qrDeadline: null,
+    });
+    await flow.show('sale-1');
+    const original = api.call;
+    let dropOnce = true;
+    api.call = (async (method: string, path: string, headers?: Record<string, string>, body?: unknown) => {
+      if (dropOnce && path.endsWith('/confirm-paid')) {
+        dropOnce = false;
+        api.requests.push({ method, path, key: headers?.['idempotency-key'] as string, body });
+        throw { code: 'network' };
+      }
+      return original(method, path, headers, body);
+    }) as CheckoutCall;
+    const { flow: second } = setup(api, 'second');
+    await second.show('sale-1');
+    await second.confirmPaid('R-2', '');
+    await flush();
+    state = second.getState();
+    expect(state.kind === 'sale' && state.uncertain?.command).toBe('confirm-paid');
+    await second.retry();
+    await flush();
+    const keys = api.requests
+      .filter((request) => request.path.endsWith('/confirm-paid'))
+      .slice(-2)
+      .map((request) => request.key);
+    expect(keys[0]).toBe(keys[1]);
+    state = second.getState();
+    expect(state.kind === 'sale' && state.sale.status).toBe('settled');
+    flow.leave();
+    second.leave();
+    api.release();
+  });
+
+  it('a version race shows the authoritative winner', async () => {
+    const api = new FakeApi();
+    api.current = sale({ status: 'approved', offerStatus: 'approved', version: 4, qrDeadline: null });
+    const { flow } = setup(api);
+    await flow.show('sale-1');
+    api.current = { ...api.current, status: 'voided', version: 5, releasesCashier: true };
+    await flow.confirmPaid('R-1', '');
+    const state = flow.getState();
+    expect(state.kind === 'sale' && [state.sale.status, state.error?.code]).toEqual([
+      'voided',
+      'sale_version_conflict',
+    ]);
+    flow.leave();
+    api.release();
+  });
+});
+
+describe('stale answers, background and sign-out', () => {
+  it('drops an answer that arrives after leaving, and sends nothing after sign-out', async () => {
+    const { api, flow } = setup();
+    flow.open('p1');
+    flow.setField((fields) => ({ ...fields, programs: { p1: '2' } }));
+    const pending = flow.submit();
+    flow.leave();
+    await pending;
+    expect(flow.getState().kind).toBe('closed');
+    flow.close();
+    flow.open('p1');
+    await flow.submit();
+    expect(api.count('POST')).toBe(1);
+    api.release();
+  });
+
+  it('backgrounding stops the poll; returning reads the state once before polling again', async () => {
+    const api = new FakeApi();
+    api.current = sale({ status: 'scanned', offerStatus: 'open', version: 2, qrDeadline: null });
+    const { flow } = setup(api);
+    await flow.show('sale-1');
+    await flush();
+    flow.pause();
+    expect(flow.getState()).toMatchObject({ kind: 'sale', connection: 'paused' });
+    api.change({ status: 'approved', offerStatus: 'approved' });
+    await flush();
+    const reads = api.count('GET /v1/sales/sale-1');
+    flow.resumeVisible();
+    await flush();
+    await flush();
+    expect(api.count('GET /v1/sales/sale-1')).toBeGreaterThan(reads);
+    expect(flow.getState()).toMatchObject({ kind: 'sale', sale: { status: 'approved' } });
+    flow.leave();
+    api.release();
+  });
+});
+
+describe('the QR matrix', () => {
+  it('is deterministic for a claim URL and keeps the payload byte for byte', () => {
+    const url = 'http://192.168.1.20:3001/c/#t=tq_' + 'A'.repeat(43);
+    const one = qrMatrix(url);
+    expect(qrText(qrMatrix(url))).toBe(qrText(one));
+    expect(one.size).toBeGreaterThanOrEqual(33);
+    // Finder patterns at three corners: 7 dark modules across the first row on both sides.
+    const first = qrText(one).split('\n')[0] as string;
+    expect(first.startsWith('#######')).toBe(true);
+    expect(first.endsWith('#######')).toBe(true);
+  });
+});

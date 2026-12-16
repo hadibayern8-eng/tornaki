@@ -14,6 +14,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "vitest run --project unit",
+    "test:components": "pnpm --filter @tornaki/mobile run test:components",
     "test:integration": "vitest run --project integration",
     "db:migrate": "node packages/db/dist/cli.js migrate",
     "db:seed": "node packages/db/dist/cli.js seed",

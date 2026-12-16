@@ -347,12 +347,17 @@ export function createSignInFlow(deps: SignInDeps) {
      * operation's Idempotency-Key). A stable function, so the screens that use it never restart
      * when the tokens rotate.
      */
-    async authed<T>(method: string, path: string, headers?: Record<string, string>): Promise<T> {
+    async authed<T>(
+      method: string,
+      path: string,
+      headers?: Record<string, string>,
+      body?: unknown,
+    ): Promise<T> {
       const begunIn = epoch;
       const { step } = state();
       if (step.kind !== 'done') throw { code: 'unauthenticated' } satisfies ApiError;
       try {
-        return await deps.call<T>(method, path, undefined, step.session.accessToken, headers);
+        return await deps.call<T>(method, path, body, step.session.accessToken, headers);
       } catch (failure) {
         if ((failure as ApiError).code !== 'session_expired' || begunIn !== epoch) throw failure;
         const outcome = await deps.refresher.refresh();
@@ -363,7 +368,7 @@ export function createSignInFlow(deps: SignInDeps) {
         }
         if (outcome.kind !== 'ok') throw failure;
         update({ step: { kind: 'done', session: outcome.session } });
-        return deps.call<T>(method, path, undefined, outcome.session.accessToken, headers);
+        return deps.call<T>(method, path, body, outcome.session.accessToken, headers);
       }
     },
   };

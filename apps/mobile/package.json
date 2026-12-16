@@ -6,7 +6,8 @@
   "scripts": {
     "start": "expo start",
     "build": "expo export --platform android --platform ios --output-dir dist",
-    "typecheck": "tsc --noEmit && tsc -p test/tsconfig.int.json"
+    "typecheck": "tsc --noEmit && tsc -p test/tsconfig.int.json",
+    "test:components": "jest --config jest.config.js"
   },
   "dependencies": {
     "@tornaki/domain": "workspace:*",
@@ -15,10 +16,17 @@
     "expo": "58.1.2",
     "expo-secure-store": "58.0.4",
     "expo-status-bar": "58.0.6",
+    "qrcode-generator": "2.0.4",
     "react": "19.3.0",
     "react-native": "0.88.2"
   },
   "devDependencies": {
-    "@types/react": "19.3.3"
+    "@jest/globals": "30.5.2",
+    "@react-native/jest-preset": "0.88.2",
+    "@testing-library/react-native": "14.1.1",
+    "@types/react": "19.3.3",
+    "jest": "30.5.2",
+    "jest-expo": "58.0.16",
+    "test-renderer": "1.3.0"
   }
 }

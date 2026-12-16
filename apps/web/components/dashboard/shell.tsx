@@ -5,7 +5,7 @@ import { direction, type Locale, type MessageKey } from '@tornaki/i18n';
 import { BrandLogo } from '../ui/brand';
 import { DashboardProvider, useDashboard } from './context';
 
-export type Section = 'overview' | 'shops' | 'programs' | 'subscription' | 'staff' | 'admin';
+export type Section = 'overview' | 'shops' | 'programs' | 'subscription' | 'staff' | 'outage' | 'admin';
 
 const NAV: { section: Section; path: string; key: MessageKey }[] = [
   { section: 'overview', path: 'dashboard/', key: 'dash.nav.overview' },
@@ -13,6 +13,7 @@ const NAV: { section: Section; path: string; key: MessageKey }[] = [
   { section: 'programs', path: 'dashboard/programs/', key: 'dash.nav.programs' },
   { section: 'subscription', path: 'dashboard/subscription/', key: 'dash.nav.subscription' },
   { section: 'staff', path: 'dashboard/staff/', key: 'dash.nav.staff' },
+  { section: 'outage', path: 'dashboard/outage/', key: 'dash.nav.outage' },
   { section: 'admin', path: 'admin/', key: 'dash.nav.admin' },
 ];
 

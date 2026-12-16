@@ -540,6 +540,52 @@ export class SalesService {
     return { sales: await Promise.all(rows.map((row) => cashierView(this.db, row, now))) };
   }
 
+  /**
+   * Offers the cashier can attach at this shop now: synthetic fixtures in phase 04 (decision D1),
+   * live, allocated to this shop, with campaign benefits active. Stock left is shown, not reserved:
+   * a pending offer holds nothing until approval.
+   */
+  async offers(principal: Principal, shopId: string) {
+    const access = await this.authz.requireShop(principal, shopId, 'qr.purchase.issue');
+    const now = this.clock.now();
+    const effective = await loadEffectiveEntitlement(this.db, access.retailer.id, now, access.shop.id);
+    if (!effective.entitlements.campaigns || effective.shopCovered !== true) return { offers: [] };
+    const rows = await this.db
+      .selectFrom('offers as o')
+      .innerJoin('offer_branch_allocations as a', 'a.offer_id', 'o.id')
+      .innerJoin('shops as s', (join) =>
+        join.onRef('s.id', '=', 'a.shop_id').onRef('s.brand_id', '=', 'o.brand_id'),
+      )
+      .select([
+        'o.id',
+        'o.title',
+        'o.kind',
+        'o.value_minor',
+        'o.currency',
+        'o.earns_loyalty',
+        'o.ends_at',
+        'a.remaining',
+      ])
+      .where('o.retailer_id', '=', access.retailer.id)
+      .where('a.shop_id', '=', access.shop.id)
+      .where('o.starts_at', '<=', now)
+      .where('o.ends_at', '>', now)
+      .orderBy('o.ends_at')
+      .execute();
+    return {
+      offers: rows.map((row) => ({
+        id: row.id,
+        title: row.title,
+        kind: row.kind,
+        valueMinor: Number(row.value_minor),
+        currency: row.currency,
+        earnsLoyalty: row.earns_loyalty,
+        endsAt: row.ends_at.toISOString(),
+        remainingAtShop: row.remaining,
+      })),
+    };
+  }
+
   async byReference(principal: Principal, shopId: string, reference: string) {
     const access = await this.authz.requireShop(principal, shopId, 'qr.purchase.issue');
     const row = await this.db
