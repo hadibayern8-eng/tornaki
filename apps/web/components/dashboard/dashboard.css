@@ -15,7 +15,14 @@
   justify-content: space-between;
   gap: var(--space-4);
   min-block-size: 4rem;
+  /* Keeps the logo's clear space when the bar wraps on narrow screens; within the 4rem minimum. */
+  padding-block: var(--space-2);
   flex-wrap: wrap;
+}
+
+/* Logo A, compact primary on the white workspace header (owner decision 34). */
+.workspace-top .brand-logo {
+  block-size: 2.25rem;
 }
 
 .workspace-body {

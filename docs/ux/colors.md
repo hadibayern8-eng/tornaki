@@ -4,7 +4,7 @@
 
 Use this file as the color reference for the landing page, iOS and Android apps, retailer portal, and staff dashboards. The business-flow document determines which screens, actions, entitlements, and statuses exist. This file determines how they look. Use the same color roles in English and Arabic, including right-to-left layouts.
 
-The approved logo artwork (Logo A, owner decision 17) uses only Brand, Apricot, Canvas (cream), White and Black from this palette. Its treatments, clear space and backgrounds are in [the brand guidelines](../brand/guidelines.md). This file remains the color authority. Where this file says "wordmark" or "Brand mark", read it as the approved logo once its integration is authorized.
+The approved logo artwork (Logo A, owner decision 17) uses only Brand, Apricot, Canvas (cream), White and Black from this palette. Its treatments, clear space and backgrounds are in [the brand guidelines](../brand/guidelines.md). This file remains the color authority. Where this file says "wordmark" or "Brand mark", read it as the approved logo, integrated under owner decision 34 ([where the logo is used](../brand/README.md#where-the-logo-is-used)). The logo files carry their own approved colors; no token changed.
 
 ## 1. Shared tokens
 

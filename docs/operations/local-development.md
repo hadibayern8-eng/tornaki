@@ -134,7 +134,7 @@ gh run download <run-id> -n ios-simulator-smoke -D .local/ios-simulator-smoke
 
 ### Limits of Expo Go and simulators
 
-- Expo Go only runs JavaScript and the Expo SDK modules it bundles. Custom native code, the app's own icon, splash, permissions text and URL scheme need a development build. Push, background limits, geofencing and the camera scanner need physical devices.
+- Expo Go only runs JavaScript and the Expo SDK modules it bundles. Custom native code, the app's own icon, splash, permissions text and URL scheme need a development build. `app.json` configures the Logo A launcher and adaptive icons (owner decision 34), so they take effect only in such a build; no native splash is configured. Push, background limits, geofencing and the camera scanner need physical devices.
 - The flow uses visible text as selectors until phase 04 adds `testID`s. `adb shell input text` is ASCII only; Maestro `inputText` typed Arabic-Indic digits on Android.
 
 ### Mobile troubleshooting
@@ -146,6 +146,7 @@ gh run download <run-id> -n ios-simulator-smoke -D .local/ios-simulator-smoke
 | Expo Go stays on its own home screen ("Development servers") after `openLink`, seen once on Android on December 15, 2026 | The link arrived about 0.4 s after launch, while Expo Go's home activity was still starting. Re-run the flow. Local evidence flows wait for `Development servers\|Enter URL` before `openLink`; the shared smoke flow is unchanged. |
 | Expo Go shows "Metro has encountered an error … `@tornaki/i18n` … could not be resolved" | The workspace packages are not built (`dist/` is gitignored). Build them, as above. This was seen on the first iOS workflow run, which then gained a build step. |
 | Expo Go shows "Failed to download remote update" | Metro is not reachable. Check `http://127.0.0.1:8081/status`, and on Android re-run `adb reverse tcp:8081 tcp:8081` (lost when adb restarts). |
+| `expo prebuild` stays at "Running prebuild" with one CPU busy (seen twice on Windows, December 16, 2026: about 40 and 15 minutes, both stopped) | No native project is part of the workflow, so prebuild is not needed. To check native icon generation, call Expo's icon generators directly (`setIconAsync` and `generateUniversalIconAsync` from `@expo/prebuild-config`) in a scratch folder. They finished in about 6 s ([status](../delivery/status.md#logo-a-integration--december-16-2026)). |
 | "We cannot reach Tornaki" in the app | The API is not running or `EXPO_PUBLIC_API_BASE_URL` is wrong. Use `10.0.2.2` on the Android emulator and `127.0.0.1` on the iOS Simulator. The smoke flow does not need the API. |
 
 ## Database

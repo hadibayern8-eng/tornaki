@@ -1,6 +1,6 @@
 # Delivery status
 
-Last updated: December 15, 2026 (owner decision 33; monetary input closure: draft editing and currency integrity). Earlier the same day: owner decision 32; monetary input parsing and validation. Earlier the same day: owner decision 31; mobile session and sign-out security correction. Earlier the same day: owner decisions 29 and 30; mobile language switching and state preservation. Earlier the same day: owner decisions 27 and 28; Arabic RTL runtime correction. Earlier: December 14, 2026 (mobile development and testing infrastructure: owner decisions 24 to 26; decision 24 deferred). Earlier the same day: mobile design revision 01 closure and owner decisions 21 to 23 (design acceptance pending). Earlier the same day: mobile design revision 01. Earlier the same day: owner decisions 18 to 20 recorded; Astra's final mobile design package archived and technically reviewed. Earlier the same day: Astra's Stage A and B mobile design references archived. Earlier: December 13, 2026 (Phase 03 closed by the owner; Logo A brand assets imported, owner decision 17). Product baseline: [business flow, revision (4)](../product/business-flow.md).
+Last updated: December 16, 2026 (owner decision 34; Logo A integration; business-flow revision R15 recorded, its enforcement not implemented). Earlier: December 15, 2026 (owner decision 33; monetary input closure: draft editing and currency integrity). Earlier the same day: owner decision 32; monetary input parsing and validation. Earlier the same day: owner decision 31; mobile session and sign-out security correction. Earlier the same day: owner decisions 29 and 30; mobile language switching and state preservation. Earlier the same day: owner decisions 27 and 28; Arabic RTL runtime correction. Earlier: December 14, 2026 (mobile development and testing infrastructure: owner decisions 24 to 26; decision 24 deferred). Earlier the same day: mobile design revision 01 closure and owner decisions 21 to 23 (design acceptance pending). Earlier the same day: mobile design revision 01. Earlier the same day: owner decisions 18 to 20 recorded; Astra's final mobile design package archived and technically reviewed. Earlier the same day: Astra's Stage A and B mobile design references archived. Earlier: December 13, 2026 (Phase 03 closed by the owner; Logo A brand assets imported, owner decision 17). Product baseline: [business flow, revision (4)](../product/business-flow.md).
 
 This file tracks three things separately:
 
@@ -110,7 +110,7 @@ All four were approved in full and are closed.
 
 | Decision | Approved | Recorded in | Implemented |
 |---|---|---|---|
-| 17. Brand identity: **Logo A, "The Return"**, by Astra. It covers the supplied master symbol and outlined wordmark, the existing color palette (no token change), the brand asset organization, and the cross-platform usage directions. **Not approved:** mobile UI font changes, the full mobile design, new navigation, application development, any early phase 04 work, a production release. | Yes | [brand README](../brand/README.md); [brand guidelines](../brand/guidelines.md); [asset manifest](../brand/asset-manifest.csv) | Assets imported ([below](#brand-asset-import--december-13-2026)). **No surface uses them yet:** the landing page, dashboard, mobile app and emails still render the earlier typeset "tornaki." wordmark until each integration is authorized. |
+| 17. Brand identity: **Logo A, "The Return"**, by Astra. It covers the supplied master symbol and outlined wordmark, the existing color palette (no token change), the brand asset organization, and the cross-platform usage directions. **Not approved:** mobile UI font changes, the full mobile design, new navigation, application development, any early phase 04 work, a production release. | Yes | [brand README](../brand/README.md); [brand guidelines](../brand/guidelines.md); [asset manifest](../brand/asset-manifest.csv) | Assets imported ([below](#brand-asset-import--december-13-2026)). **No surface uses them yet:** the landing page, dashboard, mobile app and emails still render the earlier typeset "tornaki." wordmark until each integration is authorized. *Integrated on December 16, 2026 under decision 34 ([evidence](#logo-a-integration--december-16-2026)).* |
 
 ## Owner decisions · December 14, 2026
 
@@ -141,6 +141,12 @@ Recorded at the start of the Arabic RTL runtime correction. From this date devel
 | 31. Correct ST-01 (credential concurrency), ST-02 (sign-out with an expired access token) and ST-03 (false server sign-out confirmation), found in ChatGPT's independent review of `fa90453`. The approved sign-out sequence: stop new authenticated work, coordinate with a refresh in flight, revoke with the current access token or after one coordinated refresh, delete the local tokens whatever the server answered, and show the accurate localized outcome. One session, repository public, no expenditure, phase 03 closed, phase 04 on hold | Yes | [0005, section 5](../decisions/0005-identity-sessions-and-phone-verification.md) | **Implemented** ([evidence](#mobile-session-and-sign-out-security-correction--december-15-2026)). ST-04 (duplicate shift-start audit entries from network retries) stays deferred |
 | 32. (a) The language-switching and state-preservation correction (decision 30) **accepted**. (b) The mobile session and sign-out security correction (decision 31) **accepted within its documented verification limits**: no iOS observation beyond the backend-free start screen, no device secure-storage failure, no physical devices or screen readers. (c) The monetary input parsing and validation assignment **authorized**. (d) **ST-05 and ST-06 are mandatory pre-release security requirements**. (e) **ST-04 stays deferred** to a separately authorized cashier idempotency review. One session, repository public, no expenditure, no paid service, phase 03 closed, phase 04 not started and on hold | Yes | This record; [monetary input contract](../architecture/coding.md#monetary-input); [handover](handover.md#known-issues-and-deferred-checks) for ST-04 to ST-06 | (c) **Implemented** ([evidence](#monetary-input-parsing-and-validation--december-15-2026)). ST-04, ST-05 and ST-06 are recorded, not implemented |
 | 33. Monetary input closure: correct **MI-01** (cross-origin `PUT` refused when saving an edited program draft) and **MI-02** (an existing fixed reward's currency silently replaced on edit). Keep decision 32's conservative grammar. MI-03 (admin bank-transfer numeric input), MI-04 (Arabic-Indic digits in count fields), ST-04, ST-05 and ST-06 stay deferred; ST-05 and ST-06 stay mandatory before release. One session, repository public, no expenditure, no paid service, phase 03 closed, phase 04 not started and on hold | Yes | This record; [monetary input contract](../architecture/coding.md#monetary-input) (callers) | **Implemented** ([evidence](#monetary-input-closure-draft-editing-and-currency-integrity--december-15-2026)) |
+
+## Owner decisions · December 16, 2026
+
+| Decision | Approved | Recorded in | Implemented |
+|---|---|---|---|
+| 34. (a) The monetary corrections delivered under decisions 32 and 33 **accepted**. (b) **One currency for spend-based programs**: a Visit Card or Spend Target uses the same currency for its spend condition and any fixed monetary reward. A Stamp Card may set its fixed monetary reward in any supported currency. Item and percentage rewards are unaffected. Existing mixed-currency records and published terms are not changed silently. (c) **Integration of Logo A, "The Return", authorized.** (d) Enforcement of (b) is **deferred** to a separate assignment. One session, repository public, no expenditure, no paid service, phase 03 closed, phase 04 not started and on hold | Yes | (b): business-flow revision R15 ([business flow: Creating a loyalty program](../product/business-flow.md#creating-a-loyalty-program); [baseline](../product/baseline.md#approved-revisions)); (c): [brand README](../brand/README.md#where-the-logo-is-used) | (c) **Implemented** ([evidence](#logo-a-integration--december-16-2026)). (b) **Approved, not implemented**: the domain and API still accept a fixed reward in another currency than the spend currency. The builder never creates one but keeps an existing one ([monetary input contract](../architecture/coding.md#monetary-input)). MI-03, MI-04 and ST-04 stay deferred; ST-05 and ST-06 stay mandatory before release |
 
 ## Phase 01 evidence
 
@@ -884,6 +890,65 @@ Correction: the form keeps `earningCurrency` and `rewardCurrency` apart, and `cu
 - Chromium only; Safari and Firefox preflight behavior is unobserved.
 - Deferred, unchanged: MI-03 (admin bank-transfer `Number(text)` input), MI-04 (Arabic-Indic digits refused in count fields), ST-04, and ST-05 and ST-06 (mandatory before release) ([handover known issues](handover.md#known-issues-and-deferred-checks)).
 
+## Logo A integration · December 16, 2026
+
+A branding integration under owner decision 34 (c), not a roadmap phase and not a redesign. Starting commit: `f99fc94` (the independently reviewed baseline). Phase 03 stays closed; phase 04 stays not started and on hold. No business rule, API, schema, permission, token, color, font, spacing, dependency, authentication or cashier behavior changed. No artwork was generated, edited or copied: every placement uses a runtime file that was already in the repository. Cost: $0 (local stack, local emulator, standard runners on the public repository).
+
+**Inventory before the change** (typeset "Tornaki" or "tornaki." standing in for the logo):
+
+| Placement | Before | Now |
+|---|---|---|
+| Public header, `site-chrome.tsx` (landing and the five legal pages, both languages) | Link text "Tornaki", lowercased with a CSS period, Libre Baskerville | `horizontal-primary.svg` |
+| Public footer, `site-chrome.tsx` | The same text in White on BrandPressed | `horizontal-reverse.svg` |
+| Dashboard and console header, `shell.tsx` (overview, shops, programs, subscription, staff, platform console, registration, invitation) | Link text "Tornaki" | `compact-primary.svg` |
+| Web sign-in header, `sign-in.tsx` | Text "Tornaki" | `compact-primary.svg` |
+| Root language entry page, `(shell)/page.tsx` | `<h1>` text "Tornaki" in Brand | `horizontal-primary.svg` inside the `<h1>` |
+| Landing illustrations, `landing.tsx` (mini app) and `motifs.tsx` (stamp card) | Text "tornaki." | `wordmark-primary.svg`, decorative |
+| Landing stamp card's plum back card, `motifs.tsx` | Circled text "t." | Removed: the paper covers most of that card, and the logo is never shown partly hidden |
+| Mobile header, `SignInScreen.tsx` (start, phone, code, personas, signed-in cashier, sign-out states) | `<Text>` "Tornaki" | `header-primary.png` |
+| Favicons | None declared | The five prepared icon files |
+| Mobile launcher icon | None configured (Expo default) | `icon.png` and the adaptive layers in `app.json` |
+| Round "TORNAKI · LOYALTY" stamp around a "t." (`RoundStamp`) | Unchanged | Unchanged: a single-ink, rotated motif with the name set in a font. The symbol cannot go there without composing an unsupplied lockup and rotating the artwork. Owner item |
+| Generated hero photograph | Unchanged | Unchanged: the old marks are part of the image. Owner item |
+| Emails (`contact-email.service.ts`, `packages/billing/src/outbox.ts`) | Plain text naming Tornaki | Unchanged: no artwork exists in them, and email templates are reserved |
+
+Ordinary text that names Tornaki (headings such as "Sign in to Tornaki", copy, `© 2026 Tornaki`) is unchanged.
+
+| File | Change |
+|---|---|
+| `apps/web/components/ui/brand.tsx` (new) | `BrandLogo`: one same-origin `<img>` per approved SVG, with the canvas width and height. `BRAND_ICONS`: the website icon metadata |
+| `apps/web/components/landing/site-chrome.tsx`, `landing.tsx`, `motifs.tsx`; `apps/web/components/dashboard/shell.tsx`; `apps/web/app/[locale]/sign-in/sign-in.tsx`; `apps/web/app/(shell)/page.tsx` | The placements above |
+| `apps/web/app/[locale]/layout.tsx`, `apps/web/app/(shell)/layout.tsx` | `icons: BRAND_ICONS`; titles, descriptions and `robots` unchanged |
+| `apps/web/app/[locale]/base.css`, `landing.css`, `dashboard.css`, `sign-in.css` | `.wordmark` and `.mini-wordmark` rules replaced by logo heights. Two local layout fixes. (1) The dashboard bar gains `padding-block: var(--space-2)` within its 4rem minimum, so the logo keeps its clear space when the bar wraps on narrow screens. (2) In Arabic, the stamp card's round postmark moves to the inline end: its own `direction: ltr` had resolved its logical inset to the right, over the inline-start logo, a defect that predates this change |
+| `packages/i18n/src/index.ts` | `brand.name` "Tornaki" (Latin in both catalogs) and `brand.home` "Tornaki home", «الصفحة الرئيسية لـ Tornaki»; `packages/i18n/test/i18n.test.ts` lists `brand.name` among the Latin-script entries |
+| `apps/mobile/src/SignInScreen.tsx`, `apps/mobile/src/images.d.ts` (new) | `<Image>` of `header-primary.png` at 32 dp × 148 dp (the artwork's 564 × 122 ratio), `accessibilityLabel` `brand.name`, `resizeMode="contain"`; a PNG module type for the import |
+| `apps/mobile/app.json` | `icon` and `android.adaptiveIcon` (`foregroundImage`, `backgroundImage`, `monochromeImage`). Name, slug, version, platforms, orientation and interface style unchanged |
+| `apps/web/e2e/brand.spec.ts` (new); `apps/web/e2e/sign-in.spec.ts`, `landing.spec.ts`; `apps/mobile/e2e/smoke.yaml` | Logo checks; the sign-in position checks and the font-role table no longer address `.wordmark`; the smoke flow asserts the logo's label "Tornaki" in both languages |
+| `docs/ux/screenshots/logo-a/` (new) | 24 browser and 5 Android screenshots |
+
+| Check | Result | Evidence |
+|---|---|---|
+| Asset integrity | All 24 runtime files (15 web, 9 mobile) have the SHA-256 recorded in [asset-manifest.csv](../brand/asset-manifest.csv), and so do their archive sources. `git diff` shows no change under `docs/brand/masters/` or any archive folder and no new image anywhere, apart from screenshots. The mobile export bundles one asset, `header-primary.png`, byte-identical to the runtime file. The web export copies only the 15 runtime files from `public/images/brand/` | Local |
+| Static export | `next build`: all 33 pages still static. `out/images/brand/` holds the 10 SVGs and 5 icons. Every page's `<head>` links the ICO (16–64 px), SVG, 32 px and 16 px PNG icons and the 180 px Apple touch icon, all same-origin. `robots` `noindex, nofollow` unchanged; no manifest | Local |
+| Browser (Chromium; static export and built API on `tornaki_test`, fake providers) | `brand.spec.ts` **14 passed** (7 tests × desktop and Pixel 7 narrow; 2 capture-only skips), in English and Arabic. Covered: the public header and footer on the landing and legal pages, sign-in, and the retailer dashboard (Synthetic Owner A) and platform console (Synthetic Reviewer) signed in. Each checks the file for its background, a loaded image, the canvas ratio within 1%, no transform, rotate or scale, the accessible name and link target, inline start (left in English, right in Arabic), and clear space of at least one rendered apricot dot from the drawn pixels to every neighbour, the frame and the viewport. Also: the language switch works beside the logo, no logo request fails, no request leaves the origin, the round postmark stays clear of the stamp-card logo, and the icon links on six pages are served byte-identical to `public/`. With `sign-in.spec.ts` and `landing.spec.ts`: **41 passed**, 3 capture-only skips | Local |
+| Negative controls (browser) | A build that mirrored the logo in RTL failed all 6 Arabic placement tests (`matrix(-1, 0, 0, 1, 0, 0)`). Without the dashboard padding, the narrow dashboard test failed on space above. The postmark check failed on the build before the RTL fix | Local |
+| Screenshots | [docs/ux/screenshots/logo-a/](../ux/screenshots/logo-a/): for each language, at 1280 × 800 and 360 × 760 (2×): landing, footer, sign-in, dashboard and console, plus the two illustrations on desktop | `CAPTURE_BRAND=1` |
+| Android (emulator `Tornaki_Pixel_7`, Android 16, Expo Go 58.0.7, Metro against the local API) | The shared smoke flow **passed** (1 min 14 s), now asserting the label "Tornaki" in English and Arabic. A local evidence flow **passed** (1 min 15 s): English start, Arabic start, persona list, Synthetic Cashier B signed in (Harbor Pages · Shop 1), switched to Arabic and back while staying signed in, then signed out. The logo sat at the inline start (left, then right), unmirrored, at its ratio, clear of the language link and the panel. Screenshots: `android-*.png` | `.local/maestro/android/` (not committed) |
+| Mobile export | `expo export` for Android and iOS: 621 and 623 modules; one asset, `header-primary.png` (14 KB) | Local |
+| Native icon configuration | `expo config --type public` resolves `icon` and the three adaptive layers. `expo prebuild` (scratch copy, `--no-install`) hung twice at "Running prebuild" on this Windows host, so the step that turns these icons into native files was run directly. That is `setIconAsync` and `generateUniversalIconAsync` from the installed `@expo/prebuild-config` 58.0.21, finished in 6.2 s. Android: `ic_launcher`, `ic_launcher_round`, `ic_launcher_foreground`, `ic_launcher_background` and `ic_launcher_monochrome` at five densities (432 px adaptive layers at xxxhdpi), and an adaptive XML with background, foreground and monochrome. iOS: an opaque 1024 × 1024 universal icon. The legacy round icon is Expo's own circle crop for pre-Android 8 launchers; no mask was added. **No standalone build was made or observed** | Scratch folder (not committed) |
+| Native splash | **Not configured.** SDK 58 has no native `splash` key without `expo-splash-screen`, which is not installed and was not added. The candidate's Android 12 inset is still needed ([brand README](../brand/README.md#mobile-runtime-files)) | `ExpoConfig.d.ts` |
+| Static checks | `pnpm format:check`, `pnpm lint`, `pnpm typecheck` (all projects, mobile included) pass; unit **585 passed** in 28 files | Local |
+| iOS Simulator | Runs on the pushed commit through `ios-simulator.yml`, after confirming the repository is public. Reported with the assignment, not claimed here | — |
+| CI | Runs on the pushed commit. Reported with the assignment, not claimed here | — |
+
+**Remaining limitations.**
+- Launcher, adaptive and themed icons and any splash are unobserved: Expo Go shows its own icon and splash. Standalone builds, devices and store review stay pending.
+- Chromium only. Safari, Firefox, real tab icons and the iOS home-screen icon are unobserved.
+- TalkBack and VoiceOver were not run. The accessible names are checked in the DOM and in Maestro's view hierarchy.
+- The iOS workflow has no backend, so it can show only the start screen. The signed-in cashier header on iOS stays unobserved.
+- The hero photograph and the round stamp still carry the earlier marks (owner items above).
+- Trademark clearance, a written copyright assignment from Astra and the wordmark typeface's commercial terms are still not on file. This integration establishes no right.
+
 ## External qualification
 
 These checks depend on providers, accounts or devices and stay pending until observed. The full list and their owners are in [release readiness](release-readiness.md).
@@ -896,5 +961,5 @@ These checks depend on providers, accounts or devices and stay pending until obs
 | EU readiness (Article 3 assessment, Article 27 representative) | Pending: no representative appointed |
 | Physical-device QR, deep link, push and geofence tests | Pending |
 | Brand: trademark clearance, written copyright assignment from Astra, and the commercial-use terms of the typeface behind the outlined wordmark | Pending: nothing on file ([brand README](../brand/README.md#outstanding-qualification)) |
-| Brand: iOS and Android launcher, adaptive and themed icon, and native splash rendering; store icon review | Pending: not integrated, not observed |
+| Brand: iOS and Android launcher, adaptive and themed icon, and native splash rendering; store icon review | Pending: icons configured (decision 34), splash not configured; nothing observed in a standalone build, on a device or in store review |
 | Mobile design: native rendering of the final designs, editorial fonts (decision 20), VoiceOver, TalkBack, Dynamic Type and font scaling on devices | Pending: designs reviewed in a desktop browser only |

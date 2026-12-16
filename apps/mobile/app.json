@@ -5,6 +5,14 @@
     "version": "0.0.0",
     "orientation": "portrait",
     "platforms": ["ios", "android"],
-    "userInterfaceStyle": "light"
+    "userInterfaceStyle": "light",
+    "icon": "./assets/brand/icon.png",
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/brand/adaptive-icon-foreground.png",
+        "backgroundImage": "./assets/brand/adaptive-icon-background.png",
+        "monochromeImage": "./assets/brand/adaptive-icon-monochrome.png"
+      }
+    }
   }
 }

@@ -28,6 +28,8 @@ describe('locale catalogs', () => {
       'plan.growth',
       'plan.platinum',
       'footer.rights',
+      // The logo's accessible name stays in Latin script; an Arabic-script form needs owner approval.
+      'brand.name',
     ]);
     for (const [key, text] of Object.entries(CATALOGS.ar)) {
       if (latin.has(key)) continue;

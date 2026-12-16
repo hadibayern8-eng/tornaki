@@ -1,6 +1,6 @@
 # Tornaki brand assets
 
-**Status:** Approved by the project owner on December 13, 2026 ([owner decision 17](../delivery/status.md#owner-decisions--december-13-2026)). The artwork is imported here. **No application surface uses it yet:** the landing page, dashboard, mobile app and emails still render the earlier identity (the typeset "tornaki." wordmark) until the owner authorizes each integration separately.
+**Status:** Approved by the project owner on December 13, 2026 ([owner decision 17](../delivery/status.md#owner-decisions--december-13-2026)). The artwork is imported here. **Integrated on December 16, 2026 under [owner decision 34](../delivery/status.md#owner-decisions--december-16-2026)** on the existing website, dashboard, platform console and mobile header, with the website icons and the native launcher icon configuration ([where the logo is used](#where-the-logo-is-used)). Emails, social accounts and store listings do not use it: those assets stay archived for their own authorizations. Integration establishes no trademark or licensing right ([outstanding qualification](#outstanding-qualification)).
 
 How to use the logo is in [guidelines.md](guidelines.md). Colors stay in [colors.md](../ux/colors.md). This README covers where the files are and which one to pick.
 
@@ -29,14 +29,14 @@ Every file was copied byte for byte. Nothing was re-encoded, recolored, resized 
 | [store-assets/google-play/](store-assets/google-play/) | `icon-512.png`, from `02-Mobile/Android/play-store-512x512.png` | Store |
 | [email/](email/) | Archive folder `05-Email`: `Backgrounds/` (cream and plum, opaque) and `Transparent/` | Archive, reserved for approved email templates |
 | [social/](social/) | Archive folder `06-Social`: `Avatars/` (plum and cream) and `Branded-layouts/` (square, story, company, profile, page and wide covers, link previews) | Archive, marketing resources only |
-| `apps/mobile/assets/brand/` | Nine selected mobile files (below) | Runtime, **not yet configured** |
-| `apps/web/public/images/brand/` and `icons/` | Ten logo SVGs and five favicon files (below) | Runtime, **not yet referenced** |
+| `apps/mobile/assets/brand/` | Nine selected mobile files (below) | Runtime: the header and launcher icons are in use; the others are prepared, not used |
+| `apps/web/public/images/brand/` and `icons/` | Ten logo SVGs and five favicon files (below) | Runtime: in use as listed below; the stacked lockups and the standalone symbol are prepared, not used |
 
 The other launcher sizes, PWA icons, email PNGs and social layouts stay only in this archive.
 
 ### Mobile runtime files
 
-These are prepared for a later, separately authorized change to `apps/mobile/app.json`. That file is unchanged. Nothing imports these files yet, so they are not in any bundle.
+Since decision 34, `SignInScreen.tsx` imports `header-primary.png`, the only one of these files in the JavaScript bundle (`expo export` lists it as the bundle's single asset). `apps/mobile/app.json` names `icon.png` and the three adaptive layers for native builds. `header-reverse.png`, both launch files and `splash-icon.png` are not used.
 
 | File | Source in `Tornaki-A/` | Size | Notes |
 |---|---|---|---|
@@ -50,9 +50,11 @@ These are prepared for a later, separately authorized change to `apps/mobile/app
 
 **Native splash candidate.** The primary symbol master was chosen: the standalone symbol only, plum with the apricot dot, to sit on cream as [guidelines.md](guidelines.md#surface-recommendations) recommends. 1024 px is four times a 256 dp splash image at the highest common density. The 2048 px export (74 KB) adds no visible benefit at splash sizes and would double the bundled bytes. It stays in the archive. **One limitation to check at integration:** the symbol nearly fills its canvas (opaque area 94 to 929 across and 46 to 977 down, so about 4.5% padding at the top and bottom). That is fine where the splash image is drawn at a set width on a background color. The Android 12 and later system splash, however, crops the icon to a circle. There the symbol needs an inset, set in the splash configuration or supplied by Astra, or it will be clipped. No new padded file was made, because that would change the artwork without approval.
 
+**Not configured under decision 34.** Expo SDK 58's configuration has no native `splash` key: its `splash` is for web PWAs only, and a native splash needs the `expo-splash-screen` config plugin, which is not installed. Adding it would be a new dependency, and its Android 12 and later image would still need the inset above. So `app.json` sets no splash. A standalone build would show the native template's default splash, not Tornaki's, until a separate assignment adds the plugin and an approved inset. Expo Go always shows its own splash.
+
 ### Web runtime files
 
-These sit in `apps/web/public/images/brand/`. No page, metadata or manifest references them yet. A static export will copy them, but nothing renders them.
+These sit in `apps/web/public/images/brand/`. The static export copies them to `out/images/brand/`, and pages reference them by same-origin paths ([where the logo is used](#where-the-logo-is-used)).
 
 | File | Source in `Tornaki-A/` |
 |---|---|
@@ -62,14 +64,36 @@ These sit in `apps/web/public/images/brand/`. No page, metadata or manifest refe
 
 `04-Landing/wordmark-*.svg` and `03-Dashboard/wordmark-*.svg` are byte-identical, as are the `04-Landing` horizontal and stacked SVGs and their masters. Nothing was overwritten or chosen between differing versions. The landing wordmark PNGs differ from the dashboard ones only in their export sizes. Both sets stay in the archive.
 
-**Favicon activation (future work, not done).** It needs a separately approved change to the Next.js metadata in `apps/web` that:
+**Favicon activation (done under decision 34).** `BRAND_ICONS` in `apps/web/components/ui/brand.tsx` is the Next.js `icons` metadata of both the locale layout and the root entry layout. Every page links, in this order, `icons/favicon.ico` (16, 32, 48 and 64 px), `icons/favicon.svg`, `icons/favicon-32x32.png`, `icons/favicon-16x16.png` and `icons/apple-touch-icon-180x180.png` as the Apple touch icon. Every link is same-origin. `apps/web/e2e/brand.spec.ts` checks the links on public, sign-in, dashboard and root pages, and that the export serves each file byte for byte. No icon is placed at the site root.
 
-- references `icons/favicon.ico`, `icons/favicon.svg`, and `icons/apple-touch-icon-180x180.png` as the Apple touch icon
-- keeps every request same-origin
-- adds a browser check
-- confirms the static export output
+`favicon.svg` has rounded plum corners drawn into its artwork. The PWA and maskable icons need a web manifest. **PWA support is not approved**, so they stay in the archive, and no manifest is linked.
 
-`favicon.svg` has rounded plum corners drawn into its artwork. The PWA and maskable icons need a web manifest. **PWA support is not approved**, so they stay in the archive.
+## Where the logo is used
+
+Integrated under owner decision 34 (December 16, 2026). Each placement shows an approved file unchanged, at the artwork's own ratio, never mirrored, at the inline start (left in English, right in Arabic). The surrounding layout mirrors; the artwork does not. Web placements render through `BrandLogo` in `apps/web/components/ui/brand.tsx`, which sets the canvas width and height so no layout shifts. Accessible names come from the catalog: `brand.home` ("Tornaki home", «الصفحة الرئيسية لـ Tornaki») on a logo that is a link's only content, and `brand.name` ("Tornaki", Latin in both languages) otherwise.
+
+| Surface | Background | File | Rendered height | Accessible name |
+|---|---|---|---|---|
+| Public website header (landing and legal pages) | White | `horizontal-primary.svg` | 40–52 px, with the viewport | `brand.home`, link to `/{locale}/` |
+| Public website footer | BrandPressed `#35182F` | `horizontal-reverse.svg` | 40 px | `brand.home`, link to `/{locale}/` |
+| Retailer dashboard and platform console header (also registration and invitation, which use the same frame) | White | `compact-primary.svg` | 36 px | `brand.home`, link to `/{locale}/` |
+| Web sign-in | Cream | `compact-primary.svg` | 32 px | `brand.name` |
+| Root language entry page (`/`) | Cream | `horizontal-primary.svg` | 48 px | "Tornaki" (the page's heading; no language yet) |
+| Landing illustrations: the mini app and the stamp card | White, paper | `wordmark-primary.svg` | 20 px | None: inside `aria-hidden` artwork |
+| Mobile sign-in and signed-in cashier screens | Cream | `header-primary.png` | 32 dp (148 dp wide) | `brand.name` (`accessibilityLabel`) |
+| Android and iOS launcher (native builds only) | — | `icon.png`; `adaptive-icon-{foreground,background,monochrome}.png` | Platform | — |
+
+Clear space was checked from the visible artwork: `brand.spec.ts` measures the logo's drawn pixels and requires at least one rendered apricot dot to every neighbour and edge, on desktop and narrow screens in both languages.
+
+**Not used, by decision.**
+- No collapsed sidebar exists: on narrow screens the dashboard navigation becomes a scrolling strip. So the standalone symbol is not used.
+- `compact-reverse.svg` and `header-reverse.png` are not used, because no existing header is plum.
+- The plum card behind the landing stamp card no longer carries a mark. Most of it is covered, and the logo is never shown partly hidden.
+
+**Still showing the earlier identity, outside this integration.**
+- The AI-generated hero photograph has the old typeset "tornaki." and "t." drawn into the image ([landing design](../landing/design.md#remaining-asset-needs)).
+- The round "TORNAKI · LOYALTY" postmark around a typeset "t." (`RoundStamp` in `apps/web/components/landing/motifs.tsx`). It is single-ink, rotated and sets the name in a font. Replacing its "t." with the symbol would compose a lockup Astra did not supply and rotate the artwork. It needs Astra's stamp artwork or an owner decision.
+- Plain-text emails (contact-email code, billing notices) name Tornaki in text only. Email logo templates are reserved for approved template work.
 
 ## Choosing an asset
 
@@ -98,6 +122,7 @@ These items stay pending until observed or confirmed. None is claimed here.
 
 - **Trademark.** No clearance search or registration of the name or the mark, in Lebanon or elsewhere.
 - **Licensing and ownership.** No written assignment of copyright in the artwork from Astra is on file. Astra's package does not name the typeface the wordmark was drawn from. Confirm that outlined lettering derived from that face can be used commercially as a logo.
-- **Native rendering.** iOS and Android launcher rendering, the adaptive icon under each launcher mask, the themed (monochrome) icon and the native splash have not been tested on a simulator, emulator or device.
+- **Native rendering.** The icons are configured in `app.json` and Expo's own generators turn them into valid Android and iOS resources ([status](../delivery/status.md#logo-a-integration--december-16-2026)). No standalone build was made, though, because the app runs only in Expo Go. Launcher rendering, the adaptive icon under each launcher mask, the themed (monochrome) icon and any native splash have not been observed on a simulator, emulator or device. The native splash is not configured.
 - **Store qualification.** The image sizes match the App Store (1024 × 1024, opaque) and Google Play (512 × 512) icon sizes. That alone is not store compliance. No store listing exists, and Tornaki is not on either store.
-- **Browser rendering.** The favicon and logo SVGs have not been rendered in any browser, because they are not yet referenced.
+- **Browser rendering.** The logo SVGs and favicons render in Chromium, on desktop and in narrow Pixel 7 emulation, in both languages. Safari, Firefox, the browser tab icon on real devices and the Apple touch icon on an iOS home screen are unobserved.
+- **Mobile in-app rendering.** The header PNG is observed in Expo Go on the Android emulator (start, persona list and signed-in cashier, English and Arabic). The iOS Simulator smoke flow is recorded in [status](../delivery/status.md#logo-a-integration--december-16-2026). It is not observed on physical devices or with TalkBack or VoiceOver.

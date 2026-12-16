@@ -91,8 +91,8 @@ for (const locale of ['en', 'ar'] as const) {
     const roles =
       locale === 'en'
         ? {
+            // The header shows the Logo A artwork, not text (brand.spec.ts).
             '.hero h1': 'Libre Baskerville',
-            '.site-header .wordmark': 'Libre Baskerville',
             '.hero .lead': 'Inter',
             '.hero .button-primary': 'Inter',
             '.hero .eyebrow': 'IBM Plex Mono',

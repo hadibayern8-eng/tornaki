@@ -1,7 +1,18 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Image,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { CATALOGS, direction, t, type Locale, type MessageKey } from '@tornaki/i18n';
 import { roles } from '@tornaki/tokens';
+// The approved in-app header artwork, byte for byte (docs/brand/README.md#mobile-runtime-files).
+import HEADER_LOGO from '../assets/brand/header-primary.png';
 import { CashierTiles } from './CashierTiles';
 import { describeError } from './error-info';
 import { createSessionRefresher } from './refresh';
@@ -55,7 +66,16 @@ export function SignInScreen() {
     <ScrollView contentContainerStyle={styles.screen}>
       <View style={[styles.column, { direction: direction(locale) }]}>
         <View style={styles.header}>
-          <Text style={styles.wordmark}>Tornaki</Text>
+          {/* Logo A, compact primary on the light screen (owner decision 34). Never mirrored:
+              the Arabic layout moves it to the right, the artwork stays as drawn. */}
+          <Image
+            source={HEADER_LOGO}
+            accessible
+            accessibilityRole="image"
+            accessibilityLabel={text('brand.name')}
+            resizeMode="contain"
+            style={styles.logo}
+          />
           <Pressable
             accessibilityRole="button"
             onPress={() => setLocale(locale === 'en' ? 'ar' : 'en')}
@@ -257,7 +277,9 @@ const styles = StyleSheet.create({
   screen: { flexGrow: 1, backgroundColor: roles['surface.public'], padding: 16, paddingTop: 48 },
   column: { width: '100%', maxWidth: 480, alignSelf: 'center' },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
-  wordmark: { fontSize: 24, fontWeight: '700', color: roles['action.primary.background'] },
+  // The artwork's own 564 × 122 ratio at 32 dp tall; the row's 16 dp margin and the language
+  // link's gap keep more than one rendered apricot dot (about 5 dp) clear around it.
+  logo: { height: 32, width: (32 * 564) / 122, marginEnd: 16 },
   hit: { minHeight: 44, justifyContent: 'center' },
   link: { color: roles['action.primary.background'], textDecorationLine: 'underline', fontSize: 16 },
   panel: {

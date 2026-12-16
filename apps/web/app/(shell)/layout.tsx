@@ -1,11 +1,13 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import { cssVariables } from '@tornaki/tokens';
+import { BRAND_ICONS } from '../../components/ui/brand';
 
 export const metadata: Metadata = {
   title: 'Tornaki',
   description: 'Tornaki local development shell',
   robots: { index: false, follow: false },
+  icons: BRAND_ICONS,
 };
 
 // Shared provisional color tokens from @tornaki/tokens, exposed as CSS custom properties.

@@ -17,6 +17,8 @@
    | Body text and buttons | Inter (variable, 100–900) | Noto Sans Arabic Regular and Bold |
    | Eyebrows and ticket labels | IBM Plex Mono Medium | Noto Sans Arabic |
 
+   Since owner decision 34 (December 16, 2026), the site's wordmark is the outlined Logo A artwork, not text, so no font renders it ([brand guidelines](../brand/guidelines.md)). The faces above are unchanged. The row's "wordmark" now covers only the remaining decorative brand text in the landing motifs.
+
    - **Tokens.** `publicTypography` in `packages/tokens` adds `--font-public-display`, `--font-public-text`, `--font-public-mono`, `--size-public-display` and `--size-public-h2`. The `.public-site` wrapper (`PublicSite` in `apps/web/components/landing/site-chrome.tsx`) maps the shared `--font-*` names to them. Pages outside the wrapper keep section 2.
    - **Arabic.** Each face declares the `unicode-range` of its script, so the browser shapes Arabic with the Arabic face. On right-to-left pages `.public-site` puts the Arabic faces first:
      - display: Noto Naskh Arabic, then Libre Baskerville

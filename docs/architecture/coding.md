@@ -59,3 +59,5 @@ The separators come from one table, `MONEY_INPUT_SEPARATORS`; another locale is 
 - builds no request body for a refused amount: never zero, a default or another reading.
 
 The dashboard's language link reloads the page, so a form never outlives its locale. Evidence: [status](../delivery/status.md#monetary-input-parsing-and-validation--december-15-2026).
+
+Business-flow revision R15 (owner decision 34) requires a Visit card's or Spend Target's fixed reward to use the spend currency. The domain and API do not enforce it yet; that is a separate assignment, so the per-field currencies above stay as described until it lands.

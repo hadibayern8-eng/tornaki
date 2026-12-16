@@ -1,4 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react';
+import { BrandLogo } from '../ui/brand';
 import { Gift, Star } from '../ui/icons';
 
 /**
@@ -121,15 +122,12 @@ export function StampCard({
 }) {
   return (
     <div className="stamp-card-art" aria-hidden="true">
-      <span className="stamp-card-back">
-        <span dir="ltr">t.</span>
-      </span>
+      {/* Plain: the paper covers most of this card, and the logo is never shown partly hidden. */}
+      <span className="stamp-card-back" />
       <div className="stamp-card-paper">
         <div className="stamp-card-inner">
           <div className="stamp-card-head">
-            <span className="mini-wordmark" dir="ltr">
-              tornaki.
-            </span>
+            <BrandLogo lockup="wordmark" treatment="primary" alt="" className="mini-logo" />
             <span className="stamp-card-title">{title}</span>
           </div>
           <RoundStamp id={id} />

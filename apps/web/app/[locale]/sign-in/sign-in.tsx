@@ -10,6 +10,7 @@ import {
   type Locale,
   type MessageKey,
 } from '@tornaki/i18n';
+import { BrandLogo } from '../../../components/ui/brand';
 import { browserSessionClient, type SessionClient, type SessionState } from '../../../lib/session-client';
 
 /**
@@ -225,9 +226,7 @@ export function SignIn({ locale, apiBase }: { locale: Locale; apiBase: string })
   return (
     <main className="signin">
       <header className="signin-header">
-        <span className="wordmark" dir="ltr">
-          Tornaki
-        </span>
+        <BrandLogo lockup="compact" treatment="primary" alt={text('brand.name')} />
         <a
           className="language"
           href={`/${other}/sign-in/`}

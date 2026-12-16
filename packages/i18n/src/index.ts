@@ -35,6 +35,10 @@ export function toAsciiDigits(value: string): string {
 }
 
 const signInEn = {
+  // Accessible names of the Logo A artwork (docs/brand/guidelines.md#accessibility). The name stays
+  // in Latin script in both languages; an Arabic-script form needs owner approval.
+  'brand.name': 'Tornaki',
+  'brand.home': 'Tornaki home',
   'signIn.title': 'Sign in to Tornaki',
   'signIn.subtitle': 'Use the same account in the app and on the web.',
   'signIn.continue.google': 'Continue with Google',
@@ -90,6 +94,8 @@ const en = { ...signInEn, ...retailEn, ...programsEn } as const;
 export type MessageKey = keyof typeof en;
 
 const signInAr: Record<keyof typeof signInEn, string> = {
+  'brand.name': 'Tornaki',
+  'brand.home': 'الصفحة الرئيسية لـ Tornaki',
   'signIn.title': 'تسجيل الدخول إلى Tornaki',
   'signIn.subtitle': 'استخدم الحساب نفسه في التطبيق وعلى الويب.',
   'signIn.continue.google': 'المتابعة باستخدام Google',

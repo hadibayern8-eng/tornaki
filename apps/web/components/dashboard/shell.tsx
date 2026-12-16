@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { direction, type Locale, type MessageKey } from '@tornaki/i18n';
+import { BrandLogo } from '../ui/brand';
 import { DashboardProvider, useDashboard } from './context';
 
 export type Section = 'overview' | 'shops' | 'programs' | 'subscription' | 'staff' | 'admin';
@@ -36,8 +37,8 @@ function ShellFrame({ section, children }: { section: Section; children: ReactNo
       </a>
       <header className="workspace-top">
         <div className="container bar">
-          <a className="wordmark" href={`/${locale}/`} dir="ltr">
-            Tornaki
+          <a className="brand-link" href={`/${locale}/`}>
+            <BrandLogo lockup="compact" treatment="primary" alt={text('brand.home')} />
           </a>
           <div className="row">
             {retailers.length > 1 && section !== 'admin' && (

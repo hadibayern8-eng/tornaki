@@ -52,8 +52,8 @@ test('English: sign in with a social method through the local fake, then sign ou
   await expectDirection(page, 'en', 'ltr');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sign in to Tornaki');
 
-  // Left to right: the wordmark sits at the start (left), the language switch at the end.
-  const word = await page.locator('.wordmark').boundingBox();
+  // Left to right: the logo sits at the start (left), the language switch at the end.
+  const word = await page.locator('.signin-header .brand-logo').boundingBox();
   const language = await page.getByRole('link', { name: 'العربية' }).boundingBox();
   expect(word && language && word.x < language.x).toBe(true);
 
@@ -80,8 +80,8 @@ test('Arabic: right-to-left layout and phone sign-in with a WhatsApp code typed 
   await expectDirection(page, 'ar', 'rtl');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('تسجيل الدخول إلى Tornaki');
 
-  // Mirrored: the wordmark sits at the start (right), the language switch at the end (left).
-  const word = await page.locator('.wordmark').boundingBox();
+  // Mirrored layout: the logo sits at the start (right), the language switch at the end (left).
+  const word = await page.locator('.signin-header .brand-logo').boundingBox();
   const language = await page.getByRole('link', { name: 'English' }).boundingBox();
   expect(word && language && word.x > language.x).toBe(true);
   // The phone field stays left to right so digits keep their order.

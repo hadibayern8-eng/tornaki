@@ -13,6 +13,7 @@ import {
   StampIcon,
   Store,
 } from '../ui/icons';
+import { BrandLogo } from '../ui/brand';
 import { Checklist, SubscriptionSummary } from '../ui/summaries';
 import { PhotoCrop, RewardTicket, StampCard } from './motifs';
 import { Pricing } from './pricing';
@@ -146,9 +147,7 @@ export function Landing({ locale }: { locale: Locale }) {
               />
               <div className="mini-app">
                 <div className="mini-app-head">
-                  <span className="mini-wordmark" dir="ltr">
-                    tornaki.
-                  </span>
+                  <BrandLogo lockup="wordmark" treatment="primary" alt="" className="mini-logo" />
                   <Pin />
                 </div>
                 <div className="mini-app-tabs">

@@ -31,10 +31,9 @@ body {
   margin-block-end: 1.5rem;
 }
 
-.wordmark {
-  color: var(--color-action-primary-background);
-  font-size: 1.5rem;
-  font-weight: 700;
+/* Logo A, compact primary on the light sign-in page (owner decision 34). */
+.signin-header .brand-logo {
+  block-size: 2rem;
 }
 
 .language {

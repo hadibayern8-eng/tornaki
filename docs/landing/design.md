@@ -2,7 +2,7 @@
 
 **Status:** Approved by the owner on December 11, 2026 (owner decision 6): the modern retail editorial direction below, and the hero copy. Implemented in phase 02 (`apps/web/components/landing/`). Visually refined in phase 02 on the owner's request (December 11, 2026): photographic hero, self-hosted editorial typography, tactile feature cards; see [Visual refinement](#visual-refinement--december-11-2026). The [business flow](../product/business-flow.md) still governs every product claim.
 
-**New brand identity, not yet applied.** On December 13, 2026 the owner approved Logo A, "The Return" (owner decision 17): a symbol and an outlined "tornaki." wordmark. See the [brand guidelines](../brand/guidelines.md) and the [brand assets](../brand/README.md). The intended direction is horizontal primary in the header and horizontal reverse in the footer. **The landing page still renders the earlier identity**: the "tornaki." wordmark typeset in Libre Baskerville, described below. That stays until the owner authorizes the logo integration. The prepared SVGs are in `apps/web/public/images/brand/`, unreferenced.
+**Brand identity: Logo A, applied.** On December 13, 2026 the owner approved Logo A, "The Return" (owner decision 17): a symbol and an outlined "tornaki." wordmark ([brand guidelines](../brand/guidelines.md), [brand assets](../brand/README.md)). On December 16, 2026, under owner decision 34, it replaced the wordmark typeset in Libre Baskerville. The header shows the horizontal primary SVG, the footer the horizontal reverse, and the two feature illustrations the outlined wordmark ([where the logo is used](../brand/README.md#where-the-logo-is-used)). The earlier identity remains only in the generated hero photograph and in the round "TORNAKI · LOYALTY" stamp motif ([remaining asset needs](#remaining-asset-needs)). The December 11 refinement record below describes the typeset wordmark of that time.
 
 ## Direction
 
@@ -51,7 +51,7 @@ Use White on Brand and Ink on Apricot. Keep merchant photography in its original
 
 ## Sections as implemented
 
-1. White header: a large "tornaki." wordmark; How it works, Plans, For customers, FAQ; language switch; Sign in; Get started. Below 64rem the links move into a disclosure menu.
+1. White header: the Logo A horizontal lockup (40–52 px tall), linked to the home page; How it works, Plans, For customers, FAQ; language switch; Sign in; Get started. Below 64rem the links move into a disclosure menu.
 2. Canvas hero, split about 44/56: the dashed eyebrow, the editorial headline with the concept's curved apricot brush stroke under its last two words, the approved copy and a prominent "Get started" button. Beside it is the hero image, the same in both languages and never mirrored. A perforated "Your next reward" ticket hangs off the image's bottom start corner, and the caption sits below.
 3. Three feature cards (concept), each with live, localized HTML art:
    - **Discover:** a small "Nearby / All shops" list over a blurred café backdrop, with thumbnails cropped from the hero image. There are no ratings, distances or search results.
@@ -145,12 +145,16 @@ Compare [the concept](landing-concept.png), which is 1536 px wide, with `en-desk
 
 1. Optional: a text-neutral or Arabic-lettered version of the hero scene for the Arabic page.
 2. Real merchant photography with usage rights before public launch, if the owner prefers it to generated imagery.
+3. The generated hero photograph shows the earlier typeset "tornaki." and "t." marks on the phone and the table card. Images are never edited, so a replacement or regenerated scene with Logo A is needed. Owner decision; not done under decision 34.
+4. The round "TORNAKI · LOYALTY" stamp (`RoundStamp`) sets the name in a font around a typeset "t.", in one ink and rotated. Logo A cannot replace the "t." without composing an unsupplied lockup and rotating the artwork. It needs stamp artwork from Astra or an owner decision. Unchanged under decision 34.
 
 ## Screenshots
 
 Captured by `apps/web/e2e/landing.spec.ts` with `CAPTURE_LANDING=1` (Chromium, reduced motion, fonts loaded).
 
 **Current** ([screenshots/refinement/](screenshots/refinement/)): for each language (`en`, `ar`), at `desktop-1440`, `desktop-1280` and `mobile-390` (390 × 844 at 2×), an above-the-fold capture (`…-fold.png`) and a full page (`…-full.png`). For example, [en-desktop-1440-fold.png](screenshots/refinement/en-desktop-1440-fold.png) and [ar-mobile-390-full.png](screenshots/refinement/ar-mobile-390-full.png).
+
+These captures predate Logo A. The current header, footer and illustrations in both languages are in [../ux/screenshots/logo-a/](../ux/screenshots/logo-a/), captured by `apps/web/e2e/brand.spec.ts` with `CAPTURE_BRAND=1`.
 
 **Before the refinement**, kept for comparison ([screenshots/](screenshots/)): `en-desktop.png`, `en-mobile.png`, `ar-desktop.png` and `ar-mobile.png` (desktop 1280 px wide; mobile is the Pixel 7 profile).
 

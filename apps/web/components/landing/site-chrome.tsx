@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { direction, t, type Locale } from '@tornaki/i18n';
+import { BrandLogo } from '../ui/brand';
 
 /**
  * Wrapper for public website pages (landing and legal placeholders). Its `public-site` class
@@ -55,8 +56,8 @@ export function SiteHeader({ locale, path = '/' }: { locale: Locale; path?: stri
         {text('nav.skip')}
       </a>
       <div className="container bar">
-        <a className="wordmark" href={`/${locale}/`} dir="ltr">
-          Tornaki
+        <a className="brand-link" href={`/${locale}/`}>
+          <BrandLogo lockup="horizontal" treatment="primary" alt={text('brand.home')} />
         </a>
         <nav className="site-nav" aria-label="Primary">
           <div className="links">
@@ -110,8 +111,8 @@ export function SiteFooter({ locale }: { locale: Locale }) {
   return (
     <footer className="site-footer">
       <div className="container cols">
-        <a className="wordmark" href={`/${locale}/`} dir="ltr">
-          Tornaki
+        <a className="brand-link" href={`/${locale}/`}>
+          <BrandLogo lockup="horizontal" treatment="reverse" alt={text('brand.home')} />
         </a>
         <nav aria-label="Footer">
           <ul>

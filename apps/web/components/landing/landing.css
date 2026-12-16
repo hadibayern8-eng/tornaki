@@ -44,29 +44,13 @@ html[dir='rtl'] .flip-rtl {
   min-block-size: clamp(4rem, 3rem + 2.2vw, 5.25rem);
 }
 
-.wordmark {
-  font-family: var(--font-display);
-  font-size: 1.625rem;
-  font-weight: 700;
-  line-height: 1;
-  color: var(--color-action-primary-background);
-  text-decoration: none;
-  letter-spacing: -0.035em;
-}
-
-.site-header .wordmark {
-  font-size: clamp(1.75rem, 1rem + 1.9vw, 2.75rem);
-}
-
-/* The concept's lowercase "tornaki." mark (docs/landing/landing-concept.png). */
-.site-header .wordmark,
-.site-footer .wordmark {
-  text-transform: lowercase;
-}
-
-.site-header .wordmark::after,
-.site-footer .wordmark::after {
-  content: '.';
+/*
+ * Logo A, horizontal primary on the white header (owner decision 34). The bar's vertical space,
+ * the nav's inline-start margin and the container gutter keep more than one rendered apricot dot
+ * (about 18% of the lockup's height) clear around the artwork.
+ */
+.site-header .brand-logo {
+  block-size: clamp(2.5rem, 2rem + 1.4vw, 3.25rem);
 }
 
 .site-nav {
@@ -437,13 +421,9 @@ html[dir='rtl'] .hero-ticket {
 }
 
 /* Motifs (motifs.tsx) */
-.mini-wordmark {
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-size: 1.25rem;
-  line-height: 1;
-  letter-spacing: -0.035em;
-  color: var(--color-action-primary-background);
+/* The approved wordmark in the small decorative app and stamp-card illustrations. */
+.mini-logo {
+  block-size: 1.25rem;
 }
 
 .photo-crop {
@@ -638,26 +618,9 @@ html[dir='rtl'] .hero-ticket {
 .stamp-card-back {
   position: absolute;
   inset: 1.4rem 0 0 1.6rem;
-  display: flex;
-  align-items: flex-end;
-  justify-content: flex-end;
-  padding: 0.6rem;
   border-radius: 14px;
   background: var(--color-footer-background);
   rotate: 4deg;
-}
-
-.stamp-card-back span {
-  display: grid;
-  place-items: center;
-  inline-size: 1.9rem;
-  block-size: 1.9rem;
-  border: 1.5px solid var(--color-reward-earned-background);
-  border-radius: 50%;
-  color: var(--color-reward-earned-background);
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-size: 0.875rem;
 }
 
 .stamp-card-paper {
@@ -716,6 +679,15 @@ html[dir='rtl'] .hero-ticket {
   inset-inline-end: 1.35rem;
   rotate: 8deg;
   opacity: 0.9;
+}
+
+/*
+ * The stamp keeps `direction: ltr` for its ring text, so its logical inset resolves to the right
+ * even in Arabic, over the logo at the inline start. Put it at the inline end (left) there.
+ */
+html[dir='rtl'] .stamp-card-inner .round-stamp {
+  right: auto;
+  left: 1.35rem;
 }
 
 .stamp-card-tape {
@@ -1338,8 +1310,9 @@ html[dir='rtl'] .hero .eyebrow {
   gap: var(--space-4);
 }
 
-.site-footer .wordmark {
-  color: var(--color-text-onBrand);
+/* Logo A, horizontal reverse on the plum footer. */
+.site-footer .brand-logo {
+  block-size: 2.5rem;
 }
 
 /* Legal placeholder pages */

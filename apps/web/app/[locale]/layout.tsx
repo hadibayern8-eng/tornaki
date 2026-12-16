@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { LOCALES, direction, isLocale, t } from '@tornaki/i18n';
 import { cssVariables } from '@tornaki/tokens';
 import { notFound } from 'next/navigation';
+import { BRAND_ICONS } from '../../components/ui/brand';
 import './base.css';
 import './sign-in/sign-in.css';
 import '../../components/landing/fonts.css';
@@ -26,6 +27,7 @@ export async function generateMetadata({
     description: isLocale(locale) ? t(locale, 'landing.hero.text') : undefined,
     // Not indexed until launch: the site is not public yet.
     robots: { index: false, follow: false },
+    icons: BRAND_ICONS,
   };
 }
 

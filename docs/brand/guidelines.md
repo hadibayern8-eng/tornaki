@@ -1,6 +1,6 @@
 # Tornaki brand guidelines · Logo A, "The Return"
 
-**Status:** Approved by the owner on December 13, 2026 ([owner decision 17](../delivery/status.md#owner-decisions--december-13-2026)). It is not yet used in the product: see [README](README.md).
+**Status:** Approved by the owner on December 13, 2026 ([owner decision 17](../delivery/status.md#owner-decisions--december-13-2026)). Integrated on the existing web and mobile surfaces on December 16, 2026 (owner decision 34): see [where the logo is used](README.md#where-the-logo-is-used).
 
 **Sources.** Rules marked *(Astra)* come from Astra's guide, [00-Start-here.pdf](00-Start-here.pdf), or from the delivered files themselves. Rules marked *(Owner)* come from the owner's approval of December 13, 2026. Items marked **Engineering recommendation** are not design measurements from Astra. They may change when Astra or the owner sets a rule. Astra's guide gives no numeric clear-space ratio or general minimum size, and none is invented here.
 
@@ -81,22 +81,22 @@ Astra gives **no general minimum size** for the lockups.
 
 ## Surface recommendations
 
-*(Owner, December 13, 2026)* These are the approved directions for later integration. None is implemented yet.
+*(Owner, December 13, 2026)* These are the approved directions. The State column records their integration under owner decision 34 (December 16, 2026); details are in [where the logo is used](README.md#where-the-logo-is-used).
 
-| Surface | Preferred variant | Prepared file |
-|---|---|---|
-| Public website header | Horizontal primary | `apps/web/public/images/brand/horizontal-primary.svg` |
-| Website footer | Horizontal reverse | `apps/web/public/images/brand/horizontal-reverse.svg` |
-| Retailer dashboard | Compact primary | `apps/web/public/images/brand/compact-primary.svg` |
-| Platform administration | Compact primary | `apps/web/public/images/brand/compact-primary.svg` |
-| Compact navigation | Standalone symbol | `apps/web/public/images/brand/symbol-primary.svg` (Astra: 32–40 px) |
-| Customer mobile app | Compact primary | `apps/mobile/assets/brand/header-primary.png` |
-| Cashier mobile app | Compact primary | `apps/mobile/assets/brand/header-primary.png` |
-| App launcher | The platform launcher artwork | `apps/mobile/assets/brand/icon.png`; `adaptive-icon-{foreground,background,monochrome}.png` |
-| Native splash | Standalone primary symbol on cream | `apps/mobile/assets/brand/splash-icon.png` on Canvas `#FFF8F1` |
-| Email headers | Horizontal primary | [email/Transparent/](email/Transparent/) `horizontal-primary-*.png` |
-| Social avatar | Plum avatar | [social/Avatars/](social/Avatars/) `avatar-plum-*.png` |
-| Printed materials | Primary or a monochrome treatment | [masters/](masters/) SVGs |
+| Surface | Preferred variant | Prepared file | State |
+|---|---|---|---|
+| Public website header | Horizontal primary | `apps/web/public/images/brand/horizontal-primary.svg` | Integrated |
+| Website footer | Horizontal reverse | `apps/web/public/images/brand/horizontal-reverse.svg` | Integrated |
+| Retailer dashboard | Compact primary | `apps/web/public/images/brand/compact-primary.svg` | Integrated |
+| Platform administration | Compact primary | `apps/web/public/images/brand/compact-primary.svg` | Integrated |
+| Compact navigation | Standalone symbol | `apps/web/public/images/brand/symbol-primary.svg` (Astra: 32–40 px) | Not used: no collapsed sidebar exists |
+| Customer mobile app | Compact primary | `apps/mobile/assets/brand/header-primary.png` | Integrated in the shared sign-in screen; customer screens do not exist yet |
+| Cashier mobile app | Compact primary | `apps/mobile/assets/brand/header-primary.png` | Integrated (signed-in cashier screen) |
+| App launcher | The platform launcher artwork | `apps/mobile/assets/brand/icon.png`; `adaptive-icon-{foreground,background,monochrome}.png` | Configured in `app.json`; not observed in a standalone build |
+| Native splash | Standalone primary symbol on cream | `apps/mobile/assets/brand/splash-icon.png` on Canvas `#FFF8F1` | Not configured: needs `expo-splash-screen` and the Android inset |
+| Email headers | Horizontal primary | [email/Transparent/](email/Transparent/) `horizontal-primary-*.png` | Reserved for approved template work |
+| Social avatar | Plum avatar | [social/Avatars/](social/Avatars/) `avatar-plum-*.png` | Archived; not uploaded |
+| Printed materials | Primary or a monochrome treatment | [masters/](masters/) SVGs | Archived |
 
 On the dark dashboard header and on plum surfaces, use the reverse files *(Astra)*.
 
@@ -107,7 +107,7 @@ On the dark dashboard header and on plum surfaces, use the reverse files *(Astra
 - `icon.png` is square and opaque, with no rounding. iOS applies its own mask.
 - On Android, the foreground (cream symbol, apricot dot) and the plum background stay separate layers, both at 1024 × 1024. The foreground artwork stays inside about the central 45% of the canvas.
 - **Splash.** The prepared `splash-icon.png` nearly fills its canvas. The Android 12 and later system splash crops its icon to a circle, so it needs an inset there (see the [README](README.md#mobile-runtime-files)).
-- Nothing here is tested on a device or in a launcher yet.
+- `app.json` configures `icon.png` and the three adaptive layers (decision 34), and Expo's generators produce valid resources from them. Nothing here is observed on a device or in a launcher yet, because no standalone build exists.
 
 ## Web favicon
 
@@ -117,7 +117,7 @@ On the dark dashboard header and on plum surfaces, use the reverse files *(Astra
 - the 180 px Apple touch icon
 - separate regular and maskable PWA icons
 
-The ICO, SVG, 16 and 32 px PNGs and the Apple touch icon are prepared in `apps/web/public/images/brand/icons/`. They are not activated. PWA icons stay in the archive, because a web manifest and PWA behavior are not approved. Activation requirements: [README](README.md#web-runtime-files).
+The ICO, SVG, 16 and 32 px PNGs and the Apple touch icon are in `apps/web/public/images/brand/icons/`, **activated** in the site's metadata under decision 34 ([README](README.md#web-runtime-files)). PWA icons stay in the archive, because a web manifest and PWA behavior are not approved.
 
 ## Email and marketing
 

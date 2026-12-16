@@ -28,12 +28,15 @@ tags:
     visible: Sign in to Tornaki|You are signed in
     timeout: 480000
 - assertVisible: العربية
+# The header logo (owner decision 34) is an image whose accessibility label is exactly "Tornaki".
+- assertVisible: Tornaki
 - takeScreenshot: smoke-en
 - tapOn: العربية
 - extendedWaitUntil:
     visible: تسجيل الدخول إلى Tornaki|تم تسجيل دخولك
     timeout: 60000
 - assertVisible: English
+- assertVisible: Tornaki
 - takeScreenshot: smoke-ar
 - tapOn: English
 - extendedWaitUntil:
