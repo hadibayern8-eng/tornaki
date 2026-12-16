@@ -1,11 +1,103 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
-import type { MessageKey } from '@tornaki/i18n';
+import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
+import type { CoordinateAxis, CoordinateInputProblem } from '@tornaki/domain/coordinates';
+import { isolateLtr, type MessageKey } from '@tornaki/i18n';
 import { CaseCard } from './case-card';
 import { useDashboard } from './context';
 import { NoRetailer, useOverview } from './overview';
+import {
+  COORDINATE_AXES,
+  EMPTY_SHOP,
+  coordinateProblem,
+  normalizedCoordinateText,
+  shopRequestOf,
+  type ShopForm,
+} from './shop-model';
 import { ErrorNote, useAction } from './shell';
+
+const COORDINATE_PROBLEM: Record<CoordinateAxis, Record<CoordinateInputProblem, MessageKey>> = {
+  latitude: {
+    empty: 'shops.coordinate.empty',
+    malformed: 'shops.coordinate.malformed',
+    precision: 'shops.coordinate.precision',
+    out_of_range: 'shops.latitude.range',
+  },
+  longitude: {
+    empty: 'shops.coordinate.empty',
+    malformed: 'shops.coordinate.malformed',
+    precision: 'shops.coordinate.precision',
+    out_of_range: 'shops.longitude.range',
+  },
+};
+
+const COORDINATE_EXAMPLE: Record<CoordinateAxis, string> = { latitude: '33.8938', longitude: '35.5018' };
+
+/**
+ * One map-pin coordinate (owner decision 40, MI-05; docs/architecture/coding.md, "Coordinate input").
+ * A text field, left to right, with the ordinary keyboard: the mobile decimal pads lack a minus sign,
+ * which southern and western coordinates need. A refused value is explained beside the field and set
+ * with `setCustomValidity`, so the browser blocks the submission; the submit handler checks again.
+ * A valid value is rewritten in Western digits with `.` when the person leaves the field.
+ */
+function CoordinateField({
+  axis,
+  value,
+  attempted,
+  onChange,
+  onInvalid,
+  inputRef,
+}: {
+  axis: CoordinateAxis;
+  value: string;
+  attempted: boolean;
+  onChange: (text: string) => void;
+  onInvalid: () => void;
+  inputRef: RefObject<HTMLInputElement | null>;
+}) {
+  const { text } = useDashboard();
+  const problem = coordinateProblem({ ...EMPTY_SHOP, [axis]: value }, axis);
+  const validity = problem ? text(COORDINATE_PROBLEM[axis][problem]) : '';
+  // A blank field is explained only once a submission was attempted; the browser blocks it regardless.
+  const shown = problem === 'empty' && !attempted ? '' : validity;
+  useEffect(() => {
+    inputRef.current?.setCustomValidity(validity);
+  }, [validity, inputRef]);
+  const id = `shop-${axis}`;
+  const describedBy = [`${id}-hint`, shown && `${id}-error`].filter(Boolean).join(' ');
+  return (
+    <div className="field">
+      <label htmlFor={id}>{text(axis === 'latitude' ? 'shops.latitude' : 'shops.longitude')}</label>
+      <input
+        ref={inputRef}
+        id={id}
+        type="text"
+        inputMode="text"
+        dir="ltr"
+        autoComplete="off"
+        autoCapitalize="off"
+        spellCheck={false}
+        required
+        aria-invalid={shown ? true : undefined}
+        aria-describedby={describedBy}
+        value={value}
+        onInvalid={onInvalid}
+        onChange={(event) => onChange(event.target.value)}
+        onBlur={() => onChange(normalizedCoordinateText(value, axis))}
+      />
+      <p id={`${id}-hint`} className="small muted">
+        {text(axis === 'latitude' ? 'shops.latitude.hint' : 'shops.longitude.hint', {
+          example: isolateLtr(COORDINATE_EXAMPLE[axis]),
+        })}
+      </p>
+      {shown && (
+        <p id={`${id}-error`} className="alert alert-error small" aria-live="polite">
+          {shown}
+        </p>
+      )}
+    </div>
+  );
+}
 
 const LIFECYCLE_CHIP: Record<string, string> = {
   draft: 'chip-neutral',
@@ -23,15 +115,11 @@ export function Shops() {
   const shop = useAction();
   const [brandName, setBrandName] = useState('');
   const [thirdParty, setThirdParty] = useState(false);
-  const [form, setForm] = useState({
-    brandId: '',
-    name: '',
-    addressLine: '',
-    city: '',
-    floorUnit: '',
-    latitude: '',
-    longitude: '',
-  });
+  const [form, setForm] = useState<ShopForm>(EMPTY_SHOP);
+  const [attempted, setAttempted] = useState(false);
+  const latitudeInput = useRef<HTMLInputElement>(null);
+  const longitudeInput = useRef<HTMLInputElement>(null);
+  const coordinateInputs = { latitude: latitudeInput, longitude: longitudeInput };
   const [rename, setRename] = useState<Record<string, string>>({});
   if (retailers.length === 0 || !retailerId) return <NoRetailer />;
 
@@ -50,40 +138,33 @@ export function Shops() {
 
   const addShop = (event: FormEvent) => {
     event.preventDefault();
+    setAttempted(true);
+    // Defensive: whatever the browser allowed through, a refused coordinate sends nothing.
+    const body = shopRequestOf(form, {
+      brandId: data?.brands[0]?.id,
+      countryCode: data?.retailer.countryCode ?? 'LB',
+      timeZone: 'Asia/Beirut',
+    });
+    if (!body) {
+      const first = COORDINATE_AXES.find((axis) => coordinateProblem(form, axis) !== null);
+      if (first) coordinateInputs[first].current?.focus();
+      return;
+    }
     void shop.run(async () => {
-      await call('POST', `/v1/retailers/${retailerId}/shops`, {
-        brandId: form.brandId || data?.brands[0]?.id,
-        name: form.name,
-        timeZone: 'Asia/Beirut',
-        addressLine: form.addressLine,
-        city: form.city,
-        countryCode: data?.retailer.countryCode ?? 'LB',
-        latitude: Number(form.latitude),
-        longitude: Number(form.longitude),
-        floorUnit: form.floorUnit || undefined,
-      });
-      setForm({
-        brandId: '',
-        name: '',
-        addressLine: '',
-        city: '',
-        floorUnit: '',
-        latitude: '',
-        longitude: '',
-      });
+      await call('POST', `/v1/retailers/${retailerId}/shops`, body);
+      setForm(EMPTY_SHOP);
+      setAttempted(false);
       await reload();
     });
   };
 
-  const field = (key: keyof typeof form, label: MessageKey, type = 'text', required = true) => (
+  const field = (key: Exclude<keyof ShopForm, CoordinateAxis>, label: MessageKey, required = true) => (
     <div className="field">
       <label htmlFor={`shop-${key}`}>{text(label)}</label>
       <input
         id={`shop-${key}`}
-        type={type}
-        step={type === 'number' ? 'any' : undefined}
+        type="text"
         required={required}
-        dir={type === 'number' ? 'ltr' : undefined}
         value={form[key]}
         onChange={(event) => setForm({ ...form, [key]: event.target.value })}
       />
@@ -222,11 +303,20 @@ export function Shops() {
               {field('name', 'shops.shopName')}
               {field('addressLine', 'shops.address')}
               {field('city', 'shops.city')}
-              {field('floorUnit', 'shops.floorUnit', 'text', false)}
+              {field('floorUnit', 'shops.floorUnit', false)}
               <p className="small muted">{text('shops.pinHint')}</p>
               <div className="grid-2">
-                {field('latitude', 'shops.latitude', 'number')}
-                {field('longitude', 'shops.longitude', 'number')}
+                {COORDINATE_AXES.map((axis) => (
+                  <CoordinateField
+                    key={axis}
+                    axis={axis}
+                    value={form[axis]}
+                    attempted={attempted}
+                    inputRef={coordinateInputs[axis]}
+                    onInvalid={() => setAttempted(true)}
+                    onChange={(value) => setForm((current) => ({ ...current, [axis]: value }))}
+                  />
+                ))}
               </div>
               <ErrorNote error={shop.error} />
               <button type="submit" className="button button-primary" disabled={shop.busy}>

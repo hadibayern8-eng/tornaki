@@ -281,27 +281,69 @@ describe('first approval → payment → activation', () => {
       ).status,
     ).toBe(200);
 
+    // Owner decision 40 (MI-05): the API's coordinate contract is unchanged. Missing, non-numeric
+    // and out-of-range pins are refused before anything is written; only the owner with MFA writes.
+    const shopBody = {
+      brandId,
+      name: 'Synthetic Bakery · Hamra',
+      timeZone: 'Asia/Beirut',
+      addressLine: '1 Synthetic Street',
+      city: 'Beirut',
+      countryCode: 'LB',
+      latitude: 33.8938,
+      longitude: 35.5018,
+      floorUnit: 'Ground floor',
+    };
+    const shopsOf = async () =>
+      Number(
+        (await pool.query('SELECT count(*) AS n FROM shops WHERE retailer_id = $1', [retailerId])).rows[0].n,
+      );
+    const without = (key: string) =>
+      Object.fromEntries(Object.entries(shopBody).filter(([name]) => name !== key));
+    for (const body of [
+      without('latitude'),
+      without('longitude'),
+      { ...shopBody, latitude: null },
+      { ...shopBody, latitude: '' },
+      { ...shopBody, latitude: '33.8938' },
+      { ...shopBody, longitude: '1e1' },
+      { ...shopBody, latitude: 90.000001 },
+      { ...shopBody, latitude: -90.000001 },
+      { ...shopBody, longitude: 180.000001 },
+      { ...shopBody, longitude: -180.000001 },
+      { ...shopBody, latitude: 3389 },
+    ]) {
+      const refused = await api(base, 'POST', `/v1/retailers/${retailerId}/shops`, { token: owner, body });
+      expect(refused.status, JSON.stringify(body)).toBe(400);
+      expect(code(refused)).toBe('invalid_request');
+    }
+    const withoutMfa = await api(base, 'POST', `/v1/retailers/${retailerId}/shops`, {
+      token: plain,
+      body: shopBody,
+    });
+    expect(code(withoutMfa)).toBe('mfa_required');
+    const otherOwner = await api(base, 'POST', `/v1/retailers/${retailerId}/shops`, {
+      token: await as('synthetic-owner-a'),
+      body: shopBody,
+    });
+    expect(otherOwner.status).toBe(403);
+    expect(await shopsOf()).toBe(0);
+
     const shop = await api<{ shopId: string; caseId: string }>(
       base,
       'POST',
       `/v1/retailers/${retailerId}/shops`,
-      {
-        token: owner,
-        body: {
-          brandId,
-          name: 'Synthetic Bakery · Hamra',
-          timeZone: 'Asia/Beirut',
-          addressLine: '1 Synthetic Street',
-          city: 'Beirut',
-          countryCode: 'LB',
-          latitude: 33.8938,
-          longitude: 35.5018,
-          floorUnit: 'Ground floor',
-        },
-      },
+      { token: owner, body: shopBody },
     );
     expect(shop.status, JSON.stringify(shop.body)).toBe(201);
     firstShop = shop.body.shopId;
+    // Stored exactly, at the column's six decimal places.
+    const pin = await pool.query(
+      'SELECT latitude::text AS lat, longitude::text AS lng FROM shops WHERE id = $1',
+      [firstShop],
+    );
+    expect(pin.rows[0]).toEqual({ lat: '33.893800', lng: '35.501800' });
+    expect(await shopsOf()).toBe(1);
     // A second shop needs a paid additional-shop slot first.
     const noSlot = await api(base, 'POST', `/v1/retailers/${retailerId}/shops`, {
       token: owner,

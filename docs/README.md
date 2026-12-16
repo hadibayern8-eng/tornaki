@@ -67,6 +67,8 @@ Start every task here. Then read the [current status](delivery/status.md), the [
 | Handover | [delivery/handover.md](delivery/handover.md) | The one current handover: active phase, last verified milestone, outstanding decisions, blockers and the next task. |
 | Phase briefs | [delivery/phases/](delivery/phases/00-foundation.md) | One brief per implementation phase (00 to 08) with entry conditions and acceptance. |
 | Release readiness | [delivery/release-readiness.md](delivery/release-readiness.md) | Paid-pilot evidence, owners and go/no-go decisions. |
+| Loyalty templates | [delivery/loyalty-templates.md](delivery/loyalty-templates.md) | How far each of the 11 catalog templates is implemented, its dependencies, open business decisions and proposed scheduling. The rules stay in the business flow. |
+| Phase 04 readiness | [delivery/phase-04-readiness.md](delivery/phase-04-readiness.md) | The pre-phase 04 readiness review (decision 40): entry evidence, dependency map, phase 04 decisions, testing readiness and the categorized outstanding-requirements register. |
 | Import report | [delivery/import-report.md](delivery/import-report.md) | Where each supplied source went, duplicates, conflicts and coverage gaps from the documentation import. |
 
 ## Decisions

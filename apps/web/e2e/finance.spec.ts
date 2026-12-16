@@ -159,9 +159,18 @@ test('finance: the bank-transfer amount is exact minor units; refused text is ne
       /The invoice total as a whole number in the smallest unit of the invoice currency, for example cents: ⁦USD 12\.50⁩ is ⁦1250⁩\. It is sent exactly as entered and never converted\./,
     ),
   ).toBeVisible();
-  await page.locator('#bt-invoiceReference').fill(western.reference);
-  await page.locator('#bt-bankReference').fill(`SYNTH-E2E-MI03-EN-${Date.now()}`);
-  await page.locator('#bt-valueDate').fill(today);
+  // Owner decision 40 (MI-06): the identifier fields are labelled in words; their ids and request
+  // names are unchanged (the bodies below still carry invoiceReference, bankReference, valueDate).
+  for (const [label, id] of [
+    ['Invoice reference', 'bt-invoiceReference'],
+    ['Bank reference', 'bt-bankReference'],
+    ['Value date', 'bt-valueDate'],
+  ] as const)
+    await expect(page.getByLabel(label, { exact: true })).toHaveAttribute('id', id);
+  await expect(page.getByText(/^(invoiceReference|bankReference|valueDate)$/)).toHaveCount(0);
+  await page.getByLabel('Invoice reference', { exact: true }).fill(western.reference);
+  await page.getByLabel('Bank reference', { exact: true }).fill(`SYNTH-E2E-MI03-EN-${Date.now()}`);
+  await page.getByLabel('Value date', { exact: true }).fill(today);
 
   // 3-4. Technical and malformed formats: explained, marked invalid, and nothing is sent.
   const form = page.locator('form', { has: amount });
@@ -240,9 +249,16 @@ test('finance: the bank-transfer amount is exact minor units; refused text is ne
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
   const arAmount = page.getByLabel('المبلغ (بأصغر وحدة)');
   await expect(page.getByText(/إجمالي الفاتورة عددًا صحيحًا بأصغر وحدة لعملة الفاتورة/)).toBeVisible();
-  await page.locator('#bt-invoiceReference').fill(arabic.reference);
-  await page.locator('#bt-bankReference').fill(`SYNTH-E2E-MI03-AR-${Date.now()}`);
-  await page.locator('#bt-valueDate').fill(today);
+  for (const [label, id] of [
+    ['مرجع الفاتورة', 'bt-invoiceReference'],
+    ['المرجع المصرفي', 'bt-bankReference'],
+    ['تاريخ القيمة', 'bt-valueDate'],
+  ] as const)
+    await expect(page.getByLabel(label, { exact: true })).toHaveAttribute('id', id);
+  await expect(page.getByText(/^(invoiceReference|bankReference|valueDate)$/)).toHaveCount(0);
+  await page.getByLabel('مرجع الفاتورة', { exact: true }).fill(arabic.reference);
+  await page.getByLabel('المرجع المصرفي', { exact: true }).fill(`SYNTH-E2E-MI03-AR-${Date.now()}`);
+  await page.getByLabel('تاريخ القيمة', { exact: true }).fill(today);
   const arPropose = page.locator('form', { has: arAmount }).getByRole('button', { name: 'اقترح' });
   const before = sent.length;
   for (const typed of ['١e٣', '٠x١٠', '١٢٫٥٠', '١2٥0']) {

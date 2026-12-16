@@ -101,4 +101,13 @@ describe('messages', () => {
     expect(CATALOGS.en['admin.amount.hint']).toContain('{major}');
     expect(CATALOGS.ar['admin.amount.hint']).toContain('{minor}');
   });
+
+  it('the identifier fields are labelled in words, not by their request names (owner decision 40, MI-06)', () => {
+    expect(CATALOGS.en['admin.invoiceReference']).toBe('Invoice reference');
+    expect(CATALOGS.en['admin.bankReference']).toBe('Bank reference');
+    expect(CATALOGS.en['admin.valueDate']).toBe('Value date');
+    expect(CATALOGS.ar['admin.invoiceReference']).toBe('مرجع الفاتورة');
+    expect(CATALOGS.ar['admin.bankReference']).toBe('المرجع المصرفي');
+    expect(CATALOGS.ar['admin.valueDate']).toBe('تاريخ القيمة');
+  });
 });

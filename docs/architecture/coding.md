@@ -94,6 +94,36 @@ Typed whole numbers, such as counts, thresholds, percentages and amounts already
 
 **Callers.**
 - **Program builder** (`apps/web/components/dashboard/programs/model.ts`, MI-04). Its fields are the stamp, visit and points threshold (1 to `PROGRAM_LIMITS.thresholdMax`, 1,000,000), stamps per qualifying item (1 to `stampsPerItemMax`, 10), points per earning unit (1 to `pointsPerUnitMax`, 1,000) and the percentage discount (1 to `rewardPercentMax`, 100). The bounds come from `PROGRAM_LIMITS`, which `termsProblems` also uses. Only the fields of the chosen template and reward are checked (`activeIntegerFields`), so a hidden field never blocks a save. A refused value is explained beside its field, in English or Arabic with the field's limits, and marked invalid (`setCustomValidity`, `aria-invalid`, `aria-describedby`), so the browser blocks the save. `requestOf` returns no body and the preview is hidden. The typed text is kept while editing, and a valid value is rewritten in Western digits when the person leaves the field (`normalizedIntegerText`). The server's validation is unchanged.
-- **Bank-transfer proposal** (platform console, `apps/web/components/dashboard/finance-model.ts`, MI-03). The amount is a positive whole number of the invoice currency's **minor units**, from 1 to 2^53 − 1. It is sent exactly as typed: never multiplied, rounded or converted, and its currency is the invoice's. The label and hint say so, with the example "USD 12.50 is 1250". The form neither looks up the invoice nor assumes its currency. A refused amount is explained ("Enter the amount.", digits only, greater than zero, too large) and marked invalid; the submit handler checks again, and no request is sent. The invoice reference, bank reference and value date are sent exactly as entered and are never digit-normalized. The server still requires a positive integer equal to the invoice total, and every other billing rule is unchanged ([billing: bank transfer](../product/billing.md)).
+- **Bank-transfer proposal** (platform console, `apps/web/components/dashboard/finance-model.ts`, MI-03). The amount is a positive whole number of the invoice currency's **minor units**, from 1 to 2^53 − 1. It is sent exactly as typed: never multiplied, rounded or converted, and its currency is the invoice's. The label and hint say so, with the example "USD 12.50 is 1250". The form neither looks up the invoice nor assumes its currency. A refused amount is explained ("Enter the amount.", digits only, greater than zero, too large) and marked invalid; the submit handler checks again, and no request is sent. The invoice reference, bank reference and value date are sent exactly as entered and are never digit-normalized. Their labels are localized words ("Invoice reference", "Bank reference", "Value date"; owner decision 40, MI-06); their field identifiers and request names are unchanged. The server still requires a positive integer equal to the invoice total, and every other billing rule is unchanged ([billing: bank transfer](../product/billing.md)).
 
 Evidence: [status](../delivery/status.md#numeric-input-validation-closure-mi-03-and-mi-04--december-16-2026).
+
+## Coordinate input
+
+A shop's map pin is typed in signed decimal degrees and read by one parser: `parseCoordinateInput(input, 'latitude' | 'longitude')` in `packages/domain/src/coordinate-input.ts`, exported as `@tornaki/domain/coordinates`. The grammar was set under owner decision 40 (December 16, 2026, MI-05). It is neither money nor a count, so `parseMoneyInput` and `parseIntegerInput` are not used and are unchanged. The API still receives JSON numbers and checks the same bounds (`createShopRequest`), so no API contract changed.
+
+**Accepted.**
+- An optional leading `-` (south, west), one or more digits, then optionally one decimal separator followed by 1 to 6 digits.
+- Digits 0–9, Arabic-Indic ٠–٩ or Extended Arabic-Indic ۰–۹, one set per value, normalized to 0–9 after the whole text is checked.
+- The decimal separator `.` or the Arabic decimal separator `٫` (U+066B), in either language. A coordinate has no grouping, so neither can mean anything else.
+- Zero, including `-0` (read as 0), and the pair 0, 0. Zero is a real place; only a blank field is refused.
+- Spaces before and after; leading zeros.
+- Latitude −90 to 90 and longitude −180 to 180, inclusive, compared exactly on the decimal digits (BigInt micro-degrees) before any conversion.
+
+**Refused**, never stripped or guessed:
+- `empty`: blank text, distinct from zero, so a missing coordinate can never be sent as 0;
+- `malformed`: `+` or any other sign, a sign not in front, exponents (`1e1`), `Infinity`, `NaN`, base prefixes (`0x10`, `0b11`, `0o17`), commas and grouping (`33,89`, `1,000`, `٬`), a bare or repeated separator (`-`, `.5`, `33.`, `33..5`), inner spaces of any kind, letters, units and symbols, bidirectional marks, mixed or unsupported numerals, and text over 32 characters;
+- `precision`: more than 6 decimal places. `shops.latitude` and `shops.longitude` are `numeric(9, 6)` (migration 0004), so the form never sends more than the database stores and nothing typed is rounded there. The API is unchanged: a client sending more decimals is still rounded by PostgreSQL, as before;
+- `out_of_range`: outside the axis's bounds.
+
+**Conversion.** The validated text, rewritten in Western digits with `.`, is converted with `Number()`. That text matches only `-?[0-9]+(\.[0-9]{1,6})?`, so no permissive reading is possible. The result is never −0.
+
+**Caller.** The dashboard's **Add a shop** form (`apps/web/components/dashboard/shops.tsx`, model `shop-model.ts`):
+- Each coordinate is a left-to-right text field with the ordinary keyboard (`inputMode="text"`), because the mobile decimal pads have no minus sign.
+- A hint gives the range, an example and the format in English and Arabic; the Arabic text isolates the negative bounds.
+- A refused value is explained beside its field and marked invalid (`setCustomValidity`, `aria-invalid`, `aria-describedby`), so the browser blocks the submission. A blank field is explained once a submission was attempted.
+- The submit handler checks again: `shopRequestOf` returns no body for a refused coordinate, and nothing is sent.
+- A valid value is rewritten in Western digits with `.` when the person leaves the field.
+- Every other shop field, the time zone, the country, ownership, MFA, plan, slot and verification rules are unchanged. No map, geocoding or country boundary check is involved.
+
+Evidence: [status](../delivery/status.md#shop-coordinates-and-finance-labels-mi-05-and-mi-06--december-16-2026).

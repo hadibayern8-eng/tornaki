@@ -1,6 +1,6 @@
 # Delivery status
 
-Last updated: December 16, 2026 (owner decision 39; ST-07 to ST-09 accepted; numeric input validation closure, MI-03 and MI-04). Earlier the same day: owner decision 38; ST-04 accepted; shift concurrency and operation safety, ST-07 to ST-09. Earlier the same day: owner decision 37; ST-05 and ST-06 accepted; cashier shift idempotency, ST-04; iOS simulator testing deferred. Earlier the same day: owner decision 36; R15 enforcement accepted, published mixed-currency programs honored; mobile session security closure, ST-05 and ST-06). Earlier the same day: owner decision 35; Logo A accepted within its limits; business-flow revision R15 enforced. Earlier the same day: owner decision 34; Logo A integration; business-flow revision R15 recorded. Earlier: December 15, 2026 (owner decision 33; monetary input closure: draft editing and currency integrity). Earlier the same day: owner decision 32; monetary input parsing and validation. Earlier the same day: owner decision 31; mobile session and sign-out security correction. Earlier the same day: owner decisions 29 and 30; mobile language switching and state preservation. Earlier the same day: owner decisions 27 and 28; Arabic RTL runtime correction. Earlier: December 14, 2026 (mobile development and testing infrastructure: owner decisions 24 to 26; decision 24 deferred). Earlier the same day: mobile design revision 01 closure and owner decisions 21 to 23 (design acceptance pending). Earlier the same day: mobile design revision 01. Earlier the same day: owner decisions 18 to 20 recorded; Astra's final mobile design package archived and technically reviewed. Earlier the same day: Astra's Stage A and B mobile design references archived. Earlier: December 13, 2026 (Phase 03 closed by the owner; Logo A brand assets imported, owner decision 17). Product baseline: [business flow, revision (4)](../product/business-flow.md).
+Last updated: December 16, 2026 (owner decision 40; MI-03 and MI-04 accepted; shop coordinates and finance labels, MI-05 and MI-06; loyalty-template matrix; pre-phase 04 readiness review). Earlier the same day: owner decision 39; ST-07 to ST-09 accepted; numeric input validation closure, MI-03 and MI-04. Earlier the same day: owner decision 38; ST-04 accepted; shift concurrency and operation safety, ST-07 to ST-09. Earlier the same day: owner decision 37; ST-05 and ST-06 accepted; cashier shift idempotency, ST-04; iOS simulator testing deferred. Earlier the same day: owner decision 36; R15 enforcement accepted, published mixed-currency programs honored; mobile session security closure, ST-05 and ST-06). Earlier the same day: owner decision 35; Logo A accepted within its limits; business-flow revision R15 enforced. Earlier the same day: owner decision 34; Logo A integration; business-flow revision R15 recorded. Earlier: December 15, 2026 (owner decision 33; monetary input closure: draft editing and currency integrity). Earlier the same day: owner decision 32; monetary input parsing and validation. Earlier the same day: owner decision 31; mobile session and sign-out security correction. Earlier the same day: owner decisions 29 and 30; mobile language switching and state preservation. Earlier the same day: owner decisions 27 and 28; Arabic RTL runtime correction. Earlier: December 14, 2026 (mobile development and testing infrastructure: owner decisions 24 to 26; decision 24 deferred). Earlier the same day: mobile design revision 01 closure and owner decisions 21 to 23 (design acceptance pending). Earlier the same day: mobile design revision 01. Earlier the same day: owner decisions 18 to 20 recorded; Astra's final mobile design package archived and technically reviewed. Earlier the same day: Astra's Stage A and B mobile design references archived. Earlier: December 13, 2026 (Phase 03 closed by the owner; Logo A brand assets imported, owner decision 17). Product baseline: [business flow, revision (4)](../product/business-flow.md).
 
 This file tracks three things separately:
 
@@ -152,6 +152,7 @@ Recorded at the start of the Arabic RTL runtime correction. From this date devel
 | 37. (a) **ST-05 and ST-06 (decision 36 (c)) accepted** within their documented security and verification limitations. (b) **Correction of ST-04 authorized**: duplicate cashier shift-start operations, at the existing shift endpoint only (not checkout-wide idempotency). (c) **Further iOS simulator testing deferred** until separately authorized: no dispatch or rerun of the iOS workflow, no investigation of its simulator failures and no change to it; `ios-simulator.yml` is kept for future authorized use. (d) **Physical iPhone testing will take place later**, under its own authorization. One session, repository public, no expenditure, no paid service, phase 03 closed, phase 04 not started and on hold | Yes | This record; [handover](handover.md); (b): [data and API: shift start](../architecture/data-api.md#shift-start-st-04), [coding: idempotent operations](../architecture/coding.md#idempotent-operations), [security](../security/security-privacy.md) | (b) **Implemented** ([evidence](#cashier-shift-idempotency-st-04--december-16-2026)); not verified on iOS. (a), (c) and (d) are acceptances and deferrals; nothing to build. MI-03 and MI-04 stay deferred |
 | 38. (a) **The ST-04 correction (decision 37 (b)) accepted.** (b) **Correction of ST-07, ST-08 and ST-09 authorized**: deadlocks between different concurrent shift operations of one session; overlapping web shift operations interfering with pending keys and the displayed status; operation-key uniqueness documented narrower than the database scope. The accepted ST-04 implementation, its idempotency contract, authorization, audit integrity and shop selection are preserved. (c) **iOS simulator testing stays deferred** (decision 37 (c) in force): no dispatch, rerun, investigation or change of the iOS workflow. (d) **Physical iPhone testing later.** One session, repository public, no expenditure, no paid service, phase 03 closed, phase 04 not started and on hold | Yes | This record; [handover](handover.md); (b): [data and API: shift start](../architecture/data-api.md#shift-start-st-04), [coding: idempotent operations](../architecture/coding.md#idempotent-operations), [0006](../decisions/0006-tenant-isolation.md), [security](../security/security-privacy.md) | (b) **Implemented** ([evidence](#shift-concurrency-and-operation-safety-st-07-to-st-09--december-16-2026)); not verified on iOS or devices. (a), (c) and (d) are acceptances and deferrals; nothing to build. MI-03 and MI-04 stay deferred |
 | 39. (a) **ST-07, ST-08 and ST-09 (decision 38 (b)) accepted**, with the directly related token-refresh locking correction. (b) **Focused correction of MI-03 and MI-04 authorized**: strict, localized whole-number input for the console's bank-transfer amount (minor units, unchanged API) and the program builder's integer fields, preserving every financial rule, loyalty calculation, currency policy, server validation, the decision 32 monetary grammar and R15. (c) **iOS simulator testing stays deferred** until separately authorized; the workflow is not dispatched, investigated or changed. (d) **Physical iPhone testing later.** One session, repository public, no expenditure, no paid service, phase 03 closed, phase 04 not started and on hold | Yes | This record; [handover](handover.md); (b): [coding: Integer input](../architecture/coding.md#integer-input), [billing: bank transfers](../product/billing.md#bank-transfers-revision-r11), [data and API](../architecture/data-api.md) | (b) **Implemented** ([evidence](#numeric-input-validation-closure-mi-03-and-mi-04--december-16-2026)); browser-verified in Chromium only. (a), (c) and (d) are acceptances and deferrals; nothing to build |
+| 40. (a) **MI-03 and MI-04 (decision 39 (b)) accepted.** (b) **Correction of MI-05 authorized**: strict validation of the shop form's latitude and longitude, with the API's bounds unchanged. (c) **Correction of MI-06 authorized**: the bank-transfer proposal's untranslated labels `invoiceReference`, `bankReference`, `valueDate`. (d) **The formal pre-phase 04 readiness review authorized.** (e) **The complete loyalty-template implementation and dependency matrix authorized.** It authorizes no phase 04 work and no additional template. One session, repository public, zero expenditure, no paid service, phase 03 closed, phase 04 not started and on hold, iOS simulator testing deferred, physical iPhone testing later | Yes | This record; [handover](handover.md); (b): [coding: Coordinate input](../architecture/coding.md#coordinate-input); (c): [coding: Integer input](../architecture/coding.md#integer-input); (d): [phase 04 readiness](phase-04-readiness.md); (e): [loyalty templates](loyalty-templates.md) | (b) and (c) **Implemented** ([evidence](#shop-coordinates-and-finance-labels-mi-05-and-mi-06--december-16-2026)); browser-verified in Chromium only. (d) and (e) **Delivered** as documents. Recommendation: **ready subject to named owner decisions** (D1 to D5) |
 
 ## Phase 01 evidence
 
@@ -1230,7 +1231,75 @@ No file was renamed or deleted. No migration, dependency, API contract or mobile
 - The finance hint uses USD as an example; the form does not know the invoice's currency before the server answers, and none was assumed.
 - Verified in Chromium only; Safari, Firefox, screen readers and devices not observed.
 - Mixed digit sets stay refused, as in the money grammar (a conservative choice the owner may relax).
-- Deferred, unchanged: the loyalty-template implementation matrix and the pre-phase 04 readiness review; branding, licensing and physical-device qualification; iOS simulator testing.
+- Deferred, unchanged: the loyalty-template implementation matrix and the pre-phase 04 readiness review; branding, licensing and physical-device qualification; iOS simulator testing. *(The matrix and the review were delivered under decision 40, below.)*
+
+## Shop coordinates and finance labels: MI-05 and MI-06 · December 16, 2026
+
+Owner decision 40 (b) and (c), from `02f6c00`. Contract: [coding: Coordinate input](../architecture/coding.md#coordinate-input). Not a phase; phase 04 untouched. No migration, API contract, business rule or mobile code changed; one package subpath export (`@tornaki/domain/coordinates`) was added, and no dependency. No iOS workflow ran. Cost: $0.
+
+**MI-05, reproduced** on the `02f6c00` page in Chromium (built static export and API on `tornaki_test`; a temporary Playwright probe, not committed, typing into the real shop form and recording each request). The fields were `type="number"`, `step="any"`, `required`, and the handler sent `Number(text)`:
+
+| Typed into latitude | Browser | Sent |
+|---|---|---|
+| blank, spaces, `-`, `Infinity` | Blocked (`valueMissing` or `badInput`) | Nothing |
+| Arabic-Indic `٣٣٫٨٩`, `٣٣.٨٩` | The field empties them: Arabic digits **cannot be entered** | Nothing |
+| `1e1` | Valid | `latitude: 10` |
+| `0x10` | The browser drops `x`, leaving `010` | `latitude: 10` |
+| `33,89` | The browser drops `,`, leaving `3389` | `latitude: 3389` (the API then refuses it; `1,5` would be sent as 15) |
+| `1e-7` | Valid | `1e-7`, which `numeric(9, 6)` stores as 0 |
+| `33.12345678` | Valid | Sent; the database rounds it to 6 places |
+| `90.0000001` | Valid | Sent; the API refuses it |
+| `-0` | Valid | `latitude: 0` |
+| blank, with constraint validation bypassed (`form.noValidate`) | Not checked | `latitude: 0, longitude: 0`; **the API accepted it and stored `0.000000, 0.000000`** |
+
+So an ordinary blank submission was blocked by the browser, not by the code. The handler itself had no guard; the browser silently removed characters; exponents were read; Arabic digits were impossible.
+
+**Correction.**
+- `parseCoordinateInput` (`packages/domain/src/coordinate-input.ts`): signed decimal degrees, the whole text validated first, `.` or `٫` as the decimal separator, at most 6 decimal places (the column's), exact range checks. A blank is `empty`, never 0; zero itself and the pair 0, 0 are accepted.
+- `shop-model.ts` builds the request only when both coordinates are valid.
+- The fields became left-to-right text fields (the ordinary keyboard, which has a minus sign), with a hint, field-specific errors and Western-digit normalization on blur. The submit handler checks again and sends nothing for a refused value.
+- Bounds, ownership, MFA, plan, slot, brand and verification rules, time zone and country handling are unchanged. Existing shop records were not touched.
+
+**MI-06.** The three proposal labels showed the identifiers `invoiceReference`, `bankReference` and `valueDate`. They now use `admin.invoiceReference` ("Invoice reference" / "مرجع الفاتورة"), `admin.bankReference` ("Bank reference" / "المرجع المصرفي") and `admin.valueDate` ("Value date" / "تاريخ القيمة", the cleared-funds value date of R11). Field identifiers, values, request names, date semantics, amount validation, invoice matching, dual approval, MFA and roles are unchanged.
+
+| Input | Result |
+|---|---|
+| `33.8938`, `35.5018`, `-33.8688`, `-151.2093`, `0`, `-0` (0), `90`, `-180`, ` 33.8938 `, `٣٣٫٨٩٣٨`, `۳۵.۵۰۱۸` | Accepted, exact |
+| `''`, `'  '` | `empty` |
+| `1e1`, `1e-7`, `Infinity`, `0x10`, `0b11`, `33,89`, `1,000`, `+33`, `−33` (U+2212), `--33`, `-`, `.5`, `33.`, `33..5`, `33 .8`, `33°`, `3٣.5`, `１２.５`, 33+ characters | `malformed` |
+| `33.1234567`, `0.0000000` | `precision` |
+| `90.000001`, `-90.000001` (latitude); `180.000001`, `-180.000001` (longitude); `120` (latitude) | `out_of_range` |
+
+| File | Change |
+|---|---|
+| `packages/domain/src/coordinate-input.ts` (new); `packages/domain/package.json` | Parser; the `./coordinates` subpath export |
+| `apps/web/components/dashboard/shop-model.ts` (new) | Shop request model |
+| `apps/web/components/dashboard/shops.tsx` | `CoordinateField`; defensive submit; no `Number()` |
+| `apps/web/components/dashboard/admin-finance.tsx` | Localized labels |
+| `packages/i18n/src/retail.ts` | Ten messages, English and Arabic |
+| Tests | `packages/domain/test/coordinate-input.test.ts`, `apps/web/test/shop-coordinates.test.ts` (new); `apps/web/test/finance-input.test.ts` (1 new); `apps/api/test/retail.int.test.ts` (extended); `apps/web/e2e/retail.spec.ts` and `finance.spec.ts` (extended, no new sign-in) |
+| `docs/ux/screenshots/coordinate-input/` (new) | 4 Chromium screenshots, English and Arabic |
+
+No file was renamed or deleted.
+
+| Check | Result | Evidence |
+|---|---|---|
+| Unit | Targeted (coordinate parser, shop model, finance input, integer input, i18n): **260 passed**. Whole unit project **1,369 passed** in 38 files (1,234 before, 135 new) | Local |
+| Integration (PostgreSQL 17, built API) | `retail.int.test.ts` **16 passed**: missing latitude or longitude, `null`, `''`, `'33.8938'`, `'1e1'`, ±90.000001, ±180.000001 and 3389 are each **400 `invalid_request`**; the owner without MFA is `mfa_required`; another retailer's owner is 403; **no shop row** after any of them; the valid pin is 201 and stored as `33.893800`, `35.501800`; the rest of the journey (verification, payment, activation) unchanged | Local |
+| Browser (Chromium; built API and static export) | `retail.spec.ts` on both projects and `finance.spec.ts` (desktop): **3 passed, 1 project skip**. English: blank explained twice ("Enter this coordinate."), then `1e1`, `0x10`, `33,89`, `-`, `33.`, `33.12345678`, `90.000001`, spaces and longitude `180.000001` each explained, marked invalid with `customError`, the text kept, **no request**, no shop row. Valid: **1 POST** with `latitude: 33.8938, longitude: 35.5018`, 201, stored `33.893800`, `35.501800`. Arabic (RTL, the same retailer): Arabic hint with isolated `-90`, blank, `٣٣,٨٩`, `١e١`, `٣3٫٨` and `٩١` refused with Arabic messages and no request; `٣٣٫٨٩٣٨` and `۳۵.۵۰۱۸` shown as `33.8938` and `35.5018` and sent as those numbers; the API's schema accepted the body and answered **409 `shop_slot_required`** (the included slot is used), no new row. Finance: the three labels in English and Arabic address `bt-invoiceReference`, `bt-bankReference`, `bt-valueDate`; no identifier text shown; the request bodies and stored transfers as before | Local; [screenshots](../ux/screenshots/coordinate-input/) |
+| Negative control (browser) | The `02f6c00` `shops.tsx` and `admin-finance.tsx`, rebuilt: both journeys **fail**: the coordinate fields are `type="number"`, and no field is labelled "Invoice reference". The behavioral defects are the probe's table above | Local |
+| Static checks | `pnpm format:check`, `pnpm lint`, `pnpm typecheck` | Local |
+| Local data | `tornaki` (development) database, read only: 4 synthetic seeded shops, none with a pin, none at 0 or 0, 0. Nothing to report or repair. No production data exists | Local |
+| Android, iOS | Not run: no mobile code changed; iOS deferred (decision 40) | — |
+| CI | Recorded in the evidence commit that follows | GitHub Actions |
+
+**Remaining limits.** Chromium only; Safari, Firefox, screen readers and devices not observed. The API still accepts more than 6 decimals from other clients and PostgreSQL rounds them (unchanged, documented). Map search, geocoding and pin review stay as before (phase 06 and Amazon Location).
+
+## Loyalty-template matrix and pre-phase 04 readiness review · December 16, 2026
+
+Owner decision 40 (d) and (e). Documents only; no code, migration or dependency.
+- **[Loyalty templates](loyalty-templates.md):** the 11 catalog templates. Basic 3 are **partially implemented**: domain, builder, plan and ledger, but no checkout, collection or release qualification. Growth 5 and Platinum 3 are **not implemented**. Proposed scheduling, owner approval required: the First-purchase offer template in phase 06; milestone G for the Growth earning templates; pilot milestone P for the wheel, branch passport and referral.
+- **[Phase 04 readiness](phase-04-readiness.md):** **ready, subject to named owner decisions** D1 to D5 (offer source, mobile dependencies, till identity, outage-proof retention, the LBP receipt threshold). No blocker. Entry condition confirmed on the current tree: program, template, ledger, schema and finance integration suites **6 files, 57 tests passed** (PostgreSQL 17); CI on `02f6c00` [run 49841670967](https://github.com/hadibayern8-eng/tornaki/actions/runs/49841670967) green.
 
 ## External qualification
 

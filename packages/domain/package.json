@@ -15,6 +15,10 @@
     "./programs": {
       "types": "./dist/programs/index.d.ts",
       "default": "./dist/programs/index.js"
+    },
+    "./coordinates": {
+      "types": "./dist/coordinate-input.d.ts",
+      "default": "./dist/coordinate-input.js"
     }
   },
   "files": [

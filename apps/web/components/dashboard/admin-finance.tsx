@@ -13,6 +13,13 @@ import {
 } from './finance-model';
 import { ErrorNote, useAction } from './shell';
 
+/** Visible labels of the proposal's text fields (owner decision 40, MI-06); the identifiers and request names are unchanged. */
+const TRANSFER_LABEL: Record<'invoiceReference' | 'bankReference' | 'valueDate', MessageKey> = {
+  invoiceReference: 'admin.invoiceReference',
+  bankReference: 'admin.bankReference',
+  valueDate: 'admin.valueDate',
+};
+
 const AMOUNT_PROBLEM: Record<IntegerInputProblem, MessageKey> = {
   empty: 'admin.amount.required',
   malformed: 'admin.amount.malformed',
@@ -81,7 +88,7 @@ function BankTransferForm({ onPropose }: { onPropose: (body: unknown) => Promise
           </div>
         ) : (
           <div className="field" key={key}>
-            <label htmlFor={`bt-${key}`}>{key}</label>
+            <label htmlFor={`bt-${key}`}>{text(TRANSFER_LABEL[key])}</label>
             <input
               id={`bt-${key}`}
               type={key === 'valueDate' ? 'date' : 'text'}

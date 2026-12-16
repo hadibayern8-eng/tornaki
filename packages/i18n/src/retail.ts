@@ -262,6 +262,16 @@ export const retailEn = {
   'shops.latitude': 'Map pin latitude',
   'shops.longitude': 'Map pin longitude',
   'shops.pinHint': 'Map search is not connected yet: enter the pin coordinates.',
+  'shops.latitude.hint':
+    'Decimal degrees from -90 to 90, for example {example}. Use a point for decimals (at most 6 places) and a minus sign for south.',
+  'shops.longitude.hint':
+    'Decimal degrees from -180 to 180, for example {example}. Use a point for decimals (at most 6 places) and a minus sign for west.',
+  'shops.coordinate.empty': 'Enter this coordinate.',
+  'shops.coordinate.malformed':
+    'Use digits with an optional leading minus sign and one point for decimals. No commas, spaces, letters or exponents.',
+  'shops.coordinate.precision': 'Use at most 6 decimal places.',
+  'shops.latitude.range': 'Latitude must be from -90 to 90.',
+  'shops.longitude.range': 'Longitude must be from -180 to 180.',
   'shops.lifecycle.draft': 'Draft',
   'shops.lifecycle.pending_verification': 'Pending verification',
   'shops.lifecycle.active': 'Verified',
@@ -438,6 +448,9 @@ export const retailEn = {
     'Use digits only (a whole number of minor units), with no signs, decimals, spaces, separators or symbols.',
   'admin.amount.positive': 'The amount must be greater than zero.',
   'admin.amount.tooLarge': 'This amount is too large.',
+  'admin.invoiceReference': 'Invoice reference',
+  'admin.bankReference': 'Bank reference',
+  'admin.valueDate': 'Value date',
   'admin.note': 'Note',
   'admin.decline': 'Decline',
   // Errors
@@ -721,6 +734,16 @@ export const retailAr: Record<RetailKey, string> = {
   'shops.latitude': 'خط عرض موقع الخريطة',
   'shops.longitude': 'خط طول موقع الخريطة',
   'shops.pinHint': 'البحث في الخريطة غير مفعّل بعد: أدخل إحداثيات الموقع.',
+  'shops.latitude.hint':
+    'بالدرجات العشرية من ⁦-90⁩ إلى 90، مثل {example}. استخدم النقطة (.) أو الفاصلة العشرية (٫) للكسور (6 منازل على الأكثر)، وإشارة الطرح للجنوب.',
+  'shops.longitude.hint':
+    'بالدرجات العشرية من ⁦-180⁩ إلى 180، مثل {example}. استخدم النقطة (.) أو الفاصلة العشرية (٫) للكسور (6 منازل على الأكثر)، وإشارة الطرح للغرب.',
+  'shops.coordinate.empty': 'أدخل هذا الإحداثي.',
+  'shops.coordinate.malformed':
+    'استخدم الأرقام مع إشارة طرح اختيارية في البداية وفاصلة عشرية واحدة (. أو ٫). من دون فواصل (,) أو مسافات أو أحرف أو أسس.',
+  'shops.coordinate.precision': 'استخدم 6 منازل عشرية على الأكثر.',
+  'shops.latitude.range': 'يجب أن يكون خط العرض من ⁦-90⁩ إلى 90.',
+  'shops.longitude.range': 'يجب أن يكون خط الطول من ⁦-180⁩ إلى 180.',
   'shops.lifecycle.draft': 'مسودة',
   'shops.lifecycle.pending_verification': 'بانتظار التوثيق',
   'shops.lifecycle.active': 'موثَّق',
@@ -893,6 +916,9 @@ export const retailAr: Record<RetailKey, string> = {
     'استخدم الأرقام فقط (عددًا صحيحًا بأصغر وحدة)، من دون إشارات أو كسور أو مسافات أو فواصل أو رموز.',
   'admin.amount.positive': 'يجب أن يكون المبلغ أكبر من صفر.',
   'admin.amount.tooLarge': 'هذا المبلغ كبير جدًا.',
+  'admin.invoiceReference': 'مرجع الفاتورة',
+  'admin.bankReference': 'المرجع المصرفي',
+  'admin.valueDate': 'تاريخ القيمة',
   'admin.note': 'ملاحظة',
   'admin.decline': 'رفض',
   'error.mfa_required': 'أكّد بالعامل الثاني للمتابعة.',
