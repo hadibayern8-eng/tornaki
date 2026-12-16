@@ -338,7 +338,59 @@ test('manager (Arabic, RTL): prepares a draft for their shop and cannot publish'
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(1);
   await capture(page, 'ar-mobile-detail');
+
+  // ST-04 (owner decision 37), in this already signed-in session so the suite adds no sign-in
+  // (the API allows 30 per address in 10 minutes): "Start shift here" sends an Idempotency-Key;
+  // pressing it again after the answer was lost (the API applied the start) repeats the same
+  // operation, which is not applied twice; the next press after a success is a new operation.
+  const keys: string[] = [];
+  let loseNext = true;
+  await page.route('**/v1/shops/*/shift', async (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    keys.push(route.request().headers()['idempotency-key'] ?? '');
+    if (loseNext) {
+      loseNext = false;
+      await route.fetch(); // the API applies the start ...
+      return route.abort('connectionreset'); // ... and its answer never reaches the page
+    }
+    return route.continue();
+  });
+  const since = new Date(Date.now() - 1000);
+  await page.goto('/ar/dashboard/staff/');
+  const start = page.getByRole('button', { name: 'ابدأ المناوبة هنا' }).first();
+  await start.click();
+  await expect(page.getByRole('alert')).toBeVisible();
+  expect(await shiftEventsSince(since)).toBe(1);
+  await start.click();
+  await expect(page.getByRole('status')).toContainText('بدأت المناوبة في');
+  expect(keys).toHaveLength(2);
+  expect(keys[0]).toMatch(/^web-[0-9a-f-]{36}$/);
+  expect(keys[1]).toBe(keys[0]);
+  expect(await shiftEventsSince(since)).toBe(1);
+  await start.click();
+  await expect.poll(() => keys.length).toBe(3);
+  expect(keys[2]).not.toBe(keys[0]);
+  await expect.poll(() => shiftEventsSince(since)).toBe(2);
 });
+
+/** Manager A's `shift.started` audit events since a moment (ST-04 evidence). */
+async function shiftEventsSince(since: Date): Promise<number> {
+  const pool = createPool({
+    connectionString: process.env.TEST_DATABASE_URL as string,
+    max: 1,
+    applicationName: 'e2e-st04',
+  });
+  try {
+    const { rows } = await pool.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM audit_events
+        WHERE action = 'shift.started' AND actor_user_id = $1 AND occurred_at >= $2`,
+      [SYNTHETIC_PERSONAS['synthetic-manager-a'].userId, since],
+    );
+    return rows[0]?.n ?? 0;
+  } finally {
+    await pool.end();
+  }
+}
 
 /** Persisted amount columns of a program, by name (owner decision 32 evidence). */
 async function storedAmounts(name: string) {
