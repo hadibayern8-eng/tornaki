@@ -1,4 +1,13 @@
-import type { Deadline, StoredSession } from '../../src/refresh';
+import {
+  decodeSession,
+  decodeTermination,
+  encodeSession,
+  SESSION_KEY,
+  TERMINATION_KEY,
+  type SecureKeyValue,
+  type StoredSession,
+} from '../../src/credential-format';
+import type { Deadline } from '../../src/refresh';
 
 /**
  * Deterministic concurrency controls for the session tests (owner decision 31): every race is
@@ -22,19 +31,56 @@ export function gate(): Gate & { arrive(): void; opened: Promise<void> } {
 /** Lets every queued promise continuation run (no I/O is pending in these tests). */
 export const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
 
-type StorageOp = 'load' | 'save' | 'clear';
+/**
+ * The storage operations, by entry: the tokens (`load`, `save`, `clear`) and the termination
+ * marker (`readMark`, `mark`, `unmark`).
+ */
+export type StorageOp = 'load' | 'save' | 'clear' | 'readMark' | 'mark' | 'unmark';
+
+const KEYED: Record<string, { get: StorageOp; set: StorageOp; delete: StorageOp }> = {
+  [SESSION_KEY]: { get: 'load', set: 'save', delete: 'clear' },
+  [TERMINATION_KEY]: { get: 'readMark', set: 'mark', delete: 'unmark' },
+};
 
 /**
- * Secure storage whose operations can be held part-way (a write that has started but not
- * landed) or made to fail. A write takes effect when it completes, as on a device.
+ * The device's secure storage, as raw strings per key, like expo-secure-store. It outlives the
+ * app modules: a restart is staged by building a new refresher and sign-in flow over the same
+ * instance, with nothing carried over in memory (ST-06). Operations can be held part-way (a write
+ * that has started but not landed) or made to fail. A write takes effect when it completes, as on
+ * a device; a held operation that is never released is one the app was closed during.
+ *
+ * This models the storage contract the app relies on, not the Keychain or the Android Keystore:
+ * their own failure modes (locked device, key invalidation, partial platform errors) are not
+ * reproduced here.
  */
-export class ControlledStorage {
-  value: StoredSession | null = null;
-  /** Operations in the order they completed, e.g. "save s-1", "clear". */
+export class ControlledStorage implements SecureKeyValue {
+  entries = new Map<string, string>();
+  /** Writes and deletes in the order they completed: "save s-1 tkr_1_0", "clear", "mark s-1", "unmark". */
   log: string[] = [];
-  /** Remaining deletions that will fail (a Keystore error). */
-  failClears = 0;
+  /** Remaining operations of each kind that will fail (a Keystore error). */
+  failures: Partial<Record<StorageOp, number>> = {};
   private holds = new Map<StorageOp, ReturnType<typeof gate>[]>();
+
+  /** The stored tokens, decoded (null when absent or malformed). */
+  get value(): StoredSession | null {
+    const decoded = decodeSession(this.entries.get(SESSION_KEY) ?? null);
+    return decoded === 'malformed' ? null : decoded;
+  }
+
+  set value(session: StoredSession | null) {
+    if (session) this.entries.set(SESSION_KEY, encodeSession(session));
+    else this.entries.delete(SESSION_KEY);
+  }
+
+  /** The raw termination marker, if any. */
+  get marker(): string | null {
+    return this.entries.get(TERMINATION_KEY) ?? null;
+  }
+
+  /** Remaining token deletions that will fail. */
+  set failClears(count: number) {
+    this.failures.clear = count;
+  }
 
   /** Hold the next operation of this kind at a gate. */
   hold(op: StorageOp): Gate {
@@ -50,28 +96,44 @@ export class ControlledStorage {
       held.arrive();
       await held.opened;
     }
-  }
-
-  load = async (): Promise<StoredSession | null> => {
-    await this.pass('load');
-    return this.value;
-  };
-
-  save = async (session: StoredSession): Promise<void> => {
-    await this.pass('save');
-    this.value = session;
-    this.log.push(`save ${session.sessionId} ${session.refreshToken}`);
-  };
-
-  clear = async (): Promise<void> => {
-    await this.pass('clear');
-    if (this.failClears > 0) {
-      this.failClears -= 1;
-      this.log.push('clear failed');
+    const left = this.failures[op] ?? 0;
+    if (left > 0) {
+      this.failures[op] = left - 1;
+      if (op !== 'load' && op !== 'readMark') this.log.push(`${op} failed`);
       throw new Error('keystore unavailable');
     }
-    this.value = null;
-    this.log.push('clear');
+  }
+
+  private ops(key: string) {
+    const ops = KEYED[key];
+    if (!ops) throw new Error(`unexpected secure-storage key ${key}`);
+    return ops;
+  }
+
+  get = async (key: string): Promise<string | null> => {
+    await this.pass(this.ops(key).get);
+    return this.entries.get(key) ?? null;
+  };
+
+  set = async (key: string, value: string): Promise<void> => {
+    const op = this.ops(key).set;
+    await this.pass(op);
+    this.entries.set(key, value);
+    if (op === 'save') {
+      const session = decodeSession(value);
+      this.log.push(
+        session && session !== 'malformed' ? `save ${session.sessionId} ${session.refreshToken}` : 'save ?',
+      );
+    } else {
+      this.log.push(`mark ${decodeTermination(value)?.sessionId ?? '*'}`);
+    }
+  };
+
+  delete = async (key: string): Promise<void> => {
+    const op = this.ops(key).delete;
+    await this.pass(op);
+    this.entries.delete(key);
+    this.log.push(op);
   };
 }
 

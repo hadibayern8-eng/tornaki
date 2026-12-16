@@ -17,6 +17,11 @@ export interface ServerSession {
   retired: Set<string>;
   revoked: null | 'sign_out' | 'refresh_reuse';
   accessExpired: boolean;
+  /**
+   * The session reached `SESSION_POLICY.maxRefreshes`: the API refuses its refresh token with 401
+   * `unauthenticated` and leaves the session open, its access token valid until it expires (ST-05).
+   */
+  atRefreshLimit: boolean;
 }
 
 type Reply = { status: number; body: unknown };
@@ -34,6 +39,7 @@ export class FakeApi {
   private holds = new Map<string, { point: HoldPoint; gate: ReturnType<typeof gate> }[]>();
   private lost = new Map<string, number>();
   private dropped = new Map<string, number>();
+  private scripted = new Map<string, Reply[]>();
 
   /**
    * Hold the next request with this key: `before` the server sees it (in transit), or `after`
@@ -55,6 +61,11 @@ export class FakeApi {
     this.dropped.set(key, (this.dropped.get(key) ?? 0) + 1);
   }
 
+  /** The next request with this key gets this answer, and the server applies nothing (a 403 or 503). */
+  answer(key: string, status: number, body: unknown = {}) {
+    this.scripted.set(key, [...(this.scripted.get(key) ?? []), { status, body }]);
+  }
+
   count(key: string) {
     return this.requests.filter((request) => request === key).length;
   }
@@ -70,6 +81,7 @@ export class FakeApi {
       retired: new Set(),
       revoked: null,
       accessExpired: false,
+      atRefreshLimit: false,
     };
     this.sessions.push(session);
     return session;
@@ -118,7 +130,7 @@ export class FakeApi {
     }
     await Promise.resolve();
     if (!this.online || this.take(this.dropped, key)) throw new Error('offline');
-    const reply = this.respond(method, path, body, token);
+    const reply = this.scripted.get(key)?.shift() ?? this.respond(method, path, body, token);
     if (held?.point === 'after') {
       held.gate.arrive();
       await held.gate.opened;
@@ -150,6 +162,8 @@ export class FakeApi {
   private refreshReply(presented: string): Reply {
     this.refreshTokens.push(presented);
     const current = this.sessions.find((session) => session.refresh === presented && !session.revoked);
+    // At the refresh limit the API refuses without rotating or revoking (session.service.ts).
+    if (current?.atRefreshLimit) return { status: 401, body: { code: 'unauthenticated' } };
     if (current) {
       this.rotate(current);
       return { status: 200, body: { accessToken: current.access, refreshToken: current.refresh } };

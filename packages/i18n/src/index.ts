@@ -70,9 +70,10 @@ const signInEn = {
   'signIn.retry': 'Try again',
   'signIn.signedOut.unconfirmed':
     'You are signed out on this device, but Tornaki could not confirm that the session ended on its servers.',
-  'signIn.sessionEnded': 'Your session has ended. Sign in again.',
+  'signIn.signInAgain': 'Your sign-in can no longer be used on this device. Sign in again.',
   'signIn.signOut.failed':
     'Sign-out is not complete: Tornaki could not remove your sign-in from this device. Try again.',
+  'signIn.storage.unreadable': 'Tornaki could not read the sign-in saved on this device. Try again.',
   'error.invalid_phone': 'Enter a valid mobile number with its country code.',
   'error.rate_limited': 'Too many attempts. Try again in {seconds} seconds.',
   'error.verification_unavailable':
@@ -127,9 +128,10 @@ const signInAr: Record<keyof typeof signInEn, string> = {
   'signIn.retry': 'حاول مجددًا',
   'signIn.signedOut.unconfirmed':
     'تم تسجيل خروجك على هذا الجهاز، لكن تعذّر على Tornaki تأكيد إنهاء الجلسة على خوادمه.',
-  'signIn.sessionEnded': 'انتهت جلستك. سجّل الدخول مجددًا.',
+  'signIn.signInAgain': 'لم يعد بالإمكان استخدام تسجيل دخولك على هذا الجهاز. سجّل الدخول مجددًا.',
   'signIn.signOut.failed':
     'لم يكتمل تسجيل الخروج: تعذّر على Tornaki إزالة تسجيل دخولك من هذا الجهاز. حاول مجددًا.',
+  'signIn.storage.unreadable': 'تعذّر على Tornaki قراءة تسجيل الدخول المحفوظ على هذا الجهاز. حاول مجددًا.',
   'error.invalid_phone': 'أدخل رقم هاتف محمول صحيحًا مع رمز البلد.',
   'error.rate_limited': 'محاولات كثيرة. حاول مجددًا بعد {seconds} ثانية.',
   'error.verification_unavailable':

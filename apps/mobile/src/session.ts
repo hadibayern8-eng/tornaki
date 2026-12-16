@@ -1,32 +1,20 @@
 import * as SecureStore from 'expo-secure-store';
-import type { StoredSession } from './refresh';
+import type { SecureKeyValue } from './credential-format';
 
-export type { StoredSession } from './refresh';
+export type { StoredSession } from './credential-format';
 
 /**
- * Session tokens on the device. They are stored only in the operating system's protected
- * storage (iOS Keychain, Android Keystore-backed storage), never in plain storage or logs
- * (docs/security/security-privacy.md: "Mobile secrets belong in OS-protected storage").
+ * The device's secure storage for the session (credential-format.ts lists what is kept). Only the
+ * operating system's protected storage is used (iOS Keychain, Android Keystore-backed storage),
+ * never plain storage or logs (docs/security/security-privacy.md: "Mobile secrets belong in
+ * OS-protected storage"). Only the credential owner in refresh.ts uses it.
+ *
+ * Reads and deletes pass no options, exactly as before this file stored a second entry, so a
+ * session saved by an earlier version of the app is found where it was written.
  */
-const KEY = 'tornaki.session.v1';
-
-export async function saveSession(session: StoredSession): Promise<void> {
-  await SecureStore.setItemAsync(KEY, JSON.stringify(session), {
-    keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
-  });
-}
-
-export async function loadSession(): Promise<StoredSession | null> {
-  const raw = await SecureStore.getItemAsync(KEY);
-  if (!raw) return null;
-  try {
-    return JSON.parse(raw) as StoredSession;
-  } catch {
-    await clearSession();
-    return null;
-  }
-}
-
-export async function clearSession(): Promise<void> {
-  await SecureStore.deleteItemAsync(KEY);
-}
+export const secureStorage: SecureKeyValue = {
+  get: (key) => SecureStore.getItemAsync(key),
+  set: (key, value) =>
+    SecureStore.setItemAsync(key, value, { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY }),
+  delete: (key) => SecureStore.deleteItemAsync(key),
+};

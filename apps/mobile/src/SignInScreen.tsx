@@ -16,7 +16,7 @@ import HEADER_LOGO from '../assets/brand/header-primary.png';
 import { CashierTiles } from './CashierTiles';
 import { describeError } from './error-info';
 import { createSessionRefresher } from './refresh';
-import { clearSession, loadSession, saveSession } from './session';
+import { secureStorage } from './session';
 import { createSignInFlow, type Method } from './sign-in-flow';
 import { LTR_FIELD, startAligned } from './text-direction';
 import { createTransport } from './transport';
@@ -38,12 +38,7 @@ const { http, call } = createTransport(API_BASE);
  * The app's one owner of the stored tokens (refresh.ts): every screen shares its single flight,
  * and secure storage is read, written and deleted only through it.
  */
-const refresher = createSessionRefresher({
-  http,
-  load: () => loadSession().catch(() => null),
-  save: saveSession,
-  clear: clearSession,
-});
+const refresher = createSessionRefresher({ http, storage: secureStorage });
 
 export function SignInScreen() {
   const [locale, setLocale] = useState<Locale>('en');
@@ -95,7 +90,7 @@ export function SignInScreen() {
           </Text>
           {notice && (
             <Text accessibilityRole="alert" style={[styles.alert, styles.info, align]}>
-              {text(notice === 'sessionEnded' ? 'signIn.sessionEnded' : 'signIn.signedOut.unconfirmed')}
+              {text(notice === 'signInAgain' ? 'signIn.signInAgain' : 'signIn.signedOut.unconfirmed')}
             </Text>
           )}
           {error && (
@@ -125,6 +120,23 @@ export function SignInScreen() {
                 accessibilityRole="button"
                 disabled={busy}
                 onPress={() => void flow.retrySignOut()}
+                style={[styles.secondary, busy && styles.disabled]}
+              >
+                <Text style={styles.secondaryText}>{text('signIn.retry')}</Text>
+              </Pressable>
+            </>
+          )}
+
+          {/* Secure storage could not be read at start: nothing is restored or offered but a retry. */}
+          {step.kind === 'storageUnreadable' && (
+            <>
+              <Text accessibilityRole="alert" style={[styles.alert, styles.error, align]}>
+                {text('signIn.storage.unreadable')}
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                disabled={busy}
+                onPress={() => void flow.retryRestore()}
                 style={[styles.secondary, busy && styles.disabled]}
               >
                 <Text style={styles.secondaryText}>{text('signIn.retry')}</Text>

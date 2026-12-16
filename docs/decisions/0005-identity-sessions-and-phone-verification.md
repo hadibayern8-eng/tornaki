@@ -1,7 +1,7 @@
 # 0005 · Identity, sessions and phone verification
 
 - **Status:** Accepted
-- **Date:** December 10, 2026. Amended December 11, 2026 by the phase 01 independent-review corrections: keyed code digests (section 7), durable refresh-token replay detection (section 4), client refresh coordination (section 5), persistent backup codes (section 8). Migration `0003_auth_hardening`. Amended December 15, 2026 under owner decision 30 (mobile sign-out during a refresh) and owner decision 31, which replaced that sign-out sequence with the coordinated one in section 5 (*Mobile credential ownership*, *Mobile sign-out*). No API, schema, lifetime or replay rule changed.
+- **Date:** December 10, 2026. Amended December 11, 2026 by the phase 01 independent-review corrections: keyed code digests (section 7), durable refresh-token replay detection (section 4), client refresh coordination (section 5), persistent backup codes (section 8). Migration `0003_auth_hardening`. Amended December 15, 2026 under owner decision 30 (mobile sign-out during a refresh) and owner decision 31, which replaced that sign-out sequence with the coordinated one in section 5 (*Mobile credential ownership*, *Mobile sign-out*). No API, schema, lifetime or replay rule changed. Amended December 16, 2026 under owner decision 36 (ST-05 and ST-06): what a refused refresh establishes, and durable local termination on mobile (section 5, *What the client can confirm*, *Durable local termination*). Again no API, endpoint, schema, lifetime, replay rule or web behavior changed.
 - **Decider:** Technical lead (implementation phase 01), within the owner's phase 01 authorization
 - **Context:** The business flow approves Amazon Cognito Lite for shopper accounts, subject to a proof of concept. Its requirements:
   - Sign-in with Google, Apple, Facebook or a mobile number (*Customer signup and checkout*, step 1).
@@ -66,28 +66,51 @@ These lifetimes are technical defaults, not business rules. Change them by super
   - *Stale CSRF or expired access token.* An authenticated call that gets `csrf_rejected` (another tab rotated) or `session_expired` makes one coordinated refresh and one retry.
   - *Lost refresh response* (network error or 5xx). The client cannot tell whether the server rotated. It asks `GET /v1/session` with the credentials it holds:
     - If they still work, or only the access token expired, no rotation reached the server, and one retry is safe.
-    - If they are no longer recognized, a rotation happened whose response never arrived. The session cannot continue on this device or browser. The client sends the old refresh token once on purpose, so the server revokes the orphaned session, including the tokens nobody received, and then signs out.
+    - If they are no longer recognized, a rotation happened whose response never arrived. The session cannot continue on this device or browser. The client sends the old refresh token once on purpose, so the server revokes the orphaned session, including the tokens nobody received, and then signs out. The server's answer to that replay is a refusal either way, so the client cannot confirm the revocation. Mobile treats a rotation whose new tokens secure storage refuses to save the same way: tokens are never kept outside secure storage.
     - If even that probe fails, the client keeps its state and tries later.
   - *Mobile credential ownership* (owner decision 31, December 15, 2026; it supersedes the decision 30 `discard()` described in [status](../delivery/status.md#mobile-language-switching-and-state-preservation--december-15-2026)). `apps/mobile/src/refresh.ts` is the only code that reads, writes or deletes the stored tokens; the sign-in flow goes through it (`current`, `adopt`, `refresh`, `signOut`). Every secure-storage operation runs in one queue, one at a time. Each session on the device has a generation, started anew by a sign-in, a sign-out or a refused refresh. Work begun for a generation checks it inside the queue, immediately before it touches storage, so:
     - a refresh that belongs to an ended session never writes tokens, and never deletes another session's tokens, whatever order the storage operations finish in;
     - a delete requested by a sign-out runs after any write already started, and a new sign-in's write runs after that delete;
     - a refresh for an ended session sends no further request (no probe, no replay), and a newer session never joins it;
-    - if secure storage refuses a delete, the tokens it still holds are never handed out again in that app process, and the delete is retried on the next read or on **Try again**.
+    - if secure storage refuses a delete, the tokens it still holds are never handed out again, in that app process or after a restart (*Durable local termination* below), and the delete is retried on the next read or on **Try again**.
   - *Mobile sign-out* (owner decision 31). Signs out this device only:
     1. The signed-in screens close at once. No authenticated request or refresh starts for the departing session, and no answer that arrives later changes the screen.
     2. A refresh already in flight is allowed to settle, because it rotates the tokens. No second refresh is sent for the same token.
     3. `DELETE /v1/session` with the newest stored access token. If the answer is `session_expired`, or the token is not recognized (`unauthenticated`, which a rotation whose response never arrived also produces), the app makes one coordinated refresh, through the single flight and its lost-response recovery, and sends `DELETE` once more with the new token.
-    4. All network work is bounded by one deadline (10 seconds, `SIGN_OUT_DEADLINE_MS`). After it, or after any failure, the stored tokens are deleted whatever the server answered. There are no retries beyond the above, and no queue for later revocation.
-    5. The outcome is reported as one of:
+    4. All network work is bounded by one deadline (10 seconds, `SIGN_OUT_DEADLINE_MS`). After it, or after any failure, the stored tokens are deleted whatever the server answered. There are no retries beyond the above, and no queue for later revocation. Before step 2, the sign-out is recorded in secure storage (*Durable local termination*), so closing the app during the network work cannot undo it.
+    5. The outcome is reported as one of (owner decisions 31 and 36):
 
-       | Outcome | Evidence | Screen |
+       | Outcome (`ServerSignOut`) | Evidence | Screen |
        |---|---|---|
-       | Revocation confirmed | `DELETE` answered 204 | No notice |
-       | Session had already ended | The server refused the session's refresh token. A retired token also makes the server revoke the session under the replay rule | "Your session has ended. Sign in again." |
-       | Unconfirmed | No answer, the deadline, a lost response or any other answer. An `unauthenticated` answer is never taken as proof | "You are signed out on this device, but Tornaki could not confirm that the session ended on its servers." |
-       | Not signed out on the device | Secure storage refused the delete | "Sign-out is not complete…" with **Try again**; nothing signed-in is shown or allowed |
+       | Revocation confirmed (`revoked`) | `DELETE` answered 204 | No notice |
+       | Refresh refused (`refused`) | The server refused the session's refresh token, so no valid access token could be sent. **Not** a confirmation: the session may still be open (*What the client can confirm*) | "You are signed out on this device, but Tornaki could not confirm that the session ended on its servers." |
+       | Unconfirmed (`unconfirmed`) | No answer, the deadline, a lost response, a server failure, the deliberate replay, or any other answer. An `unauthenticated` answer is never taken as proof | The same notice |
+       | Not signed out on the device | Secure storage refused the delete | "Sign-out is not complete…" with **Try again**; nothing signed-in is shown or allowed, and sign-in is not offered |
 
     The web client already signs out the same way: `request('DELETE', '/v1/session')` makes one coordinated refresh on `session_expired` and retries once (`apps/web/lib/session-client.ts`).
+  - *What the client can confirm* (ST-05, owner decision 36). The refresh endpoint answers 401 `unauthenticated` for a revoked, expired, idle-expired, replayed or unknown token, a disabled user, **and a session at its refresh limit** (section 4), which is refused without being revoked: its row stays open and its access token works until it expires. 403 and 5xx answers carry no such meaning either. So the mobile client takes no refusal as evidence that the server ended a session: only a 204 from `DELETE /v1/session` is. The deliberate replay after a lost rotation is meant to make the server revoke, and the server does, but the device sees only a refusal and reports it as unconfirmed. A refresh that ends the session while signed in leaves the device on the start screen with "Your sign-in can no longer be used on this device. Sign in again." for a refusal, and the unconfirmed notice after a lost rotation. Refresh outcomes: `refused`, `orphaned`, `superseded` (work for an ended or replaced local session; the server was not asked) and `unavailable` (network or server failure; the stored session is kept).
+  - *Durable local termination* (ST-06, owner decision 36). Secure storage holds two items, both written with `WHEN_UNLOCKED_THIS_DEVICE_ONLY` (`apps/mobile/src/credential-format.ts`): `tornaki.session.v1`, the tokens as JSON, unchanged since phase 01; and `tornaki.session.termination.v1`, a **termination marker** `{"v":1,"sessionId":…}` that holds no token and exists only while a local termination is unfinished. It names the session whose tokens must not be used again, or `null` when that ID could not be read (then it ends whatever tokens are stored). The credential owner (`refresh.ts`) is still the only code that touches either item, through the same queue.
+    - **Ordering.** Sign-out: (1) the signed-in screens close; (2) any unresolved marker from an earlier run is settled, then the stored session is read and the marker naming it is written, before any request; (3) the network work of the sign-out sequence; (4) the tokens are deleted; (5) the marker is deleted. A refused or orphaned refresh runs (2), (4) and (5) at once. A new sign-in writes its tokens over the old ones first, then deletes any marker. Storage gives no transaction across two items, so nothing relies on two writes landing together; each step is ordered so that stopping after it fails closed.
+    - **Start.** Before any stored token is used, the marker is read, then the tokens. No marker: the tokens are restored as before. A marker and no tokens: the marker is dropped. A marker naming a **different** session than the stored one: a later sign-in replaced the ended tokens before the marker could be deleted, so the stored session is restored and the marker dropped. Otherwise (the same session, an unbound or unreadable marker, unreadable or malformed tokens): those tokens are never used; they are deleted, then the marker. If the delete is refused again, the screen shows "Sign-out is not complete…" with **Try again**, and nothing signed-in is shown, requested or offered. If the marker cannot be read, nothing is restored and no request is sent: "Tornaki could not read the sign-in saved on this device." with **Try again**, which reads again. A language switch re-renders these states only.
+    - **Compatibility.** A `tornaki.session.v1` value written by earlier versions reads back unchanged (`displayName` may be absent or `null`; extra fields are ignored) and is rewritten in the same format by the next refresh. Data that is not a complete session (unparsable, cut short, a missing or empty token) never authenticates: it is treated as no session and deleted.
+    - **Crash windows and storage failures.**
+
+      | Event | Result |
+      |---|---|
+      | App closed after tapping **Sign out**, before the marker write lands | Nothing was recorded or sent; the next start restores the session. This window is one secure-storage write |
+      | App closed after the marker, during the network work or before the delete | The next start deletes the tokens; the server session stays open until idle expiry (as for an unconfirmed sign-out) |
+      | App closed after the delete, before the marker delete | The next start drops the marker |
+      | App closed during a new sign-in, after its write, before the marker delete | The next start restores the new session (the marker names the old one) |
+      | Marker write refused | Retried before the delete and again after a refused delete. If the delete succeeds, the sign-out is complete anyway |
+      | Token delete refused | Recorded by the marker; the recovery screen; retried on every read, on **Try again** and at every start |
+      | Marker read refused at start | Nothing restored; recovery screen with **Try again** |
+      | Marker delete refused | Harmless: the tokens are gone, and the marker names the ended session, so it never ends a later sign-in; dropped at a later start or sign-in. An unbound marker left this way would end a later sign-in at the next start (fails closed; it needs an unreadable session at sign-out and a refused marker delete) |
+      | Token read refused at start | With a marker: deleted unread. Without: treated as no session; sign-in is offered and its write replaces them |
+      | Token write refused at sign-in | The sign-in fails with an error; nothing is stored |
+      | Token write refused after a refresh | The server rotated but the device cannot keep the new tokens: the session ends as orphaned (deliberate replay, unconfirmed notice) |
+      | Every write and delete refused | The running app fails closed: no signed-in screen, no stored token used, the recovery screen. `SignOutResult.durable` is false. **Nothing on the device can make this sign-out survive a restart**; if the server still accepts the session, the next start restores it. Revocation is still attempted first. This is a limit of the storage, not a defect to be fixed in the client |
+
+    - **Not done**, as before: no persistent revocation queue, no tokens outside secure storage, no retry of revocation at the next start, the same 10-second deadline.
 
   Browsers without the Web Locks API fall back to single flight per tab. Two such tabs refreshing at the same moment can end the session, which is the safe failure.
 - **Every client.** Requests with a body must be `application/json`, so a browser cannot send one cross-origin without a CORS preflight. Responses carry `Cache-Control: no-store`.
@@ -147,13 +170,14 @@ These lifetimes are technical defaults, not business rules. Change them by super
   - `apps/api/test/code-keys.test.ts`: keyed digests, key configuration, no secret in output.
   - `apps/web/test/session-client.test.ts` and `apps/mobile/test/refresh.test.ts`: single flight, tabs, lost responses; on mobile also credential ownership under staged storage and network orderings, and every sign-out outcome (decision 31).
   - `apps/mobile/test/sign-in-flow.test.ts`: the sign-out screens, notices and storage failure (decision 31).
+  - `apps/mobile/test/credential-lifecycle.test.ts`: every server outcome and its notice, restarts over persistent simulated storage, every storage failure kind, malformed and legacy data (decision 36).
   - `packages/domain/test/phone.test.ts`: normalization.
 - Integration on PostgreSQL:
   - `apps/api/test/identity.int.test.ts`
   - `apps/api/test/services.int.test.ts`
   - `apps/api/test/review-corrections.int.test.ts`: replay, rotation, backup codes, revocation races.
   - `apps/api/test/api.int.test.ts`
-  - `apps/mobile/test/sign-out.int.test.ts`: the mobile modules against the API; the outcome read from the `sessions` row (decision 31).
+  - `apps/mobile/test/sign-out.int.test.ts`: the mobile modules against the API; the outcome read from the `sessions` row (decision 31); the refresh-limit refusal and restarts over persistent simulated storage (decision 36).
   - `packages/db/test/identity-schema.int.test.ts`
 - Browser: `apps/web/e2e/sign-in.spec.ts` and `apps/web/e2e/session.spec.ts`.
 

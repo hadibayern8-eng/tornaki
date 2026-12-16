@@ -32,13 +32,7 @@ function setup(options: { stored?: boolean; online?: boolean } = {}) {
   const storage = new ControlledStorage();
   const deadline = new ManualDeadline();
   if (options.stored) storage.value = FakeApi.stored(api.issue());
-  const refresher = createSessionRefresher({
-    http: api.http,
-    load: storage.load,
-    save: storage.save,
-    clear: storage.clear,
-    signOutDeadline: deadline.start,
-  });
+  const refresher = createSessionRefresher({ http: api.http, storage, signOutDeadline: deadline.start });
   const flow = createSignInFlow({ call: api.call, refresher });
   return { api, flow, storage, deadline, refresher, stored: () => storage.value };
 }
@@ -53,13 +47,16 @@ function shown(state: SignInState, locale: Locale): string[] {
   if (state.notice) {
     lines.push(
       CATALOGS[locale][
-        state.notice === 'sessionEnded' ? 'signIn.sessionEnded' : 'signIn.signedOut.unconfirmed'
+        state.notice === 'signInAgain' ? 'signIn.signInAgain' : 'signIn.signedOut.unconfirmed'
       ],
     );
   }
   if (state.error) lines.push(describeError(locale, state.error));
   if (state.step.kind === 'signOutFailed') {
     lines.push(CATALOGS[locale]['signIn.signOut.failed'], CATALOGS[locale]['signIn.retry']);
+  }
+  if (state.step.kind === 'storageUnreadable') {
+    lines.push(CATALOGS[locale]['signIn.storage.unreadable'], CATALOGS[locale]['signIn.retry']);
   }
   if (state.step.kind === 'start' && !state.config && !state.configLoading) {
     lines.push(
@@ -290,11 +287,12 @@ describe('sign-in flow: server sign-out and accurate notices (decision 31, ST-02
     await flow.start();
     api.rotateUnseen(api.latest); // a refresh whose response this device never received
     await flow.signOut();
-    // `unauthenticated` from DELETE proved nothing; the refused replay shows the session ended.
+    // `unauthenticated` from DELETE and the refused refresh both prove nothing (ST-05), although
+    // the server did revoke on the replay: the screen says the sign-out is unconfirmed.
     expect(api.latest.revoked).toBe('refresh_reuse');
     expect(stored()).toBeNull();
-    expect(flow.getState()).toMatchObject({ step: { kind: 'start' }, notice: 'sessionEnded' });
-    expect(shown(flow.getState(), 'ar')).toEqual([CATALOGS.ar['signIn.sessionEnded']]);
+    expect(flow.getState()).toMatchObject({ step: { kind: 'start' }, notice: 'signedOutUnconfirmed' });
+    expect(shown(flow.getState(), 'ar')).toEqual([CATALOGS.ar['signIn.signedOut.unconfirmed']]);
   });
 
   it('a lost revocation response is reported as unconfirmed', async () => {
@@ -412,7 +410,8 @@ describe('sign-in flow: credential lifecycle across sign-out and the next sign-i
 
     expect(flow.getState().step).toMatchObject({ kind: 'done', session: { sessionId: 's-2' } });
     expect(storage.value?.sessionId).toBe('s-2');
-    expect(storage.log.at(-1)).toBe('save s-2 tkr_2_0');
+    expect(storage.log.slice(-2)).toEqual(['save s-2 tkr_2_0', 'unmark']);
+    expect(storage.marker).toBeNull();
   });
 
   it('an obsolete refresh refused after the next sign-in cannot delete it', async () => {
@@ -467,15 +466,15 @@ describe('sign-in flow: session lifecycle and late answers', () => {
     expect(stored()?.refreshToken).toBe('tkr_1_1');
   });
 
-  it('a refresh the server refuses ends the session on this device and says so', async () => {
+  it('a refresh the server refuses ends the session on this device and asks to sign in again', async () => {
     const { api, flow, stored } = setup({ stored: true });
     await flow.start();
     api.latest.accessExpired = true;
     api.latest.refresh = 'tkr_elsewhere';
     await expect(flow.authed('GET', '/v1/me/assignments')).rejects.toEqual({ code: 'session_expired' });
     expect(stored()).toBeNull();
-    expect(flow.getState()).toMatchObject({ step: { kind: 'start' }, notice: 'sessionEnded' });
-    expect(shown(flow.getState(), 'ar')).toEqual([CATALOGS.ar['signIn.sessionEnded']]);
+    expect(flow.getState()).toMatchObject({ step: { kind: 'start' }, notice: 'signInAgain' });
+    expect(shown(flow.getState(), 'ar')).toEqual([CATALOGS.ar['signIn.signInAgain']]);
   });
 
   it('refuses authenticated calls once signed out', async () => {
@@ -506,6 +505,8 @@ describe('sign-in screen wiring (structural guard for findings F1 and F2)', () =
 
   it('the screen keeps no tokens of its own: secure storage is reached only through the refresher', () => {
     expect(signInScreenSource).toMatch(/createSignInFlow\(\{ call, refresher \}\)/);
-    expect(signInScreenSource.match(/saveSession|clearSession|loadSession/g)).toHaveLength(6); // import + refresher deps
+    expect(signInScreenSource).toMatch(/createSessionRefresher\(\{ http, storage: secureStorage \}\)/);
+    expect(signInScreenSource.match(/secureStorage/g)).toHaveLength(2); // import + refresher deps
+    expect(signInScreenSource).not.toMatch(/expo-secure-store|SecureStore\./);
   });
 });
