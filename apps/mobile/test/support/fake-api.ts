@@ -31,6 +31,8 @@ export class FakeApi {
   online = true;
   /** Every request that left the app, as "METHOD path". */
   requests: string[] = [];
+  /** Each call() with the access token and request headers it carried (an operation key, ST-04). */
+  sent: { key: string; token?: string; headers?: Record<string, string> }[] = [];
   /** Refresh tokens presented to the refresh endpoint, in order. */
   refreshTokens: string[] = [];
   sessions: ServerSession[] = [];
@@ -217,11 +219,19 @@ export class FakeApi {
       return { status: 204, body: {} };
     }
     if (key === 'GET /v1/me/assignments') return { status: 200, body: { assignments: [] } };
+    if (/^POST \/v1\/shops\/[^/]+\/shift$/.test(key)) return { status: 200, body: {} };
     return { status: 404, body: { code: 'not_found' } };
   }
 
   /** The screen's call(): API errors are thrown as their body, a lost connection as `network`. */
-  call: ApiCall = async <T>(method: string, path: string, body?: unknown, token?: string) => {
+  call: ApiCall = async <T>(
+    method: string,
+    path: string,
+    body?: unknown,
+    token?: string,
+    headers?: Record<string, string>,
+  ) => {
+    this.sent.push({ key: `${method} ${path}`, token, headers });
     let reply: Reply;
     try {
       reply = await this.exchange(method, path, body, token);

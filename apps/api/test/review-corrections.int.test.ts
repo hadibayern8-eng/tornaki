@@ -92,6 +92,10 @@ async function rotate(initial: string, times: number): Promise<string[]> {
   return tokens;
 }
 
+let keyCounter = 0;
+/** A new shift operation key (ST-04). */
+const newKey = () => `review-op-${(keyCounter += 1)}-${Date.now()}`;
+
 function statusOf(error: unknown): { status: number; code: string } {
   if (!(error instanceof ApiError)) throw error;
   return { status: error.getStatus(), code: (error.getResponse() as { code: string }).code };
@@ -548,7 +552,7 @@ describe('authorization against concurrent revocation (finding 5)', () => {
         "UPDATE role_assignments SET status = 'revoked', revoked_at = now(), revoke_reason = 'race test' WHERE id = $1",
         [CASHIER_SHOP_ONE_ASSIGNMENT],
       );
-      const shift = staff.startShift(principal, SHOP_ONE).then(
+      const shift = staff.startShift(principal, SHOP_ONE, newKey()).then(
         () => ({ ok: true as const }),
         (error: unknown) => ({ ok: false as const, ...statusOf(error) }),
       );
@@ -565,7 +569,7 @@ describe('authorization against concurrent revocation (finding 5)', () => {
     expect(rows[0]).toEqual({ active_shop_id: null });
     expect(await auditCount('shift.started')).toBe(0);
     // The other assignment still works.
-    expect((await staff.startShift(principal, SHOP_TWO)).shop.id).toBe(SHOP_TWO);
+    expect((await staff.startShift(principal, SHOP_TWO, newKey())).shop.id).toBe(SHOP_TWO);
   });
 
   it('a revocation racing an in-progress shift start waits for it, then clears the selected shop', async () => {
@@ -613,7 +617,7 @@ describe('authorization against concurrent revocation (finding 5)', () => {
         "UPDATE sessions SET revoked_at = now(), revoke_reason = 'sign_out' WHERE id = $1",
         [session.sessionId],
       );
-      const shift = staff.startShift(principal, SHOP_ONE).then(
+      const shift = staff.startShift(principal, SHOP_ONE, newKey()).then(
         () => ({ ok: true as const }),
         (error: unknown) => ({ ok: false as const, ...statusOf(error) }),
       );

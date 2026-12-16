@@ -466,6 +466,20 @@ describe('sign-in flow: session lifecycle and late answers', () => {
     expect(stored()?.refreshToken).toBe('tkr_1_1');
   });
 
+  it('retries after the coordinated refresh with the same operation key (ST-04)', async () => {
+    const { api, flow } = setup({ stored: true });
+    await flow.start();
+    api.latest.accessExpired = true;
+    const key = { 'idempotency-key': 'm-operation-0001' };
+    await flow.authed('POST', '/v1/shops/s1/shift', key);
+    const shifts = api.sent.filter((request) => request.key === 'POST /v1/shops/s1/shift');
+    expect(shifts).toEqual([
+      { key: 'POST /v1/shops/s1/shift', token: 'tka_1_0', headers: key },
+      { key: 'POST /v1/shops/s1/shift', token: 'tka_1_1', headers: key },
+    ]);
+    expect(api.count(REFRESH)).toBe(1);
+  });
+
   it('a refresh the server refuses ends the session on this device and asks to sign in again', async () => {
     const { api, flow, stored } = setup({ stored: true });
     await flow.start();

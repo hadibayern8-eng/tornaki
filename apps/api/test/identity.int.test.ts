@@ -12,6 +12,7 @@ import {
   api,
   freePort,
   latestCode,
+  operationKey,
   resetTestDatabase,
   startNode,
   TEST_CODE_KEYS,
@@ -125,6 +126,7 @@ describe('AUTH-01: remove a cashier’s assigned shop during a shift', () => {
       `/v1/shops/${SHOP.cedar1}/shift`,
       {
         token: phone.accessToken,
+        headers: operationKey(),
       },
     );
     expect(shift.status).toBe(200);
@@ -154,12 +156,20 @@ describe('AUTH-01: remove a cashier’s assigned shop during a shift', () => {
     expect(revoked.body).toMatchObject({ id: ASSIGNMENT.cashierCedar1, status: 'revoked' });
 
     // Next protected write from the same session, with no new sign-in: denied.
-    const denied = await api(base, 'POST', `/v1/shops/${SHOP.cedar1}/shift`, { token: phone.accessToken });
+    const denied = await api(base, 'POST', `/v1/shops/${SHOP.cedar1}/shift`, {
+      token: phone.accessToken,
+      headers: operationKey(),
+    });
     expect(denied.status).toBe(403);
     expect(code(denied)).toBe('forbidden');
     // Every device: the second session is denied too, and reads are denied as well.
     expect(
-      (await api(base, 'POST', `/v1/shops/${SHOP.cedar1}/shift`, { token: tablet.accessToken })).status,
+      (
+        await api(base, 'POST', `/v1/shops/${SHOP.cedar1}/shift`, {
+          token: tablet.accessToken,
+          headers: operationKey(),
+        })
+      ).status,
     ).toBe(403);
     expect(
       (await api(base, 'GET', `/v1/shops/${SHOP.cedar1}/staff-context`, { token: phone.accessToken })).status,
@@ -169,7 +179,10 @@ describe('AUTH-01: remove a cashier’s assigned shop during a shift', () => {
     expect(session.body).toMatchObject({ activeShop: null });
 
     // Another valid assignment remains usable.
-    const other = await api(base, 'POST', `/v1/shops/${SHOP.cedar2}/shift`, { token: phone.accessToken });
+    const other = await api(base, 'POST', `/v1/shops/${SHOP.cedar2}/shift`, {
+      token: phone.accessToken,
+      headers: operationKey(),
+    });
     expect(other.status).toBe(200);
     expect(other.body).toMatchObject({ shop: { id: SHOP.cedar2 }, role: 'cashier' });
 
@@ -263,24 +276,43 @@ describe('tenant and shop isolation', () => {
   it('keeps a cashier inside the assigned shops, with one answer for foreign and missing shops', async () => {
     const cashier = await signIn('synthetic-cashier-b');
     expect(
-      (await api(base, 'POST', `/v1/shops/${SHOP.harbor1}/shift`, { token: cashier.accessToken })).status,
+      (
+        await api(base, 'POST', `/v1/shops/${SHOP.harbor1}/shift`, {
+          token: cashier.accessToken,
+          headers: operationKey(),
+        })
+      ).status,
     ).toBe(200);
-    const foreign = await api(base, 'POST', `/v1/shops/${SHOP.cedar1}/shift`, { token: cashier.accessToken });
+    const foreign = await api(base, 'POST', `/v1/shops/${SHOP.cedar1}/shift`, {
+      token: cashier.accessToken,
+      headers: operationKey(),
+    });
     const missing = await api(base, 'POST', `/v1/shops/${UNKNOWN_SHOP}/shift`, {
       token: cashier.accessToken,
+      headers: operationKey(),
     });
     expect(foreign.status).toBe(403);
     expect(missing.status).toBe(403);
     expect(foreign.body).toEqual(missing.body);
     expect(
-      (await api(base, 'POST', '/v1/shops/not-a-uuid/shift', { token: cashier.accessToken })).status,
+      (
+        await api(base, 'POST', '/v1/shops/not-a-uuid/shift', {
+          token: cashier.accessToken,
+          headers: operationKey(),
+        })
+      ).status,
     ).toBe(400);
   });
 
   it('gives a customer no staff access at all', async () => {
     const customer = await signIn('synthetic-customer-1');
     expect(
-      (await api(base, 'POST', `/v1/shops/${SHOP.cedar1}/shift`, { token: customer.accessToken })).status,
+      (
+        await api(base, 'POST', `/v1/shops/${SHOP.cedar1}/shift`, {
+          token: customer.accessToken,
+          headers: operationKey(),
+        })
+      ).status,
     ).toBe(403);
     expect(
       (await api(base, 'GET', `/v1/retailers/${A.id}/assignments`, { token: customer.accessToken })).status,
@@ -316,7 +348,7 @@ describe('unauthorized role escalation', () => {
       (
         await api(base, 'POST', `/v1/shops/${SHOP.olive1}/shift`, {
           token: cashier.accessToken,
-          headers: spoofed,
+          headers: { ...spoofed, ...operationKey() },
         })
       ).status,
     ).toBe(403);
@@ -363,7 +395,12 @@ describe('unauthorized role escalation', () => {
     expect(code(ownRole)).toBe('owner_transfer_required');
     // The owner holds no cashier duty without a shop role.
     expect(
-      (await api(base, 'POST', `/v1/shops/${SHOP.cedar1}/shift`, { token: owner.accessToken })).status,
+      (
+        await api(base, 'POST', `/v1/shops/${SHOP.cedar1}/shift`, {
+          token: owner.accessToken,
+          headers: operationKey(),
+        })
+      ).status,
     ).toBe(403);
   });
 

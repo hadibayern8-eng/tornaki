@@ -1,13 +1,16 @@
 import { HttpStatus } from '@nestjs/common';
-import type { Kysely } from 'kysely';
+import type { Kysely, Transaction } from 'kysely';
 import type { Database } from '@tornaki/db';
 import type { AssignmentListResponse, StaffContextResponse } from '@tornaki/contracts';
-import { loadEffectiveEntitlement } from '@tornaki/billing';
+import { loadEffectiveEntitlement, requestHash } from '@tornaki/billing';
 import type { Clock } from '@tornaki/platform';
 import { writeAudit } from '../audit.js';
 import type { Principal, SessionService } from '../auth/session.service.js';
 import { ApiError, forbidden, unauthenticated } from '../errors.js';
 import type { AuthorizationService, ShopAccess } from './authorization.service.js';
+
+/** The shift start's command name in idempotency_records. */
+export const SHIFT_COMMAND = 'shift.start';
 
 /**
  * Staff assignments and shifts. Assignments are granted through invitations
@@ -23,14 +26,47 @@ export class StaffService {
   ) {}
 
   /**
-   * Select the shop at the start of a shift (business flow, Cashier checkout). One
-   * transaction: the assignment is locked, then the session, then the shop is recorded, so
-   * a revocation or sign-out racing this request either wins (403 or 401) or waits for it.
+   * Select the shop at the start of a shift (business flow, Cashier checkout). One logical
+   * selection is one operation key (`Idempotency-Key`); repeating it never repeats its effects
+   * (ST-04, owner decision 37; docs/architecture/data-api.md, idempotent retries).
+   *
+   * One transaction, in this order:
+   * 1. the assignment is locked FOR SHARE and `shift.start` checked (403 when revoked or foreign);
+   * 2. the operation is claimed: its idempotency record is inserted with ON CONFLICT DO NOTHING.
+   *    A concurrent request with the same key waits here on the primary key until the first
+   *    transaction ends, then sees its record (committed) or claims the key itself (rolled back),
+   *    so at most one of them ever reaches step 4. It holds no session lock while it waits;
+   * 3. the session is locked FOR SHARE and must still be usable (401 after sign-out);
+   * 4. new operation: the active shop is recorded and `shift.started` audited. Replay: nothing is
+   *    written; it answers with the present state only while the session's active shop is still
+   *    this one, and 409 `shift_superseded` once the cashier has selected another.
+   * A failure anywhere rolls back the record with the effects. A revocation or sign-out racing
+   * this request either wins (403 or 401) or waits for it, as before.
    */
-  async startShift(principal: Principal, shopId: string): Promise<StaffContextResponse> {
+  async startShift(
+    principal: Principal,
+    shopId: string,
+    operationKey: string,
+  ): Promise<StaffContextResponse> {
     return this.db.transaction().execute(async (trx) => {
       const access = await this.authz.requireShop(principal, shopId, 'shift.start', trx);
+      const claim = await this.#claimShiftOperation(trx, principal, access, operationKey);
       if (!(await this.sessions.lockActive(trx, principal.sessionId))) throw unauthenticated();
+      if (claim === 'replay') {
+        const current = await trx
+          .selectFrom('sessions')
+          .select(['active_retailer_id', 'active_shop_id'])
+          .where('id', '=', principal.sessionId)
+          .executeTakeFirst();
+        if (current?.active_shop_id !== access.shop.id || current.active_retailer_id !== access.retailer.id) {
+          throw new ApiError(
+            HttpStatus.CONFLICT,
+            'shift_superseded',
+            'This shift start was replaced by a later shop selection. Select the shop again.',
+          );
+        }
+        return this.#context(access, principal);
+      }
       await this.sessions.setActiveShop(principal.sessionId, access.retailer.id, access.shop.id, trx);
       await writeAudit(trx, this.clock, {
         action: 'shift.started',
@@ -41,6 +77,51 @@ export class StaffService {
       });
       return this.#context(access, principal);
     });
+  }
+
+  /**
+   * Claim one shift operation in the caller's transaction. The key is scoped to the actor and
+   * the command by the table's primary key, and bound to the session and shop by the request
+   * hash: the same key from another session, or for another shop, is `idempotency_key_reused`.
+   * The record holds no token or credential, only the hash and the selected shop.
+   */
+  async #claimShiftOperation(
+    trx: Transaction<Database>,
+    principal: Principal,
+    access: ShopAccess,
+    key: string,
+  ): Promise<'new' | 'replay'> {
+    const hash = requestHash(SHIFT_COMMAND, { sessionId: principal.sessionId, shopId: access.shop.id });
+    const claimed = await trx
+      .insertInto('idempotency_records')
+      .values({
+        actor_user_id: principal.userId,
+        command: SHIFT_COMMAND,
+        idempotency_key: key,
+        request_hash: hash,
+        response_status: HttpStatus.OK,
+        response_body: JSON.stringify({ retailerId: access.retailer.id, shopId: access.shop.id }),
+        created_at: this.clock.now(),
+      })
+      .onConflict((conflict) => conflict.columns(['actor_user_id', 'command', 'idempotency_key']).doNothing())
+      .returning('request_hash')
+      .executeTakeFirst();
+    if (claimed) return 'new';
+    const existing = await trx
+      .selectFrom('idempotency_records')
+      .select('request_hash')
+      .where('actor_user_id', '=', principal.userId)
+      .where('command', '=', SHIFT_COMMAND)
+      .where('idempotency_key', '=', key)
+      .executeTakeFirstOrThrow();
+    if (existing.request_hash !== hash) {
+      throw new ApiError(
+        HttpStatus.CONFLICT,
+        'idempotency_key_reused',
+        'This Idempotency-Key was used for a different request',
+      );
+    }
+    return 'replay';
   }
 
   async staffContext(principal: Principal, shopId: string): Promise<StaffContextResponse> {

@@ -1,9 +1,9 @@
 'use client';
 
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import type { MessageKey } from '@tornaki/i18n';
 import { formatDate } from '../ui/summaries';
-import { useDashboard } from './context';
+import { newIdempotencyKey, useDashboard } from './context';
 import { ErrorNote, useAction } from './shell';
 
 interface Assignment {
@@ -38,6 +38,8 @@ export function Staff() {
   const [mine, setMine] = useState<MyAssignment[]>([]);
   const [invite, setInvite] = useState({ role: 'cashier', userId: '' });
   const [link, setLink] = useState<{ url: string; expiresAt: string } | null>(null);
+  /** The shift start awaiting a confirmed answer, if any, and its operation key. */
+  const pendingShift = useRef<{ shopId: string; key: string } | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const action = useAction();
   const role = retailers.find((row) => row.id === retailerId)?.role;
@@ -108,9 +110,35 @@ export function Staff() {
     });
   };
 
+  /**
+   * One shift start is one operation key (ST-04, owner decision 37). Pressing the same shop's
+   * button again after a failure retries that operation with its key, so a start whose answer
+   * was lost is not applied twice; a success, or another shop, begins a new operation.
+   */
   const startShift = (shop: { id: string; name: string }) =>
     action.run(async () => {
-      const context = await call<{ operationalStatus?: string }>('POST', `/v1/shops/${shop.id}/shift`);
+      const pending =
+        pendingShift.current?.shopId === shop.id
+          ? pendingShift.current
+          : { shopId: shop.id, key: newIdempotencyKey() };
+      pendingShift.current = pending;
+      let context: { operationalStatus?: string };
+      try {
+        context = await call<{ operationalStatus?: string }>(
+          'POST',
+          `/v1/shops/${shop.id}/shift`,
+          undefined,
+          {
+            'idempotency-key': pending.key,
+          },
+        );
+      } catch (failure) {
+        const code = (failure as { code?: string }).code;
+        // The server will not replay this key: the next press is a new operation.
+        if (code === 'shift_superseded' || code === 'idempotency_key_reused') pendingShift.current = null;
+        throw failure;
+      }
+      pendingShift.current = null;
       setStatus(
         `${text('staff.shiftStarted', { shop: shop.name })} ${text(`staff.operational.${context.operationalStatus ?? 'inactive'}` as MessageKey)}`,
       );

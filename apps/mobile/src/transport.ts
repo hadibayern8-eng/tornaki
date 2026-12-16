@@ -7,10 +7,18 @@ import type { ApiCall, ApiError } from './sign-in-flow';
  * or the API's error body thrown; `{ code: 'network' }` when nothing came back).
  */
 export function createTransport(base: string): { http: Http; call: ApiCall } {
-  const send = (method: string, path: string, body: unknown, token: string | undefined) =>
+  const send = (
+    method: string,
+    path: string,
+    body: unknown,
+    token: string | undefined,
+    extra: Record<string, string> = {},
+  ) =>
     fetch(`${base}${path}`, {
       method,
       headers: {
+        // Request metadata first, so it can never replace the body type or the credential.
+        ...extra,
         ...(body === undefined ? {} : { 'content-type': 'application/json' }),
         ...(token ? { authorization: `Bearer ${token}` } : {}),
       },
@@ -24,10 +32,16 @@ export function createTransport(base: string): { http: Http; call: ApiCall } {
     return { status: response.status, body: await read(response) };
   };
 
-  const call: ApiCall = async <T>(method: string, path: string, body?: unknown, token?: string) => {
+  const call: ApiCall = async <T>(
+    method: string,
+    path: string,
+    body?: unknown,
+    token?: string,
+    headers?: Record<string, string>,
+  ) => {
     let response: Response;
     try {
-      response = await send(method, path, body, token);
+      response = await send(method, path, body, token, headers);
     } catch {
       throw { code: 'network' } satisfies ApiError;
     }

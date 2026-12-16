@@ -261,10 +261,10 @@ The PostgreSQL host port defaults to 15432, not 5432, to avoid clashing with a P
 With the stack running (`pnpm local:up`), these calls remove a cashier's shop during a shift. Each response carries an `accessToken`; use it in place of the `<…>` placeholders.
 
 1. The cashier signs in: `curl -s -X POST http://127.0.0.1:3000/v1/auth/sessions -H "content-type: application/json" -d '{"credential":"fake-synthetic-cashier-a","client":"mobile"}'`
-2. The cashier starts a shift at Cedar Cup · Shop 1: `curl -s -X POST -H "authorization: Bearer <cashier>" http://127.0.0.1:3000/v1/shops/00000000-0000-4000-8000-00000000c001/shift`. The answer is 200.
+2. The cashier starts a shift at Cedar Cup · Shop 1: `curl -s -X POST -H "authorization: Bearer <cashier>" -H "idempotency-key: demo-shift-0001" http://127.0.0.1:3000/v1/shops/00000000-0000-4000-8000-00000000c001/shift`. The answer is 200. Each new shift start needs a new key (8 to 128 letters, digits, `-` or `_`); without one the answer is 400. Repeating the same call with the same key is a retry: 200 again, with no second `shift.started` audit entry ([shift start](../architecture/data-api.md#shift-start-st-04)).
 3. The owner signs in as in step 1 with `fake-synthetic-owner-a`, then verifies MFA: `curl -s -X POST -H "authorization: Bearer <owner>" -H "content-type: application/json" -d '{"code":"000000"}' http://127.0.0.1:3000/v1/auth/mfa/verify`
 4. The owner revokes the assignment: `curl -s -X POST -H "authorization: Bearer <owner>" -H "content-type: application/json" -d '{"reason":"Synthetic offboarding"}' http://127.0.0.1:3000/v1/retailers/00000000-0000-4000-8000-00000000a001/assignments/00000000-0000-4000-8000-0000000e0003/revoke`
-5. The cashier repeats step 2 with the same token: 403 `forbidden`. The same call for Shop 2 (`…c002/shift`) still answers 200.
+5. The cashier repeats step 2 with the same token, with its key or a new one: 403 `forbidden`. The same call for Shop 2 (`…c002/shift`, with a new key such as `demo-shift-0002`) still answers 200.
 
 `pnpm local:reset` restores the fixtures afterwards.
 

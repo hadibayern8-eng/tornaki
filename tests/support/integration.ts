@@ -60,6 +60,13 @@ export function nextTestIp(): string {
   return `198.51.100.${(ipCounter % 250) + 1}`;
 }
 
+let operationCounter = 0;
+/** A new operation's Idempotency-Key header (for example one shift start, ST-04). */
+export function operationKey(): Record<string, string> {
+  operationCounter += 1;
+  return { 'idempotency-key': `test-op-${process.pid}-${Date.now()}-${operationCounter}` };
+}
+
 /**
  * Call the API. The API under test trusts one proxy hop, so X-Forwarded-For sets the client
  * address; each call gets its own address unless the test fixes one.

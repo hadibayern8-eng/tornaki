@@ -17,6 +17,7 @@ import { EICAR_TEST_STRING, InMemoryMailbox, SystemClock } from '@tornaki/platfo
 import {
   api,
   freePort,
+  operationKey,
   resetTestDatabase,
   startNode,
   TEST_CODE_KEYS,
@@ -933,7 +934,10 @@ describe('shop-manager cashier revocation (owner decision 7, revision R4)', () =
   it('revokes a cashier at the manager’s own shop with a reason and audit; other assignments stay active', async () => {
     const manager = await as('synthetic-manager-a');
     const cashier = await as('synthetic-cashier-a');
-    expect((await api(base, 'POST', `/v1/shops/${CEDAR1}/shift`, { token: cashier })).status).toBe(200);
+    expect(
+      (await api(base, 'POST', `/v1/shops/${CEDAR1}/shift`, { token: cashier, headers: operationKey() }))
+        .status,
+    ).toBe(200);
     expect(
       (
         await api(base, 'POST', `/v1/shops/${CEDAR1}/assignments/${ASSIGN.cashierCedar1}/revoke`, {
@@ -953,8 +957,14 @@ describe('shop-manager cashier revocation (owner decision 7, revision R4)', () =
     );
     expect(revoked.status).toBe(200);
     // Every device of the cashier loses the shop at the next protected request.
-    expect((await api(base, 'POST', `/v1/shops/${CEDAR1}/shift`, { token: cashier })).status).toBe(403);
-    expect((await api(base, 'POST', `/v1/shops/${CEDAR2}/shift`, { token: cashier })).status).toBe(200);
+    expect(
+      (await api(base, 'POST', `/v1/shops/${CEDAR1}/shift`, { token: cashier, headers: operationKey() }))
+        .status,
+    ).toBe(403);
+    expect(
+      (await api(base, 'POST', `/v1/shops/${CEDAR2}/shift`, { token: cashier, headers: operationKey() }))
+        .status,
+    ).toBe(200);
     const audit = await pool.query(
       "SELECT actor_user_id, details FROM audit_events WHERE action = 'assignment.revoked' ORDER BY id DESC LIMIT 1",
     );
@@ -1052,7 +1062,10 @@ describe('shop-manager cashier revocation (owner decision 7, revision R4)', () =
         "UPDATE role_assignments SET status = 'revoked', revoked_at = now(), revoke_reason = 'Synthetic race' WHERE id = $1",
         [ASSIGN.cashierHarbor],
       );
-      const pending = api(base, 'POST', `/v1/shops/${HARBOR1}/shift`, { token: cashier });
+      const pending = api(base, 'POST', `/v1/shops/${HARBOR1}/shift`, {
+        token: cashier,
+        headers: operationKey(),
+      });
       await new Promise((resolve) => setTimeout(resolve, 300));
       await client.query('COMMIT');
       expect((await pending).status).toBe(403);
@@ -1092,7 +1105,10 @@ describe('staff invitations', () => {
       body: { token: invite.body.token },
     });
     expect(accepted.body).toMatchObject({ shopId: CEDAR1, role: 'cashier' });
-    expect((await api(base, 'POST', `/v1/shops/${CEDAR1}/shift`, { token: newcomer })).status).toBe(200);
+    expect(
+      (await api(base, 'POST', `/v1/shops/${CEDAR1}/shift`, { token: newcomer, headers: operationKey() }))
+        .status,
+    ).toBe(200);
     const context = await api<{ operationalStatus: string }>(
       base,
       'GET',

@@ -184,7 +184,10 @@ export type VerifiedPhoneResponse = z.infer<typeof verifiedPhoneResponse>;
 export const mfaVerifyRequest = z.object({ code: z.string().min(1).max(64) });
 export type MfaVerifyRequest = z.infer<typeof mfaVerifyRequest>;
 
-/** POST /v1/shops/{shopId}/shift and GET /v1/shops/{shopId}/staff-context. */
+/**
+ * POST /v1/shops/{shopId}/shift (with an Idempotency-Key per shop selection; a replay answers
+ * with the present state, never the stored one) and GET /v1/shops/{shopId}/staff-context.
+ */
 export const staffContextResponse = z.object({
   retailer: z.object({ id: z.uuid(), name: z.string() }),
   shop: z.object({ id: z.uuid(), name: z.string() }),

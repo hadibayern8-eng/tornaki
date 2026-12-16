@@ -37,8 +37,17 @@ type Issued = {
 };
 export type ApiError = { code?: string; retryAfterSeconds?: number; attemptsRemaining?: number };
 
-/** One API call. Throws the API's error body, or `{ code: 'network' }` when nothing came back. */
-export type ApiCall = <T>(method: string, path: string, body?: unknown, token?: string) => Promise<T>;
+/**
+ * One API call. Throws the API's error body, or `{ code: 'network' }` when nothing came back.
+ * `headers` carries request metadata such as an operation's Idempotency-Key.
+ */
+export type ApiCall = <T>(
+  method: string,
+  path: string,
+  body?: unknown,
+  token?: string,
+  headers?: Record<string, string>,
+) => Promise<T>;
 
 export type Step =
   | { kind: 'loading' }
@@ -334,15 +343,16 @@ export function createSignInFlow(deps: SignInDeps) {
 
     /**
      * Authenticated calls for the signed-in screens, with the current tokens: one coordinated
-     * refresh on an expired access token, then one retry. A stable function, so the screens
-     * that use it never restart when the tokens rotate.
+     * refresh on an expired access token, then one retry with the same headers (so the same
+     * operation's Idempotency-Key). A stable function, so the screens that use it never restart
+     * when the tokens rotate.
      */
-    async authed<T>(method: string, path: string): Promise<T> {
+    async authed<T>(method: string, path: string, headers?: Record<string, string>): Promise<T> {
       const begunIn = epoch;
       const { step } = state();
       if (step.kind !== 'done') throw { code: 'unauthenticated' } satisfies ApiError;
       try {
-        return await deps.call<T>(method, path, undefined, step.session.accessToken);
+        return await deps.call<T>(method, path, undefined, step.session.accessToken, headers);
       } catch (failure) {
         if ((failure as ApiError).code !== 'session_expired' || begunIn !== epoch) throw failure;
         const outcome = await deps.refresher.refresh();
@@ -353,7 +363,7 @@ export function createSignInFlow(deps: SignInDeps) {
         }
         if (outcome.kind !== 'ok') throw failure;
         update({ step: { kind: 'done', session: outcome.session } });
-        return deps.call<T>(method, path, undefined, outcome.session.accessToken);
+        return deps.call<T>(method, path, undefined, outcome.session.accessToken, headers);
       }
     },
   };

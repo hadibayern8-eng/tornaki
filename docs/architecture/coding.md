@@ -10,6 +10,14 @@ Each write validates actor and shop, entitlement, expected entity state, and ide
 
 Migration sequence: add compatible schema → deploy compatible readers/writers → backfill resumably → verify counts/invariants → retire obsolete columns in a later release. Check old clients against the new API. Every PR includes the user path, tenant boundary, failed/retried path, tests run and migration/rollback implications. Design decisions affecting several modules go into a dated ADR in [docs/decisions](../decisions/README.md) with alternatives and evidence.
 
+## Idempotent operations
+
+An operation key (`Idempotency-Key`) names one logical action. The client creates it once per action and sends it unchanged on every retry of that action, including transport resends and the retry after a token refresh. It never creates the key inside a low-level transport function, and creates a new one for each new deliberate action. Keys are scoped to the actor and command (`idempotency_records`), bound to whatever else the action depends on through the request hash, and never stored with tokens or credentials.
+
+On the server, **claim first**: insert the record (`ON CONFLICT DO NOTHING`) in the same transaction as the effects and before them, after the authorization locks and before the session lock. A concurrent duplicate then waits on the primary key until the first transaction ends, and a rollback removes the claim with the effects. Do not check, run the effects and insert last: two concurrent requests can both run their effects before one loses the insert. Replays repeat the current authorization and session checks. The shift start is the reference implementation ([data and API: shift start](data-api.md#shift-start-st-04)).
+
+`withIdempotency` in `packages/billing/src/idempotency.ts` runs the command before inserting its record, and its insert is not in the command's transaction. It alone does not prevent duplicate concurrent effects. Its two billing callers rely on their own guards as well (a committed quote returns its invoice; one open attempt per invoice; [0010](../decisions/0010-billing-engine-and-payment-gateway.md) item 9). Use claim-first for new commands. Changing the billing helper needs its own assignment.
+
 ## Monetary input
 
 Typed amounts are read by one parser, `parseMoneyInput(input, currency, locale)` in `packages/domain/src/programs/spend.ts` (`parseSpend` is the same returning `number | null`). It applies owner decision 22, and this grammar was set by owner decision 32 (December 15, 2026). The API still receives and validates integer minor units only, so nothing here changes an API contract.

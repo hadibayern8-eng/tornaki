@@ -1,4 +1,5 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Inject, Param, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpStatus, Inject, Param, Post, Req } from '@nestjs/common';
+import { validIdempotencyKey } from '@tornaki/billing';
 import {
   revokeAssignmentRequest,
   type AssignmentListResponse,
@@ -6,8 +7,8 @@ import {
 } from '@tornaki/contracts';
 import { CurrentPrincipal } from '../auth/guard.js';
 import type { Principal } from '../auth/session.service.js';
-import { requireUuid } from '../errors.js';
-import { parseBody } from '../http.js';
+import { invalidRequest, requireUuid } from '../errors.js';
+import { header, parseBody, type HttpRequest } from '../http.js';
 import { STAFF_SERVICE } from '../tokens.js';
 import type { StaffService } from './staff.service.js';
 
@@ -15,14 +16,23 @@ import type { StaffService } from './staff.service.js';
 export class StaffController {
   constructor(@Inject(STAFF_SERVICE) private readonly staff: StaffService) {}
 
-  /** Start (or switch) the shift's shop. Needs an active manager or cashier assignment there. */
+  /**
+   * Start (or switch) the shift's shop. Needs an active manager or cashier assignment there, and
+   * an Idempotency-Key naming this one selection: a repeat with the same key has no new effect
+   * (ST-04, owner decision 37).
+   */
   @Post('shops/:shopId/shift')
   @HttpCode(HttpStatus.OK)
   startShift(
     @CurrentPrincipal() principal: Principal,
     @Param('shopId') shopId: string,
+    @Req() request: HttpRequest,
   ): Promise<StaffContextResponse> {
-    return this.staff.startShift(principal, requireUuid(shopId));
+    const id = requireUuid(shopId);
+    const key = header(request, 'idempotency-key');
+    if (!validIdempotencyKey(key))
+      throw invalidRequest('Send an Idempotency-Key header (8 to 128 letters, digits, - or _)');
+    return this.staff.startShift(principal, id, key);
   }
 
   @Get('shops/:shopId/staff-context')

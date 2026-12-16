@@ -48,5 +48,10 @@ Real Cognito, WhatsApp and MFA factors are not yet verified.
   - Payment payloads are never logged or audited, only identifiers and amounts.
 - **Invitations:** single-use tokens kept as digests and carried in the URL fragment. User-ID invitations can be accepted only by that user.
 - **Shop-manager revocation** (revision R4) uses the same in-transaction locks as owner revocation.
+- **Shift start operation keys** (ST-04, owner decision 37; [data and API: shift start](../architecture/data-api.md#shift-start-st-04)):
+  - An `Idempotency-Key` is required. It is bound to the user, the session and the shop, so it is useless from another session or for another shop (409, no effect).
+  - Every replay repeats the assignment and session checks inside the transaction. A revoked assignment, a signed-out, revoked or expired session, or a foreign shop is refused exactly as for a new request; a key is never a credential.
+  - A replay returns permissions computed now, never a stored copy. Once the cashier selected another shop, it is `shift_superseded` and cannot restore the earlier shop.
+  - Records hold a request hash and the selected shop only, no token or session identifier.
 
 Implement account deletion in app and via public web route; handle disputes/holds and restore-time deletion replay. Use the baseline’s retention schedule for evidence, operational records, history and backups. Log privileged access without copying sensitive payloads. Include dependency and secret scanning in CI, test tenant isolation in PostgreSQL and API, and record review evidence before paid launch.
