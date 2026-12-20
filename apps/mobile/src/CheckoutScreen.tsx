@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 import { isolateLtr, t, type Locale, type MessageKey } from '@tornaki/i18n';
 import { formatSpend, type SpendCurrency } from '@tornaki/domain/programs';
-import { transactionCurrencies } from '@tornaki/domain/checkout';
+import { reusableFrom, transactionCurrencies } from '@tornaki/domain/checkout';
 import { roles } from '@tornaki/tokens';
 import type { CheckoutFlow, CheckoutState, SaleView } from './checkout-flow';
 import type { Tile } from './cashier-tiles';
@@ -136,6 +136,7 @@ function PurchaseForm({
         .filter((tile) => tile.input?.kind !== 'transaction_spend')
         .map((tile) => {
           const input = tile.input as NonNullable<Tile['input']>;
+          const source = reusableFrom(programs, tile.programId, state.fields.programs);
           const label =
             input.kind === 'item_quantity'
               ? text('checkout.items.label', { item: input.qualifyingItem ?? text('checkout.items.anyItem') })
@@ -158,6 +159,25 @@ function PurchaseForm({
                 }
                 style={[styles.input, LTR_FIELD]}
               />
+              {source && !(state.fields.programs[tile.programId] ?? '').trim() && (
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={state.busy}
+                  onPress={() =>
+                    flow.setField((fields) => ({
+                      ...fields,
+                      programs: { ...fields.programs, [tile.programId]: fields.programs[source] ?? '' },
+                    }))
+                  }
+                  style={styles.reuse}
+                >
+                  <Text style={styles.secondaryText}>
+                    {text('checkout.reuse', {
+                      program: tiles.find((other) => other.programId === source)?.name ?? '',
+                    })}
+                  </Text>
+                </Pressable>
+              )}
               {problemText(`program:${tile.programId}`) && (
                 <Text accessibilityRole="alert" style={[styles.fieldError, align]}>
                   {problemText(`program:${tile.programId}`)}
@@ -399,6 +419,17 @@ function SaleScreen({
         </Text>
       )}
 
+      {/* Purchase review: what these details earn, before the scan; Edit corrects them. */}
+      {sale.status === 'issued' &&
+        sale.selection?.options.map((option) =>
+          option.programs.map((program) => (
+            <Text key={`${option.kind}:${program.programId}`} style={[styles.body, align]}>
+              {text('checkout.earns', { quantity: program.quantity, program: program.name })}
+              {option.kind === 'exclusive' ? ` · ${text('tiles.exclusive')}` : ''}
+            </Text>
+          )),
+        )}
+
       {sale.status === 'issued' && state.qr && (
         <View style={styles.qrBox}>
           {qrLive ? (
@@ -562,6 +593,7 @@ const styles = StyleSheet.create({
   body: { fontSize: 15, color: roles['text.primary'] },
   muted: { fontSize: 14, color: roles['text.muted'] },
   field: { gap: 6 },
+  reuse: { minHeight: 48, justifyContent: 'center' },
   input: {
     minHeight: 48,
     borderWidth: 1,

@@ -177,7 +177,10 @@ export function CashierTiles({ locale, call }: { locale: Locale; call: CheckoutC
 }
 
 const noopSubscribe = () => () => undefined;
-const closedState = () => ({ kind: 'closed' }) as const;
+// One stable snapshot: useSyncExternalStore needs the same object on every read, or it re-renders
+// without end (found on the Android emulator, phase 04).
+const CLOSED = { kind: 'closed' } as const;
+const closedState = () => CLOSED;
 
 const styles = StyleSheet.create({
   primary: {

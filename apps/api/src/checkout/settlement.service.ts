@@ -209,7 +209,8 @@ export class SettlementService {
         sale,
         {
           status: 'voided',
-          offer_status: sale.offer_id ? 'released' : 'none',
+          // An offer already closed without use stays recorded as that.
+          offer_status: ['open', 'approved'].includes(sale.offer_status) ? 'released' : sale.offer_status,
           voided_at: now,
           voided_by: principal.userId,
           void_reason: body.reason,

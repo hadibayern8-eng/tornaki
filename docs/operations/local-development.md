@@ -44,6 +44,7 @@ Run from the repository root.
 | Unit tests | `pnpm test` |
 | Integration tests (needs PostgreSQL and a build) | `pnpm build:server`, then `pnpm test:integration` with `TEST_DATABASE_URL` set |
 | Browser journeys for the sign-in screens (needs PostgreSQL) | `pnpm build:server`; then `NEXT_PUBLIC_API_BASE_URL=http://localhost:4100 pnpm --filter "@tornaki/web..." run build`; once, `pnpm exec playwright install chromium`; then `pnpm test:e2e` with `TEST_DATABASE_URL` set. It resets `tornaki_test`, starts the API on port 4100 and the static export on port 4173. |
+| React Native component tests | `pnpm test:components` |
 | Build every entry point | `pnpm build` |
 
 `pnpm local:up` runs `docker compose up --build --wait`. It returns when PostgreSQL is healthy, migrations and seeds have completed, the API reports ready and the worker has recorded a heartbeat. The API listens on `http://127.0.0.1:3000`.
@@ -237,8 +238,9 @@ The migration also inserts the provisional plan catalog (version 1) and the mark
 | `AUTO_RENEWAL` | API and worker | `enabled` (only with the fake gateway), `disabled` | `disabled` |
 | `EVIDENCE_STORE_MODE`, `LOCAL_EVIDENCE_DIR` | API | `local` (local and test only) or `disabled`; folder | `disabled`; `.local/evidence` |
 | `MALWARE_SCAN_MODE` | API | `fake` (local and test only), `disabled` (uploads stay quarantined) | `disabled` |
-| `PUBLIC_WEB_BASE_URL`, `API_PUBLIC_BASE_URL` | API | where hosted checkout returns; where the fake hosted page lives | `http://localhost:3001`, `http://127.0.0.1:3000` |
+| `PUBLIC_WEB_BASE_URL`, `API_PUBLIC_BASE_URL` | API | where hosted checkout returns and purchase QR links point (Compose: overridable, with `CORS_ORIGINS`); where the fake hosted page lives | `http://localhost:3001`, `http://127.0.0.1:3000` |
 | `BILLING_INTERVAL_MS` | worker | 1000 to 3600000 | `30000` |
+| `CHECKOUT_INTERVAL_MS` | worker | 500 to 300000 (QR, claim and parking expiry; reward notices) | `5000` |
 | `ACCOUNTING_MODE`, `LOCAL_ACCOUNTING_DIR` | worker | `fake` (local and test only) or `disabled`; folder | `disabled`; `.local/accounting` |
 | `WHATSAPP_NOTICE_MODE`, `LOCAL_NOTICE_DIR` | worker | `fake` (local and test only) or `disabled`; folder | `disabled`; `.local/notices` |
 | `TEST_DATABASE_URL` | integration tests | PostgreSQL URL that may be emptied | Required by `pnpm test:integration` |
@@ -297,13 +299,40 @@ Start from a verified paid retailer, as in the phase 02 demonstration above. In 
    - The customer terms preview updates as you type. Choose **Save draft**, then **Publish**.
 4. On the published program, enter a later end date, choose **Review the new deadline** to compare the old and new deadlines, then **Confirm extension**. A date before the current end, or beyond the paid term, is refused.
 5. As a manager (invite one from **Staff**), the builder offers only that manager's shops, and there is no **Publish** button.
-6. Cashier tiles: run the Expo app (`pnpm --filter @tornaki/mobile start`) and sign in as a cashier of a shop in the program. The tiles list only live programs at the chosen shop, each with what the cashier will enter (items, the purchase total, or the eligible spend). Purchase QR codes arrive in phase 04.
+6. Cashier tiles: run the Expo app (`pnpm --filter @tornaki/mobile start`) and sign in as a cashier of a shop in the program. The tiles list only live programs at the chosen shop, each with what the cashier will enter (items, the purchase total, or the eligible spend). Purchases: [checkout demonstration](#checkout-demonstration-phase-04).
 7. Bank transfer (decision 14): in the platform console, a finance operator proposes a transfer against a quarterly or annual invoice reference with the bank's value date, and a different finance approver approves it. The term starts at the value date's midnight in Beirut and its months are counted in Beirut's calendar (a March 1 value date pays through June 1, 00:00 Beirut); benefits start at the approval.
 8. Selection preview (phase 04 entry point): `POST /v1/shops/{shopId}/program-selection` as a cashier takes the transaction's `currency` and `transactionSpendMinor` once and each stamp card's `itemCount` or spend target's `eligibleSpendMinor` in its own `programs[]` entry ([data and API](../architecture/data-api.md#program-selection-inputs)). The former shared `itemCount` is refused with 400.
 
-There is no route that grants loyalty credit. The ledger is exercised through `apps/api/test/programs.int.test.ts`, `ledger-integrity.int.test.ts` and `templates.int.test.ts`, with synthetic sources only.
+The ledger is exercised through `apps/api/test/programs.int.test.ts`, `ledger-integrity.int.test.ts` and `templates.int.test.ts`, with synthetic sources only.
 
-An existing local database upgrades to `0008_phase03_closure` with `pnpm db:migrate` (or on the next `pnpm local:up`); the API refuses readiness until it has. Slots settled before 0008 get their activation time from the invoice that settled them, where it can be identified; synthetic shops seeded before 0004 have no `shops.activated_at`, so historical earning at them is `unresolved` until a shop is verified through the review flow (tests record the activation in their fixtures).
+An existing local database upgrades to the latest migration (`0009_checkout`) with `pnpm db:migrate` (or on the next `pnpm local:up`); the API refuses readiness until it has. Slots settled before 0008 get their activation time from the invoice that settled them, where it can be identified; synthetic shops seeded before 0004 have no `shops.activated_at`, so historical earning at them is `unresolved` until a shop is verified through the review flow (tests record the activation in their fixtures).
+
+## Checkout demonstration (phase 04)
+
+Synthetic data only. The preparation script refuses any database that is not local or test, and no API endpoint creates offers or outages.
+
+1. Boot and prepare (bash):
+
+   ```sh
+   pnpm local:up            # migrates an existing phase 03 database too
+   pnpm build:server
+   APP_ENV=local DATABASE_URL=postgres://tornaki:tornaki_local_only@127.0.0.1:15432/tornaki node apps/api/dist/demo/checkout-demo.js
+   pnpm --filter @tornaki/web dev -- --port 3001
+   ```
+
+   Synthetic Retailer B (Harbor Pages · Shop 1) is now paid, with **Harbor coffee card** (stamps), **Harbor visits** (minimum $5) and **Harbor points** (exclusive), and a capped offer, **Synthetic first coffee**, with three slots. The script is safe to repeat.
+
+2. People: cashier `Synthetic Cashier B`, manager `Synthetic Manager B`, shoppers `Synthetic Customer 1` (no verified number) and `Synthetic Customer 2` (verified), and `Synthetic Newcomer 1` (no account yet).
+3. Cashier on the Android emulator: start Metro with `EXPO_PUBLIC_API_BASE_URL=http://10.0.2.2:3000` ([Android emulator](#android-emulator-local)) and sign in with Google as Synthetic Cashier B.
+4. **Ordinary claim.** Choose **New purchase** on the coffee card, enter a quantity and **Generate QR**. The QR holds `http://localhost:3001/c/#t=…`. An emulator cannot be scanned by a phone, so decode a screenshot with any QR reader and open the link in a browser on this machine. Sign in as a shopper and claim. The cashier returns to the tiles as soon as the link opens.
+   - To scan with a real phone on the same network, set `PUBLIC_WEB_BASE_URL` and `CORS_ORIGINS` to this machine's address (`http://<LAN IP>:3001`) before `pnpm local:up`, run the web with `NEXT_PUBLIC_API_BASE_URL` pointing at the API, and make the API reachable: Compose publishes it on 127.0.0.1 only. Not tested in phase 04. Never expose it through a public tunnel.
+5. **Edit:** tap **Edit** before the scan, correct the quantity and generate again. The first link now says the code was replaced.
+6. **Capped offer:** attach the offer and switch on **This shop's POS can suspend the bill**. After the scan, **Park sale**, then **Parked sales** and **Resume**. Claim as Synthetic Customer 2. The cashier sees **Offer approved · awaiting payment**; enter a receipt reference and **Confirm paid**.
+   - As Customer 1, the claim page first asks for a WhatsApp number: use one from +1 202 555 0140 to 0189. The code is in the `codes` volume.
+   - Instead of paying, try **Void sale** or **Finish without offer**.
+7. **Lost answer:** `docker stop tornaki-api-1` before **Confirm paid**. The app shows **Settlement pending**. `docker start tornaki-api-1`, then **Try again**.
+8. **Outage receipt:** run the preparation script again with `--record-outage`, at least a few seconds after the programs were published. It prints an outage that just ended, covering at most the last 15 minutes. As a shopper, open `http://localhost:3001/en/outage/` and send a purchase time inside it, a receipt reference and any small PNG, JPEG or PDF (never a real receipt). As Synthetic Manager B, review it at `http://localhost:3001/en/dashboard/outage/`.
+9. **Reset:** `pnpm local:reset` deletes the local database and volumes, then repeat step 1.
 
 ## Health endpoints
 

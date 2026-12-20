@@ -16,7 +16,7 @@ import { IdentityService } from '../../src/identity/identity.service.js';
 import { PhoneVerificationService } from '../../src/identity/phone.service.js';
 import { LedgerRefusal } from '../../src/loyalty/ledger.js';
 import { PostgresRateLimiter } from '../../src/rate-limit.js';
-import { TEST_CODE_KEYS } from '../../../../tests/support/integration.js';
+import { TEST_CODE_KEYS, waitFor } from '../../../../tests/support/integration.js';
 import { A, CEDAR, CEDAR1, createHarness } from './programs-harness.js';
 
 export * from './programs-harness.js';
@@ -150,7 +150,31 @@ export function createCheckoutHarness(poolSize = 16) {
     return offer.id;
   }
 
-  return { ...base, c, reset, sessionFor, onShift, cappedOffer, pool: base.pool as DbPool };
+  /** Hold a row lock in another connection until released (staging a race deterministically). */
+  async function hold(sqlText: string, params: unknown[]) {
+    const client = await base.pool.connect();
+    await client.query('BEGIN');
+    await client.query(sqlText, params);
+    return async () => {
+      await client.query('COMMIT');
+      client.release();
+    };
+  }
+
+  /** Wait until `count` sessions of this database are blocked on a lock. */
+  async function blocked(count: number) {
+    await waitFor(
+      async () => {
+        const { rows } = await base.pool.query<{ n: string }>(
+          `SELECT count(*) AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+        );
+        return Number(rows[0]?.n) >= count ? true : undefined;
+      },
+      { what: `${count} blocked sessions`, intervalMs: 25 },
+    );
+  }
+
+  return { ...base, hold, blocked, c, reset, sessionFor, onShift, cappedOffer, pool: base.pool as DbPool };
 }
 
 /** The stable error code of a refusal, as the programs harness does, plus checkout API errors. */

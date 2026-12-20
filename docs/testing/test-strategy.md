@@ -109,9 +109,27 @@ Maestro mobile flows were adopted on December 14, 2026 (owner decisions 25 and 2
 - **The flow:** `apps/mobile/e2e/smoke.yaml` opens Tornaki in Expo Go, asserts its own sign-in header in English, switches to Arabic (RTL title) and back. It needs no backend.
 - **Platforms:** the same flow runs on the Android emulator locally and on an iOS Simulator in the manual `iOS simulator smoke` workflow.
 - **Not covered:** native features, push, deep links into a standalone app, and physical-device behavior (release checks above). Expo Go and simulators do not stand in for them.
-- **Phase 04:** adds cashier and scan flows with `testID` selectors.
+- **Phase 04:** the cashier journey was driven on the Android emulator and recorded in [status](../delivery/status.md#phase-04-evidence). No committed Maestro flow covers it: the flow cannot read the QR's token, which is shown only as a QR.
 
 Commands: [local development](../operations/local-development.md#mobile-end-to-end-tests-maestro).
+
+Phase 04 checkout suites ([evidence](../delivery/status.md#phase-04-evidence)):
+
+| Suite | Covers |
+|---|---|
+| `packages/domain/test/checkout.test.ts`, `purchase-form.test.ts` | Transitions, exact deadlines, receipt identifiers, offer eligibility, purchase entry |
+| `apps/api/test/checkout.int.test.ts` | QR-03, QR-04, selection, authorization, operation keys, receipt identity |
+| `apps/api/test/checkout-offers.int.test.ts` | QR-01, QR-02, parking, receipt rules, PRV-01, long poll |
+| `apps/api/test/checkout-races.int.test.ts` | Races staged with held row locks and `pg_stat_activity`; revocation, sign-out and refresh during Confirm paid; listener reconnect |
+| `apps/api/test/outage.int.test.ts` | OUT-01, evidence access, the 48-hour boundary |
+| `apps/api/test/checkout-api.int.test.ts` | Two built API processes: a commit through one wakes a poll on the other; no token in logs |
+| `packages/db/test/checkout-schema.int.test.ts` | Upgrade from 0008, database guards, DB-01 (plans are written to `.local/evidence/db-01-plans.txt`) |
+| `apps/mobile/test/checkout-flow.test.ts`, `test/component/` | The cashier flow and rendered screens (`pnpm test:components`) |
+| `apps/web/e2e/checkout.spec.ts` | Shopper, capped-offer and outage journeys in Chromium |
+
+**Sign-in budget.** The earlier browser specs already use almost all of the 30 sign-ins per address in 10 minutes. The limit is unchanged. The test API trusts one proxy hop, as production does, and the checkout journeys present their own client address; the other specs send none and keep theirs.
+
+**PRV-01 scope.** Phase 04 covers the checkout part. Pausing campaign enrollment and raising its alert belong to phase 06, where campaigns exist.
 
 Phase ownership of the scenarios added by the technical pattern review: QR-04 and DB-01 in phase 04 (DB-01 index checks extend to each phase's migrations), BILL-04 in phase 02, PRV-01 in phases 01 and 04, OPS-02 locally in phase 07 and again on each stage's infrastructure before that stage goes live. Real-provider behavior stays pending until observed in a sandbox or live check.
 

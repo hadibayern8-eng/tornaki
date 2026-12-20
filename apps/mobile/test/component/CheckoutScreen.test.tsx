@@ -150,6 +150,36 @@ describe('purchase entry', () => {
   });
 });
 
+describe('review and reuse', () => {
+  it('offers the same value for an identical item and shows what the purchase earns before the scan', async () => {
+    const api = fakeApi();
+    const call: CheckoutCall = async <T,>(
+      method: string,
+      path: string,
+      headers?: Record<string, string>,
+      body?: unknown,
+    ) => {
+      const answer = await api.call<{ sale?: SaleView }>(method, path, headers, body);
+      if (answer.sale)
+        answer.sale.selection = {
+          options: [
+            { kind: 'sharing_set', programs: [{ programId: 'p1', name: 'Coffee card', quantity: 2 }] },
+          ],
+        };
+      return answer as T;
+    };
+    const second = { ...tile, programId: 'p9', name: 'Second card' };
+    const flow = flowWith(call);
+    flow.open('p1');
+    await render(<CheckoutScreen flow={flow} locale="en" tiles={[tile, second]} />);
+    await fireEvent.changeText(screen.getByLabelText('Coffee card. Number of Coffee cup'), '2');
+    await fireEvent.press(screen.getByText('Same value as Coffee card'));
+    expect(screen.getAllByDisplayValue('2')).toHaveLength(2);
+    await fireEvent.press(screen.getByText('Generate QR'));
+    expect(screen.getByText('Earns 2 in Coffee card')).toBeTruthy();
+  });
+});
+
 describe('QR and countdown', () => {
   it('shows a readable, accessible QR with a server-time countdown; expiry offers a fresh QR', async () => {
     const api = fakeApi();

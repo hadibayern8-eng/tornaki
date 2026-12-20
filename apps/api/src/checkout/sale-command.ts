@@ -5,7 +5,14 @@ import type { Principal, SessionService } from '../auth/session.service.js';
 import type { AuthorizationService } from '../authorization/authorization.service.js';
 import { forbidden, unauthenticated } from '../errors.js';
 import { claimOperation, type CheckoutCommand } from './operations.js';
-import { cashierView, lockSale, saleScope, stateConflict, type SaleRow } from './sale-model.js';
+import {
+  cashierView,
+  lockSale,
+  parkingLapsed,
+  saleScope,
+  stateConflict,
+  type SaleRow,
+} from './sale-model.js';
 
 type Trx = Transaction<Database>;
 
@@ -72,6 +79,12 @@ export async function beginSaleCommand(
 
 /** The next status for a command, or 409 with the current committed state. */
 export async function requireOutcome(trx: Trx, sale: SaleRow, command: SaleCommand, now: Date) {
+  // Server time decides, not the sweep: a lapsed parked attempt can no longer be resumed or finished.
+  if (parkingLapsed(sale, now) && command !== 'void') {
+    throw stateConflict('sale_state_conflict', 'The parking time of this sale has ended', {
+      ...(await cashierView(trx, sale, now)),
+    });
+  }
   const outcome = commandOutcome(
     { status: sale.status, offerStatus: sale.offer_status, posCanPark: sale.pos_can_park },
     command,

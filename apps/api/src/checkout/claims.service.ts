@@ -20,7 +20,7 @@ import { LIMITS, type PostgresRateLimiter } from '../rate-limit.js';
 import { OfferRefused, approveOffer } from './offers.js';
 import { claimOperation, completeOperation } from './operations.js';
 import { creditReceipt } from './receipts.js';
-import { lockSale, updateSale, type SaleRow } from './sale-model.js';
+import { lockSale, parkingLapsed, updateSale, type SaleRow } from './sale-model.js';
 import { newPendingToken, tokenDigest } from './secrets.js';
 import { purchaseSelection, type SelectionView } from './selection.js';
 
@@ -310,7 +310,12 @@ export class ClaimsService {
           .forUpdate()
           .executeTakeFirstOrThrow();
         if (sale.status === 'voided') throw gone('sale_voided', 'The cashier cancelled this purchase');
-        if (pending.status !== 'open' || !isOpen(pending.expires_at, now) || sale.status === 'expired') {
+        if (
+          pending.status !== 'open' ||
+          !isOpen(pending.expires_at, now) ||
+          sale.status === 'expired' ||
+          parkingLapsed(sale, now)
+        ) {
           throw gone('claim_expired', 'The time to claim this purchase has ended');
         }
         if (sale.status !== 'scanned' && sale.status !== 'parked') throw alreadyProcessed();

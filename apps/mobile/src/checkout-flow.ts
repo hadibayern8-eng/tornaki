@@ -24,6 +24,7 @@ export type CheckoutCall = <T>(
   path: string,
   headers?: Record<string, string>,
   body?: unknown,
+  signal?: AbortSignal,
 ) => Promise<T>;
 
 export interface SaleView {
@@ -58,6 +59,10 @@ export interface SaleView {
   receiptReference: string | null;
   tillId: string | null;
   inputs: unknown;
+  /** What the entered details can earn, computed by the server (the purchase review). */
+  selection?: {
+    options: { kind: string; programs: { programId: string; name: string; quantity: number }[] }[];
+  };
   credits: { programId: string; name: string; quantity: number; status: string }[];
   voidReason: string | null;
   releasesCashier: boolean;
@@ -134,6 +139,8 @@ export interface CheckoutDeps {
   sleep?: (ms: number) => Promise<void>;
   random?: () => number;
   now?: () => number;
+  /** Deadlines (ms) after which an unanswered request counts as a lost answer. */
+  deadlines?: { request: number; poll: number };
 }
 
 export type CheckoutFlow = ReturnType<typeof createCheckoutFlow>;
@@ -161,6 +168,40 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
   const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   const random = deps.random ?? Math.random;
   const now = deps.now ?? Date.now;
+  const deadlines = deps.deadlines ?? { request: 15_000, poll: 35_000 };
+  /**
+   * Every request has a deadline: React Native's fetch has none, and a request sent while the API
+   * was unreachable can stay open indefinitely; five such requests to one host then queue every
+   * later one behind them (found on the Android emulator). Past the deadline the request is aborted,
+   * which frees its connection, and the answer counts as lost: a command becomes uncertain (read
+   * the committed state, resend the same operation), never a success or a failure.
+   */
+  const call: CheckoutCall = <T>(
+    method: string,
+    path: string,
+    headers?: Record<string, string>,
+    body?: unknown,
+  ) =>
+    new Promise<T>((resolve, reject) => {
+      const abort = typeof AbortController === 'function' ? new AbortController() : null;
+      const timer = setTimeout(
+        () => {
+          abort?.abort();
+          reject({ code: 'network' });
+        },
+        path.includes('/status?since=') ? deadlines.poll : deadlines.request,
+      );
+      deps.call<T>(method, path, headers, body, abort?.signal).then(
+        (value) => {
+          clearTimeout(timer);
+          resolve(value);
+        },
+        (error: unknown) => {
+          clearTimeout(timer);
+          reject(error);
+        },
+      );
+    });
   const store = createStore<CheckoutState>({ kind: 'closed' });
   /** Every new screen, operation, pause or close raises the generation; older answers are dropped. */
   let generation = 0;
@@ -204,7 +245,7 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
       if (['claimed', 'settled', 'voided', 'expired'].includes(sale.status)) return;
       if (sale.releasesCashier) return;
       try {
-        const answer = await deps.call<{ sale: SaleView }>(
+        const answer = await call<{ sale: SaleView }>(
           'GET',
           `/v1/sales/${sale.id}/status?since=${sale.version}`,
         );
@@ -241,7 +282,7 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
 
   async function loadOffers(gen: number) {
     try {
-      const answer = await deps.call<{ offers: OfferOption[] }>('GET', `/v1/shops/${deps.shopId}/offers`);
+      const answer = await call<{ offers: OfferOption[] }>('GET', `/v1/shops/${deps.shopId}/offers`);
       const current = store.get();
       if (live(gen) && current.kind === 'form') store.set({ ...current, offers: answer.offers });
     } catch {
@@ -252,7 +293,7 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
   /** Read the committed sale after a lost answer; resend only if nothing moved. */
   async function reread(gen: number, saleId: string) {
     try {
-      const answer = await deps.call<{ sale: SaleView }>('GET', `/v1/sales/${saleId}`);
+      const answer = await call<{ sale: SaleView }>('GET', `/v1/sales/${saleId}`);
       const current = store.get();
       if (!live(gen) || current.kind !== 'sale') return;
       if (current.uncertain && answer.sale.version > current.uncertain.version) {
@@ -279,7 +320,7 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
     store.set({ ...current, busy: name, error: null });
     const path = name === 'qr' ? `/v1/sales/${sale.id}/qr` : `/v1/sales/${sale.id}/${COMMAND_PATH[name]}`;
     try {
-      const answer = await deps.call<{ sale: SaleView; qr?: IssuedQr | null }>(
+      const answer = await call<{ sale: SaleView; qr?: IssuedQr | null }>(
         'POST',
         path,
         { 'idempotency-key': key },
@@ -320,8 +361,11 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
         void pollLoop(gen);
         return;
       }
+      // A definite answer (here a refusal) ends any uncertainty about this command: its message
+      // is shown, and a new attempt is a new operation (found on the Android emulator, where a
+      // refusal stayed hidden behind Settlement pending).
       if (details?.sale) showSale(details.sale, null, gen);
-      patchSale({ busy: null, error: info });
+      patchSale({ busy: null, error: info, uncertain: null });
     }
   }
 
@@ -350,7 +394,8 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
   function majorText(minor: number, currency: SpendCurrency): string {
     if (currency === 'LBP') return String(minor);
     const whole = Math.floor(minor / 100);
-    return `${whole}.${String(minor % 100).padStart(2, '0')}`;
+    // The decimal mark the field's own grammar reads (parseMoneyInput): a comma in Arabic.
+    return `${whole}${deps.locale() === 'ar' ? ',' : '.'}${String(minor % 100).padStart(2, '0')}`;
   }
 
   function formInputs(fields: FormFields) {
@@ -418,7 +463,7 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
         };
         pendingCreate = { key, body };
         try {
-          const answer = await deps.call<{ sale: SaleView; qr: IssuedQr | null }>(
+          const answer = await call<{ sale: SaleView; qr: IssuedQr | null }>(
             'POST',
             `/v1/sales/${sale.id}/qr`,
             { 'idempotency-key': key },
@@ -452,7 +497,7 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
       pendingCreate = { key, body };
       store.set({ ...current, busy: true, error: null });
       try {
-        const answer = await deps.call<{ sale: SaleView; qr: IssuedQr | null }>(
+        const answer = await call<{ sale: SaleView; qr: IssuedQr | null }>(
           'POST',
           `/v1/shops/${deps.shopId}/sales`,
           { 'idempotency-key': key },
@@ -499,10 +544,7 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
       const gen = ++generation;
       store.set({ kind: 'parked', sales: [], error: null, busy: true });
       try {
-        const answer = await deps.call<{ sales: SaleView[] }>(
-          'GET',
-          `/v1/shops/${deps.shopId}/sales?scope=open`,
-        );
+        const answer = await call<{ sales: SaleView[] }>('GET', `/v1/shops/${deps.shopId}/sales?scope=open`);
         if (live(gen)) store.set({ kind: 'parked', sales: answer.sales, error: null, busy: false });
       } catch (failure) {
         if (live(gen)) store.set({ kind: 'parked', sales: [], error: errorInfo(failure), busy: false });
@@ -514,7 +556,7 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
       if (closed) return;
       const gen = ++generation;
       try {
-        const answer = await deps.call<{ sale: SaleView }>('GET', `/v1/sales/${saleId}`);
+        const answer = await call<{ sale: SaleView }>('GET', `/v1/sales/${saleId}`);
         if (live(gen)) showSale(answer.sale, null, gen);
       } catch (failure) {
         const current = store.get();
@@ -531,17 +573,24 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
 
     /** The app went to the background: stop polling. */
     pause() {
+      if (!visible) return;
       visible = false;
+      // Only a sale on screen has a poll to stop; a form or list keeps its request (found on the
+      // Android emulator: AppState events must not discard unrelated answers).
+      if (store.get().kind !== 'sale') return;
       generation += 1;
       patchSale({ connection: 'paused' });
     },
 
     /** The app came back: read the current state once, then poll again. */
     resumeVisible() {
+      // Android repeats 'active' while already in the foreground: nothing to resume then.
+      if (visible) return;
       visible = true;
       const current = store.get();
+      if (current.kind !== 'sale') return;
       const gen = ++generation;
-      if (current.kind === 'sale') void reread(gen, current.sale.id).then(() => pollLoop(gen));
+      void reread(gen, current.sale.id).then(() => pollLoop(gen));
     },
 
     /** Sign-out or a new session: drop everything still on its way. */

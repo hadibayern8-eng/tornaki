@@ -1,6 +1,6 @@
 # Delivery status
 
-Last updated: December 16, 2026 (owner decision 40; MI-03 and MI-04 accepted; shop coordinates and finance labels, MI-05 and MI-06; loyalty-template matrix; pre-phase 04 readiness review). Earlier the same day: owner decision 39; ST-07 to ST-09 accepted; numeric input validation closure, MI-03 and MI-04. Earlier the same day: owner decision 38; ST-04 accepted; shift concurrency and operation safety, ST-07 to ST-09. Earlier the same day: owner decision 37; ST-05 and ST-06 accepted; cashier shift idempotency, ST-04; iOS simulator testing deferred. Earlier the same day: owner decision 36; R15 enforcement accepted, published mixed-currency programs honored; mobile session security closure, ST-05 and ST-06). Earlier the same day: owner decision 35; Logo A accepted within its limits; business-flow revision R15 enforced. Earlier the same day: owner decision 34; Logo A integration; business-flow revision R15 recorded. Earlier: December 15, 2026 (owner decision 33; monetary input closure: draft editing and currency integrity). Earlier the same day: owner decision 32; monetary input parsing and validation. Earlier the same day: owner decision 31; mobile session and sign-out security correction. Earlier the same day: owner decisions 29 and 30; mobile language switching and state preservation. Earlier the same day: owner decisions 27 and 28; Arabic RTL runtime correction. Earlier: December 14, 2026 (mobile development and testing infrastructure: owner decisions 24 to 26; decision 24 deferred). Earlier the same day: mobile design revision 01 closure and owner decisions 21 to 23 (design acceptance pending). Earlier the same day: mobile design revision 01. Earlier the same day: owner decisions 18 to 20 recorded; Astra's final mobile design package archived and technically reviewed. Earlier the same day: Astra's Stage A and B mobile design references archived. Earlier: December 13, 2026 (Phase 03 closed by the owner; Logo A brand assets imported, owner decision 17). Product baseline: [business flow, revision (4)](../product/business-flow.md).
+Last updated: December 20, 2026 (owner decision 41; phase 04 implemented, awaiting independent review and owner acceptance). Earlier: December 16, 2026 (owner decision 40; MI-03 and MI-04 accepted; shop coordinates and finance labels, MI-05 and MI-06; loyalty-template matrix; pre-phase 04 readiness review). Earlier the same day: owner decision 39; ST-07 to ST-09 accepted; numeric input validation closure, MI-03 and MI-04. Earlier the same day: owner decision 38; ST-04 accepted; shift concurrency and operation safety, ST-07 to ST-09. Earlier the same day: owner decision 37; ST-05 and ST-06 accepted; cashier shift idempotency, ST-04; iOS simulator testing deferred. Earlier the same day: owner decision 36; R15 enforcement accepted, published mixed-currency programs honored; mobile session security closure, ST-05 and ST-06). Earlier the same day: owner decision 35; Logo A accepted within its limits; business-flow revision R15 enforced. Earlier the same day: owner decision 34; Logo A integration; business-flow revision R15 recorded. Earlier: December 15, 2026 (owner decision 33; monetary input closure: draft editing and currency integrity). Earlier the same day: owner decision 32; monetary input parsing and validation. Earlier the same day: owner decision 31; mobile session and sign-out security correction. Earlier the same day: owner decisions 29 and 30; mobile language switching and state preservation. Earlier the same day: owner decisions 27 and 28; Arabic RTL runtime correction. Earlier: December 14, 2026 (mobile development and testing infrastructure: owner decisions 24 to 26; decision 24 deferred). Earlier the same day: mobile design revision 01 closure and owner decisions 21 to 23 (design acceptance pending). Earlier the same day: mobile design revision 01. Earlier the same day: owner decisions 18 to 20 recorded; Astra's final mobile design package archived and technically reviewed. Earlier the same day: Astra's Stage A and B mobile design references archived. Earlier: December 13, 2026 (Phase 03 closed by the owner; Logo A brand assets imported, owner decision 17). Product baseline: [business flow, revision (4)](../product/business-flow.md).
 
 This file tracks three things separately:
 
@@ -30,7 +30,7 @@ An approved requirement can still be unimplemented. Never mark anything verified
 | 01 | [Identity, tenants and permissions](phases/01-identity.md) | Yes, on `main`, including the December 11 independent-review corrections | Yes, December 10, 2026, with fake providers: locally and in CI (all five jobs green). Review corrections: verified on December 11, locally and in CI ([run 48738835714](https://github.com/hadibayern8-eng/tornaki/actions/runs/48738835714), all five jobs green). Real Cognito, WhatsApp, MFA factor and devices: pending. | [Phase 01 evidence](#phase-01-evidence) |
 | 02 | [Retailer signup, verification and subscription](phases/02-retail.md) | Yes, on `main` (`b49efe2`), with the December 11 independent-review corrections and owner decisions 8 to 12 | Yes, December 11, 2026, with fake providers: locally and in CI ([run 48784622866](https://github.com/hadibayern8-eng/tornaki/actions/runs/48784622866), all five jobs green). Review corrections: verified on December 11, locally and in CI ([run 48835989252](https://github.com/hadibayern8-eng/tornaki/actions/runs/48835989252) on `b17e6ad`, all five jobs green; [evidence](#independent-review-corrections--december-11-2026-phase-02)). Landing visual refinement: verified locally and in CI ([run 48852738869](https://github.com/hadibayern8-eng/tornaki/actions/runs/48852738869) on `5b2920e`, all five jobs green; [evidence](#landing-visual-refinement--december-11-2026-phase-02)). NetCommerce, Odoo, S3, malware scanner, legal validation and devices: pending. | [Phase 02 evidence](#phase-02-evidence) |
 | 03 | [Programs, entitlements and loyalty ledger](phases/03-programs.md) | Yes, on `main` (`33b111c`, build fix `bc96737`); independent-review corrections and owner decision 14 in `de4b058` ([evidence](#phase-03-independent-review-corrections--december-12-2026)); final corrections and owner decisions 15 and 16 ([evidence](#phase-03-final-corrections--december-12-2026)); compensation edge case `752ac1b`. **Closed and accepted by the project owner on December 13, 2026** at `34e0587` ([closure](#phase-03-closure--december-13-2026)) | Yes. Final: CI [run 49014454293](https://github.com/hadibayern8-eng/tornaki/actions/runs/49014454293) on `34e0587`, all five jobs green, independently verified: 300 unit, 263 PostgreSQL integration, 40 browser passed (4 documented skips). Earlier: locally and in CI ([run 48954189715](https://github.com/hadibayern8-eng/tornaki/actions/runs/48954189715) on `bc96737`, all five jobs green), December 12, 2026, with fake providers: unit, real PostgreSQL integration (fake clock), the built API, Chromium journeys in English and Arabic. Cashier tiles on iOS and Android devices, real email (SES) and WhatsApp delivery: pending. | [Phase 03 evidence](#phase-03-evidence) |
-| 04 | [Checkout, web claim and settlement](phases/04-checkout.md) | **Implemented under owner decision 41; delivered, awaiting independent review and owner acceptance** (not closed) | See the evidence: PostgreSQL integration, browser and Android emulator observations; CI on the delivery commit. Real providers, physical devices, iOS and production qualification: pending | [Phase 04 evidence](#phase-04-evidence) |
+| 04 | [Checkout, web claim and settlement](phases/04-checkout.md) | **Implemented under owner decision 41; delivered, awaiting independent review and owner acceptance** (not closed) | Yes, December 20, 2026, with fake providers: unit, component, PostgreSQL integration, Chromium and the Android emulator. Physical devices, iOS, real providers and production: pending | [Phase 04 evidence](#phase-04-evidence) |
 | 05 | [Returns, rewards, complaints and wallet](phases/05-rewards.md) | Not started | — | — |
 | 06 | [Discovery, campaigns and reporting](phases/06-campaigns.md) | Not started | — | — |
 | 07 | [Deployment, monitoring and recovery](phases/07-operations.md) | Not started | — | — |
@@ -553,6 +553,82 @@ The project owner formally closed and accepted Phase 03 after ChatGPT's independ
 Unchanged by the closure: every production release blocker (including interrupted refund recovery) and external qualification gate in [release readiness](release-readiness.md) and [below](#external-qualification); the R12 renewal-date drift confirmation before real automatic renewals; finance and bank validation of the R11 conventions; cashier tiles on iOS and Android devices, real email (SES) and WhatsApp delivery, which stay pending until observed.
 
 **Phase 04 is not started and on hold** until the owner separately authorizes it. Mobile design approval and the Android and iOS development and testing environment are separate upcoming assignments, not started.
+
+## Phase 04 evidence
+
+**Delivered December 20, 2026 under owner decision 41; not accepted or closed.** Design and reasons: [0017](../decisions/0017-checkout-transactions.md). Routes: [checkout API](../architecture/data-api.md#checkout-api-phase-04). Reproduce it: [checkout demonstration](../operations/local-development.md#checkout-demonstration-phase-04).
+
+| Commit | Content |
+|---|---|
+| `a126b89` | Migration `0009_checkout`, domain rules, API, worker, integration tests, ADR 0017 |
+| `cd579eb` | Cashier app, mobile-web claim, outage pages, component and browser tests, demonstration data |
+| The commit that adds this section | Corrections found on the emulator and by the race tests; documentation |
+
+### Results
+
+| Check | Observed |
+|---|---|
+| Format, lint, type checks, server, web and mobile builds | Passed |
+| Unit tests | 1,398 passed |
+| React Native component tests | 9 passed |
+| PostgreSQL integration | 375 passed (31 files) |
+| Browser (Chromium, two projects) | 61 passed, 13 documented skips |
+| CI | pending the run on the delivery commit |
+| Upgrade | A populated 0008 database migrates with every row kept, and a rerun applies nothing (test). The local phase 03 stack upgraded in place and reported ready on 0009 |
+
+### Acceptance scenarios
+
+| Scenario | Result | Evidence |
+|---|---|---|
+| QR-01 | Pass | Two verified shoppers held at the offer lock, then released: one approval, one `out_of_stock`; stock 0 globally and at the branch; one redemption; the losing sale finished without the offer and earned ordinary credit |
+| QR-02 | Pass | Slot held with no ledger entry; Confirm paid repeated with the same key leaves one ledger entry; Confirm paid racing Void gives one final state, with stock, redemption and credit matching it |
+| QR-03 | Pass | Edited and expired QRs refused, exact to the millisecond; a new account claims later without rescanning (PostgreSQL and Chromium) |
+| QR-04 | Pass | A lost claim answer returns the same receipt; a second shopper gets `already_processed` with no detail (PostgreSQL, built API, Chromium) |
+| OUT-01 | Pass | Duplicate and competing claims; one ordinary credit at the original time, in the program's final minute; the reward's seven days start at the recorded notice |
+| DB-01 | Pass | 20,000 sales and 5,000 redemptions seeded; all 11 checkout queries use their intended index; raced duplicate receipts, redemptions and stock decrements refused |
+| PRV-01 (checkout part) | Pass | All four fake WhatsApp failures: no verified number, no slot used; a verified shopper still redeems; the ordinary path continues. Pausing campaign enrollment and its alert belong to phase 06 |
+
+DB-01 indexes: `qr_tokens_digest_key`, `pending_claims_digest_key`, `sales_pkey`, `sales_reference_key`, `sales_history_idx`, `sales_reconciliation_idx`, `sales_park_expiry_idx`, `qr_tokens_expiry_idx`, `pending_claims_expiry_idx`, `receipt_credits_identity_key`, `redemptions_once_per_number_idx`.
+
+### Android emulator (December 16 and 17, 2026)
+
+Expo Go on `Tornaki_Pixel_7`, the local Compose stack, Synthetic Retailer B. Screenshots: [android](../ux/screenshots/phase-04/android/), [web](../ux/screenshots/phase-04/web/). QR codes are masked because they carry a claim token.
+
+| Step | Observed |
+|---|---|
+| Sign in, tiles, purchase, QR | The QR was decoded from an emulator screenshot (OpenCV, outside the repository) and gave the exact claim link |
+| Ordinary claim | The decoded link was opened in phone-sized Chromium and claimed: 2 of 10 stamps, one ledger entry. The cashier screen moved to **Scanned** and **Done** |
+| Edit | The earlier QR answered `qr_invalidated`; the new one differed |
+| Capped offer, park, resume | No stock used by the scan; parked, resumed by reference; approval took one slot and wrote no ledger entry |
+| Lost Confirm paid | API container stopped: **Settlement pending**. Restarted, **Try again**: settled, with one operation record and one ledger entry (sale `GUF5QPWP`) |
+| Void; finish without offer | Voided as a cancelled bill; finished without the offer in Arabic with stock unchanged |
+| Arabic; sign-out | Tiles, form, QR, pending and outcome read right to left; sign-out revoked the session |
+
+Limits of this run:
+- **No phone camera scanned a QR.** The decoded link was used instead.
+- The offer approvals were sent to the API directly, not through the claim page. Chromium covers that page's offer journey.
+- In the lost-answer step the request never reached the server. An answer lost after the commit is covered by the integration, unit and browser tests.
+- The first promotional sale (`KXA4KYHX`) was settled by a direct API call while a fault was being diagnosed, so it is not evidence for the app.
+- The purchase review line, the **Same value as** button and the Arabic prefill after Edit were added afterwards. They are covered by unit and component tests and were not seen on the emulator.
+
+### Defects found and corrected before delivery
+
+| Found by | Defect |
+|---|---|
+| Emulator | The cashier panel re-rendered without end once checkout was mounted |
+| Emulator | Requests sent while the API was down never ended and blocked every later one. They now have a deadline and are aborted |
+| Emulator | Android's repeated "active" event discarded the parked list's answer |
+| Emulator | A refusal after a lost answer stayed hidden behind **Settlement pending** |
+| Race tests | A parked sale could still be approved between its deadline and the next sweep |
+| Review | After Edit in Arabic, a USD amount was prefilled in a form the Arabic field refuses |
+| Review | A proof whose scan was interrupted stayed in quarantine; it is now scanned when the manager opens the queue |
+
+### Not verified or not built
+
+- Physical phones, camera scanning, iOS, Safari and Firefox; real WhatsApp and Cognito; production storage and malware scanning; load.
+- The manager's shift-close reconciliation list is an API route without its own screen. The app's **Parked sales** list shows parked and awaiting-payment sales, and a manager can confirm or void them there.
+- The outage review cannot record a shopper's choice between a sharing set and an exclusive program. The manager enters only the chosen program's values.
+- Closing the cashier app loses a pending retry. The sale is found again under **Parked sales** with its committed state.
 
 ## Brand asset import · December 13, 2026
 

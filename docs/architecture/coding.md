@@ -20,6 +20,12 @@ On the server, **claim first**: insert the record (`ON CONFLICT DO NOTHING`) in 
 
 **One action at a time in the client.** A control that starts a keyed action is guarded synchronously, not only by a React state update, and disabled while the action is out; a result changes only its own action's state (the web shift start, `apps/web/lib/shift-start.ts`). That guards one screen; the server's locks guard the rest.
 
+**Checkout commands** use `claimOperation` (`apps/api/src/checkout/operations.ts`) through `beginSaleCommand`, in the lock order of [0017](../decisions/0017-checkout-transactions.md), section 4. Where a late retry could still create something (a sale, an outage claim), the key is also kept on the created row under a unique constraint, so deleting the replay record is safe.
+
+**Unknown outcomes on mobile.** React Native's `fetch` has no timeout, and a few stuck requests block every later one to the same host. Give each request a deadline that aborts it, treat a passed deadline as an unknown outcome, read the committed state, then resend the same key (`apps/mobile/src/checkout-flow.ts`). Any definite answer, including a refusal, ends the uncertainty.
+
+**Purchase entry** on the cashier app and the outage review goes through `buildPurchaseInputs` (`@tornaki/domain/checkout`), which applies the integer and money parsers below.
+
 `withIdempotency` in `packages/billing/src/idempotency.ts` runs the command before inserting its record, and its insert is not in the command's transaction. It alone does not prevent duplicate concurrent effects. Its two billing callers rely on their own guards as well (a committed quote returns its invoice; one open attempt per invoice; [0010](../decisions/0010-billing-engine-and-payment-gateway.md) item 9). Use claim-first for new commands. Changing the billing helper needs its own assignment.
 
 ## Monetary input

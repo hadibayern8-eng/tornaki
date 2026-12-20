@@ -295,6 +295,125 @@ describe('Settlement pending after a lost Confirm paid', () => {
   });
 });
 
+describe('a refusal after a lost answer', () => {
+  it('clears Settlement pending and shows the refusal; the next attempt is a new operation', async () => {
+    const api = new FakeApi();
+    api.current = sale({ status: 'approved', offerStatus: 'approved', version: 4, qrDeadline: null });
+    const sent: (string | undefined)[] = [];
+    let attempt = 0;
+    const call: CheckoutCall = async (method, path, headers, body) => {
+      if (path.endsWith('/confirm-paid')) {
+        sent.push(headers?.['idempotency-key']);
+        attempt += 1;
+        if (attempt === 1) throw { code: 'network' };
+        if (attempt === 2) throw { code: 'receipt_required' };
+      }
+      return api.call(method, path, headers, body);
+    };
+    let id = 0;
+    const flow = createCheckoutFlow({
+      call,
+      shopId: 's1',
+      programs,
+      locale: () => 'en',
+      newId: () => `op-${(id += 1)}`,
+      sleep: () => new Promise(() => undefined),
+    });
+    await flow.show('sale-1');
+    await flow.confirmPaid('', '');
+    expect(flow.getState()).toMatchObject({ uncertain: { command: 'confirm-paid' } });
+    await flow.retry();
+    expect(flow.getState()).toMatchObject({ uncertain: null, error: { code: 'receipt_required' } });
+    await flow.confirmPaid('R-9', '');
+    expect(flow.getState()).toMatchObject({ sale: { status: 'settled' } });
+    expect(sent).toEqual(['op-1', 'op-1', 'op-2']);
+    flow.leave();
+    api.release();
+  });
+});
+
+describe('Edit in Arabic', () => {
+  it('prefills an amount the Arabic money field reads back exactly', async () => {
+    const api = new FakeApi();
+    api.current = sale({
+      inputs: { currency: 'USD', programs: [{ programId: 'p2', eligibleSpendMinor: 450 }] },
+    });
+    const bodies: unknown[] = [];
+    const call: CheckoutCall = async (method, path, headers, body) => {
+      if (path.endsWith('/edit')) return { sale: { ...api.current, status: 'editing', version: 2 } } as never;
+      if (path.endsWith('/qr')) bodies.push(body);
+      return api.call(method, path, headers, body);
+    };
+    const flow = createCheckoutFlow({ call, shopId: 's1', programs, locale: () => 'ar' });
+    await flow.show('sale-1');
+    await flow.edit();
+    expect(flow.getState()).toMatchObject({ kind: 'form', fields: { programs: { p2: '4,50' } } });
+    await flow.submit();
+    expect(bodies[0]).toMatchObject({ inputs: { programs: [{ programId: 'p2', eligibleSpendMinor: 450 }] } });
+    flow.close();
+    api.release();
+  });
+});
+
+describe('AppState events', () => {
+  it('a repeated active event while a list loads does not discard its answer', async () => {
+    const api = new FakeApi();
+    const call: CheckoutCall = async (method, path, headers, body) =>
+      path.includes('scope=open')
+        ? ({ sales: [sale({ status: 'parked', version: 3 })] } as never)
+        : api.call(method, path, headers, body);
+    const flow = createCheckoutFlow({ call, shopId: 's1', programs, locale: () => 'en' });
+    const loading = flow.openParked();
+    flow.resumeVisible();
+    flow.pause();
+    flow.resumeVisible();
+    await loading;
+    expect(flow.getState()).toMatchObject({ kind: 'parked', busy: false, sales: [{ status: 'parked' }] });
+    api.release();
+  });
+});
+
+describe('a request that never answers', () => {
+  it('counts as a lost answer after its deadline: Settlement pending, and Try again resends the same operation', async () => {
+    const api = new FakeApi();
+    api.current = sale({ status: 'approved', offerStatus: 'approved', version: 4, qrDeadline: null });
+    const sent: (string | undefined)[] = [];
+    let hang = true;
+    const signals: (AbortSignal | undefined)[] = [];
+    const call: CheckoutCall = (method, path, headers, body, signal) => {
+      if (path.endsWith('/confirm-paid')) {
+        sent.push(headers?.['idempotency-key']);
+        signals.push(signal);
+        if (hang) return new Promise(() => undefined);
+      }
+      return api.call(method, path, headers, body);
+    };
+    let id = 0;
+    const flow = createCheckoutFlow({
+      call,
+      shopId: 's1',
+      programs,
+      locale: () => 'en',
+      newId: () => `op-${(id += 1)}`,
+      sleep: () => new Promise(() => undefined),
+      deadlines: { request: 20, poll: 1_000 },
+    });
+    await flow.show('sale-1');
+    await flow.confirmPaid('R-1', '');
+    let state = flow.getState();
+    expect(state.kind === 'sale' && [state.busy, state.uncertain?.command]).toEqual([null, 'confirm-paid']);
+    // The hung request was aborted, freeing its connection for the retry.
+    expect(signals[0]?.aborted).toBe(true);
+    hang = false;
+    await flow.retry();
+    state = flow.getState();
+    expect(state.kind === 'sale' && state.sale.status).toBe('settled');
+    expect(sent).toEqual(['op-1', 'op-1']);
+    flow.leave();
+    api.release();
+  });
+});
+
 describe('stale answers, background and sign-out', () => {
   it('drops an answer that arrives after leaving, and sends nothing after sign-out', async () => {
     const { api, flow } = setup();

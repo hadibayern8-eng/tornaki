@@ -4,6 +4,8 @@ Prepared December 16, 2026 under owner decision 40, at `02f6c00` plus the MI-05 
 
 The phase brief is [phases/04-checkout.md](phases/04-checkout.md); its scope and entry condition are unchanged. Proposals below are marked as such and need the owner's approval.
 
+> **Outcome.** The owner accepted this review and authorized phase 04 as decision 41. D1 to D5 are answered there ([status](status.md#owner-decisions--december-16-2026)). The text below is the review as delivered.
+
 ## Recommendation
 
 **Ready, subject to named owner decisions.**

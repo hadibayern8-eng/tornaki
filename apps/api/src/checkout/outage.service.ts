@@ -334,6 +334,9 @@ export class OutageService {
       .execute();
     const claims = [];
     for (const row of rows) {
+      // A proof left in quarantine (the scan did not finish at submission) is scanned now.
+      if (row.status === 'pending' && (await this.#evidenceStatus(this.db, row.id)) === 'quarantined')
+        await this.scan(row.id);
       const date = localDateText(row.business_date);
       const competing = await this.db
         .selectFrom('outage_claims')

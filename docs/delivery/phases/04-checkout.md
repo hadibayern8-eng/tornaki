@@ -1,6 +1,6 @@
 # Phase 04 · Checkout, web claim and settlement
 
-**Status.** Not started; on hold pending separate owner authorization ([status](../status.md#implementation-phases)).
+**Status.** Implemented under owner decision 41 and awaiting independent review and owner acceptance; not closed ([evidence](../status.md#phase-04-evidence)). Technical decisions: [0017](../../decisions/0017-checkout-transactions.md).
 
 **Entry condition.** Program publication and transactional progress pass.
 

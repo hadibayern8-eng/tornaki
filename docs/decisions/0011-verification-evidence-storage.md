@@ -13,6 +13,8 @@
 4. **Quarantine and scanning:** a new file is `quarantined` and invisible to reviewers until a `MalwareScanner` reports it clean. Infected files are deleted and marked rejected. The local fake flags the EICAR test string. If no scanner is configured, files stay quarantined.
 5. **Access:** only the assigned reviewer, during review, and only clean files, with each access audited ([0009](0009-platform-staff-and-privileged-access.md)). Retailers do not download evidence back.
 
+**Phase 04 (owner decision 41, D4).** Outage proof of purchase reuses this store, its type and size checks and its scanner, in a separate table readable only by the shop's manager ([0017](0017-checkout-transactions.md), section 11).
+
 ## Alternatives considered
 
 - **Multipart uploads.** They need a second body parser and a CSRF exception for form posts.

@@ -35,9 +35,9 @@ No advanced mechanic, table, route or screen exists.
 
 | # | Template | ID | Tier | Concept | Domain, earning calculation | Builder and plan | Checkout | Collection | Release | Overall | Scheduling |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | Item stamp card | `item_stamp_card` (`stamps`) | Basic | Approved | Implemented | Implemented, every plan | Not implemented | Not implemented | Not qualified | **Partially implemented** | Approved: phases 04, 05, 06, 08 |
-| 2 | Visit card | `visit_card` (`visits`) | Basic | Approved (R13, R15) | Implemented | Implemented, every plan | Not implemented | Not implemented | Not qualified | **Partially implemented** | Approved: phases 04, 05, 06, 08 |
-| 3 | Spend target | `spend_target` (`points`) | Basic | Approved (R15) | Implemented | Implemented, every plan | Not implemented | Not implemented | Not qualified | **Partially implemented** | Approved: phases 04, 05, 06, 08 |
+| 1 | Item stamp card | `item_stamp_card` (`stamps`) | Basic | Approved | Implemented | Implemented, every plan | Implemented (phase 04, awaiting acceptance) | Not implemented | Not qualified | **Partially implemented** | Approved: phases 04, 05, 06, 08 |
+| 2 | Visit card | `visit_card` (`visits`) | Basic | Approved (R13, R15) | Implemented | Implemented, every plan | Implemented (phase 04, awaiting acceptance) | Not implemented | Not qualified | **Partially implemented** | Approved: phases 04, 05, 06, 08 |
+| 3 | Spend target | `spend_target` (`points`) | Basic | Approved (R15) | Implemented | Implemented, every plan | Implemented (phase 04, awaiting acceptance) | Not implemented | Not qualified | **Partially implemented** | Approved: phases 04, 05, 06, 08 |
 | 4 | Category discovery | none | Growth | Approved future scope | Not implemented | Not implemented | Not implemented | Not implemented | Not qualified | **Not implemented** | Proposed: milestone G (after phase 05) |
 | 5 | Quiet-hours points | none | Growth | Approved future scope | Not implemented | Not implemented | Not implemented | Not implemented | Not qualified | **Not implemented** | Proposed: milestone G |
 | 6 | Return-visit challenge | none | Growth | Approved future scope | Not implemented | Not implemented | Not implemented | Not implemented | Not qualified | **Not implemented** | Proposed: milestone G |
@@ -45,7 +45,7 @@ No advanced mechanic, table, route or screen exists.
 | 8 | Completion wheel | none | Growth | Approved concept, **pilot-only** | Not implemented | Not implemented | Not implemented | Not implemented | Not qualified | **Not implemented; blocked pending business decision** | Proposed: pilot milestone P |
 | 9 | Branch passport | none | Platinum | Approved concept, **pilot-only** | Not implemented | Not implemented | Not implemented | Not implemented | Not qualified | **Not implemented** | Proposed: pilot milestone P |
 | 10 | Referral | none | Platinum | "Later option", **pilot-only** | Not implemented | Not implemented | Not implemented | Not implemented | Not qualified | **Not implemented; blocked pending business decision** | Proposed: pilot milestone P, last |
-| 11 | First-purchase offer | none | Platinum | Approved; capped offers are a launch priority | Generic capped-offer checkout: not implemented (phase 04). First-purchase eligibility: not implemented | Not implemented | Not implemented | Not implemented | Not qualified | **Not implemented; partly blocked pending business decision** | Capped-offer infrastructure: approved, phase 04. Template: proposed, phase 06 |
+| 11 | First-purchase offer | none | Platinum | Approved; capped offers are a launch priority | Generic capped-offer checkout: implemented in phase 04 with synthetic offers. First-purchase eligibility: not implemented | Not implemented | Not implemented | Not implemented | Not qualified | **Not implemented; partly blocked pending business decision** | Capped-offer infrastructure: approved, phase 04. Template: proposed, phase 06 |
 
 "Not qualified" means no template has passed release readiness: none can earn from a real purchase, and the [retailer-programs gates](release-readiness.md) (real email and WhatsApp, cashier tiles on devices, production time-zone data, scheduled reconciliation) are open.
 
@@ -55,7 +55,7 @@ The approved phase sequence is unchanged. Phases 04 to 08 keep their briefs. The
 
 | Milestone | Contents | Why there | Status |
 |---|---|---|---|
-| Phase 04 (approved) | Checkout for the three Basic templates and the **generic** capped-offer infrastructure | Phase brief | Approved, not started, on hold |
+| Phase 04 (approved) | Checkout for the three Basic templates and the **generic** capped-offer infrastructure | Phase brief | Implemented under owner decision 41; awaiting acceptance |
 | Phase 05 (approved) | Returns, reversals, collection, history for the Basic templates | Phase brief | Approved, not started |
 | Phase 06 (approved) | Reports, reminders and consent, campaign targeting, first-brand-purchase attribution | Phase brief (its acceptance names "correct first-brand-purchase attribution") | Approved, not started |
 | Phase 06 (proposed addition) | The **First-purchase offer** template: authoring, first-purchase eligibility, campaign attribution | Depends on phase 04 offers and on the purchase history and attribution phase 06 builds | **Proposed: owner approval required** |
@@ -89,7 +89,7 @@ These parts exist and are tested. Contracts: [data and API: programs](../archite
 
 - **Rule:** [catalog](../product/business-flow.md#program-template-catalog): ten qualifying items unlock one reward; three on one receipt earn three stamps.
 - **Implemented:** published qualifying-item definition, required on new programs. Stamps per item 1 to 10, threshold up to 1,000,000. Quantity = this program's item count × stamps per item. Several qualifying items on one receipt earn together, once per program and sale (unique earn index). The `reuseKey` offers a count again only for an identical, normalized qualifying-item definition. Sharing and exclusive selection. A fixed reward may use USD or LBP (R15). Evidence: `templates.int.test.ts`, `phase03-closure.test.ts` (coffee versus sandwich), `programs.int.test.ts`, `ledger-integrity.int.test.ts`.
-- **Missing:** checkout (04); partial returns (05); collection (05); reports and reminders (06).
+- **Missing:** partial returns (05); collection (05); reports and reminders (06).
 - **Cashier inputs:** this program's qualifying item count; the receipt reference where the checkout rules require one.
 - **Customer:** scan, sign in or resume, choose between the sharing set and any exclusive program, see progress.
 - **Reward:** one item or discount at the threshold, once per customer per program; short code and collection QR (05).
@@ -107,7 +107,7 @@ These parts exist and are tested. Contracts: [data and API: programs](../archite
 
 - **Rule:** [catalog and revision R13](../product/business-flow.md#program-template-catalog). The published minimum is inclusive. One qualifying transaction earns one visit, whatever its item count. Separate legitimate transactions on one day may each qualify. The same transaction never credits the program twice. A distinct-day condition is a separate advanced mechanic (template 6). R15: a fixed discount uses the program's spend currency.
 - **Implemented:** `earnedUnits` compares the transaction spend in exact minor units, inclusively, in the program currency (`currency_mismatch` otherwise). One earning per program and sale. The transaction total is entered once and shared by every Visit card at the shop (`reuseKey` `transaction_spend:<currency>`). R15 is enforced on draft, update and publication. Evidence: `templates.int.test.ts` (inclusive boundary, same-day visits, duplicate transactions), `phase03-closure.test.ts` (the decision 16 table), `reward-currency.test.ts`, `program-r15.test.ts`.
-- **Missing:** checkout, returns, collection, reports.
+- **Missing:** returns, collection, reports.
 - **Cashier inputs:** the transaction's verified total and its currency, once per transaction.
 - **Customer:** as template 1.
 - **Reward:** as template 1; a fixed discount in the spend currency.
@@ -124,7 +124,7 @@ These parts exist and are tested. Contracts: [data and API: programs](../archite
 
 - **Rule:** [catalog](../product/business-flow.md#program-template-catalog): points per eligible spend unit; the threshold unlocks the published reward; points belong to that program. *Recommended launch decisions* ("How do points work?"): returns reverse the original award. R15 for a fixed discount.
 - **Implemented:** points per full earning unit by exact BigInt division (whole units only), a quantity bound, the program's own eligible spend (never reused for another program: `reuseKey` null), one named reward at the threshold, R15. Evidence: `templates.int.test.ts` (whole-unit points), `ledger-integrity.int.test.ts` (the largest LBP purchases, overflow rollback), `exact-values.test.ts`.
-- **Missing:** checkout, returns, collection, reports.
+- **Missing:** returns, collection, reports.
 - **Cashier inputs:** this program's eligible spend and the transaction currency.
 - **Customer, reward:** as template 1; one named reward per program.
 - **Checkout dependencies:** per-program eligible spend on the sale.

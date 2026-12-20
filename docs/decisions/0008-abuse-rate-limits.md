@@ -26,8 +26,12 @@ Fixed-window counters in `rate_limit_counters`, incremented with one atomic upse
 | MFA and backup-code check (`POST /v1/auth/mfa/verify` and `/v1/auth/mfa/recovery`, one shared budget) | Per user | 5 per 15 minutes, and 20 per day (daily cap added December 11, 2026) |
 | Retailer registration `POST /v1/retailers` (phase 02) | Per user | 5 per day |
 | Evidence upload `POST /v1/retailers/{id}/cases/{caseId}/evidence` (phase 02) | Per user | 60 per hour |
+| First scan and pending-claim read: `POST /v1/claims/scan`, `/v1/claims/pending` (phase 04) | Per client address | 60 per 10 minutes |
+|  | Per token digest | 20 per 10 minutes |
+| Claims: `POST /v1/claims`, `/v1/claims/lookup` (phase 04) | Per user | 30 per 10 minutes, 200 per day |
+| Outage receipts: `POST /v1/outage-claims` (phase 04) | Per user | 10 per day |
 
-Phase 02 also bounds request bodies: 100 KB everywhere except the evidence upload route (8 MB, for 5 MB files as base64). Provider callbacks (`POST /v1/webhooks/{provider}`) carry no server-side limit: a signature check comes first and costs little. The edge WAF rate rule is the first layer there (phase 07).
+Phase 02 also bounds request bodies: 100 KB everywhere except the evidence upload route and, since phase 04, outage receipt claims (8 MB, for 5 MB files as base64). Provider callbacks (`POST /v1/webhooks/{provider}`) carry no server-side limit: a signature check comes first and costs little. The edge WAF rate rule is the first layer there (phase 07).
 
 **Client address.** `TRUST_PROXY_HOPS` sets how many proxies (CloudFront, the load balancer) are trusted for `X-Forwarded-For`. It is 0 when the API is reached directly. A wrong value would let clients choose their own address, so it is set per stage in the deployment configuration.
 

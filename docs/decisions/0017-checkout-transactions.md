@@ -24,7 +24,7 @@ One row per purchase in `sales` (migration `0009_checkout`). `packages/domain/sr
 | `voided` | Final: cancelled before settlement (payment failed or bill cancelled) | — |
 | `expired` | Final: the pending claim's deadline passed, or an unapproved parked attempt ended | — |
 
-Every update raises `version` by exactly one (the database refuses anything else) and a final sale never changes. The sale's identity, shop, cashier, creation key and purchase instant are immutable. **Closed without offer** is the offer outcome `offer_status = 'closed_without_offer'` on a sale that continues on the ordinary path, not a status. **Settlement pending** is a client state while a Confirm paid outcome is unknown; the server holds committed states only. A reader sees `qr_expired` or `expired` as soon as the deadline passes, before the sweep writes it (`effectiveStatus`).
+Every update raises `version` by exactly one (the database refuses anything else) and a final sale never changes. The sale's identity, shop, cashier, creation key and purchase instant are immutable. **Closed without offer** is the offer outcome `offer_status = 'closed_without_offer'` on a sale that continues on the ordinary path, not a status. **Settlement pending** is a client state while a Confirm paid outcome is unknown; the server holds committed states only. Server time decides every deadline, not the sweep: a reader sees `qr_expired` or `expired` as soon as it passes (`effectiveStatus`), and a claim, resume or finish on a lapsed parked sale is refused even before the sweep writes it.
 
 Commands (`commandOutcome`): Edit from `issued` or `qr_expired`; issue a QR from `editing`, `qr_expired` or `issued`; park only from `scanned` with an open offer and `pos_can_park`; resume from `parked`; Confirm paid only from `approved`; void from any non-final status; finish without offer while the offer is open and not approved. The cashier returns to the tiles (`releasesCashier`) after an ordinary first scan, when a sale is parked, and at any final state; a promotional sale keeps the cashier until it settles, is parked or is finished without the offer.
 
@@ -130,7 +130,7 @@ The ledger records usable progress and creates a reward in the same call (`recor
 
 - **Pending claim deadline** (`pendingClaimDeadline`): the earlier of 24 hours after the first scan and the program end. With several programs, the claim stays open until the latest program end within the 24 hours, and a program whose end has passed is not credited by a claim completed after it. This applies the business rule per program; no eligibility rule is added.
 - Every claim, Confirm paid and outage approval selects programs with `purchaseSelection` **at the original purchase instant**: the version then in force, historical entitlement then (`loadHistoricalEntitlement`), each program's own inputs. An `unresolved` history is never guessed: a claim is refused (`entitlement_unresolved`), an outage approval goes to support.
-- **Outage window: gap and resolution.** The business flow measures the 48 hours from service restoration, but the repository had no record of outages. Phase 04 adds `service_outages` (start, restoration) and accepts a claim only for a purchase inside a recorded window, submitted before restoration + 48 hours (`outageSubmissionDeadline`). It is never measured from the purchase. Rows are created only by local fixtures in phase 04: **who declares an outage and its restoration in production (and whether per market) is an owner decision** recorded in the handover. No production endpoint creates them.
+- **Outage window: gap and resolution.** The business flow measures the 48 hours from service restoration, but the repository had no record of outages. Phase 04 adds `service_outages` (start, restoration) and accepts a claim only for a purchase inside a recorded window, submitted after the restoration and before restoration + 48 hours (`outageSubmissionDeadline`). It is never measured from the purchase. Rows are created only by local fixtures in phase 04: **who declares an outage and its restoration in production (and whether per market) is an owner decision** recorded in the handover. No production endpoint creates them.
 - **Post-expiry reward.** When an outage approval completes a program after it ended, the ledger creates the reward once. The worker turns its `loyalty.reward_earned` outbox event into one in-app `reward_ready` notice; the notice's commit is the confirmed delivery, and only then is `program_rewards.individual_collect_until` set to the same local time seven calendar days later in the program's zone (`postExpiryCollectionDeadline`). Phase 05 builds the collection journey that reads it.
 
 ### 11. Outage evidence (D4)
@@ -158,7 +158,9 @@ The sign-in and verification limits are unchanged.
 
 ### 15. Mobile dependencies (D2)
 
-Recorded in [0004](0004-testing-and-quality-tooling.md) with versions and licences: a pure JavaScript QR encoder rendered with React Native views (no native module, works in Expo Go), and React Native Testing Library with the Jest Expo preset for component tests. No camera, deep-link or native build dependency.
+Versions, licences and reasons are in [0004](0004-testing-and-quality-tooling.md): `qrcode-generator` for the QR, and React Native Testing Library with the Jest Expo preset for component tests. No camera, deep-link or native build dependency.
+
+The app gives every checkout request a deadline (15 seconds; 35 for the long poll) and aborts it when it passes. A passed deadline is an unknown outcome, handled like a lost answer.
 
 ## Alternatives considered
 
@@ -171,7 +173,7 @@ Recorded in [0004](0004-testing-and-quality-tooling.md) with versions and licenc
 
 ## Evidence
 
-`apps/api/test/checkout.int.test.ts` (ordinary claims, QR-03, QR-04, selection, authorization, operation keys, receipts), `checkout-offers.int.test.ts` (QR-01, QR-02, parking and sweeps, D5, PRV-01, long poll), `outage.int.test.ts` (OUT-01), `packages/db/test/checkout-schema.int.test.ts` (upgrade, invariants, DB-01), `packages/domain/test/checkout.test.ts`; browser and Android evidence in [status](../delivery/status.md#phase-04-evidence).
+`apps/api/test/checkout.int.test.ts` (ordinary claims, QR-03, QR-04, selection, authorization, operation keys, receipts), `checkout-offers.int.test.ts` (QR-01, QR-02, parking and sweeps, D5, PRV-01, long poll), `outage.int.test.ts` (OUT-01), `checkout-races.int.test.ts` (staged races, revocation, refresh, listener reconnect), `checkout-api.int.test.ts` (two built API processes), `packages/db/test/checkout-schema.int.test.ts` (upgrade, invariants, DB-01), `packages/domain/test/checkout.test.ts`; browser and Android evidence in [status](../delivery/status.md#phase-04-evidence).
 
 ## Consequences
 

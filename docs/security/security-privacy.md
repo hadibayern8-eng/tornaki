@@ -56,4 +56,13 @@ Real Cognito, WhatsApp and MFA factors are not yet verified.
   - Keys are unique per user and command across every session (ST-09, owner decision 38); a collision is refused (`idempotency_key_reused` or a replay with no effect), never applied.
   - Concurrent shift starts on one session are serialized at the session lock (ST-07, decision 38), with the same assignment-then-session order against revocation, sign-out, refresh and protected writes; the user-row lock that refresh takes was narrowed to `FOR SHARE` so a refresh cannot deadlock with a claimed shift start ([0006](../decisions/0006-tenant-isolation.md)). Error messages for refused replays name no key, session or database detail.
 
+**Controls added in phase 04** (checkout; [0017](../decisions/0017-checkout-transactions.md)):
+
+- **Claim tokens.** 32 random bytes, stored as digests, single use. Claim links carry the token in the URL fragment, which no server or `Referer` sees; the page removes it from the address bar. Tokens never enter audit, replay, outbox or log records. Screenshots of a QR are masked before they enter Git.
+- **One exception to "nothing in browser storage":** the private pending-claim token (not a session credential) is kept in `localStorage` until the claim completes or expires, so a shopper can sign up and return.
+- **No claimant disclosure.** A consumed QR gives a stranger the same answer whoever claimed it. Cashiers never see the shopper's identity.
+- **Offers.** Verified number, staff exclusion, once per number (by the number itself, so moving it to another account does not reset it) and stock are decided on locked rows. An anonymous scan reserves nothing.
+- **Revocation.** Every command rechecks the assignment and session inside its transaction; a long poll rechecks both before each answer.
+- **Outage receipts.** Private storage, quarantine and scanning as for verification evidence, in a separate table that platform reviewers cannot reach. Only the same shop's manager reads a file, and each read is audited without content. Retention is provisional (90 days after closure, owner decision 41, D4): the date is recorded, nothing is deleted until legal confirmation, and cases with support stay open.
+
 Implement account deletion in app and via public web route; handle disputes/holds and restore-time deletion replay. Use the baseline’s retention schedule for evidence, operational records, history and backups. Log privileged access without copying sensitive payloads. Include dependency and secret scanning in CI, test tenant isolation in PostgreSQL and API, and record review evidence before paid launch.

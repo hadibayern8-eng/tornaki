@@ -47,6 +47,8 @@ export type ApiCall = <T>(
   body?: unknown,
   token?: string,
   headers?: Record<string, string>,
+  /** Aborts the request (its deadline passed): frees the connection; the answer counts as lost. */
+  signal?: AbortSignal,
 ) => Promise<T>;
 
 export type Step =
@@ -352,12 +354,13 @@ export function createSignInFlow(deps: SignInDeps) {
       path: string,
       headers?: Record<string, string>,
       body?: unknown,
+      signal?: AbortSignal,
     ): Promise<T> {
       const begunIn = epoch;
       const { step } = state();
       if (step.kind !== 'done') throw { code: 'unauthenticated' } satisfies ApiError;
       try {
-        return await deps.call<T>(method, path, body, step.session.accessToken, headers);
+        return await deps.call<T>(method, path, body, step.session.accessToken, headers, signal);
       } catch (failure) {
         if ((failure as ApiError).code !== 'session_expired' || begunIn !== epoch) throw failure;
         const outcome = await deps.refresher.refresh();
@@ -368,7 +371,7 @@ export function createSignInFlow(deps: SignInDeps) {
         }
         if (outcome.kind !== 'ok') throw failure;
         update({ step: { kind: 'done', session: outcome.session } });
-        return deps.call<T>(method, path, body, outcome.session.accessToken, headers);
+        return deps.call<T>(method, path, body, outcome.session.accessToken, headers, signal);
       }
     },
   };

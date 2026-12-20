@@ -60,14 +60,20 @@ export const stateConflict = (code: string, message: string, sale?: Record<strin
 
 /** The status a reader sees: a lapsed first-scan window or pending claim reads as what it is. */
 export function effectiveStatus(
-  sale: Pick<SaleRow, 'status'>,
+  sale: Pick<SaleRow, 'status' | 'park_expires_at'>,
   liveTokenDeadline: Date | null,
   pendingExpiresAt: Date | null,
   now: Date,
 ): SaleStatus {
   if (sale.status === 'issued' && liveTokenDeadline && !isOpen(liveTokenDeadline, now)) return 'qr_expired';
   if (sale.status === 'scanned' && pendingExpiresAt && !isOpen(pendingExpiresAt, now)) return 'expired';
+  if (parkingLapsed(sale, now)) return 'expired';
   return sale.status;
+}
+
+/** A parked sale whose time is over: closed for approval and resume at once, before the sweep writes it. */
+export function parkingLapsed(sale: Pick<SaleRow, 'status' | 'park_expires_at'>, now: Date): boolean {
+  return sale.status === 'parked' && sale.park_expires_at !== null && !isOpen(sale.park_expires_at, now);
 }
 
 /**

@@ -25,7 +25,7 @@
 | Dependency scanning | `pnpm audit --prod`, failing on high or critical | Phase 00 (CI) | CI job `security` |
 | Secret scanning | gitleaks 8.30.1 over the full Git history, with reviewed false positives in `.gitleaks.toml` | Phase 00 (CI) | CI job `security` |
 | Web journeys | Playwright 1.65 (Chromium; desktop and narrow-mobile viewports) against the built static export and the built API | Phase 01, with the first web journey (the sign-in screens). Planned for phase 02; it moved earlier because the first web journey did. | `pnpm test:e2e` |
-| React Native component tests | React Native Testing Library | Phase 04, with Maestro and the cashier screens. Planned for phase 01; see the note below. | — |
+| React Native component tests | React Native Testing Library 14.1.1 on Jest 30.5.2 with `jest-expo` 58.0.16 | Phase 04 (owner decision 41, D2). Planned for phase 01; see the notes below. | `pnpm test:components` |
 | Mobile flows | Maestro 2.13.0 (free CLI), in Expo Go on an Android emulator and on an iOS Simulator | December 14, 2026, ahead of phase 04 (owner decision 26; [0016](0016-mobile-end-to-end-testing.md)). Not an npm dependency: pinned per machine and per CI job. | `node scripts/mobile/run-maestro.mjs android` (or `ios`); manual workflow `iOS simulator smoke` |
 | Load | k6 | Phase 07, for the baseline load exercise | — |
 
@@ -34,6 +34,17 @@ Integration tests fail, rather than skip, when `TEST_DATABASE_URL` is missing, s
 **Phase 01 changes (December 10, 2026).**
 - Playwright was adopted for the web sign-in journeys. It runs in the CI integration job after the PostgreSQL tests, and its report and screenshots are kept as a build artifact.
 - React Native Testing Library moved to phase 04. Running React Native component tests needs a second runner (Jest with the Expo preset) beside Vitest. Phase 01 keeps the mobile sign-in logic thin and shares its texts and digit handling with the web through `packages/i18n`, which Vitest tests. The web journey covers the same API behavior in a real browser. Phase 04 adds the runner together with Maestro, when the cashier screens need both. Until then the mobile screen is checked by type checking and the JavaScript bundle build only, and device checks stay pending.
+
+**Phase 04 additions (owner decision 41, D2).** All pinned in `apps/mobile/package.json`, all MIT, all for Expo SDK 58 and React Native 0.88.
+
+| Package | Version | Why |
+|---|---|---|
+| `qrcode-generator` | 2.0.4 | Runtime. Pure JavaScript with no dependencies and no native module, so it runs in Expo Go; the app draws the modules with plain views. `react-native-qrcode-svg` was not chosen because it adds a native SVG module |
+| `@testing-library/react-native` | 14.1.1 | Component tests |
+| `jest`, `@jest/globals` | 30.5.2 | The runner it needs, for `apps/mobile/test/component` only; Vitest runs everything else |
+| `jest-expo`, `@react-native/jest-preset`, `test-renderer` | 58.0.16, 0.88.2, 1.3.0 | The Expo preset and its peers |
+
+Not added: a camera or scanning library, deep-link configuration, a native build, or a QR decoder. The rendered QR was decoded outside the repository for the phase 04 evidence.
 
 **Deviation from the test strategy.** The strategy asks for exact versions of every tool in phase 00. Only the tools phase 00 uses are installed and pinned. Playwright, React Native Testing Library, Maestro and k6 are selected here, but each is pinned in the lockfile when its first test is written in the phase shown. Pinning unused tools now would leave untested versions to go stale.
 

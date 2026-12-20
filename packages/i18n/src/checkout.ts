@@ -30,6 +30,7 @@ export const checkoutEn = {
   'checkout.invalid.receipt': 'Use letters, digits and - / . _ only, without spaces.',
   'checkout.invalid.nothing': 'Enter at least one purchase detail.',
   // Cashier: QR and status
+  'checkout.earns': 'Earns {quantity} in {program}',
   'checkout.qr.title': 'Ask the customer to scan',
   'checkout.qr.accessible': 'Purchase QR code for sale {reference}. Valid for {seconds} seconds.',
   'checkout.qr.countdown': 'Valid for {time}',
@@ -215,6 +216,7 @@ export const checkoutAr: Record<CheckoutKey, string> = {
   'checkout.invalid.money': 'أدخل مبلغًا مثل {example}.',
   'checkout.invalid.receipt': 'استخدم الحروف والأرقام و - / . _ فقط، بلا مسافات.',
   'checkout.invalid.nothing': 'أدخل تفصيلًا واحدًا على الأقل للشراء.',
+  'checkout.earns': 'يكسب {quantity} في {program}',
   'checkout.qr.title': 'اطلب من الزبون مسح الرمز',
   'checkout.qr.accessible': 'رمز QR للشراء {reference}. صالح لمدة {seconds} ثانية.',
   'checkout.qr.countdown': 'صالح لمدة {time}',

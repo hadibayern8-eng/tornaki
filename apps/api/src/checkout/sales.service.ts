@@ -388,6 +388,9 @@ export class SalesService {
         .select('ends_at')
         .where('id', '=', begun.sale.offer_id as string)
         .executeTakeFirstOrThrow();
+      if (offer.ends_at <= now) {
+        throw stateConflict('offer_not_open', 'This offer has ended: finish without it');
+      }
       const sale = await updateSale(
         trx,
         begun.sale,

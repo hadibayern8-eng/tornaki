@@ -31,7 +31,7 @@ To change an accepted decision, write a new record that supersedes it and update
 | [0005](0005-identity-sessions-and-phone-verification.md) | Identity, platform sessions and phone verification | Accepted (phase 01); real Cognito behavior pending the proof of concept |
 | [0006](0006-tenant-isolation.md) | Tenant isolation; PostgreSQL row-level security not adopted at Launch | Accepted (phase 01) |
 | [0007](0007-provider-failure-handling.md) | Runtime provider failure handling and circuit breakers | Accepted (phase 01) |
-| [0008](0008-abuse-rate-limits.md) | Abuse rate limits for sign-in and verification sends | Accepted (phase 01); claim limits open until phase 04 |
+| [0008](0008-abuse-rate-limits.md) | Abuse rate limits for sign-in and verification sends | Accepted (phase 01); claim and outage limits added in phase 04 |
 | [0009](0009-platform-staff-and-privileged-access.md) | Platform staff roles, MFA, dual control and privileged-access audit | Accepted (phase 02) |
 | [0010](0010-billing-engine-and-payment-gateway.md) | Billing engine, payment gateway port and money arithmetic | Accepted (phase 02); NetCommerce adapter pending qualification |
 | [0011](0011-verification-evidence-storage.md) | Verification evidence storage, uploads and scanning | Accepted (phase 02); S3 adapter and scanner pending |
@@ -40,3 +40,4 @@ To change an accepted decision, write a new record that supersedes it and update
 | [0014](0014-programs-and-loyalty-ledger.md) | Loyalty programs, versions and the ledger foundation: schema guards, lifecycle from the clock, ledger semantics, selection, contact-email verification | Accepted (phase 03) |
 | [0015](0015-historical-entitlement-and-ledger-integrity.md) | Historical entitlement, program versions at the purchase instant, the Basic template catalog, ledger numeric capacity, original operation results, lock order, bank value dates; final corrections (0008): renewal timing R12, term calendars, program-specific inputs, slot activation and one-snapshot reads, compensation from availability, complete snapshots | Accepted (phase 03 review corrections and final corrections); supersedes the renewal-capture point of 0013 |
 | [0016](0016-mobile-end-to-end-testing.md) | Mobile end-to-end testing: Maestro, Expo Go, and an iOS simulator on GitHub macOS runners; repository privacy deferred | Accepted (owner decisions 24 to 26, December 14, 2026); amends the Maestro schedule in 0004 |
+| [0017](0017-checkout-transactions.md) | Checkout: sale state machine, transactions and lock order, claim-first operations and retention, claim tokens, receipt identity with an optional till, provisional credit, outage receipts, long polling | Accepted (phase 04, owner decision 41) |

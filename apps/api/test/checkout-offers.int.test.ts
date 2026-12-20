@@ -26,7 +26,7 @@ import {
  * observed in pg_stat_activity, never with sleeps.
  */
 const t = createCheckoutHarness(20);
-const { h, db, c, pool, reset, paidRetailerA, published, sessionFor, onShift, cappedOffer } = t;
+const { h, db, c, reset, paidRetailerA, published, sessionFor, onShift, cappedOffer, hold, blocked } = t;
 const ip = '198.51.100.41';
 
 beforeEach(async () => {
@@ -42,30 +42,6 @@ async function stampCard() {
   return published({
     earning: { mechanic: 'stamps', threshold: 10, stampsPerItem: 1, qualifyingItem: 'Coffee cup' },
   });
-}
-
-/** Hold a row lock in another connection until released (staging a race deterministically). */
-async function hold(sqlText: string, params: unknown[]) {
-  const client = await pool.connect();
-  await client.query('BEGIN');
-  await client.query(sqlText, params);
-  return async () => {
-    await client.query('COMMIT');
-    client.release();
-  };
-}
-
-/** Wait until `count` sessions of this database are blocked on a lock. */
-async function blocked(count: number) {
-  await waitFor(
-    async () => {
-      const { rows } = await pool.query<{ n: string }>(
-        `SELECT count(*) AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`,
-      );
-      return Number(rows[0]?.n) >= count ? true : undefined;
-    },
-    { what: `${count} blocked sessions`, intervalMs: 25 },
-  );
 }
 
 async function promotionalSale(programId: string, offerId: string, options: { posCanPark?: boolean } = {}) {
