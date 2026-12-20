@@ -562,7 +562,8 @@ Unchanged by the closure: every production release blocker (including interrupte
 |---|---|
 | `a126b89` | Migration `0009_checkout`, domain rules, API, worker, integration tests, ADR 0017 |
 | `cd579eb` | Cashier app, mobile-web claim, outage pages, component and browser tests, demonstration data |
-| The commit that adds this section | Corrections found on the emulator and by the race tests; documentation |
+| `04ac07c` | Corrections found on the emulator and by the race tests; documentation |
+| `715d964` | One reviewed secret-scan false positive allowlisted |
 
 ### Results
 
@@ -573,7 +574,7 @@ Unchanged by the closure: every production release blocker (including interrupte
 | React Native component tests | 9 passed |
 | PostgreSQL integration | 375 passed (31 files) |
 | Browser (Chromium, two projects) | 61 passed, 13 documented skips |
-| CI | pending the run on the delivery commit |
+| CI | [run 50634914410](https://github.com/hadibayern8-eng/tornaki/actions/runs/50634914410) on `715d964`: all five jobs green, with the same counts. The first run ([50633940832](https://github.com/hadibayern8-eng/tornaki/actions/runs/50633940832) on `04ac07c`) failed only the secret scan, on the name of a browser-storage entry; that exact value is now allowlisted |
 | Upgrade | A populated 0008 database migrates with every row kept, and a rerun applies nothing (test). The local phase 03 stack upgraded in place and reported ready on 0009 |
 
 ### Acceptance scenarios
