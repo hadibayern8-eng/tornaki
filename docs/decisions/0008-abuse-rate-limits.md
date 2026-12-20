@@ -29,7 +29,8 @@ Fixed-window counters in `rate_limit_counters`, incremented with one atomic upse
 | First scan and pending-claim read: `POST /v1/claims/scan`, `/v1/claims/pending` (phase 04) | Per client address | 60 per 10 minutes |
 |  | Per token digest | 20 per 10 minutes |
 | Claims: `POST /v1/claims`, `/v1/claims/lookup` (phase 04) | Per user | 30 per 10 minutes, 200 per day |
-| Outage receipts: `POST /v1/outage-claims` (phase 04) | Per user | 10 per day |
+| Outage receipts: `POST /v1/outage-claims` (phase 04) | Per user | 10 new submissions per day |
+|  | Per user, retries of a submission that already created its claim ([0018](0018-checkout-corrections.md)) | 30 per 10 minutes |
 
 Phase 02 also bounds request bodies: 100 KB everywhere except the evidence upload route and, since phase 04, outage receipt claims (8 MB, for 5 MB files as base64). Provider callbacks (`POST /v1/webhooks/{provider}`) carry no server-side limit: a signature check comes first and costs little. The edge WAF rate rule is the first layer there (phase 07).
 

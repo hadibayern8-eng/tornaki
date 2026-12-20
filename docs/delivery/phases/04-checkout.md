@@ -1,6 +1,6 @@
 # Phase 04 · Checkout, web claim and settlement
 
-**Status.** Implemented under owner decision 41 and awaiting independent review and owner acceptance; not closed ([evidence](../status.md#phase-04-evidence)). Technical decisions: [0017](../../decisions/0017-checkout-transactions.md).
+**Status.** Implemented under owner decision 41 and awaiting independent review and owner acceptance; not closed ([evidence](../status.md#phase-04-evidence)). The independent review raised P04-01 to P04-06; the corrections authorized by owner decision 42 are implemented ([evidence](../status.md#phase-04-corrective-pass--december-20-2026)) and await the same review and acceptance. Technical decisions: [0017](../../decisions/0017-checkout-transactions.md), [0018](../../decisions/0018-checkout-corrections.md).
 
 **Entry condition.** Program publication and transactional progress pass.
 

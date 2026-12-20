@@ -305,7 +305,7 @@ Start from a verified paid retailer, as in the phase 02 demonstration above. In 
 
 The ledger is exercised through `apps/api/test/programs.int.test.ts`, `ledger-integrity.int.test.ts` and `templates.int.test.ts`, with synthetic sources only.
 
-An existing local database upgrades to the latest migration (`0009_checkout`) with `pnpm db:migrate` (or on the next `pnpm local:up`); the API refuses readiness until it has. Slots settled before 0008 get their activation time from the invoice that settled them, where it can be identified; synthetic shops seeded before 0004 have no `shops.activated_at`, so historical earning at them is `unresolved` until a shop is verified through the review flow (tests record the activation in their fixtures).
+An existing local database upgrades to the latest migration (`0010_checkout_corrections`) with `pnpm db:migrate` (or on the next `pnpm local:up`); the API refuses readiness until it has. Slots settled before 0008 get their activation time from the invoice that settled them, where it can be identified; synthetic shops seeded before 0004 have no `shops.activated_at`, so historical earning at them is `unresolved` until a shop is verified through the review flow (tests record the activation in their fixtures).
 
 ## Checkout demonstration (phase 04)
 
@@ -320,19 +320,22 @@ Synthetic data only. The preparation script refuses any database that is not loc
    pnpm --filter @tornaki/web dev -- --port 3001
    ```
 
-   Synthetic Retailer B (Harbor Pages · Shop 1) is now paid, with **Harbor coffee card** (stamps), **Harbor visits** (minimum $5) and **Harbor points** (exclusive), and a capped offer, **Synthetic first coffee**, with three slots. The script is safe to repeat.
+   Synthetic Retailer B (Harbor Pages · Shop 1) is now paid, with **Harbor coffee card** (stamps), **Harbor visits** (minimum $5) and **Harbor points** (exclusive), POS parking supported, and a capped offer, **Synthetic first coffee**, with three slots. The script is safe to repeat.
 
 2. People: cashier `Synthetic Cashier B`, manager `Synthetic Manager B`, shoppers `Synthetic Customer 1` (no verified number) and `Synthetic Customer 2` (verified), and `Synthetic Newcomer 1` (no account yet).
 3. Cashier on the Android emulator: start Metro with `EXPO_PUBLIC_API_BASE_URL=http://10.0.2.2:3000` ([Android emulator](#android-emulator-local)) and sign in with Google as Synthetic Cashier B.
 4. **Ordinary claim.** Choose **New purchase** on the coffee card, enter a quantity and **Generate QR**. The QR holds `http://localhost:3001/c/#t=…`. An emulator cannot be scanned by a phone, so decode a screenshot with any QR reader and open the link in a browser on this machine. Sign in as a shopper and claim. The cashier returns to the tiles as soon as the link opens.
    - To scan with a real phone on the same network, set `PUBLIC_WEB_BASE_URL` and `CORS_ORIGINS` to this machine's address (`http://<LAN IP>:3001`) before `pnpm local:up`, run the web with `NEXT_PUBLIC_API_BASE_URL` pointing at the API, and make the API reachable: Compose publishes it on 127.0.0.1 only. Not tested in phase 04. Never expose it through a public tunnel.
 5. **Edit:** tap **Edit** before the scan, correct the quantity and generate again. The first link now says the code was replaced.
-6. **Capped offer:** attach the offer and switch on **This shop's POS can suspend the bill**. After the scan, **Park sale**, then **Parked sales** and **Resume**. Claim as Synthetic Customer 2. The cashier sees **Offer approved · awaiting payment**; enter a receipt reference and **Confirm paid**.
+6. **Capped offer:** attach the offer. The script set this shop's POS parking to supported; the owner changes it under **Brands and shops** (`Synthetic Owner B`, MFA), and the change applies to new sales. After the scan, **Park sale**, then **Parked sales** and **Resume**. Claim as Synthetic Customer 2. The cashier sees **Offer approved · awaiting payment**; enter a receipt reference and **Confirm paid**.
    - As Customer 1, the claim page first asks for a WhatsApp number: use one from +1 202 555 0140 to 0189. The code is in the `codes` volume.
    - Instead of paying, try **Void sale** or **Finish without offer**.
 7. **Lost answer:** `docker stop tornaki-api-1` before **Confirm paid**. The app shows **Settlement pending**. `docker start tornaki-api-1`, then **Try again**.
-8. **Outage receipt:** run the preparation script again with `--record-outage`, at least a few seconds after the programs were published. It prints an outage that just ended, covering at most the last 15 minutes. As a shopper, open `http://localhost:3001/en/outage/` and send a purchase time inside it, a receipt reference and any small PNG, JPEG or PDF (never a real receipt). As Synthetic Manager B, review it at `http://localhost:3001/en/dashboard/outage/`.
-9. **Reset:** `pnpm local:reset` deletes the local database and volumes, then repeat step 1.
+8. **Outage receipt:** run the preparation script again with `--record-outage`, at least a few seconds after the programs were published. It prints an outage that just ended, covering at most the last 15 minutes. As a shopper, open `http://localhost:3001/en/outage/` and send a purchase time inside it, a receipt reference and any small PNG, JPEG or PDF (never a real receipt). As Synthetic Manager B, review it at `http://localhost:3001/en/dashboard/outage/`: **Review**, enter the items and an eligible spend for **Harbor points**, **Check what it earns**, pick the customer's choice, then **Approve credit**.
+   - Send the same receipt and till as the other shopper first: both claims can only go to support.
+   - Create a purchase in the app with the same receipt reference and scan it: the approval waits until it is claimed, voided or expires.
+9. **Shift close:** sign in to the app as `Synthetic Manager B` and tap **Shift close**. Open a scanned, parked or awaiting-payment sale to confirm, resume or void it.
+10. **Reset:** `pnpm local:reset` deletes the local database and volumes, then repeat step 1.
 
 ## Health endpoints
 

@@ -42,6 +42,8 @@ Phase 01 implements these scopes as named capabilities in `packages/domain/src/p
 | Prepare program drafts (phase 03) | No | For own shops only; every participating shop must be in scope | Any shop, with MFA |
 | Record returns and corrections, review outage claims, first dispute response | No | Yes | No |
 | See the program tiles and the selection preview at the selected shop (phase 03) | Assigned shop | Own shop | No (not a cashier) |
+| Read the shift-close reconciliation list (phase 04) | No | Own shop | No |
+| Set whether the shop's POS can suspend a bill (owner decision 42) | No | No | Yes, with MFA |
 | View the shop's staff assignments | No | Own shop | Yes |
 | View all retailer assignments, revoke a manager's or cashier's assignment | No | No | Yes, with MFA |
 | Read the retailer overview and subscription | No | No | Yes (read-only, no MFA) |
@@ -61,6 +63,6 @@ Defined in `packages/domain/src/platform-permissions.ts` and [0009](../decisions
 | Moderator | Read and decide public shop profiles; no evidence access |
 | Finance operator | Read reconciliation; propose resolutions, refunds (including adopting a system-suggested refund), adjustments, bank-transfer matches and compensation (the amount is fixed by revision R6) |
 | Finance approver | Read reconciliation; approve or decline proposals made by someone else |
-| Platform administrator | Grant and revoke staff roles (never their own, never both finance roles to one person) |
+| Platform administrator | Grant and revoke staff roles (never their own, never both finance roles to one person). Approved, **not implemented** (revision R16): declare a platform outage and its restoration, each confirmed by a second, different administrator |
 
 **Finance flow (review finding 4).** The system only *suggests* a refund or compensation; a suggestion is never a proposal. A named finance operator proposes, and a different finance approver approves or declines. Both roles are rechecked inside the transaction that acts, so a role revoked a moment earlier stops the action. The database refuses a dual-control record that is approved or granted without two different named people ([billing](billing.md#financial-invariants), invariant 13). A cash-only refund with no upgrade credit follows the approved rule automatically and needs neither.

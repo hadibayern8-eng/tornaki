@@ -1,6 +1,6 @@
 # 0017 · Checkout transactions, claims, settlement and outage receipts
 
-- **Status:** Accepted
+- **Status:** Accepted; sections 4, 5 and 8 amended by [0018](0018-checkout-corrections.md) (December 20, 2026): competing outage claims, the receipt lock, submission recovery, paged lists, and POS parking set by the shop instead of the cashier
 - **Date:** December 16, 2026
 - **Decider:** Technical lead (implementation phase 04), within owner decision 41 (D1 to D5)
 - **Context:** Phase 04 ([brief](../delivery/phases/04-checkout.md)) delivers the first transactional checkout: cashier purchase QR, shopper claim on mobile web, capped-offer checkout, park and resume, Confirm paid, void, finish without offer, long polling, receipt deduplication and outage receipt claims. The rules are in the [business flow](../product/business-flow.md#cashier-checkout) (*Cashier checkout*, *Customer signup and checkout*, *Promotional sale settlement*, *Platform outage at the till*) and the [checkout rules](../product/checkout-rules.md). The [readiness review](../delivery/phase-04-readiness.md#delegated-to-claude-settle-by-adr-in-phase-04-within-the-contracts) delegated these technical choices to this record and asked it to reconcile two contract wordings.

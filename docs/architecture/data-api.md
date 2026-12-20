@@ -107,7 +107,9 @@ Migration `0009_checkout` (phase 04, owner decision 41; [0017](../decisions/0017
 - `ledger_entries.source_kind` also allows `outage_claim`.
 - **Triggers:** status transitions, single-step versions and fixed identity on `sales`; `NOTIFY sale_status` on every sale change; the till guard on `receipt_credits`.
 
-Readiness requires `0009_checkout`. Columns, constraints and reasons are in 0017, section 2.
+Columns, constraints and reasons are in 0017, section 2.
+
+Migration `0010_checkout_corrections` (phase 04 corrective pass, owner decision 42; [0018](../decisions/0018-checkout-corrections.md)) is forward-only and changes no existing row. It adds `shops.pos_parking` (`supported`, `unsupported`, `unknown`; every existing shop is `unknown`) and `outage_evidence.scan_attempted_at`, makes `sales.pos_can_park` immutable in `sales_progression_guard`, and adds the paging and receipt-matching indexes below. Readiness requires `0010_checkout_corrections`.
 
 Scope relationships with composite tenant keys wherever a record references another tenant-owned entity.
 
@@ -168,6 +170,7 @@ Phase 02, implemented. Request schemas are in `packages/contracts`. Owner writes
 | `GET /v1/catalog`; `GET /v1/markets/{country}` | Public | Provisional catalog; eligibility and verification policy (legal status pending) |
 | `POST /v1/retailers` | Signed in; 5 per day | Creates the retailer, the owner role and, where activation is supported, the business case. `signup_not_available` (409) |
 | `GET /v1/me/retailers`; `GET /v1/retailers/{id}/overview` | Signed in; owner (no MFA) | Checklist, cases with required and optional documents, shops, subscription summary |
+| `POST /v1/retailers/{id}/shops/{shopId}/pos-parking` `{posParking}` | Owner, MFA | Whether staff can suspend a bill in the shop's POS: `supported`, `unsupported` or `unknown` (default). Also accepted at shop creation. Applies to new sales; a change is audited. `shop_not_found` (404) |
 | `POST /v1/retailers/{id}/profile`, `/brands`, `/shops`, `/shops/{shopId}/name` | Owner, MFA | Errors: `activation_not_supported`, `plan_required`, `shop_slot_required`, `brand_not_found`, `shop_name_locked`. A shop's `latitude` (−90 to 90) and `longitude` (−180 to 180) are JSON numbers, stored as `numeric(9, 6)`; the dashboard validates them first ([coding: Coordinate input](coding.md#coordinate-input)) |
 | `POST /v1/retailers/{id}/cases/{caseId}/evidence` | Owner, MFA; 60 per hour; 8 MB body | Errors: `evidence_type_mismatch`, `evidence_type_unsupported`, `evidence_invalid` (422); `evidence_too_large` (413); `case_locked`, `requirement_unknown`. Returns the scan status. |
 | `POST /v1/retailers/{id}/cases/{caseId}/submit`, `/reopen` | Owner, MFA | Errors: `evidence_missing`, `shop_location_missing` (422); `case_not_reopenable` |
@@ -206,10 +209,12 @@ Loyalty credit is recorded only by the checkout routes below, inside their own t
 
 Implemented under owner decision 41 ([0017](../decisions/0017-checkout-transactions.md)). Request schemas are in `packages/contracts`. Every write except the first scan needs an `Idempotency-Key`. Bearer tokens travel only in request bodies. Cashier writes send `expectedVersion`; a conflict (409) carries the current sale in `details.sale`.
 
+**Paged lists.** `GET …/sales` and `GET …/outage-claims` take `limit` (1 to 50, default 20) and `cursor` (the previous page's `nextCursor`), and answer `nextCursor`, null on the last page. The order is fixed by an immutable time and the ID, so pages neither skip nor repeat a row. A malformed cursor, or one of another shop, is `invalid_request` (400).
+
 | Route | Who | Result and error codes |
 |---|---|---|
-| `POST /v1/shops/{shopId}/sales` | `qr.purchase.issue`, with the shift started at this shop | 201 `{sale, qr, replayed}`; `qr` holds the token and claim URL once, and is null on a replay. Errors: `shift_shop_required`, `purchase_qr_unavailable` (409); `selection_inputs_invalid`, `nothing_to_credit`, `offer_unavailable`, `receipt_reference_invalid`, `till_id_invalid`, `receipt_reference_required` (422) |
-| `GET /v1/shops/{shopId}/sales?scope=open\|reconciliation`; `GET …/sales/by-reference/{reference}` | `qr.purchase.issue`; `reconciliation` needs `sale.void_any_unsettled` (manager) | Parked and awaiting-payment sales; the manager's shift-close list adds scanned ones. `sale_not_found` (404) |
+| `POST /v1/shops/{shopId}/sales` | `qr.purchase.issue`, with the shift started at this shop | `posCanPark` in the answer comes from the shop's setting; sending it is refused (400). 201 `{sale, qr, replayed}`; `qr` holds the token and claim URL once, and is null on a replay. Errors: `shift_shop_required`, `purchase_qr_unavailable` (409); `selection_inputs_invalid`, `nothing_to_credit`, `offer_unavailable`, `receipt_reference_invalid`, `till_id_invalid`, `receipt_reference_required` (422) |
+| `GET /v1/shops/{shopId}/sales?scope=open\|reconciliation`; `GET …/sales/by-reference/{reference}` | `qr.purchase.issue`; `reconciliation` needs `sale.void_any_unsettled` (manager) | Paged, oldest first: parked and awaiting-payment sales; the manager's shift-close list adds scanned ones. `sale_not_found` (404) |
 | `GET /v1/shops/{shopId}/offers` | `qr.purchase.issue` | Offers attachable here now, with the stock left (shown, not reserved) |
 | `GET /v1/sales/{saleId}`; `GET …/status?since=version` | `qr.purchase.issue` at the sale's shop | Committed state. `status` is the 25-second long poll |
 | `POST /v1/sales/{saleId}/edit`, `/qr` | `qr.purchase.issue` | Invalidate the live QR; issue a fresh one (corrected `inputs` only after Edit: `inputs_locked`) |
@@ -219,8 +224,10 @@ Implemented under owner decision 41 ([0017](../decisions/0017-checkout-transacti
 | `POST /v1/claims/scan`, `/v1/claims/pending` | Public; rate-limited | The private pending claim. `qr_invalid`, `qr_expired`, `qr_invalidated` (410); `already_processed` (409); `claim_not_found` (404) |
 | `POST /v1/claims` `{pendingToken, programIds?}` | Signed in | The receipt (ordinary credit, or an offer approval with provisional credit). `choice_required`, `already_processed`, `out_of_stock`, `receipt_conflict`, `entitlement_unresolved` (409); `choice_invalid` and the other offer refusals such as `phone_verification_required`, `staff_excluded`, `already_redeemed` (422); `claim_expired`, `sale_voided` (410); `self_claim_forbidden` (403) |
 | `POST /v1/claims/lookup`; `GET /v1/me/purchases/{saleId}` | Signed in, own claims only | The original receipt with its live settlement state |
-| `POST /v1/outage-claims`; `GET /v1/outage-claims/shops`; `GET /v1/me/outage-claims` | Signed in; 8 MB body | `outage_not_recorded`, `outage_window_closed` (422); `outage_claim_duplicate` (409); the evidence errors |
-| `GET /v1/shops/{shopId}/outage-claims[/{id}/evidence]`; `POST …/{id}/decision` | `outage_claim.review` (same-shop manager) | Approve, reject or refer to support. `receipt_already_credited`, `evidence_not_clean`, `outage_claim_decided` (409) |
+| `POST /v1/outage-claims`; `GET /v1/outage-claims/shops`; `GET /v1/me/outage-claims` | Signed in; 8 MB body | `outage_not_recorded`, `outage_window_closed` (422); `outage_claim_duplicate`, `idempotency_key_reused` (409); the evidence errors. An identical retry returns the existing claim (`replayed: true`) at any time, without the daily limit, another upload or another scan |
+| `GET /v1/shops/{shopId}/outage-claims?view=pending\|support\|history`; `GET …/{id}/evidence` | `outage_claim.review` (same-shop manager) | Paged. Each claim carries `competingClaims`, `receiptCredits`, `onlineSales` (reference, state, receipt, `resolution`, `match`) and `blocker`, why Approve cannot credit it now |
+| `POST …/outage-claims/{id}/preview` `{inputs?}` | `outage_claim.review` | Writes nothing. The programs open at the purchase time with what to enter and, with `inputs`, the options the purchase had |
+| `POST …/outage-claims/{id}/decision` `{decision, reason, inputs?, programIds?}` | `outage_claim.review` | Approve, reject or refer to support. Approving a contested receipt, an ambiguous till or an unresolved history commits `needs_support`. `receipt_already_credited`, `online_transaction_unresolved` (`details.onlineSales`), `receipt_ownership_contested` (reject only), `evidence_not_clean`, `outage_claim_decided` (409); `choice_required`, `choice_invalid`, `nothing_to_credit` (422) |
 
 ### Program selection inputs
 
@@ -306,8 +313,10 @@ The uniqueness constraints are required: the business flow names unique claim id
 | Capped offer once per verified number | Partial unique `redemptions(offer_id, verified_phone_id)` where approved or settled | 04 |
 | Offer stock | One `offer_inventory` row per offer and branch allocation, with a nonnegative check | 04 |
 | Retailer-filtered purchase history | `sales(retailer_id, shop_id, created_at, id)` for cursor pagination | 04 |
-| Shift-close reconciliation | Partial index on `sales(shop_id, created_at)` where awaiting payment or settlement pending | 04 |
-| Receipt deduplication across online purchases and outage claims | Partial unique on credited receipts: `(retailer_id, shop_id, business_date, till_id, receipt_reference)` where a receipt reference exists. Pending competing claims are allowed; only one can be credited. | 04 |
+| Outage review pages | `outage_claims(shop_id, status, submitted_at, id)`; partial `(shop_id, submitted_at, id)` for decided claims | 04 |
+| Reconciliation pages | Partial `sales(shop_id, created_at, id)` where scanned, parked or approved | 04 |
+| Claims and online purchases of one receipt | `outage_claims` and partial `sales` on `(retailer_id, shop_id, business_date, receipt_reference)`; partial `sales(customer_id, shop_id, business_date)` without a receipt | 04 |
+| Receipt deduplication across online purchases and outage claims | Partial unique on credited receipts: `(retailer_id, shop_id, business_date, till_id, receipt_reference)` where a receipt reference exists. Competing claims may be submitted; a manager credits none of them while they are unresolved ([0018](../decisions/0018-checkout-corrections.md)). | 04 |
 | Claim, park and QR expiry sweeps | Partial index on the deadline where the record is still pending | 04 |
 | Collection confirmed once | Unique verified collection per `reward_id` | 05 |
 | Jobs due and unpublished outbox | Partial `jobs(run_at)` where queued; partial `outbox(id)` where unpublished | 00 |

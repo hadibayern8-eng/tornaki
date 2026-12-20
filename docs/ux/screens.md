@@ -12,6 +12,16 @@ Ship English and Arabic for core journeys. Use locale catalogs, document directi
 | Customer mobile and claim web | Authenticate or resume private link, verify limited offer, choose compatible programs, progress and badge history, reward short code, scan to collect, refusal/appeal, privacy and marketing controls |
 | Platform operations | Verification/moderation queue, case detail with scoped evidence, decision/reason and resubmission; complaint escalation, finance exceptions, action history |
 
+**Phase 04 corrective pass (owner decision 42).**
+
+| Screen | States and rules |
+|---|---|
+| Outage review (web, shop manager) | Tabs **To review** (default), **With support** and **Decided**; Previous and Next; loading, empty text per tab, error with Try again; a shop picker for a manager of several shops. Each claim shows its online purchases with a state in words, and one reason when Approve is not possible. A contested claim offers only **Send to support** |
+| Outage review, choice | **Review**, enter what the POS shows, **Check what it earns**. With several options nothing is preselected and **Approve credit** waits for the customer's recorded choice; changing a value clears it |
+| Shift close (app, shop manager) | Reference, state, time and receipt of each unresolved sale; **Show more**; opening one gives the existing actions and **Back to shift close**; failure keeps the loaded sales with Try again. Cashiers do not see it |
+| Cashier, offer pending | **Park sale** only where the shop's setting allows it; otherwise a line says to wait or finish without the offer |
+| Brands and shops (web, owner) | **Can staff suspend a bill in this shop's POS?**: Not confirmed yet, Yes, No; in the add-shop form and on each shop |
+
 Test the entire handoff from paper receipt/QR to cashier and customer screens. An anonymous claim cannot show “discount applied”. After a lost response show a recoverable pending status, never a second charge or redemption button. Distinguish “offer unavailable” from “purchase credit still available”. On blackout show receipt instructions and eligibility window. On program creation preview customer terms including exact local cutoff, currency, return treatment and participating shops. On subscription pages show today's charge, term credit, next renewal and scheduled changes together.
 
 For each phase deliver a screen-state matrix for happy, loading, empty, denied, expired, offline and retry states wherever meaningful. Review narrow mobile, tablet shop phone, desktop dashboard and Arabic RTL using the same synthetic scenarios. Avoid placeholder success, invented product guarantees and unsupported background-location promises.

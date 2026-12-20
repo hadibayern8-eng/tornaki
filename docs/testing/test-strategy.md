@@ -121,9 +121,11 @@ Phase 04 checkout suites ([evidence](../delivery/status.md#phase-04-evidence)):
 | `apps/api/test/checkout.int.test.ts` | QR-03, QR-04, selection, authorization, operation keys, receipt identity |
 | `apps/api/test/checkout-offers.int.test.ts` | QR-01, QR-02, parking, receipt rules, PRV-01, long poll |
 | `apps/api/test/checkout-races.int.test.ts` | Races staged with held row locks and `pg_stat_activity`; revocation, sign-out and refresh during Confirm paid; listener reconnect |
-| `apps/api/test/outage.int.test.ts` | OUT-01, evidence access, the 48-hour boundary |
+| `apps/api/test/outage.int.test.ts` | OUT-01, evidence access, the 48-hour boundary, submission recovery (P04-06) |
+| `apps/api/test/outage-review.int.test.ts` | Competing claims, review pages, online reconciliation, the customer's choice (P04-01, 02, 03, 05), with staged races |
+| `apps/api/test/checkout-reconciliation.int.test.ts` | Shift-close reconciliation (P04-04) and POS parking by shop |
 | `apps/api/test/checkout-api.int.test.ts` | Two built API processes: a commit through one wakes a poll on the other; no token in logs |
-| `packages/db/test/checkout-schema.int.test.ts` | Upgrade from 0008, database guards, DB-01 (plans are written to `.local/evidence/db-01-plans.txt`) |
+| `packages/db/test/checkout-schema.int.test.ts` | Upgrades from 0008 and from a populated 0009, database guards, DB-01 (plans are written to `.local/evidence/db-01-plans.txt`) |
 | `apps/mobile/test/checkout-flow.test.ts`, `test/component/` | The cashier flow and rendered screens (`pnpm test:components`) |
 | `apps/web/e2e/checkout.spec.ts` | Shopper, capped-offer and outage journeys in Chromium |
 
