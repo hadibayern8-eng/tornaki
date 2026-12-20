@@ -36,7 +36,7 @@ const tilesBody = {
   ],
 };
 
-function api() {
+function api(capabilities?: string[]) {
   const sent: string[] = [];
   const call: CheckoutCall = async <T,>(method: string, path: string) => {
     sent.push(`${method} ${path}`);
@@ -44,7 +44,8 @@ function api() {
       return {
         assignments: [{ role: 'cashier', retailer: { id: 'r1', name: 'Retailer B' }, shop: SHOP }],
       } as T;
-    if (path.endsWith('/shift')) return {} as T;
+    if (path.endsWith('/shift')) return { capabilities } as T;
+    if (path.includes('scope=reconciliation')) return { sales: [], nextCursor: null } as T;
     if (path.endsWith('/program-tiles')) return tilesBody as T;
     if (path.endsWith('/offers')) return { offers: [] } as T;
     throw { code: 'generic' };
@@ -64,5 +65,17 @@ describe('CashierTiles with checkout', () => {
     await view.rerender(<CashierTiles locale="ar" call={call} />);
     expect(screen.getByText('إنشاء رمز QR')).toBeTruthy();
     expect(sent.length).toBe(before);
+  });
+
+  it('shows Shift close to a manager only (P04-04)', async () => {
+    const cashier = await render(
+      <CashierTiles locale="en" call={api(['shift.start', 'sale.void_own_unsettled']).call} />,
+    );
+    expect(await screen.findByText('Parked sales')).toBeTruthy();
+    expect(screen.queryByText('Shift close')).toBeNull();
+    await cashier.unmount();
+    await render(<CashierTiles locale="en" call={api(['shift.start', 'sale.void_any_unsettled']).call} />);
+    await fireEvent.press(await screen.findByText('Shift close'));
+    expect(await screen.findByText('No unresolved sale at this shop.')).toBeTruthy();
   });
 });

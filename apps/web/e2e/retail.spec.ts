@@ -177,10 +177,24 @@ test('owner onboarding, Arabic review and confirmed payment', async ({ browser }
   await latitude.fill('33.8938');
   await longitude.fill('35.5018');
   await expect(owner.locator('#shop-latitude-error, #shop-longitude-error')).toHaveCount(0);
+  // Owner decision 42: whether the POS can suspend a bill, not confirmed unless the owner says so.
+  await expect(owner.locator('#shop-posParking')).toHaveValue('unknown');
+  await owner.locator('#shop-posParking').selectOption('unsupported');
   await addShop.click();
   await expect.poll(() => shopRequests.statuses.length).toBe(1);
   expect(shopRequests.statuses).toEqual([201]);
-  expect(shopRequests.sent[0]).toMatchObject({ latitude: 33.8938, longitude: 35.5018 });
+  expect(shopRequests.sent[0]).toMatchObject({
+    latitude: 33.8938,
+    longitude: 35.5018,
+    posParking: 'unsupported',
+  });
+  const posParking = owner.locator('select[id^="pos-parking-"]');
+  await expect(posParking).toHaveValue('unsupported');
+  await posParking.selectOption('supported');
+  await owner.getByRole('button', { name: 'Save the POS setting' }).click();
+  await expect(owner.getByText('POS setting saved.')).toBeVisible();
+  await owner.reload();
+  await expect(posParking).toHaveValue('supported');
   const shop = owner.getByRole('region', { name: 'Location verification · E2E Bakery · Hamra' });
   await shop
     .locator('input[type="file"]')

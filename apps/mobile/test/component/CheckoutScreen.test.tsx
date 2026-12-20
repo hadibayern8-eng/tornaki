@@ -38,6 +38,7 @@ function sale(patch: Partial<SaleView> = {}): SaleView {
     reference: 'ABCD2345',
     status: 'issued',
     version: 1,
+    purchasedAt: '2027-06-01T10:00:00.000Z',
     offerStatus: 'none',
     offerRefusal: null,
     offer: null,
@@ -282,6 +283,83 @@ describe('awaiting payment and Settlement pending', () => {
     expect(screen.getByText('Payment failed')).toBeTruthy();
     expect(screen.getByText('Bill cancelled')).toBeTruthy();
     expect(api.state.sent.filter((request) => request.path.endsWith('/void'))).toHaveLength(0);
+  });
+});
+
+describe('a shop without POS parking (owner decision 42)', () => {
+  it('offers no parking and no switch to claim it: wait, or finish without the offer', async () => {
+    const offer = {
+      id: 'o1',
+      title: 'First coffee',
+      valueMinor: 500,
+      currency: 'USD' as const,
+      earnsLoyalty: true,
+    };
+    const api = fakeApi(
+      sale({ status: 'scanned', offerStatus: 'open', version: 2, qrDeadline: null, offer }),
+    );
+    const flow = flowWith(api.call);
+    await act(async () => flow.show('sale-1'));
+    await render(<CheckoutScreen flow={flow} locale="en" tiles={[tile]} />);
+    expect(screen.queryByText('Park sale')).toBeNull();
+    expect(screen.queryByRole('switch')).toBeNull();
+    expect(
+      screen.getByText(
+        'Parking is not enabled for this shop. Wait for the customer, or finish without the offer.',
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText('Finish without offer')).toBeTruthy();
+  });
+});
+
+describe('shift-close reconciliation (P04-04)', () => {
+  it('lists reference, state, time and receipt; opens a sale with its actions; goes back; reads right to left in Arabic', async () => {
+    const approved = sale({
+      status: 'approved',
+      offerStatus: 'approved',
+      version: 4,
+      qrDeadline: null,
+      receiptReference: '00042',
+      tillId: '3',
+    });
+    const api = fakeApi(approved);
+    let next: string | null = 'sale-1';
+    const call: CheckoutCall = async <T,>(
+      method: string,
+      path: string,
+      headers?: Record<string, string>,
+      body?: unknown,
+    ) => {
+      if (!path.includes('scope=reconciliation')) return api.call<T>(method, path, headers, body);
+      const more = path.includes('cursor=');
+      const answer = more
+        ? { sales: [sale({ id: 'sale-2', reference: 'WXYZ2345', status: 'scanned' })], nextCursor: null }
+        : { sales: [approved], nextCursor: next };
+      return answer as T;
+    };
+    const flow = flowWith(call);
+    await act(async () => flow.openReconciliation());
+    const view = await render(<CheckoutScreen flow={flow} locale="en" tiles={[tile]} />);
+    expect(screen.getByText('Shift close')).toBeTruthy();
+    expect(screen.getByText('Sale ABCD2345')).toBeTruthy();
+    expect(screen.getByText('Awaiting payment')).toBeTruthy();
+    expect(screen.getByText(/^Created 1 Jun 2027/)).toBeTruthy();
+    expect(screen.getByText('Receipt 00042, till 3')).toBeTruthy();
+    await fireEvent.press(screen.getByText('Show more'));
+    expect(screen.getByText('Sale WXYZ2345')).toBeTruthy();
+    expect(screen.getByText('No receipt recorded')).toBeTruthy();
+    expect(screen.queryByText('Show more')).toBeNull();
+    await fireEvent.press(screen.getByText('Sale ABCD2345'));
+    expect(screen.getByText('Confirm paid')).toBeTruthy();
+    expect(screen.getByText('Void sale')).toBeTruthy();
+    expect(api.state.sent.filter((request) => request.method === 'POST')).toHaveLength(0);
+    next = null;
+    await fireEvent.press(screen.getByText('Back to shift close'));
+    expect(screen.getByText('Shift close')).toBeTruthy();
+    await view.rerender(<CheckoutScreen flow={flow} locale="ar" tiles={[tile]} />);
+    expect(screen.getByText('إغلاق النوبة')).toBeTruthy();
+    expect(screen.getByText('الإيصال ⁦00042⁩، الصندوق ⁦3⁩')).toBeTruthy();
+    await act(async () => flow.leave());
   });
 });
 

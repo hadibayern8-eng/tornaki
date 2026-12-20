@@ -1,258 +1,176 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { MessageKey } from '@tornaki/i18n';
-import { buildPurchaseInputs, type FormProgram } from '@tornaki/domain/checkout';
-import { API_BASE, useDashboard } from './context';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useDashboard } from './context';
+import { OutageClaim } from './outage-claim';
+import {
+  REVIEW_PAGE,
+  REVIEW_VIEWS,
+  type ReviewClaim,
+  type ReviewPage,
+  type ReviewView,
+} from './outage-model';
 import { ErrorNote } from './shell';
 
-/**
- * The shop manager's outage receipt review (business flow: Platform outage at the till; checkout
- * rule 9; docs/decisions/0017). The manager checks the proof against the POS record, confirms the
- * eligible items or spend per program (read with the shared purchase form), and approves, rejects
- * or refers the claim to support. The API judges the purchase at its original time and credits the
- * receipt identity once; competing claims and earlier credits of the same receipt are shown.
- */
-type Claim = {
-  id: string;
-  status: 'pending' | 'approved' | 'rejected' | 'needs_support';
-  version: number;
-  purchasedAt: string;
-  receiptReference: string;
-  tillId: string | null;
-  evidenceStatus: string | null;
-  customer: { displayName: string | null };
-  competingClaims: number;
-  receiptCredits: { source: string; tillId: string | null }[];
-};
-type Tile = FormProgram & { name: string };
+interface MyAssignment {
+  role: string;
+  shop: { id: string; name: string } | null;
+}
 
+/**
+ * The shop manager's outage receipt review: claims waiting for a decision first, with support and
+ * decided claims apart, in pages the API orders (docs/decisions/0018). A manager of several shops
+ * reviews one at a time. Answers for an earlier shop, view or page are dropped.
+ */
 export function OutageReview() {
-  const { text, errorText, call, retailers, locale } = useDashboard();
-  const shop = useMemo(
-    () => retailers.find((entry) => entry.role === 'manager' && entry.shop)?.shop ?? null,
-    [retailers],
-  );
-  const [claims, setClaims] = useState<Claim[]>([]);
-  const [tiles, setTiles] = useState<Tile[]>([]);
-  const [values, setValues] = useState<Record<string, Record<string, string>>>({});
-  const [reasons, setReasons] = useState<Record<string, string>>({});
+  const { text, errorText, call } = useDashboard();
+  const [shops, setShops] = useState<{ id: string; name: string }[] | null>(null);
+  const [shopId, setShopId] = useState('');
+  const [view, setView] = useState<ReviewView>('pending');
+  /** The cursors that led to the page on screen; empty on the first page. */
+  const [trail, setTrail] = useState<string[]>([]);
+  const [page, setPage] = useState<ReviewPage | null>(null);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const keys = useRef(new Map<string, string>());
-
-  const load = useCallback(async () => {
-    if (!shop) return;
-    const [queue, programTiles] = await Promise.all([
-      call<{ claims: Claim[] }>('GET', `/v1/shops/${shop.id}/outage-claims`),
-      call<{ tiles: Tile[] & { programId: string; name: string; input: FormProgram['input'] }[] }>(
-        'GET',
-        `/v1/shops/${shop.id}/program-tiles`,
-      ),
-    ]);
-    setClaims(queue.claims);
-    setTiles(
-      programTiles.tiles.map((tile) => ({ programId: tile.programId, name: tile.name, input: tile.input })),
-    );
-  }, [call, shop]);
+  const request = useRef(0);
+  const cursor = trail.at(-1);
 
   useEffect(() => {
-    void load().catch((failure: unknown) => setError(errorText(failure)));
-  }, [load, errorText]);
+    call<{ assignments: MyAssignment[] }>('GET', '/v1/me/assignments').then(
+      (own) => {
+        const managed = own.assignments.flatMap((row) =>
+          row.role === 'manager' && row.shop ? [row.shop] : [],
+        );
+        setShops(managed);
+        setShopId((current) => current || (managed[0]?.id ?? ''));
+        if (managed.length === 0) setLoading(false);
+      },
+      (failure: unknown) => {
+        setError(errorText(failure));
+        setLoading(false);
+      },
+    );
+  }, [call, errorText]);
 
-  async function decide(claim: Claim, decision: 'approve' | 'reject' | 'refer_to_support') {
-    if (!shop) return;
+  const load = useCallback(async () => {
+    if (!shopId) return;
+    const mine = ++request.current;
+    setLoading(true);
     setError(null);
-    setNotice(null);
-    const reason = (reasons[claim.id] ?? '').trim();
-    if (!reason) {
-      setError(text('review.reason'));
-      return;
-    }
-    let inputs;
-    if (decision === 'approve') {
-      const form = values[claim.id] ?? {};
-      const transactionSpend = Object.fromEntries(
-        Object.entries(form)
-          .filter(([field]) => field.startsWith('transaction:'))
-          .map(([field, value]) => [field.slice('transaction:'.length), value]),
-      );
-      const built = buildPurchaseInputs(tiles, { transactionSpend, programs: form }, locale);
-      if (!built.ok) {
-        setError(text('checkout.invalid.nothing'));
-        return;
-      }
-      inputs = built.inputs;
-    }
-    const slot = `${claim.id}:${decision}`;
-    const key = keys.current.get(slot) ?? `web-${crypto.randomUUID()}`;
-    keys.current.set(slot, key);
     try {
-      await call(
-        'POST',
-        `/v1/shops/${shop.id}/outage-claims/${claim.id}/decision`,
-        { expectedVersion: claim.version, decision, reason, ...(inputs ? { inputs } : {}) },
-        { 'idempotency-key': key },
-      );
-      keys.current.delete(slot);
-      setNotice(text('review.decided'));
-      await load();
+      const query = new URLSearchParams({ view, limit: String(REVIEW_PAGE), ...(cursor ? { cursor } : {}) });
+      const answer = await call<ReviewPage>('GET', `/v1/shops/${shopId}/outage-claims?${query.toString()}`);
+      if (mine === request.current) setPage(answer);
     } catch (failure) {
-      if ((failure as { code?: string }).code !== 'network') keys.current.delete(slot);
+      if (mine !== request.current) return;
+      setPage(null);
       setError(errorText(failure));
+    } finally {
+      if (mine === request.current) setLoading(false);
     }
-  }
+  }, [call, errorText, shopId, view, cursor]);
 
-  async function download(claim: Claim) {
-    if (!shop) return;
-    const response = await fetch(`${API_BASE}/v1/shops/${shop.id}/outage-claims/${claim.id}/evidence`, {
-      credentials: 'include',
-    });
-    if (!response.ok) {
-      setError(errorText(await response.json().catch(() => ({}))));
-      return;
-    }
-    const url = URL.createObjectURL(await response.blob());
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = 'proof-of-purchase';
-    anchor.click();
-    URL.revokeObjectURL(url);
-  }
+  useEffect(() => {
+    void load();
+  }, [load]);
 
-  const time = (iso: string) =>
-    new Intl.DateTimeFormat(locale === 'ar' ? 'ar-LB-u-nu-latn' : 'en-GB', {
-      dateStyle: 'medium',
-      timeStyle: 'short',
-    }).format(new Date(iso));
+  /** Another shop, view or page: the old list leaves the screen at once. */
+  const go = (change: () => void) => {
+    setPage(null);
+    setNotice(null);
+    change();
+  };
+
+  const decided = (status: ReviewClaim['status']) => {
+    setNotice(text(status === 'needs_support' ? 'review.referred' : 'review.decided'));
+    // The last claim of a later page was decided: step back instead of showing an empty page.
+    if (page?.claims.length === 1 && trail.length > 0) setTrail(trail.slice(0, -1));
+    else void load();
+  };
 
   return (
     <div className="stack">
       <h1>{text('review.title')}</h1>
-      <ErrorNote error={error} />
-      {notice && <p className="alert alert-success">{notice}</p>}
-      {claims.length === 0 && <p className="muted">{text('review.empty')}</p>}
-      {claims.map((claim) => (
-        <article key={claim.id} className="card stack" data-testid="outage-claim">
-          <p>
-            <strong>{text('review.customer', { name: claim.customer.displayName ?? '' })}</strong> ·{' '}
-            <span className="chip chip-neutral">{text(`outage.status.${claim.status}` as MessageKey)}</span>
-          </p>
-          <p>
-            {text('review.receipt', { receipt: '', till: '' }).replace(/[,،]\s*$/, '')}
-            <bdi dir="ltr" className="ltr">
-              {claim.receiptReference}
-            </bdi>{' '}
-            ·{' '}
-            <bdi dir="ltr" className="ltr">
-              {claim.tillId ?? text('review.noTill')}
-            </bdi>
-          </p>
-          <p className="muted small">{text('review.purchased', { time: time(claim.purchasedAt) })}</p>
-          <p className="muted small">
-            {text('review.competing', { count: claim.competingClaims })} ·{' '}
-            {text('review.credited', { count: claim.receiptCredits.length })}
-          </p>
-          {claim.evidenceStatus === 'clean' && (
+      {shops && shops.length > 1 && (
+        <label className="field">
+          <span>{text('outage.shop')}</span>
+          <select
+            value={shopId}
+            onChange={(event) => {
+              const next = event.target.value;
+              go(() => {
+                setShopId(next);
+                setTrail([]);
+              });
+            }}
+          >
+            {shops.map((shop) => (
+              <option key={shop.id} value={shop.id}>
+                {shop.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {shops?.length === 0 && <p className="muted">{text('review.noShop')}</p>}
+      {shopId && (
+        <div className="tabs" role="tablist" aria-label={text('review.title')}>
+          {REVIEW_VIEWS.map((id) => (
             <button
+              key={id}
               type="button"
-              className="button button-secondary button-small"
-              onClick={() => void download(claim)}
+              role="tab"
+              aria-selected={id === view}
+              onClick={() =>
+                go(() => {
+                  setView(id);
+                  setTrail([]);
+                })
+              }
             >
-              {text('review.proof')}
+              {text(`review.view.${id}`)}
             </button>
-          )}
-          {claim.status === 'pending' && (
-            <div className="stack">
-              <fieldset className="stack">
-                <legend>{text('review.inputs')}</legend>
-                {[
-                  ...new Set(
-                    tiles
-                      .filter((tile) => tile.input.kind === 'transaction_spend')
-                      .map((tile) => (tile.input as { currency: string }).currency),
-                  ),
-                ].map((currency) => (
-                  <label key={currency} className="field">
-                    <span>{text('checkout.spend.label', { currency })}</span>
-                    <input
-                      dir="ltr"
-                      inputMode="decimal"
-                      value={values[claim.id]?.[`transaction:${currency}`] ?? ''}
-                      onChange={(event) =>
-                        setValues((current) => ({
-                          ...current,
-                          [claim.id]: {
-                            ...current[claim.id],
-                            [`transaction:${currency}`]: event.target.value,
-                          },
-                        }))
-                      }
-                    />
-                  </label>
-                ))}
-                {tiles
-                  .filter((tile) => tile.input.kind !== 'transaction_spend')
-                  .map((tile) => (
-                    <label key={tile.programId} className="field">
-                      <span>
-                        {tile.name} ·{' '}
-                        {tile.input.kind === 'item_quantity'
-                          ? text('checkout.items.label', {
-                              item: tile.input.qualifyingItem ?? text('checkout.items.anyItem'),
-                            })
-                          : text('checkout.eligible.label', { currency: tile.input.currency })}
-                      </span>
-                      <input
-                        dir="ltr"
-                        inputMode={tile.input.kind === 'item_quantity' ? 'numeric' : 'decimal'}
-                        value={values[claim.id]?.[tile.programId] ?? ''}
-                        onChange={(event) =>
-                          setValues((current) => ({
-                            ...current,
-                            [claim.id]: { ...current[claim.id], [tile.programId]: event.target.value },
-                          }))
-                        }
-                      />
-                    </label>
-                  ))}
-              </fieldset>
-              <label className="field">
-                <span>{text('review.reason')}</span>
-                <input
-                  value={reasons[claim.id] ?? ''}
-                  onChange={(event) =>
-                    setReasons((current) => ({ ...current, [claim.id]: event.target.value }))
-                  }
-                />
-              </label>
-              <div className="row">
-                <button
-                  type="button"
-                  className="button button-primary"
-                  onClick={() => void decide(claim, 'approve')}
-                >
-                  {text('review.approve')}
-                </button>
-                <button
-                  type="button"
-                  className="button button-secondary"
-                  onClick={() => void decide(claim, 'refer_to_support')}
-                >
-                  {text('review.refer')}
-                </button>
-                <button
-                  type="button"
-                  className="button button-danger"
-                  onClick={() => void decide(claim, 'reject')}
-                >
-                  {text('review.reject')}
-                </button>
-              </div>
-            </div>
-          )}
-        </article>
+          ))}
+        </div>
+      )}
+      <ErrorNote error={error} />
+      {error && shopId && (
+        <button type="button" className="button button-secondary" onClick={() => void load()}>
+          {text('common.retry')}
+        </button>
+      )}
+      {notice && (
+        <p className="alert alert-success" role="status">
+          {notice}
+        </p>
+      )}
+      {loading && <p className="muted">{text('common.loading')}</p>}
+      {page?.claims.length === 0 && <p className="muted">{text(`review.empty.${view}`)}</p>}
+      {page?.claims.map((claim) => (
+        <OutageClaim key={`${claim.id}:${claim.version}`} claim={claim} shopId={shopId} onDecided={decided} />
       ))}
+      {page && (trail.length > 0 || page.nextCursor) && (
+        <nav className="row" aria-label={text('review.pages')}>
+          <button
+            type="button"
+            className="button button-secondary"
+            disabled={loading || trail.length === 0}
+            onClick={() => go(() => setTrail(trail.slice(0, -1)))}
+          >
+            {text('review.previous')}
+          </button>
+          <span className="small muted">{text('review.page', { page: trail.length + 1 })}</span>
+          <button
+            type="button"
+            className="button button-secondary"
+            disabled={loading || !page.nextCursor}
+            onClick={() => go(() => setTrail([...trail, page.nextCursor as string]))}
+          >
+            {text('review.next')}
+          </button>
+        </nav>
+      )}
     </div>
   );
 }

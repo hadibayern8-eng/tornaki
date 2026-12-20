@@ -28,6 +28,8 @@ export interface OverviewData {
     lifecycle: string;
     profileStatus: string;
     profileReason: string | null;
+    /** Whether staff can suspend a bill in the shop's POS (owner decision 42). */
+    posParking: 'supported' | 'unsupported' | 'unknown';
     address: string | null;
     city: string | null;
     verification: CaseView | null;

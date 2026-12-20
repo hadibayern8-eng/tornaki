@@ -167,6 +167,15 @@ export function CashierTiles({ locale, call }: { locale: Locale; call: CheckoutC
           <Text style={styles.secondaryText}>{text('checkout.parked.title')}</Text>
         </Pressable>
       )}
+      {checkout && state.canReconcile && (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => void checkout.openReconciliation()}
+          style={styles.secondary}
+        >
+          <Text style={styles.secondaryText}>{text('reconcile.title')}</Text>
+        </Pressable>
+      )}
       {state.canChange && (
         <Pressable accessibilityRole="button" onPress={() => void flow.start()} style={styles.secondary}>
           <Text style={styles.secondaryText}>{text('tiles.changeShop')}</Text>

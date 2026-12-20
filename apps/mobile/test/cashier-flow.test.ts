@@ -175,7 +175,7 @@ describe('cashier flow: shop changes, errors and retries', () => {
     expect(failed).toEqual({
       kind: 'error',
       error: { code: 'network' },
-      retry: { kind: 'tiles', shopId: 's1', canChange: true },
+      retry: { kind: 'tiles', shopId: 's1', canChange: true, canReconcile: false },
     });
     expect(shown(failed, 'en')).toEqual(['We cannot reach Tornaki. Check your connection and try again.']);
     expect(shown(failed, 'ar')).toEqual(['تعذّر الاتصال بـ Tornaki. تحقّق من اتصالك وحاول مجددًا.']);
@@ -316,7 +316,7 @@ describe('cashier flow: shift operation identity (ST-04, owner decision 37)', ()
     expect(flow.getState()).toEqual({
       kind: 'error',
       error: { code: 'network' },
-      retry: { kind: 'tiles', shopId: 's1', canChange: false },
+      retry: { kind: 'tiles', shopId: 's1', canChange: false, canReconcile: false },
     });
     await flow.retry();
     api.failing.clear();

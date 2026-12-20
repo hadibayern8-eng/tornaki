@@ -13,6 +13,10 @@ import {
  * a blank or malformed coordinate builds no request, so it can never be sent as zero or as another
  * reading. Every other field is sent as entered.
  */
+export const POS_PARKING = ['unknown', 'supported', 'unsupported'] as const;
+/** Whether staff can suspend a bill in the shop's POS (owner decision 42). */
+export type PosParking = (typeof POS_PARKING)[number];
+
 export interface ShopForm {
   brandId: string;
   name: string;
@@ -21,6 +25,7 @@ export interface ShopForm {
   floorUnit: string;
   latitude: string;
   longitude: string;
+  posParking: PosParking;
 }
 
 export const EMPTY_SHOP: ShopForm = {
@@ -31,6 +36,7 @@ export const EMPTY_SHOP: ShopForm = {
   floorUnit: '',
   latitude: '',
   longitude: '',
+  posParking: 'unknown',
 };
 
 export const COORDINATE_AXES: readonly CoordinateAxis[] = ['latitude', 'longitude'];
@@ -69,5 +75,6 @@ export function shopRequestOf(form: ShopForm, defaults: ShopDefaults) {
     latitude: latitude.value,
     longitude: longitude.value,
     floorUnit: form.floorUnit || undefined,
+    posParking: form.posParking,
   };
 }

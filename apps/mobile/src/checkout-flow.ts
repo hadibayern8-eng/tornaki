@@ -18,6 +18,9 @@ import { createStore } from './store';
  *   leaving, backgrounding, sign-out or a newer operation stops it; resuming reads the current state.
  *   Network failures retry with jittered backoff and are never taken as an outcome.
  * - Answers that arrive after the panel closed or a newer operation began are dropped.
+ * - Two paged lists open a sale: the cashier's parked and awaiting-payment sales, and the manager's
+ *   shift-close reconciliation (the API refuses it to a cashier). A sale opened from the second goes
+ *   back to it. Lists only read: every change is one of the commands above.
  */
 export type CheckoutCall = <T>(
   method: string,
@@ -42,6 +45,7 @@ export interface SaleView {
     | 'voided'
     | 'expired';
   version: number;
+  purchasedAt: string;
   offerStatus: string;
   offerRefusal: string | null;
   offer: {
@@ -90,7 +94,6 @@ export interface FormFields {
   /** Transaction total typed per currency. */
   transactionSpend: Partial<Record<SpendCurrency, string>>;
   offerId: string | null;
-  posCanPark: boolean;
   receiptReference: string;
   tillId: string;
 }
@@ -123,8 +126,21 @@ export type CheckoutState =
       /** A command whose answer was lost: shown as pending; Try again resends the same operation. */
       uncertain: { command: SaleCommand; key: string; version: number; body: Record<string, unknown> } | null;
       connection: 'live' | 'retrying' | 'paused';
+      /** Opened from the shift-close list: leaving the sale returns there. */
+      fromReconciliation: boolean;
     }
-  | { kind: 'parked'; sales: SaleView[]; error: ErrorInfo | null; busy: boolean };
+  | {
+      kind: 'list';
+      scope: ListScope;
+      sales: SaleView[];
+      /** Where the next page starts; null when every sale is shown. */
+      nextCursor: string | null;
+      error: ErrorInfo | null;
+      busy: boolean;
+    };
+
+/** The cashier's open sales, or the manager's shift-close reconciliation. */
+export type ListScope = 'open' | 'reconciliation';
 
 const RETRYABLE = (code: string | undefined) => code === 'network' || code === undefined;
 const AUTH_END = new Set(['unauthenticated', 'forbidden']);
@@ -149,7 +165,6 @@ const emptyFields = (): FormFields => ({
   programs: {},
   transactionSpend: {},
   offerId: null,
-  posCanPark: false,
   receiptReference: '',
   tillId: '',
 });
@@ -209,6 +224,8 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
   let visible = true;
   /** The creation operation of the form on screen, kept until the server answers definitely. */
   let pendingCreate: { key: string; body: unknown } | null = null;
+  /** The sale on screen was opened from the shift-close list. */
+  let fromReconciliation = false;
   const live = (gen: number) => !closed && gen === generation;
 
   const skewOf = (sale: SaleView) => now() - Date.parse(sale.serverTime);
@@ -226,6 +243,7 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
       error: null,
       uncertain: null,
       connection: visible ? 'live' : 'paused',
+      fromReconciliation,
     });
     void pollLoop(gen);
   }
@@ -387,7 +405,6 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
     fields.receiptReference = sale.receiptReference ?? '';
     fields.tillId = sale.tillId ?? '';
     fields.offerId = sale.offer?.id ?? null;
-    fields.posCanPark = sale.posCanPark;
     return fields;
   }
 
@@ -407,6 +424,46 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
     );
   }
 
+  /** Read a list from its start, or add its next page. A page never repeats a sale already shown. */
+  async function loadList(scope: ListScope, more: boolean) {
+    if (closed) return;
+    const before = store.get();
+    const shown = more && before.kind === 'list' && before.scope === scope ? before : null;
+    if (more && (!shown?.nextCursor || shown.busy)) return;
+    const gen = ++generation;
+    const base = {
+      kind: 'list' as const,
+      scope,
+      sales: shown?.sales ?? [],
+      nextCursor: shown?.nextCursor ?? null,
+    };
+    store.set({ ...base, error: null, busy: true });
+    try {
+      const answer = await call<{ sales: SaleView[]; nextCursor: string | null }>(
+        'GET',
+        `/v1/shops/${deps.shopId}/sales?scope=${scope}${shown ? `&cursor=${shown.nextCursor}` : ''}`,
+      );
+      if (!live(gen)) return;
+      const known = new Set(base.sales.map((sale) => sale.id));
+      store.set({
+        ...base,
+        sales: [...base.sales, ...answer.sales.filter((sale) => !known.has(sale.id))],
+        nextCursor: answer.nextCursor,
+        error: null,
+        busy: false,
+      });
+    } catch (failure) {
+      if (live(gen)) store.set({ ...base, error: errorInfo(failure), busy: false });
+    }
+  }
+
+  function leave() {
+    generation += 1;
+    pendingCreate = null;
+    fromReconciliation = false;
+    store.set({ kind: 'closed' });
+  }
+
   return {
     getState: store.get,
     subscribe: store.subscribe,
@@ -416,6 +473,7 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
       if (closed) return;
       const gen = ++generation;
       pendingCreate = null;
+      fromReconciliation = false;
       store.set({
         kind: 'form',
         programId,
@@ -485,7 +543,6 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
       const body = {
         ...built.inputs,
         ...(current.fields.offerId ? { offerId: current.fields.offerId } : {}),
-        posCanPark: current.fields.offerId ? current.fields.posCanPark : false,
         ...(receipt ? { receiptReference: receipt } : {}),
         ...(till ? { tillId: till } : {}),
       };
@@ -539,36 +596,45 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
     },
 
     /** The shop's parked and awaiting-payment sales, to resume by reference. */
-    async openParked() {
-      if (closed) return;
-      const gen = ++generation;
-      store.set({ kind: 'parked', sales: [], error: null, busy: true });
-      try {
-        const answer = await call<{ sales: SaleView[] }>('GET', `/v1/shops/${deps.shopId}/sales?scope=open`);
-        if (live(gen)) store.set({ kind: 'parked', sales: answer.sales, error: null, busy: false });
-      } catch (failure) {
-        if (live(gen)) store.set({ kind: 'parked', sales: [], error: errorInfo(failure), busy: false });
-      }
+    openParked: () => loadList('open', false),
+    /** The manager's shift-close list: scanned, parked and approved sales still unresolved. */
+    openReconciliation: () => loadList('reconciliation', false),
+    /** The next page of the list on screen. */
+    showMore() {
+      const current = store.get();
+      return current.kind === 'list' ? loadList(current.scope, true) : Promise.resolve();
+    },
+    /** Read the list on screen again from its start (after a failure). */
+    reloadList() {
+      const current = store.get();
+      return current.kind === 'list' ? loadList(current.scope, false) : Promise.resolve();
     },
 
     /** Show one sale (a parked one to resume, or one awaiting payment) with its committed state. */
     async show(saleId: string) {
       if (closed) return;
       const gen = ++generation;
+      const list = store.get();
+      const origin = list.kind === 'list' && list.scope === 'reconciliation';
       try {
         const answer = await call<{ sale: SaleView }>('GET', `/v1/sales/${saleId}`);
-        if (live(gen)) showSale(answer.sale, null, gen);
+        if (!live(gen)) return;
+        fromReconciliation = origin;
+        showSale(answer.sale, null, gen);
       } catch (failure) {
         const current = store.get();
-        if (live(gen) && current.kind === 'parked') store.set({ ...current, error: errorInfo(failure) });
+        if (live(gen) && current.kind === 'list') store.set({ ...current, error: errorInfo(failure) });
       }
     },
 
     /** Back to the tiles (Done, or leaving the screen): polling stops. */
-    leave() {
-      generation += 1;
-      pendingCreate = null;
-      store.set({ kind: 'closed' });
+    leave,
+
+    /** Done with the sale on screen: back to the shift-close list it came from, or to the tiles. */
+    done() {
+      if (!fromReconciliation) return leave();
+      fromReconciliation = false;
+      void loadList('reconciliation', false);
     },
 
     /** The app went to the background: stop polling. */

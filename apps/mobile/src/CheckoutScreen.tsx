@@ -1,14 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import {
-  ActivityIndicator,
-  AppState,
-  Pressable,
-  StyleSheet,
-  Switch,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { ActivityIndicator, AppState, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { isolateLtr, t, type Locale, type MessageKey } from '@tornaki/i18n';
 import { formatSpend, type SpendCurrency } from '@tornaki/domain/programs';
 import { reusableFrom, transactionCurrencies } from '@tornaki/domain/checkout';
@@ -22,7 +13,8 @@ import { LTR_FIELD, startAligned } from './text-direction';
 /**
  * The cashier's checkout screens (phase 04; mobile design revision 01, CSH-04): purchase entry, QR
  * with its countdown, waiting and pending states, park and resume, Offer approved · awaiting
- * payment, Confirm paid, Settlement pending, void, finish without offer, and the outcome with Done.
+ * payment, Confirm paid, Settlement pending, void, finish without offer, the outcome with Done, and the
+ * manager's shift-close reconciliation list.
  * Everything renders from the flow's committed server state; `locale` only selects the words, so a
  * language switch sends nothing. One primary action per state.
  */
@@ -61,7 +53,7 @@ export function CheckoutScreen({
   }, [flow]);
 
   if (state.kind === 'closed') return null;
-  if (state.kind === 'parked') return <ParkedList state={state} flow={flow} locale={locale} text={text} />;
+  if (state.kind === 'list') return <SaleList state={state} flow={flow} locale={locale} text={text} />;
   if (state.kind === 'form')
     return <PurchaseForm state={state} flow={flow} locale={locale} tiles={tiles} text={text} />;
   return <SaleScreen state={state} flow={flow} locale={locale} text={text} align={align} />;
@@ -212,16 +204,6 @@ function PurchaseForm({
               </Pressable>
             );
           })}
-          {state.fields.offerId && (
-            <View style={styles.switchRow}>
-              <Text style={[styles.body, align, styles.flex]}>{text('checkout.posCanPark')}</Text>
-              <Switch
-                accessibilityLabel={text('checkout.posCanPark')}
-                value={state.fields.posCanPark}
-                onValueChange={(value) => flow.setField((fields) => ({ ...fields, posCanPark: value }))}
-              />
-            </View>
-          )}
         </View>
       )}
       <View style={styles.field}>
@@ -465,7 +447,11 @@ function SaleScreen({
         button('checkout.qr.edit', () => void flow.edit())}
       {!settlementPending && sale.status === 'scanned' && sale.offerStatus === 'open' && (
         <>
-          {sale.posCanPark && button('checkout.park', () => void flow.park(), 'primary')}
+          {sale.posCanPark ? (
+            button('checkout.park', () => void flow.park(), 'primary')
+          ) : (
+            <Text style={[styles.muted, align]}>{text('checkout.parking.off')}</Text>
+          )}
           {button(
             'checkout.finishWithoutOffer',
             () => void flow.finishWithoutOffer(),
@@ -505,13 +491,15 @@ function SaleScreen({
           {button('checkout.confirmPaid', () => void flow.confirmPaid(receipt, till), 'primary')}
         </>
       )}
-      {(final || (sale.releasesCashier && sale.status !== 'parked')) &&
-        button('checkout.done', flow.leave, 'primary')}
-      {sale.status === 'parked' && button('checkout.done', flow.leave)}
+      {state.fromReconciliation
+        ? button('reconcile.back', flow.done, final ? 'primary' : 'secondary')
+        : final || (sale.releasesCashier && sale.status !== 'parked')
+          ? button('checkout.done', flow.done, 'primary')
+          : sale.status === 'parked' && button('checkout.done', flow.done)}
 
       {!final &&
         !settlementPending &&
-        sale.status !== 'parked' &&
+        (sale.status !== 'parked' || state.fromReconciliation) &&
         (confirmVoid ? (
           <View style={styles.voidBox}>
             <Text accessibilityRole="header" style={[styles.label, align]}>
@@ -529,26 +517,45 @@ function SaleScreen({
   );
 }
 
-function ParkedList({
+/**
+ * The cashier's open sales, or the manager's shift-close reconciliation: each sale with its
+ * reference, state, time and receipt. Opening one shows its committed state and the actions allowed.
+ */
+function SaleList({
   state,
   flow,
   locale,
   text,
 }: {
-  state: Extract<CheckoutState, { kind: 'parked' }>;
+  state: Extract<CheckoutState, { kind: 'list' }>;
   flow: CheckoutFlow;
   locale: Locale;
   text: Translate;
 }) {
   const align = startAligned(locale);
+  const closing = state.scope === 'reconciliation';
+  const ltr = (value: string) => (locale === 'ar' ? isolateLtr(value) : value);
+  const created = (iso: string) =>
+    new Intl.DateTimeFormat(locale === 'ar' ? 'ar-LB-u-nu-latn' : 'en-GB', {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+    }).format(new Date(iso));
+  const receipt = (sale: SaleView) =>
+    !sale.receiptReference
+      ? text('reconcile.noReceipt')
+      : sale.tillId
+        ? text('reconcile.receiptTill', { receipt: ltr(sale.receiptReference), till: ltr(sale.tillId) })
+        : text('reconcile.receipt', { receipt: ltr(sale.receiptReference) });
   return (
     <View style={styles.panel}>
       <Text accessibilityRole="header" style={[styles.title, align]}>
-        {text('checkout.parked.title')}
+        {text(closing ? 'reconcile.title' : 'checkout.parked.title')}
       </Text>
-      {state.busy && <ActivityIndicator color={roles['action.primary.background']} />}
-      {!state.busy && state.sales.length === 0 && (
-        <Text style={[styles.muted, align]}>{text('checkout.parked.empty')}</Text>
+      {closing && <Text style={[styles.muted, align]}>{text('reconcile.hint')}</Text>}
+      {!state.busy && !state.error && state.sales.length === 0 && (
+        <Text style={[styles.muted, align]}>
+          {text(closing ? 'reconcile.empty' : 'checkout.parked.empty')}
+        </Text>
       )}
       {state.sales.map((sale) => (
         <Pressable
@@ -558,17 +565,38 @@ function ParkedList({
           style={styles.choice}
         >
           <Text style={[styles.label, align]}>
-            {text('checkout.reference', {
-              reference: locale === 'ar' ? isolateLtr(sale.reference) : sale.reference,
-            })}
+            {text('checkout.reference', { reference: ltr(sale.reference) })}
           </Text>
-          <Text style={[styles.muted, align]}>{statusText(sale, text, locale).key}</Text>
+          <Text style={[styles.muted, align]}>
+            {closing ? text(`sale.state.${sale.status}`) : statusText(sale, text, locale).key}
+          </Text>
+          {closing && (
+            <Text style={[styles.muted, align]}>
+              {text('reconcile.created', { time: created(sale.purchasedAt) })}
+            </Text>
+          )}
+          {closing && <Text style={[styles.muted, align]}>{receipt(sale)}</Text>}
         </Pressable>
       ))}
+      {state.busy && <ActivityIndicator color={roles['action.primary.background']} />}
       {state.error && (
-        <Text accessibilityRole="alert" style={[styles.alert, align]}>
-          {describeError(locale, state.error)}
-        </Text>
+        <>
+          <Text accessibilityRole="alert" style={[styles.alert, align]}>
+            {describeError(locale, state.error)}
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => void flow.reloadList()}
+            style={styles.secondary}
+          >
+            <Text style={styles.secondaryText}>{text('checkout.retry')}</Text>
+          </Pressable>
+        </>
+      )}
+      {state.nextCursor && !state.busy && !state.error && (
+        <Pressable accessibilityRole="button" onPress={() => void flow.showMore()} style={styles.secondary}>
+          <Text style={styles.secondaryText}>{text('checkout.list.more')}</Text>
+        </Pressable>
       )}
       <Pressable accessibilityRole="button" onPress={flow.leave} style={styles.secondary}>
         <Text style={styles.secondaryText}>{text('checkout.cancel')}</Text>
@@ -587,7 +615,6 @@ const styles = StyleSheet.create({
     gap: 12,
     marginTop: 16,
   },
-  flex: { flex: 1 },
   title: { fontSize: 20, fontWeight: '700', color: roles['text.primary'] },
   label: { fontSize: 15, fontWeight: '600', color: roles['text.primary'] },
   body: { fontSize: 15, color: roles['text.primary'] },
@@ -627,7 +654,6 @@ const styles = StyleSheet.create({
     padding: 12,
   },
   choiceSelected: { borderColor: roles['action.primary.background'], borderWidth: 2 },
-  switchRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   primary: {
     minHeight: 48,
     borderRadius: 8,

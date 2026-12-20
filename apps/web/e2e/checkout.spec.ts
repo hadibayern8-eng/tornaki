@@ -21,6 +21,8 @@ const SHOP = SYNTHETIC_TENANTS.retailerB.brands.harborPages.shops.one.id;
 const SHOTS = fileURLToPath(new URL('../../../docs/ux/screenshots/phase-04/', import.meta.url));
 let demo: { programs: { id: string; name: string }[]; offerId: string };
 const CLIENT = { 'x-forwarded-for': '198.51.100.204' };
+/** A 1x1 PNG: synthetic proof of purchase, never a real receipt. */
+const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=';
 /** This journey's own client address, added at the network layer (no CORS preflight changes). */
 const withClient = (route: Route) => ({ ...route.request().headers(), ...CLIENT });
 async function asClient(context: BrowserContext) {
@@ -91,13 +93,42 @@ async function cashier<T>(
 }
 
 async function newSale(body: Record<string, unknown>) {
-  return cashier<{ sale: { id: string; version: number }; qr: { claimUrl: string } }>(
+  return cashier<{ sale: { id: string; version: number; reference: string }; qr: { claimUrl: string } }>(
     'POST',
     `/v1/shops/${SHOP}/sales`,
     body,
     { 'idempotency-key': key() },
   );
 }
+
+/** A shopper's outage claim through the API, as the outage page sends it. */
+async function outageClaim(persona: string, purchasedAt: Date, receiptReference: string, tillId: string) {
+  const signedIn = await fetch(`${API}/v1/auth/sessions`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...CLIENT },
+    body: JSON.stringify({ credential: `fake-${persona}`, client: 'mobile' }),
+  });
+  const { accessToken } = (await signedIn.json()) as { accessToken: string };
+  const response = await fetch(`${API}/v1/outage-claims`, {
+    method: 'POST',
+    headers: {
+      authorization: `Bearer ${accessToken}`,
+      'content-type': 'application/json',
+      'idempotency-key': key(),
+      ...CLIENT,
+    },
+    body: JSON.stringify({
+      shopId: SHOP,
+      purchasedAt: purchasedAt.toISOString(),
+      receiptReference,
+      tillId,
+      evidence: { contentType: 'image/png', dataBase64: PNG },
+    }),
+  });
+  if (!response.ok) throw new Error(`outage claim: ${await response.text()}`);
+}
+
+const beirutDate = (at: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Beirut' }).format(at);
 
 /** The decoded QR link, opened as a phone camera opens it (on the local static server). */
 const local = (claimUrl: string) => claimUrl.replace(/^https?:\/\/[^/]+/, '');
@@ -227,7 +258,6 @@ test('a capped offer needs a verified WhatsApp number; approval waits for paymen
   const sale = await newSale({
     programs: [{ programId: program('Harbor coffee card'), itemCount: 1 }],
     offerId: demo.offerId,
-    posCanPark: true,
   });
   await page.goto(local(sale.qr.claimUrl));
   await page.waitForURL('**/en/claim/');
@@ -311,10 +341,7 @@ test('outage receipt in Arabic, reviewed by the shop manager; the claim page rea
   await page.getByLabel('صورة أو ملف PDF للإيصال (حتى 5 ميغابايت)').setInputFiles({
     name: 'receipt.png',
     mimeType: 'image/png',
-    buffer: Buffer.from(
-      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=',
-      'base64',
-    ),
+    buffer: Buffer.from(PNG, 'base64'),
   });
   await page.getByRole('button', { name: 'إرسال للمراجعة' }).click();
   await expect(page.getByText('تم الإرسال. سيراجعها مدير المتجر.')).toBeVisible();
@@ -325,6 +352,16 @@ test('outage receipt in Arabic, reviewed by the shop manager; the claim page rea
   await page.goto('/ar/claim/');
   await expect(page.locator('.signin')).toHaveAttribute('dir', 'rtl');
 
+  // Two shoppers claim another receipt; and an online purchase of a third receipt is still open.
+  await outageClaim('synthetic-customer-1', purchased, '00888', '2');
+  await outageClaim('synthetic-customer-2', purchased, '00888', '2');
+  const online = await newSale({
+    programs: [{ programId: program('Harbor coffee card'), itemCount: 1 }],
+    receiptReference: '00999',
+    tillId: '2',
+  });
+  await outageClaim('synthetic-customer-1', purchased, '00999', '2');
+
   // The manager reviews it on the web dashboard and credits ordinary loyalty once.
   const manager = await contextPage(browser, info.project.name);
   await manager.page.goto(`/en/sign-in/?next=${encodeURIComponent('/en/dashboard/outage/')}`);
@@ -332,12 +369,59 @@ test('outage receipt in Arabic, reviewed by the shop manager; the claim page rea
   await manager.page.waitForURL('**/en/dashboard/outage/');
   const card = manager.page.getByTestId('outage-claim').filter({ hasText: '00777' });
   await expect(card).toContainText('Customer: Synthetic Customer 2');
+  await card.getByRole('button', { name: 'Review' }).click();
   await card.getByLabel(/Harbor coffee card/).fill('3');
+  await card.getByLabel(/Harbor points/).fill('7.00');
   await card.getByLabel('Reason').fill('Matched POS receipt 00777, till 2');
-  await card.getByRole('button', { name: 'Approve credit' }).click();
+  const approve = card.getByRole('button', { name: 'Approve credit' });
+  await expect(approve).toBeDisabled();
+  await card.getByRole('button', { name: 'Check what it earns' }).click();
+  // Two ways to count the purchase: nothing is preselected, and Approve waits for the choice.
+  const choice = card.getByTestId('review-options');
+  await expect(choice.getByRole('radio')).toHaveCount(2);
+  await expect(choice.getByRole('radio', { checked: true })).toHaveCount(0);
+  await expect(approve).toBeDisabled();
+  await choice.getByLabel('Together: Harbor coffee card (+3)').check();
+  await expect(approve).toBeEnabled();
+  // A changed value makes the checked options stale.
+  await card.getByRole('textbox', { name: /Harbor coffee card/ }).fill('4');
+  await expect(approve).toBeDisabled();
+  await card.getByRole('button', { name: 'Check what it earns' }).click();
+  await choice.getByLabel('Together: Harbor coffee card (+4)').check();
+  await capture(manager.page, 'outage-review-choice-en');
+  await approve.click();
   await expect(manager.page.getByText('Decision recorded.')).toBeVisible();
+  await expect(card).toHaveCount(0);
+  await manager.page.getByRole('tab', { name: 'Decided' }).click();
   await expect(card).toContainText('Approved');
   await capture(manager.page, 'outage-review-en');
+
+  // Arabic, right to left: contested claims offer support only, and an open online purchase blocks.
+  await manager.page.goto('/ar/dashboard/outage/');
+  await expect(manager.page.locator('html')).toHaveAttribute('dir', 'rtl');
+  const contested = manager.page.getByTestId('outage-claim').filter({ hasText: '00888' });
+  await expect(contested).toHaveCount(2);
+  if (beirutDate(purchased) === beirutDate(new Date())) {
+    const blocked = manager.page.getByTestId('outage-claim').filter({ hasText: '00999' });
+    await expect(blocked.getByTestId('online-sales')).toContainText(online.sale.reference);
+    await expect(blocked.getByTestId('online-sales')).toContainText('لا تزال مفتوحة');
+    await blocked.getByRole('button', { name: 'مراجعة' }).click();
+    await expect(blocked.getByLabel('السبب')).toBeVisible();
+    await expect(blocked.getByRole('button', { name: 'الموافقة على الرصيد' })).toHaveCount(0);
+  }
+  const first = contested.first();
+  await expect(first).toContainText('يطالب زبون آخر بهذا الإيصال');
+  await first.getByRole('button', { name: 'مراجعة' }).click();
+  await expect(first.getByRole('button', { name: 'إحالة إلى الدعم' })).toBeVisible();
+  await expect(first.getByRole('button', { name: 'الموافقة على الرصيد' })).toHaveCount(0);
+  await expect(first.getByRole('button', { name: 'رفض', exact: true })).toHaveCount(0);
+  await capture(manager.page, 'outage-review-contested-ar');
+  await first.getByLabel('السبب').fill('مطالبتان بالإيصال نفسه');
+  await first.getByRole('button', { name: 'إحالة إلى الدعم' }).click();
+  await expect(manager.page.getByText('أُحيلت إلى الدعم. لم يُضف أي رصيد.')).toBeVisible();
+  await expect(contested).toHaveCount(1);
+  await manager.page.getByRole('tab', { name: 'لدى الدعم' }).click();
+  await expect(contested).toHaveCount(1);
   await manager.context.close();
   await page.goto('/ar/outage/');
   await expect(page.getByText('تمت الموافقة')).toBeVisible();

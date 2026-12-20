@@ -27,13 +27,22 @@ export type Call = <T>(method: string, path: string, headers?: Record<string, st
 export type RetryTarget =
   | { kind: 'start' }
   | { kind: 'open'; shopId: string; canChange: boolean; operationId: string }
-  | { kind: 'tiles'; shopId: string; canChange: boolean };
+  | { kind: 'tiles'; shopId: string; canChange: boolean; canReconcile: boolean };
 
 export type CashierState =
   | { kind: 'loading' }
   | { kind: 'no-shops' }
   | { kind: 'choose'; shops: { id: string; name: string; retailer: string }[] }
-  | { kind: 'tiles'; data: TilesResponse; canChange: boolean }
+  | {
+      kind: 'tiles';
+      data: TilesResponse;
+      canChange: boolean;
+      /**
+       * The server's answer to the shift start says this person may reconcile the shop's sales (a
+       * manager). It only shows the entry: the API checks the role again on every request.
+       */
+      canReconcile: boolean;
+    }
   | { kind: 'error'; error: ErrorInfo; retry: RetryTarget };
 
 export type CashierFlow = ReturnType<typeof createCashierFlow>;
@@ -48,13 +57,17 @@ export function createCashierFlow(call: Call, newId: () => string = newOperation
   let closed = false;
   const live = (operation: number) => !closed && operation === current;
 
-  async function readTiles(shopId: string, canChange: boolean, operation: number) {
+  async function readTiles(shopId: string, canChange: boolean, canReconcile: boolean, operation: number) {
     try {
       const data = await call<TilesResponse>('GET', `/v1/shops/${shopId}/program-tiles`);
-      if (live(operation)) store.set({ kind: 'tiles', data, canChange });
+      if (live(operation)) store.set({ kind: 'tiles', data, canChange, canReconcile });
     } catch (failure) {
       if (live(operation)) {
-        store.set({ kind: 'error', error: errorInfo(failure), retry: { kind: 'tiles', shopId, canChange } });
+        store.set({
+          kind: 'error',
+          error: errorInfo(failure),
+          retry: { kind: 'tiles', shopId, canChange, canReconcile },
+        });
       }
     }
   }
@@ -62,8 +75,12 @@ export function createCashierFlow(call: Call, newId: () => string = newOperation
   /** Start the shift at a shop with the given operation ID, then read its tiles. */
   async function openShop(shopId: string, canChange: boolean, operationId: string, operation = ++current) {
     store.set({ kind: 'loading' });
+    let canReconcile: boolean;
     try {
-      await call('POST', `/v1/shops/${shopId}/shift`, { 'idempotency-key': operationId });
+      const context = await call<{ capabilities?: string[] }>('POST', `/v1/shops/${shopId}/shift`, {
+        'idempotency-key': operationId,
+      });
+      canReconcile = context.capabilities?.includes('sale.void_any_unsettled') ?? false;
     } catch (failure) {
       if (live(operation)) {
         const error = errorInfo(failure);
@@ -77,7 +94,7 @@ export function createCashierFlow(call: Call, newId: () => string = newOperation
       }
       return;
     }
-    if (live(operation)) await readTiles(shopId, canChange, operation);
+    if (live(operation)) await readTiles(shopId, canChange, canReconcile, operation);
   }
 
   async function start() {
@@ -111,7 +128,7 @@ export function createCashierFlow(call: Call, newId: () => string = newOperation
       if (retry.kind === 'open') return openShop(retry.shopId, retry.canChange, retry.operationId);
       const operation = ++current;
       store.set({ kind: 'loading' });
-      return readTiles(retry.shopId, retry.canChange, operation);
+      return readTiles(retry.shopId, retry.canChange, retry.canReconcile, operation);
     },
     /** The panel closed (sign-out, another session): drop every answer still on its way. */
     close() {

@@ -37,6 +37,7 @@ describe('a valid pin is sent as exact decimal degrees', () => {
       latitude: 33.8938,
       longitude: 35.5018,
       floorUnit: 'Ground floor',
+      posParking: 'unknown',
     });
   });
 

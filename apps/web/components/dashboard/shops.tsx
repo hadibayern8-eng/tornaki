@@ -9,9 +9,11 @@ import { NoRetailer, useOverview } from './overview';
 import {
   COORDINATE_AXES,
   EMPTY_SHOP,
+  POS_PARKING,
   coordinateProblem,
   normalizedCoordinateText,
   shopRequestOf,
+  type PosParking,
   type ShopForm,
 } from './shop-model';
 import { ErrorNote, useAction } from './shell';
@@ -99,6 +101,95 @@ function CoordinateField({
   );
 }
 
+/** The three answers to "can staff suspend a bill in this shop's POS?" (owner decision 42). */
+function PosParkingSelect({
+  id,
+  value,
+  disabled,
+  onChange,
+}: {
+  id: string;
+  value: PosParking;
+  disabled?: boolean;
+  onChange: (value: PosParking) => void;
+}) {
+  const { text } = useDashboard();
+  return (
+    <div className="field">
+      <label htmlFor={id}>{text('shops.posParking')}</label>
+      <select
+        id={id}
+        value={value}
+        disabled={disabled}
+        aria-describedby={`${id}-hint`}
+        onChange={(event) => onChange(event.target.value as PosParking)}
+      >
+        {POS_PARKING.map((option) => (
+          <option key={option} value={option}>
+            {text(`shops.posParking.${option}`)}
+          </option>
+        ))}
+      </select>
+      <p id={`${id}-hint`} className="small muted">
+        {text('shops.posParking.hint')}
+      </p>
+    </div>
+  );
+}
+
+/** The setting of an existing shop. It decides new sales only. */
+function PosParkingForm({
+  shopId,
+  retailerId,
+  saved,
+  onSaved,
+}: {
+  shopId: string;
+  retailerId: string;
+  saved: PosParking;
+  onSaved: () => Promise<void>;
+}) {
+  const { text, call } = useDashboard();
+  const [value, setValue] = useState(saved);
+  const [done, setDone] = useState(false);
+  const action = useAction();
+  return (
+    <form
+      className="card"
+      onSubmit={(event) => {
+        event.preventDefault();
+        setDone(false);
+        void action.run(async () => {
+          await call('POST', `/v1/retailers/${retailerId}/shops/${shopId}/pos-parking`, {
+            posParking: value,
+          });
+          setDone(true);
+          await onSaved();
+        });
+      }}
+    >
+      <PosParkingSelect
+        id={`pos-parking-${shopId}`}
+        value={value}
+        disabled={action.busy}
+        onChange={(next) => {
+          setDone(false);
+          setValue(next);
+        }}
+      />
+      <ErrorNote error={action.error} />
+      {done && (
+        <p className="alert alert-success" role="status">
+          {text('shops.posParking.saved')}
+        </p>
+      )}
+      <button type="submit" className="button button-secondary" disabled={action.busy || value === saved}>
+        {text('shops.posParking.save')}
+      </button>
+    </form>
+  );
+}
+
 const LIFECYCLE_CHIP: Record<string, string> = {
   draft: 'chip-neutral',
   pending_verification: 'chip-warning',
@@ -158,7 +249,11 @@ export function Shops() {
     });
   };
 
-  const field = (key: Exclude<keyof ShopForm, CoordinateAxis>, label: MessageKey, required = true) => (
+  const field = (
+    key: Exclude<keyof ShopForm, CoordinateAxis | 'posParking'>,
+    label: MessageKey,
+    required = true,
+  ) => (
     <div className="field">
       <label htmlFor={`shop-${key}`}>{text(label)}</label>
       <input
@@ -269,6 +364,14 @@ export function Shops() {
                   </button>
                 </form>
               )}
+              {row.lifecycle !== 'removed' && (
+                <PosParkingForm
+                  shopId={row.id}
+                  retailerId={retailerId}
+                  saved={row.posParking}
+                  onSaved={reload}
+                />
+              )}
               {row.verification && (
                 <CaseCard
                   title={`${text('ver.shop')} · ${row.name}`}
@@ -318,6 +421,11 @@ export function Shops() {
                   />
                 ))}
               </div>
+              <PosParkingSelect
+                id="shop-posParking"
+                value={form.posParking}
+                onChange={(posParking) => setForm({ ...form, posParking })}
+              />
               <ErrorNote error={shop.error} />
               <button type="submit" className="button button-primary" disabled={shop.busy}>
                 {text('shops.addShop')}

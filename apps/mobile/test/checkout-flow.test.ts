@@ -23,6 +23,7 @@ function sale(patch: Partial<SaleView> = {}): SaleView {
     reference: 'ABCD2345',
     status: 'issued',
     version: 1,
+    purchasedAt: '2027-06-01T10:00:00.000Z',
     offerStatus: 'none',
     offerRefusal: null,
     offer: null,
@@ -175,7 +176,6 @@ describe('purchase entry', () => {
         { programId: 'p1', itemCount: 3 },
         { programId: 'p2', eligibleSpendMinor: 450 },
       ],
-      posCanPark: false,
     });
     flow.leave();
     api.release();
@@ -360,7 +360,7 @@ describe('AppState events', () => {
     const api = new FakeApi();
     const call: CheckoutCall = async (method, path, headers, body) =>
       path.includes('scope=open')
-        ? ({ sales: [sale({ status: 'parked', version: 3 })] } as never)
+        ? ({ sales: [sale({ status: 'parked', version: 3 })], nextCursor: null } as never)
         : api.call(method, path, headers, body);
     const flow = createCheckoutFlow({ call, shopId: 's1', programs, locale: () => 'en' });
     const loading = flow.openParked();
@@ -368,7 +368,81 @@ describe('AppState events', () => {
     flow.pause();
     flow.resumeVisible();
     await loading;
-    expect(flow.getState()).toMatchObject({ kind: 'parked', busy: false, sales: [{ status: 'parked' }] });
+    expect(flow.getState()).toMatchObject({ kind: 'list', busy: false, sales: [{ status: 'parked' }] });
+    api.release();
+  });
+});
+
+describe('shift-close reconciliation (P04-04)', () => {
+  const numbered = (index: number) =>
+    sale({ id: `sale-${index}`, reference: `REF${index}`, status: 'scanned', version: 2 });
+
+  it('pages through every unresolved sale, retries a failed page, and only reads', async () => {
+    const all = Array.from({ length: 130 }, (_, index) => numbered(index));
+    const paths: string[] = [];
+    let failing = false;
+    const call: CheckoutCall = async <T>(method: string, path: string) => {
+      paths.push(`${method} ${path}`);
+      if (failing) throw { code: 'network' };
+      const cursor = /cursor=(.+)$/.exec(path)?.[1];
+      const start = cursor ? all.findIndex((entry) => entry.id === cursor) + 1 : 0;
+      const sales = all.slice(start, start + 20);
+      return { sales, nextCursor: start + 20 < all.length ? sales.at(-1)?.id : null } as T;
+    };
+    const flow = createCheckoutFlow({ call, shopId: 's1', programs, locale: () => 'en' });
+    await flow.openReconciliation();
+    failing = true;
+    await flow.showMore();
+    // The first page stays on screen with the error, and the next page can be asked for again.
+    expect(flow.getState()).toMatchObject({
+      kind: 'list',
+      error: { code: 'network' },
+      nextCursor: 'sale-19',
+    });
+    failing = false;
+    for (let state = flow.getState(); state.kind === 'list' && state.nextCursor; state = flow.getState())
+      await flow.showMore();
+    const state = flow.getState();
+    expect(state.kind === 'list' && state.sales.map((entry) => entry.id)).toEqual(
+      all.map((entry) => entry.id),
+    );
+    expect(paths.every((path) => path.startsWith('GET /v1/shops/s1/sales?scope=reconciliation'))).toBe(true);
+  });
+
+  it('opens the committed sale and returns to a fresh list; a lost Confirm paid is recovered by reading first', async () => {
+    const api = new FakeApi();
+    api.current = sale({ status: 'approved', offerStatus: 'approved', version: 4, qrDeadline: null });
+    const call: CheckoutCall = async (method, path, headers, body) => {
+      if (path.includes('scope=reconciliation')) {
+        api.requests.push({ method, path });
+        const open = api.current && api.current.status !== 'settled' ? [api.current] : [];
+        return { sales: open, nextCursor: null } as never;
+      }
+      return api.call(method, path, headers, body);
+    };
+    const flow = createCheckoutFlow({
+      call,
+      shopId: 's1',
+      programs,
+      locale: () => 'en',
+      sleep: () => new Promise(() => undefined),
+    });
+    await flow.openReconciliation();
+    await flow.show('sale-1');
+    expect(flow.getState()).toMatchObject({ kind: 'sale', fromReconciliation: true });
+    api.losing.add('/v1/sales/sale-1/confirm-paid');
+    await flow.confirmPaid('R-1', '');
+    // The server had settled it: shown as settled, sent once, and gone from the list.
+    expect(flow.getState()).toMatchObject({ sale: { status: 'settled' }, uncertain: null });
+    expect(api.count('confirm-paid')).toBe(1);
+    flow.done();
+    await flush();
+    expect(flow.getState()).toMatchObject({ kind: 'list', scope: 'reconciliation', sales: [], busy: false });
+    // A sale opened from the cashier's own list goes back to the tiles.
+    flow.leave();
+    await flow.show('sale-1');
+    flow.done();
+    expect(flow.getState().kind).toBe('closed');
     api.release();
   });
 });
