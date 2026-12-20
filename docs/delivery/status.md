@@ -660,7 +660,7 @@ Limits of this run:
 | Browser: `checkout.spec`, `retail.spec` | 5 passed, 3 documented skips |
 | Types, lint, format, server and web builds | Passed |
 | Upgrade | A copy of the local 0009 database migrated; 7 sales identical, 3 ledger entries kept, 4 shops `unknown`; a rerun applied nothing. The local database itself was not changed |
-| CI | Pending this push |
+| CI | [run 50644523567](https://github.com/hadibayern8-eng/tornaki/actions/runs/50644523567) on `b249628`: all five jobs green. Unit 1,403, component 12, integration 403 (33 files), browser 61 passed with 13 documented skips |
 
 Screenshots: [choice](../ux/screenshots/phase-04/web/outage-review-choice-en.png), [contested and blocked, Arabic](../ux/screenshots/phase-04/web/outage-review-contested-ar.png).
 
