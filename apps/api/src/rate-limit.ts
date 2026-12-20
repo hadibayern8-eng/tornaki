@@ -76,6 +76,10 @@ export const LIMITS = {
   outageSubmission: (userId: string): RateRule[] => [
     { bucket: `outage:user:${userId}:1d`, limit: 10, windowSeconds: DAY },
   ],
+  /** Retries of a submission that already created its claim: no upload, but the body is still read. */
+  outageRecovery: (userId: string): RateRule[] => [
+    { bucket: `outage-recovery:user:${userId}:10m`, limit: 30, windowSeconds: 10 * MINUTE },
+  ],
 } as const;
 
 /** Per-challenge code attempts, enforced on the challenge row itself. */

@@ -253,6 +253,13 @@ export const createBrandRequest = z.object({
   thirdPartyBrand: z.boolean().default(false),
 });
 
+/**
+ * Whether staff can suspend a bill in the shop's POS (owner decision 42). Only `supported` permits
+ * new parking; `unknown` is the default until the retailer confirms it.
+ */
+export const posParking = z.enum(['supported', 'unsupported', 'unknown']);
+export type PosParking = z.infer<typeof posParking>;
+
 export const createShopRequest = z.object({
   brandId: z.uuid(),
   name: text(120),
@@ -266,6 +273,7 @@ export const createShopRequest = z.object({
   latitude: z.number().min(-90).max(90),
   longitude: z.number().min(-180).max(180),
   floorUnit: text(60).optional(),
+  posParking: posParking.default('unknown'),
 });
 
 /** Evidence travels as base64 inside JSON (5 MB decoded at most); the server sniffs the real type. */
@@ -276,6 +284,9 @@ export const uploadEvidenceRequest = z.object({
 });
 
 export const renameShopRequest = z.object({ name: text(120) });
+
+/** POST /v1/retailers/{retailerId}/shops/{shopId}/pos-parking (owner with MFA). */
+export const shopPosParkingRequest = z.strictObject({ posParking });
 
 export const reviewDecisionRequest = z.object({
   decision: z.enum(['approve', 'request_info', 'reject']),
@@ -486,15 +497,15 @@ const expectedVersion = intIn(1, 1_000_000);
 /**
  * POST /v1/shops/{shopId}/sales (Idempotency-Key): create a purchase and issue its first QR. The
  * purchase inputs follow `programSelectionRequest` (transaction facts once, program facts per
- * program). `offerId` attaches a capped or customer-specific offer; `posCanPark` states that this
- * shop's POS can suspend the bill.
+ * program). `offerId` attaches a capped or customer-specific offer. Whether the sale may be parked
+ * comes from the shop's own setting, never from the request (owner decision 42): unknown fields are
+ * refused.
  */
 export const createSaleRequest = z.strictObject({
   currency: spendCurrency.optional(),
   transactionSpendMinor: intIn(0, 1_000_000_000_000).optional(),
   programs: z.array(programSelectionInput).max(50).default([]),
   offerId: z.uuid().optional(),
-  posCanPark: z.boolean().default(false),
   receiptReference: identifierText(80).optional(),
   tillId: identifierText(40).optional(),
 });
@@ -571,19 +582,41 @@ export const outageClaimRequest = z.strictObject({
 
 /**
  * POST /v1/shops/{shopId}/outage-claims/{id}/decision (same-shop manager; Idempotency-Key). An
- * approval states the purchase inputs the manager confirmed against the POS record and, when an
- * exclusive program was eligible, the customer's chosen option.
+ * approval states the purchase inputs the manager confirmed against the POS record and, when the
+ * purchase had several options, the programs of the one the customer chose.
  */
+export const outagePurchaseInputs = z.strictObject({
+  currency: spendCurrency.optional(),
+  transactionSpendMinor: intIn(0, 1_000_000_000_000).optional(),
+  programs: z.array(programSelectionInput).max(50).default([]),
+});
+
 export const outageDecisionRequest = z.strictObject({
   expectedVersion,
   decision: z.enum(['approve', 'reject', 'refer_to_support']),
   reason: z.string().trim().min(1).max(500),
-  inputs: z
-    .strictObject({
-      currency: spendCurrency.optional(),
-      transactionSpendMinor: intIn(0, 1_000_000_000_000).optional(),
-      programs: z.array(programSelectionInput).max(50).default([]),
-    })
-    .optional(),
+  inputs: outagePurchaseInputs.optional(),
   programIds: z.array(z.uuid()).max(50).optional(),
 });
+
+/**
+ * POST /v1/shops/{shopId}/outage-claims/{id}/preview (same-shop manager; writes nothing). Without
+ * `inputs`: the programs that were open at the original purchase time, with what to enter for each.
+ * With `inputs`: also the options the purchase had then.
+ */
+export const outagePreviewRequest = z.strictObject({ inputs: outagePurchaseInputs.optional() });
+
+/**
+ * One page of a list ordered by (time, id): GET /v1/shops/{shopId}/outage-claims and
+ * GET /v1/shops/{shopId}/sales. `cursor` is the `nextCursor` of the previous page.
+ */
+export const PAGE_LIMIT_MAX = 50;
+export const pageQuery = z.object({
+  cursor: z.uuid().optional(),
+  limit: z.coerce.number().int().min(1).max(PAGE_LIMIT_MAX).default(20),
+});
+export type PageQuery = z.infer<typeof pageQuery>;
+
+/** Outage review views: what waits for the manager, what went to support, what was decided. */
+export const outageReviewView = z.enum(['pending', 'support', 'history']);
+export type OutageReviewView = z.infer<typeof outageReviewView>;

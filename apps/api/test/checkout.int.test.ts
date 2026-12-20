@@ -50,7 +50,6 @@ async function ordinarySale(programId: string, itemCount = 3, extra: Record<stri
   const cashier = await onShift();
   const created = await c.sales.create(cashier, CEDAR1, key(), {
     programs: [{ programId, itemCount }],
-    posCanPark: false,
     ...extra,
   } as never);
   return { cashier, created };
@@ -113,7 +112,6 @@ describe('ordinary purchase: create, scan, claim', () => {
       await code(
         c.sales.create(cashier, CEDAR1, key(), {
           programs: [{ programId: program.id, itemCount: 0 }],
-          posCanPark: false,
         } as never),
       ),
     ).toBe('nothing_to_credit');
@@ -121,7 +119,6 @@ describe('ordinary purchase: create, scan, claim', () => {
       await code(
         c.sales.create(cashier, CEDAR1, key(), {
           programs: [{ programId: '00000000-0000-4000-8000-0000000000ff', itemCount: 1 }],
-          posCanPark: false,
         } as never),
       ),
     ).toBe('selection_inputs_invalid');
@@ -135,7 +132,6 @@ describe('ordinary purchase: create, scan, claim', () => {
       await code(
         c.sales.create(cashier, CEDAR1, key(), {
           programs: [{ programId: program.id, itemCount: 1 }],
-          posCanPark: false,
         } as never),
       ),
     ).toBe('shift_shop_required');
@@ -144,13 +140,12 @@ describe('ordinary purchase: create, scan, claim', () => {
       await code(
         c.sales.create(foreign, CEDAR1, key(), {
           programs: [{ programId: program.id, itemCount: 1 }],
-          posCanPark: false,
         } as never),
       ),
     ).toBe('forbidden');
-    expect(
-      await code(c.sales.create(foreign, HARBOR1, key(), { programs: [], posCanPark: false } as never)),
-    ).toBe('shift_shop_required');
+    expect(await code(c.sales.create(foreign, HARBOR1, key(), { programs: [] } as never))).toBe(
+      'shift_shop_required',
+    );
   });
 });
 
@@ -335,7 +330,6 @@ describe('sharing and exclusive selection at the claim', () => {
         { programId: coffee.id, itemCount: 2 },
         { programId: exclusive.id, eligibleSpendMinor: 450 },
       ],
-      posCanPark: false,
     } as never);
     const scanned = await c.claims.scan({ qrToken: created.qr?.token as string, ip });
     const customer = await sessionFor(CUSTOMER_1);
@@ -404,7 +398,6 @@ describe('authorization and revocation', () => {
     const manager = await onShift(MANAGER_A, CEDAR1);
     const managers = await c.sales.create(manager, CEDAR1, key(), {
       programs: [{ programId: program.id, itemCount: 1 }],
-      posCanPark: false,
     } as never);
     const cashier = await onShift();
     expect(
@@ -414,7 +407,6 @@ describe('authorization and revocation', () => {
     ).toBe('forbidden');
     const own = await c.sales.create(cashier, CEDAR1, key(), {
       programs: [{ programId: program.id, itemCount: 1 }],
-      posCanPark: false,
     } as never);
     const voided = await c.settlement.void(cashier, own.sale.id, key(), {
       expectedVersion: 1,
@@ -429,7 +421,7 @@ describe('operation keys and permanent guards', () => {
     const program = await stampCard();
     const cashier = await onShift();
     const operation = key();
-    const body = { programs: [{ programId: program.id, itemCount: 1 }], posCanPark: false } as never;
+    const body = { programs: [{ programId: program.id, itemCount: 1 }] } as never;
     const first = await c.sales.create(cashier, CEDAR1, operation, body);
     const replay = await c.sales.create(cashier, CEDAR1, operation, body);
     expect(replay).toMatchObject({ qr: null, replayed: true, sale: { id: first.sale.id } });
@@ -437,7 +429,6 @@ describe('operation keys and permanent guards', () => {
       await code(
         c.sales.create(cashier, CEDAR1, operation, {
           programs: [{ programId: program.id, itemCount: 2 }],
-          posCanPark: false,
         } as never),
       ),
     ).toBe('idempotency_key_reused');
@@ -475,7 +466,6 @@ describe('receipt identity (decision D3)', () => {
       await code(
         c.sales.create(one.cashier, CEDAR1, key(), {
           programs: [{ programId: program.id, itemCount: 1 }],
-          posCanPark: false,
           receiptReference: '12 3',
         } as never),
       ),
@@ -484,7 +474,6 @@ describe('receipt identity (decision D3)', () => {
       await code(
         c.sales.create(one.cashier, CEDAR1, key(), {
           programs: [{ programId: program.id, itemCount: 1 }],
-          posCanPark: false,
           tillId: '7',
         } as never),
       ),

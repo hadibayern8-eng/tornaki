@@ -46,6 +46,42 @@ export function parseReceipt(input: { receiptReference?: string; tillId?: string
   return { receiptReference, tillId };
 }
 
+export interface ReceiptGroup {
+  retailerId: string;
+  shopId: string;
+  businessDate: string;
+  receiptReference: string;
+}
+
+/**
+ * Serialize everything about one receipt reference at one shop and business date: the row the till
+ * guard locks for every credit (migration 0009). An outage submission and an outage decision take it
+ * too, so a decision sees every committed claim of the receipt and no new one can slip in behind it
+ * (docs/decisions/0018). Lock order: after the session and the outage claim, before the ledger. Never
+ * wait for a sale while holding it: an online claim holds its sale when it asks for this row.
+ */
+export async function lockReceiptGroup(trx: Trx, group: ReceiptGroup): Promise<void> {
+  await trx
+    .insertInto('receipt_groups')
+    .values({
+      retailer_id: group.retailerId,
+      shop_id: group.shopId,
+      business_date: group.businessDate,
+      receipt_reference: group.receiptReference,
+    })
+    .onConflict((conflict) => conflict.doNothing())
+    .execute();
+  await trx
+    .selectFrom('receipt_groups')
+    .select('receipt_reference')
+    .where('retailer_id', '=', group.retailerId)
+    .where('shop_id', '=', group.shopId)
+    .where('business_date', '=', sql<Date>`${group.businessDate}::date`)
+    .where('receipt_reference', '=', group.receiptReference)
+    .forUpdate()
+    .execute();
+}
+
 export type ReceiptCreditOutcome = 'credited' | 'duplicate' | 'till_ambiguous';
 
 /**
@@ -58,11 +94,7 @@ export type ReceiptCreditOutcome = 'credited' | 'duplicate' | 'till_ambiguous';
  */
 export async function creditReceipt(
   trx: Trx,
-  input: {
-    retailerId: string;
-    shopId: string;
-    businessDate: string;
-    receiptReference: string;
+  input: ReceiptGroup & {
     tillId: string | null;
     source: { kind: 'sale'; saleId: string } | { kind: 'outage_claim'; outageClaimId: string };
     now: Date;

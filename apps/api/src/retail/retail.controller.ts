@@ -4,6 +4,7 @@ import {
   createShopRequest,
   registerRetailerRequest,
   renameShopRequest,
+  shopPosParkingRequest,
   updateRetailerRequest,
   uploadEvidenceRequest,
 } from '@tornaki/contracts';
@@ -114,6 +115,22 @@ export class RetailController {
       requireUuid(retailerId),
       requireUuid(shopId),
       parseBody(renameShopRequest, body).name,
+    );
+  }
+
+  @Post('retailers/:retailerId/shops/:shopId/pos-parking')
+  @HttpCode(HttpStatus.OK)
+  posParking(
+    @CurrentPrincipal() principal: Principal,
+    @Param('retailerId') retailerId: string,
+    @Param('shopId') shopId: string,
+    @Body() body: unknown,
+  ) {
+    return this.retail.setPosParking(
+      principal,
+      requireUuid(retailerId),
+      requireUuid(shopId),
+      parseBody(shopPosParkingRequest, body).posParking,
     );
   }
 

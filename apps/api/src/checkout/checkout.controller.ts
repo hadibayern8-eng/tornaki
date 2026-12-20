@@ -20,6 +20,9 @@ import {
   issueQrRequest,
   outageClaimRequest,
   outageDecisionRequest,
+  outagePreviewRequest,
+  outageReviewView,
+  pageQuery,
   pendingClaimReadRequest,
   saleVersionRequest,
   scanRequest,
@@ -31,12 +34,14 @@ import { invalidRequest, requireUuid } from '../errors.js';
 import { clientIp, header, parseBody, type HttpRequest } from '../http.js';
 import {
   CLAIMS_SERVICE,
+  OUTAGE_REVIEW_SERVICE,
   OUTAGE_SERVICE,
   SALE_STATUS_SERVICE,
   SALES_SERVICE,
   SETTLEMENT_SERVICE,
 } from '../tokens.js';
 import type { ClaimsService } from './claims.service.js';
+import type { OutageReviewService } from './outage-review.service.js';
 import type { OutageService } from './outage.service.js';
 import type { SalesService } from './sales.service.js';
 import type { SettlementService } from './settlement.service.js';
@@ -70,6 +75,7 @@ export class CheckoutController {
     @Inject(SETTLEMENT_SERVICE) private readonly settlement: SettlementService,
     @Inject(CLAIMS_SERVICE) private readonly claims: ClaimsService,
     @Inject(OUTAGE_SERVICE) private readonly outage: OutageService,
+    @Inject(OUTAGE_REVIEW_SERVICE) private readonly review: OutageReviewService,
     @Inject(SALE_STATUS_SERVICE) private readonly status: SaleStatusService,
   ) {}
 
@@ -95,10 +101,11 @@ export class CheckoutController {
   openSales(
     @CurrentPrincipal() principal: Principal,
     @Param('shopId') shopId: string,
-    @Query('scope') scope: string | undefined,
+    @Query() query: Record<string, unknown>,
   ) {
+    const { scope } = query;
     if (scope !== undefined && scope !== 'open' && scope !== 'reconciliation') throw invalidRequest();
-    return this.sales.open(principal, requireUuid(shopId), scope ?? 'open');
+    return this.sales.open(principal, requireUuid(shopId), scope ?? 'open', parseBody(pageQuery, query));
   }
 
   @Get('shops/:shopId/offers')
@@ -306,8 +313,34 @@ export class CheckoutController {
   }
 
   @Get('shops/:shopId/outage-claims')
-  outageQueue(@CurrentPrincipal() principal: Principal, @Param('shopId') shopId: string) {
-    return this.outage.queue(principal, requireUuid(shopId));
+  outageQueue(
+    @CurrentPrincipal() principal: Principal,
+    @Param('shopId') shopId: string,
+    @Query() query: Record<string, unknown>,
+  ) {
+    return this.review.queue(
+      principal,
+      requireUuid(shopId),
+      parseBody(outageReviewView, query.view ?? 'pending'),
+      parseBody(pageQuery, query),
+    );
+  }
+
+  /** What the purchase could earn at its original time. Writes nothing, so it needs no operation key. */
+  @Post('shops/:shopId/outage-claims/:claimId/preview')
+  @HttpCode(HttpStatus.OK)
+  previewOutage(
+    @CurrentPrincipal() principal: Principal,
+    @Param('shopId') shopId: string,
+    @Param('claimId') claimId: string,
+    @Body() body: unknown,
+  ) {
+    return this.review.preview(
+      principal,
+      requireUuid(shopId),
+      requireUuid(claimId),
+      parseBody(outagePreviewRequest, body),
+    );
   }
 
   /** Proof of purchase for the reviewing manager: downloaded, never rendered inline, never cached. */
@@ -318,7 +351,7 @@ export class CheckoutController {
     @Param('claimId') claimId: string,
     @Res() response: BinaryResponse,
   ): Promise<void> {
-    const file = await this.outage.evidence(principal, requireUuid(shopId), requireUuid(claimId));
+    const file = await this.review.evidence(principal, requireUuid(shopId), requireUuid(claimId));
     response.setHeader('Content-Type', file.contentType);
     response.setHeader('Content-Disposition', 'attachment; filename="proof-of-purchase"');
     response.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
@@ -334,7 +367,7 @@ export class CheckoutController {
     @Req() request: HttpRequest,
     @Body() body: unknown,
   ) {
-    return this.outage.decide(
+    return this.review.decide(
       principal,
       requireUuid(shopId),
       requireUuid(claimId),

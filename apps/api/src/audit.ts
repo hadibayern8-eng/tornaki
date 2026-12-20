@@ -30,6 +30,7 @@ export type AuditAction =
   | 'retailer.updated'
   | 'brand.created'
   | 'shop.created'
+  | 'shop.pos_parking_changed'
   | 'shop.activated'
   | 'shop.rejected'
   | 'verification.submitted'

@@ -8,6 +8,8 @@ import type { Principal } from '../../src/auth/session.service.js';
 import { AuthorizationService } from '../../src/authorization/authorization.service.js';
 import { StaffService } from '../../src/authorization/staff.service.js';
 import { ClaimsService } from '../../src/checkout/claims.service.js';
+import { OutageProofs } from '../../src/checkout/outage-proofs.js';
+import { OutageReviewService } from '../../src/checkout/outage-review.service.js';
 import { OutageService } from '../../src/checkout/outage.service.js';
 import { SalesService } from '../../src/checkout/sales.service.js';
 import { SettlementService } from '../../src/checkout/settlement.service.js';
@@ -50,6 +52,9 @@ export function createCheckoutHarness(poolSize = 16) {
     settlement: SettlementService;
     claims: ClaimsService;
     outage: OutageService;
+    review: OutageReviewService;
+    store: LocalEvidenceStore;
+    scanner: FakeMalwareScanner;
     phones: PhoneVerificationService;
     sender: FakeVerificationSender;
     limiter: PostgresRateLimiter;
@@ -63,15 +68,11 @@ export function createCheckoutHarness(poolSize = 16) {
     c.sales = new SalesService(db, h.clock, c.authz, h.sessions, WEB_BASE);
     c.settlement = new SettlementService(db, h.clock, c.authz, h.sessions);
     c.claims = new ClaimsService(db, h.clock, h.sessions, c.limiter);
-    c.outage = new OutageService(
-      db,
-      h.clock,
-      c.authz,
-      h.sessions,
-      c.limiter,
-      new LocalEvidenceStore(await mkdtemp(join(tmpdir(), 'tornaki-p04-evidence-')), 'test'),
-      new FakeMalwareScanner('test'),
-    );
+    c.store = new LocalEvidenceStore(await mkdtemp(join(tmpdir(), 'tornaki-p04-evidence-')), 'test');
+    c.scanner = new FakeMalwareScanner('test');
+    const proofs = new OutageProofs(db, h.clock, c.store, c.scanner);
+    c.outage = new OutageService(db, h.clock, h.sessions, c.limiter, proofs);
+    c.review = new OutageReviewService(db, h.clock, c.authz, h.sessions, proofs);
     c.sender = new FakeVerificationSender(h.clock, 'test');
     c.phones = new PhoneVerificationService(
       db,
@@ -150,6 +151,11 @@ export function createCheckoutHarness(poolSize = 16) {
     return offer.id;
   }
 
+  /** A shop's POS parking setting, as its owner would set it (owner decision 42). */
+  async function posParking(setting: 'supported' | 'unsupported' | 'unknown', shopId: string = CEDAR1) {
+    await db.updateTable('shops').set({ pos_parking: setting }).where('id', '=', shopId).execute();
+  }
+
   /** Hold a row lock in another connection until released (staging a race deterministically). */
   async function hold(sqlText: string, params: unknown[]) {
     const client = await base.pool.connect();
@@ -174,7 +180,18 @@ export function createCheckoutHarness(poolSize = 16) {
     );
   }
 
-  return { ...base, hold, blocked, c, reset, sessionFor, onShift, cappedOffer, pool: base.pool as DbPool };
+  return {
+    ...base,
+    hold,
+    blocked,
+    c,
+    reset,
+    sessionFor,
+    onShift,
+    cappedOffer,
+    posParking,
+    pool: base.pool as DbPool,
+  };
 }
 
 /** The stable error code of a refusal, as the programs harness does, plus checkout API errors. */

@@ -8,6 +8,7 @@ import type { z } from 'zod';
 import type {
   createBrandRequest,
   createShopRequest,
+  PosParking,
   registerRetailerRequest,
   updateRetailerRequest,
 } from '@tornaki/contracts';
@@ -350,6 +351,7 @@ export class RetailService {
               ? { latitude: Number(shop.latitude), longitude: Number(shop.longitude) }
               : null,
           timeZone: shop.time_zone,
+          posParking: shop.pos_parking,
           activatedAt: iso(shop.activated_at),
           verification: shopCase ? caseView(shopCase) : null,
         };
@@ -511,6 +513,7 @@ export class RetailService {
           latitude: input.latitude,
           longitude: input.longitude,
           floor_unit: input.floorUnit ?? null,
+          pos_parking: input.posParking,
           profile_status: 'not_submitted',
         })
         .returning('id')
@@ -528,9 +531,43 @@ export class RetailService {
         actorUserId: principal.userId,
         retailerId: retailer.id,
         shopId: shop.id,
-        details: { slotId: slot.id, at: now.toISOString() },
+        details: { slotId: slot.id, at: now.toISOString(), posParking: input.posParking },
       });
       return { shopId: shop.id, caseId, slotId: slot.id };
+    });
+  }
+
+  /**
+   * Whether staff can suspend a bill in this shop's POS (owner decision 42): the owner, with MFA. It
+   * decides new sales only; each existing sale keeps the capability it was created with.
+   */
+  async setPosParking(
+    principal: Principal,
+    retailerId: string,
+    shopId: string,
+    posParking: PosParking,
+  ): Promise<{ posParking: PosParking }> {
+    return this.db.transaction().execute(async (trx) => {
+      const retailer = await this.ownerGuard(trx, principal, retailerId, 'retailer.manage');
+      const shop = await trx
+        .selectFrom('shops')
+        .select(['id', 'pos_parking'])
+        .where('id', '=', shopId)
+        .where('retailer_id', '=', retailer.id)
+        .forUpdate()
+        .executeTakeFirst();
+      if (!shop) throw notFound('shop_not_found', 'No such shop at this retailer');
+      if (shop.pos_parking !== posParking) {
+        await trx.updateTable('shops').set({ pos_parking: posParking }).where('id', '=', shop.id).execute();
+        await writeAudit(trx, this.clock, {
+          action: 'shop.pos_parking_changed',
+          actorUserId: principal.userId,
+          retailerId: retailer.id,
+          shopId: shop.id,
+          details: { from: shop.pos_parking, to: posParking },
+        });
+      }
+      return { posParking };
     });
   }
 

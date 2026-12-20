@@ -22,8 +22,21 @@ import {
  * pg_stat_activity, then releasing it. Whatever the winner, the committed rows must reconcile.
  */
 const t = createCheckoutHarness(20);
-const { h, db, c, pool, reset, paidRetailerA, published, sessionFor, onShift, cappedOffer, hold, blocked } =
-  t;
+const {
+  h,
+  db,
+  c,
+  pool,
+  reset,
+  paidRetailerA,
+  published,
+  sessionFor,
+  onShift,
+  cappedOffer,
+  posParking,
+  hold,
+  blocked,
+} = t;
 const ip = '198.51.100.42';
 
 beforeEach(async () => {
@@ -43,10 +56,10 @@ const settle = (promise: Promise<unknown>) =>
 
 async function sale(options: { offerId?: string; posCanPark?: boolean; receiptReference?: string } = {}) {
   const program = await published();
+  if (options.posCanPark) await posParking('supported');
   const cashier = await onShift();
   const created = await c.sales.create(cashier, CEDAR1, key(), {
     programs: [{ programId: program.id, itemCount: 1 }],
-    posCanPark: options.posCanPark ?? false,
     ...(options.offerId ? { offerId: options.offerId } : {}),
     ...(options.receiptReference ? { receiptReference: options.receiptReference } : {}),
   } as never);
@@ -220,9 +233,9 @@ describe('authorization and sessions ending during Confirm paid', () => {
 
   it('shift-close reconciliation lists the unsettled sale to the manager, not to a cashier', async () => {
     const one = await approved();
-    const list = await c.sales.open(await sessionFor(MANAGER_A), CEDAR1, 'reconciliation');
+    const list = await c.sales.open(await sessionFor(MANAGER_A), CEDAR1, 'reconciliation', { limit: 20 });
     expect(list.sales).toMatchObject([{ id: one.id, status: 'approved', receiptRequired: true }]);
-    expect(await code(c.sales.open(one.cashier, CEDAR1, 'reconciliation'))).toBe('forbidden');
+    expect(await code(c.sales.open(one.cashier, CEDAR1, 'reconciliation', { limit: 20 }))).toBe('forbidden');
   });
 });
 
@@ -252,7 +265,7 @@ describe('outage receipts', () => {
   }
   const approve = async (claimId: string, programId: string) =>
     settle(
-      c.outage.decide(await sessionFor(MANAGER_A), CEDAR1, claimId, key(), {
+      c.review.decide(await sessionFor(MANAGER_A), CEDAR1, claimId, key(), {
         expectedVersion: 1,
         decision: 'approve',
         reason: 'Matched POS',
@@ -260,7 +273,7 @@ describe('outage receipts', () => {
       }),
     );
 
-  it('two managers approving competing claims at once credit one', async () => {
+  it('two managers approving competing claims at once credit nobody: both go to support', async () => {
     let programId = '';
     const submit = await outageClaims(async () => (programId = (await published()).id));
     const ids = [await submit(CUSTOMER_1), await submit(CUSTOMER_2)];
@@ -268,8 +281,11 @@ describe('outage receipts', () => {
     const racing = ids.map((id) => approve(id, programId));
     await blocked(2);
     await release();
-    expect((await Promise.all(racing)).sort()).toEqual(['ok', 'receipt_already_credited']);
-    expect(await entries()).toBe(1);
+    expect(await Promise.all(racing)).toEqual(['ok', 'ok']);
+    const claims = await db.selectFrom('outage_claims').select('status').execute();
+    expect(claims).toEqual([{ status: 'needs_support' }, { status: 'needs_support' }]);
+    expect(await entries()).toBe(0);
+    expect(await db.selectFrom('receipt_credits').select('id').execute()).toHaveLength(0);
   });
 
   it('a receipt credited online cannot be credited again through an outage claim', async () => {

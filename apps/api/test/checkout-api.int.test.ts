@@ -217,9 +217,17 @@ describe('checkout over HTTP', () => {
       {
         token: cashier,
         headers: key(),
-        body: { programs: [{ programId: coffee, itemCount: 1 }], offerId: demo.offerId, posCanPark: true },
+        body: { programs: [{ programId: coffee, itemCount: 1 }], offerId: demo.offerId },
       },
     );
+    // The shop's setting decides parking; a request that states it is refused (owner decision 42).
+    const override = await api(baseOne, 'POST', `/v1/shops/${DEMO_SHOP}/sales`, {
+      token: cashier,
+      headers: key(),
+      body: { programs: [{ programId: coffee, itemCount: 1 }], offerId: demo.offerId, posCanPark: true },
+    });
+    expect(override).toMatchObject({ status: 400, body: { code: 'invalid_request' } });
+    expect(created.body.sale).toMatchObject({ posCanPark: true });
     const scanned = await api<{ pendingToken: string }>(baseOne, 'POST', '/v1/claims/scan', {
       body: { qrToken: created.body.qr.token },
     });
@@ -259,6 +267,20 @@ describe('checkout over HTTP', () => {
       [created.body.sale.id],
     );
     expect(rows[0]).toEqual({ entries: 1 });
+    // Page parameters are validated, and the manager lists refuse a cashier.
+    const list = (path: string, token: string) =>
+      api(baseOne, 'GET', `/v1/shops/${DEMO_SHOP}/${path}`, { token });
+    const manager = await as('synthetic-manager-b');
+    for (const path of ['sales?limit=0', 'sales?limit=51', 'sales?cursor=x', 'outage-claims?view=all'])
+      expect((await list(path, manager)).status, path).toBe(400);
+    expect((await list(`sales?scope=reconciliation&cursor=${demo.offerId}`, manager)).status).toBe(400);
+    expect((await list('sales?scope=reconciliation&limit=50', manager)).body).toEqual({
+      sales: [],
+      nextCursor: null,
+    });
+    expect((await list('outage-claims', manager)).body).toMatchObject({ view: 'pending', nextCursor: null });
+    expect((await list('sales?scope=reconciliation', cashier)).status).toBe(403);
+    expect((await list('outage-claims?view=history', cashier)).status).toBe(403);
     // A foreign cashier and an unauthenticated caller learn nothing.
     const foreign = await as('synthetic-cashier-a');
     expect(

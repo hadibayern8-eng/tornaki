@@ -67,6 +67,8 @@ export interface ShopsTable {
   profile_status: Opt<ProfileStatus>;
   profile_reason: OptNull<string>;
   activated_at: OptNull<Date>;
+  // 0010_checkout_corrections
+  pos_parking: Opt<'supported' | 'unsupported' | 'unknown'>;
 }
 
 export interface JobsTable {
@@ -1128,6 +1130,7 @@ export interface OutageEvidenceTable {
   scan_status: 'quarantined' | 'clean' | 'rejected';
   uploaded_by: string;
   uploaded_at: Timestamp;
+  scan_attempted_at: OptNull<Date>;
   scanned_at: OptNull<Date>;
   retain_until: OptNull<Date>;
   deleted_at: OptNull<Date>;

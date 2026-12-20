@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SYNTHETIC_PERSONAS } from '@tornaki/db';
 import { EICAR_TEST_STRING } from '@tornaki/platform';
 import { zonedToUtc } from '@tornaki/domain';
@@ -62,7 +62,7 @@ const submission = (overrides: Record<string, unknown> = {}) => ({
 });
 
 describe('OUT-01: outage receipt recovery', () => {
-  it('credits ordinary loyalty once at the original time; duplicate and competing claims are refused; the post-expiry reward gets seven days', async () => {
+  it('credits ordinary loyalty once at the original time; a duplicate and a later claimant of the credited receipt are refused; the post-expiry reward gets seven days', async () => {
     // Ends July 15 at 22:00 Beirut; three stamps complete it.
     const program = await published({
       earning: { mechanic: 'stamps', threshold: 3, stampsPerItem: 1, qualifyingItem: 'Coffee cup' },
@@ -81,21 +81,19 @@ describe('OUT-01: outage receipt recovery', () => {
     });
     expect((await c.outage.submit(customer, operation, submission())).replayed).toBe(true);
     expect(await code(c.outage.submit(customer, key(), submission()))).toBe('outage_claim_duplicate');
-    // A competing claimant may submit; only one can ever be credited.
-    const rival = await c.outage.submit(await sessionFor(CUSTOMER_2), key(), submission());
-    expect(rival.claim.status).toBe('pending');
 
     const manager = await sessionFor(MANAGER_A);
-    const queue = await c.outage.queue(manager, CEDAR1);
-    expect(queue.claims).toHaveLength(2);
+    const queue = await c.review.queue(manager, CEDAR1, 'pending', { limit: 20 });
+    expect(queue.claims).toHaveLength(1);
     expect(queue.claims[0]).toMatchObject({
-      competingClaims: 1,
+      competingClaims: 0,
+      blocker: null,
       receiptCredits: [],
       customer: { displayName: 'Synthetic Customer 1' },
     });
-    const evidence = await c.outage.evidence(manager, CEDAR1, submitted.claim.id);
+    const evidence = await c.review.evidence(manager, CEDAR1, submitted.claim.id);
     expect(evidence.contentType).toBe('image/png');
-    const decided = await c.outage.decide(manager, CEDAR1, submitted.claim.id, key(), {
+    const decided = await c.review.decide(manager, CEDAR1, submitted.claim.id, key(), {
       expectedVersion: 1,
       decision: 'approve',
       reason: 'Matched POS receipt 0777, till 3',
@@ -116,9 +114,11 @@ describe('OUT-01: outage receipt recovery', () => {
     expect(entry.occurred_at.toISOString()).toBe(local('2027-07-15', '21:59').toISOString());
     expect(entry.recorded_at.toISOString()).toBe(h.clock.now().toISOString());
 
+    // Another customer sends the same receipt after it was credited: refused, then rejected.
+    const rival = await c.outage.submit(await sessionFor(CUSTOMER_2), key(), submission());
     expect(
       await code(
-        c.outage.decide(manager, CEDAR1, rival.claim.id, key(), {
+        c.review.decide(manager, CEDAR1, rival.claim.id, key(), {
           expectedVersion: 1,
           decision: 'approve',
           reason: 'Same receipt',
@@ -126,7 +126,7 @@ describe('OUT-01: outage receipt recovery', () => {
         }),
       ),
     ).toBe('receipt_already_credited');
-    await c.outage.decide(manager, CEDAR1, rival.claim.id, key(), {
+    await c.review.decide(manager, CEDAR1, rival.claim.id, key(), {
       expectedVersion: 1,
       decision: 'reject',
       reason: 'Receipt already credited',
@@ -194,12 +194,12 @@ describe('OUT-01: outage receipt recovery', () => {
     h.clock.set(local('2027-06-10', '13:00'));
     const purchase = { purchasedAt: local('2027-06-10', '10:00').toISOString() };
     const claim = await c.outage.submit(await sessionFor(CUSTOMER_1), key(), submission(purchase));
-    expect(await code(c.outage.evidence(await sessionFor(CASHIER_A), CEDAR1, claim.claim.id))).toBe(
+    expect(await code(c.review.evidence(await sessionFor(CASHIER_A), CEDAR1, claim.claim.id))).toBe(
       'forbidden',
     );
     const ownerB = await sessionFor(SYNTHETIC_PERSONAS['synthetic-owner-b'].userId, true);
-    expect(await code(c.outage.evidence(ownerB, CEDAR1, claim.claim.id))).toBe('forbidden');
-    expect(await code(c.outage.queue(ownerB, CEDAR1))).toBe('forbidden');
+    expect(await code(c.review.evidence(ownerB, CEDAR1, claim.claim.id))).toBe('forbidden');
+    expect(await code(c.review.queue(ownerB, CEDAR1, 'pending', { limit: 20 }))).toBe('forbidden');
     const infected = await c.outage.submit(
       await sessionFor(CUSTOMER_2),
       key(),
@@ -214,10 +214,10 @@ describe('OUT-01: outage receipt recovery', () => {
     );
     expect(infected.claim.evidenceStatus).toBe('rejected');
     const manager = await sessionFor(MANAGER_A);
-    expect(await code(c.outage.evidence(manager, CEDAR1, infected.claim.id))).toBe('evidence_unavailable');
+    expect(await code(c.review.evidence(manager, CEDAR1, infected.claim.id))).toBe('evidence_unavailable');
     expect(
       await code(
-        c.outage.decide(manager, CEDAR1, infected.claim.id, key(), {
+        c.review.decide(manager, CEDAR1, infected.claim.id, key(), {
           expectedVersion: 1,
           decision: 'approve',
           reason: 'x',
@@ -242,7 +242,7 @@ describe('OUT-01: outage receipt recovery', () => {
         tillId: '1',
       }),
     );
-    await c.outage.decide(manager, CEDAR1, first.claim.id, key(), {
+    await c.review.decide(manager, CEDAR1, first.claim.id, key(), {
       expectedVersion: 1,
       decision: 'approve',
       reason: 'ok',
@@ -257,7 +257,7 @@ describe('OUT-01: outage receipt recovery', () => {
         tillId: undefined,
       }),
     );
-    const referred = await c.outage.decide(manager, CEDAR1, ambiguous.claim.id, key(), {
+    const referred = await c.review.decide(manager, CEDAR1, ambiguous.claim.id, key(), {
       expectedVersion: 1,
       decision: 'approve',
       reason: 'Till missing',
@@ -278,7 +278,7 @@ describe('OUT-01: outage receipt recovery', () => {
     // Manager A reviews only their own shop until assigned to shop 2 as well.
     expect(
       await code(
-        c.outage.decide(manager, CEDAR2, unresolved.claim.id, key(), {
+        c.review.decide(manager, CEDAR2, unresolved.claim.id, key(), {
           expectedVersion: 1,
           decision: 'reject',
           reason: 'x',
@@ -295,7 +295,7 @@ describe('OUT-01: outage receipt recovery', () => {
         granted_at: h.clock.now(),
       })
       .execute();
-    const held = await c.outage.decide(manager, CEDAR2, unresolved.claim.id, key(), {
+    const held = await c.review.decide(manager, CEDAR2, unresolved.claim.id, key(), {
       expectedVersion: 1,
       decision: 'approve',
       reason: 'Matched POS',
@@ -312,5 +312,110 @@ describe('OUT-01: outage receipt recovery', () => {
         .where('receipt_reference', '=', 'Y-1')
         .execute(),
     ).toHaveLength(0);
+  });
+});
+
+describe('P04-06: recovering a submission', () => {
+  const restored = local('2027-06-10', '12:00');
+  const deadline = restored.getTime() + 48 * 3600_000;
+  const purchase = (overrides: Record<string, unknown> = {}) =>
+    submission({ purchasedAt: local('2027-06-10', '10:00').toISOString(), ...overrides });
+
+  it('an identical retry after the deadline returns the claim, without another upload, scan or use of the daily limit', async () => {
+    await published();
+    await outage(local('2027-06-10', '09:00'), restored);
+    h.clock.set(new Date(deadline - 1));
+    const customer = await sessionFor(CUSTOMER_1);
+    const operation = key();
+    const put = vi.spyOn(c.store, 'put');
+    const scan = vi.spyOn(c.scanner, 'scan');
+    const first = await c.outage.submit(customer, operation, purchase());
+    h.clock.set(new Date(deadline + 3600_000));
+    // More retries than the ten submissions a day allows.
+    for (let index = 0; index < 12; index += 1)
+      expect(await c.outage.submit(customer, operation, purchase())).toMatchObject({
+        replayed: true,
+        claim: { id: first.claim.id, status: 'pending' },
+      });
+    expect([put.mock.calls.length, scan.mock.calls.length]).toEqual([1, 1]);
+    // Also once the replay record is gone (30 days): the key is kept on the claim itself.
+    await db.deleteFrom('idempotency_records').where('command', '=', 'checkout.outage_submit').execute();
+    expect((await c.outage.submit(customer, operation, purchase())).claim.id).toBe(first.claim.id);
+    // A new submission is refused, under another key or from another customer with the same key.
+    expect(await code(c.outage.submit(customer, key(), purchase({ receiptReference: 'POS-1' })))).toBe(
+      'outage_window_closed',
+    );
+    expect(await code(c.outage.submit(await sessionFor(CUSTOMER_2), operation, purchase()))).toBe(
+      'outage_window_closed',
+    );
+    expect(put).toHaveBeenCalledTimes(1);
+    expect(await db.selectFrom('outage_claims').select('id').execute()).toHaveLength(1);
+  });
+
+  it('the same key with another proof, receipt, till, shop or time is refused, before and after the deadline', async () => {
+    await published();
+    await outage(local('2027-06-10', '09:00'), restored);
+    h.clock.set(new Date(deadline - 1));
+    const customer = await sessionFor(CUSTOMER_1);
+    const operation = key();
+    await c.outage.submit(customer, operation, purchase());
+    const otherProof = Buffer.concat([Buffer.from(SYNTHETIC_PNG, 'base64'), Buffer.from('x')]);
+    const changed = [
+      { evidence: { contentType: 'image/png' as const, dataBase64: otherProof.toString('base64') } },
+      { receiptReference: 'POS-777' },
+      { tillId: undefined },
+      { shopId: CEDAR2 },
+      { purchasedAt: local('2027-06-10', '10:01').toISOString() },
+    ];
+    for (const at of [deadline - 1, deadline]) {
+      h.clock.set(new Date(at));
+      for (const change of changed)
+        expect(await code(c.outage.submit(customer, operation, purchase(change)))).toBe(
+          'idempotency_key_reused',
+        );
+    }
+    // The same receipt typed in Arabic-Indic digits is the same request.
+    expect(
+      (await c.outage.submit(customer, operation, purchase({ receiptReference: ' pos-٠٧٧٧ ', tillId: '٣' })))
+        .replayed,
+    ).toBe(true);
+  });
+
+  it('identical requests at once create one claim and keep one stored proof', async () => {
+    await published();
+    await outage(local('2027-06-10', '09:00'), restored);
+    h.clock.set(new Date(deadline - 1));
+    const customer = await sessionFor(CUSTOMER_1);
+    const operation = key();
+    const put = vi.spyOn(c.store, 'put');
+    const dropped = vi.spyOn(c.store, 'delete');
+    const release = await t.hold('SELECT 1 FROM sessions WHERE id = $1 FOR UPDATE', [customer.sessionId]);
+    const racing = [1, 2, 3].map(() => c.outage.submit(customer, operation, purchase()));
+    await t.blocked(3);
+    await release();
+    const results = await Promise.all(racing);
+    expect(results.map((result) => result.replayed).sort()).toEqual([false, true, true]);
+    expect(new Set(results.map((result) => result.claim.id)).size).toBe(1);
+    const proofs = await db.selectFrom('outage_evidence').select(['object_key', 'scan_status']).execute();
+    expect(proofs).toHaveLength(1);
+    const kept = put.mock.calls
+      .map(([objectKey]) => objectKey)
+      .filter((objectKey) => !dropped.mock.calls.some(([gone]) => gone === objectKey));
+    expect(kept).toEqual([proofs[0]?.object_key]);
+    expect(proofs[0]?.scan_status).toBe('clean');
+  });
+
+  it('a signed-out session recovers nothing', async () => {
+    await published();
+    await outage(local('2027-06-10', '09:00'), restored);
+    h.clock.set(new Date(deadline - 1));
+    const customer = await sessionFor(CUSTOMER_1);
+    const operation = key();
+    const first = await c.outage.submit(customer, operation, purchase());
+    await h.sessions.revoke(customer.sessionId, customer.userId, 'sign_out');
+    expect(await code(c.outage.submit(customer, operation, purchase()))).toBe('unauthenticated');
+    expect((await c.outage.submit(await sessionFor(CUSTOMER_1), operation, purchase())).claim.id).toBe(
+      first.claim.id,
+    );
   });
 });

@@ -26,7 +26,20 @@ import {
  * observed in pg_stat_activity, never with sleeps.
  */
 const t = createCheckoutHarness(20);
-const { h, db, c, reset, paidRetailerA, published, sessionFor, onShift, cappedOffer, hold, blocked } = t;
+const {
+  h,
+  db,
+  c,
+  reset,
+  paidRetailerA,
+  published,
+  sessionFor,
+  onShift,
+  cappedOffer,
+  posParking,
+  hold,
+  blocked,
+} = t;
 const ip = '198.51.100.41';
 
 beforeEach(async () => {
@@ -45,11 +58,11 @@ async function stampCard() {
 }
 
 async function promotionalSale(programId: string, offerId: string, options: { posCanPark?: boolean } = {}) {
+  if (options.posCanPark) await posParking('supported');
   const cashier = await onShift();
   const created = await c.sales.create(cashier, CEDAR1, key(), {
     programs: [{ programId, itemCount: 2 }],
     offerId,
-    posCanPark: options.posCanPark ?? false,
   } as never);
   const scanned = await c.claims.scan({ qrToken: created.qr?.token as string, ip });
   return { cashier, sale: created.sale, pendingToken: scanned.pendingToken };
@@ -371,11 +384,9 @@ describe('parking, expiry sweeps and finish without offer', () => {
 
     const unscanned = await c.sales.create(cashier, CEDAR1, key(), {
       programs: [{ programId: program.id, itemCount: 1 }],
-      posCanPark: false,
     } as never);
     const scannedOnly = await c.sales.create(cashier, CEDAR1, key(), {
       programs: [{ programId: program.id, itemCount: 1 }],
-      posCanPark: false,
     } as never);
     await c.claims.scan({ qrToken: scannedOnly.qr?.token as string, ip });
     h.clock.advance(5 * 60_000);

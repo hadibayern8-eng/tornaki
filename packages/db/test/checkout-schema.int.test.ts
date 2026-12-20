@@ -82,7 +82,7 @@ describe('0009_checkout on a populated phase 03 database', () => {
     );
     const before = await q('SELECT count(*)::int AS n FROM idempotency_records');
     const result = await migrate(pool, MIGRATIONS_DIR);
-    expect(result.applied).toEqual(['0009_checkout']);
+    expect(result.applied).toEqual(['0009_checkout', '0010_checkout_corrections']);
     expect((await migrate(pool, MIGRATIONS_DIR)).applied).toEqual([]);
     const after = await q('SELECT count(*)::int AS n, max(idempotency_key) AS k FROM idempotency_records');
     expect(after.rows[0]).toEqual({ n: before.rows[0].n, k: 'phase03-shift-key' });
@@ -92,6 +92,55 @@ describe('0009_checkout on a populated phase 03 database', () => {
     );
     expect(kinds.rows[0].def).toContain("'sale'");
     expect(kinds.rows[0].def).toContain("'outage_claim'");
+  });
+});
+
+describe('0010_checkout_corrections on a populated 0009 database', () => {
+  it('gives every existing shop the unknown parking setting and keeps every sale, claim and proof', async () => {
+    await dropSchema(pool);
+    const dir = await mkdtemp(join(tmpdir(), 'tornaki-0009-'));
+    for (const name of (await readdir(MIGRATIONS_DIR)).filter((file) => file < '0010'))
+      await copyFile(join(MIGRATIONS_DIR, name), join(dir, name));
+    await migrate(pool, dir);
+    await seed(pool, SEEDS_DIR, 'test');
+    const attested = await insertSale('scanned', { pos_can_park: true });
+    await insertSale('issued');
+    const outage = await q(
+      `INSERT INTO service_outages (started_at, restored_at, created_at)
+       VALUES (now() - interval '2 hours', now() - interval '1 hour', now()) RETURNING id`,
+    );
+    const claim = await q(
+      `INSERT INTO outage_claims (retailer_id, shop_id, customer_id, outage_id, submit_key, purchased_at, business_date,
+                                  receipt_reference, status, submitted_at)
+       VALUES ($1, $2, $3, $4, 'phase04-claim', now() - interval '90 minutes', current_date, '00042', 'pending', now())
+       RETURNING id`,
+      [A.id, SHOP1, CUSTOMER, outage.rows[0].id],
+    );
+    await q(
+      `INSERT INTO outage_evidence (retailer_id, outage_claim_id, object_key, content_type, byte_size, sha256, scan_status, uploaded_by, uploaded_at)
+       VALUES ($1, $2, 'outage/x/y', 'image/png', 10, repeat('a', 64), 'quarantined', $3, now())`,
+      [A.id, claim.rows[0].id, CUSTOMER],
+    );
+    const facts = `SELECT (SELECT json_agg(s ORDER BY s.id) FROM sales s) AS sales,
+                          (SELECT json_agg(o ORDER BY o.id) FROM outage_claims o) AS claims`;
+    const before = await q(facts);
+    expect((await migrate(pool, MIGRATIONS_DIR)).applied).toEqual(['0010_checkout_corrections']);
+    expect((await migrate(pool, MIGRATIONS_DIR)).applied).toEqual([]);
+    expect((await q(facts)).rows).toEqual(before.rows);
+    expect((await q('SELECT DISTINCT pos_parking FROM shops')).rows).toEqual([{ pos_parking: 'unknown' }]);
+    expect((await q('SELECT scan_status, scan_attempted_at FROM outage_evidence')).rows).toEqual([
+      { scan_status: 'quarantined', scan_attempted_at: null },
+    ]);
+    // A sale keeps the capability it was created with; the shop accepts only the three settings.
+    expect((await q('SELECT pos_can_park FROM sales WHERE id = $1', [attested])).rows[0].pos_can_park).toBe(
+      true,
+    );
+    expect(
+      await failure(
+        q('UPDATE sales SET pos_can_park = false, version = version + 1 WHERE id = $1', [attested]),
+      ),
+    ).toBe('sales_identity_immutable');
+    expect(await failure(q(`UPDATE shops SET pos_parking = 'maybe'`))).toBe('shops_pos_parking_check');
   });
 });
 
@@ -159,6 +208,19 @@ describe('DB-01: query plans and uniqueness', () => {
       FROM generate_series(1, 20000) AS i`,
       [A.id, SHOP1, CASHIER, CUSTOMER],
     );
+    // A shop's unsettled sales among them: 600 scanned, 60 awaiting payment, 20 parked.
+    await q(
+      `
+      INSERT INTO sales (retailer_id, shop_id, reference, issued_by, create_key, status, purchased_at, business_date,
+                         inputs, selection, created_at, updated_at, parked_at, park_expires_at)
+      SELECT $1, $2, 'T' || translate(lpad(i::text, 7, '0'), '0123456789', 'ABCDEFGHJK'), $3, 'open-key-' || i,
+             CASE WHEN i <= 600 THEN 'scanned' WHEN i <= 660 THEN 'approved' ELSE 'parked' END,
+             now() - (i || ' minutes')::interval, current_date, '{}', '{}',
+             now() - (i || ' minutes')::interval, now() - (i || ' minutes')::interval,
+             CASE WHEN i > 660 THEN now() END, CASE WHEN i > 660 THEN now() + (i || ' seconds')::interval END
+      FROM generate_series(1, 680) AS i`,
+      [A.id, SHOP1, CASHIER],
+    );
     await q(`
       INSERT INTO qr_tokens (retailer_id, sale_id, token_digest, issued_at, first_scan_deadline, scanned_at)
       SELECT retailer_id, id, encode(sha256(id::text::bytea), 'hex'), created_at, created_at + interval '5 minutes',
@@ -204,6 +266,25 @@ describe('DB-01: query plans and uniqueness', () => {
        FROM (SELECT * FROM sales WHERE status = 'claimed' LIMIT 5000) s`,
       [seededOffer, CUSTOMER, seededPhone, CASHIER],
     );
+    // 20,000 outage claims, 50 of them pending; and the open sales' receipts.
+    const seededOutage = (
+      await q(
+        `INSERT INTO service_outages (started_at, restored_at, created_at) VALUES (now() - interval '40 days', now(), now()) RETURNING id`,
+      )
+    ).rows[0].id as string;
+    await q(
+      `INSERT INTO outage_claims (retailer_id, shop_id, customer_id, outage_id, submit_key, purchased_at, business_date,
+                                  receipt_reference, status, submitted_at, decided_at, decided_by, decision_reason, closed_at)
+       SELECT $1, $2, $3, $4, 'seed-claim-' || i, now() - (i || ' minutes')::interval, current_date - (i % 30), 'OC' || i,
+              CASE WHEN i % 400 = 0 THEN 'pending' ELSE 'rejected' END, now() - (i || ' minutes')::interval,
+              CASE WHEN i % 400 = 0 THEN NULL ELSE now() END, CASE WHEN i % 400 = 0 THEN NULL ELSE $5::uuid END,
+              CASE WHEN i % 400 = 0 THEN NULL ELSE 'seeded' END, CASE WHEN i % 400 = 0 THEN NULL ELSE now() END
+       FROM generate_series(1, 20000) AS i`,
+      [A.id, SHOP1, CUSTOMER, seededOutage, CASHIER],
+    );
+    await q(
+      `UPDATE sales SET receipt_reference = 'R' || reference, version = version + 1 WHERE status = 'issued'`,
+    );
     await q('ANALYZE');
 
     const plan = async (label: string, text: string, values: unknown[]) => {
@@ -229,11 +310,6 @@ describe('DB-01: query plans and uniqueness', () => {
         [A.id, SHOP1, sale.id],
       ),
       await plan(
-        'shift-close reconciliation',
-        `SELECT id FROM sales WHERE shop_id = $1 AND status = 'approved' ORDER BY created_at`,
-        [SHOP1],
-      ),
-      await plan(
         'parking sweep',
         `SELECT id FROM sales WHERE status = 'parked' AND park_expires_at <= now() ORDER BY park_expires_at LIMIT 100`,
         [],
@@ -254,6 +330,36 @@ describe('DB-01: query plans and uniqueness', () => {
         [A.id, SHOP1, '2027-06-01', 'R0001'],
       ),
       await plan(
+        'outage review page',
+        `SELECT id FROM outage_claims WHERE retailer_id = $1 AND shop_id = $2 AND status = 'pending'
+           AND (submitted_at, id) > (now() - interval '10 days', $3::uuid) ORDER BY submitted_at, id LIMIT 21`,
+        [A.id, SHOP1, sale.id],
+      ),
+      await plan(
+        'outage history page',
+        `SELECT id FROM outage_claims WHERE retailer_id = $1 AND shop_id = $2 AND status IN ('approved', 'rejected')
+         ORDER BY submitted_at DESC, id DESC LIMIT 21`,
+        [A.id, SHOP1],
+      ),
+      await plan(
+        'competing outage claims',
+        `SELECT id FROM outage_claims WHERE retailer_id = $1 AND shop_id = $2 AND status IN ('pending', 'needs_support')
+           AND (business_date, receipt_reference) IN (SELECT * FROM unnest(ARRAY[current_date - 1], ARRAY['OC31']))`,
+        [A.id, SHOP1],
+      ),
+      await plan(
+        'online purchases of a receipt',
+        `SELECT id FROM sales WHERE retailer_id = $1 AND shop_id = $2
+           AND (business_date, receipt_reference) IN (SELECT * FROM unnest(ARRAY[current_date - 1], ARRAY['X1']))`,
+        [A.id, SHOP1],
+      ),
+      await plan(
+        'reconciliation page',
+        `SELECT id FROM sales WHERE retailer_id = $1 AND shop_id = $2 AND status IN ('approved', 'scanned', 'parked')
+           AND (created_at, id) > (now() - interval '10 days', $3::uuid) ORDER BY created_at, id LIMIT 21`,
+        [A.id, SHOP1, sale.id],
+      ),
+      await plan(
         'once per verified number',
         `SELECT id FROM redemptions WHERE offer_id = $1 AND per_number_key = $2 AND status IN ('approved', 'settled')`,
         [seededOffer, '+12020000042'],
@@ -265,11 +371,15 @@ describe('DB-01: query plans and uniqueness', () => {
       'long-poll status read': 'sales_pkey',
       'resume by reference': 'sales_reference_key',
       'retailer purchase history page': 'sales_history_idx',
-      'shift-close reconciliation': 'sales_reconciliation_idx',
       'parking sweep': 'sales_park_expiry_idx',
       'QR expiry sweep': 'qr_tokens_expiry_idx',
       'pending-claim sweep': 'pending_claims_expiry_idx',
       'receipt identity check': 'receipt_credits_identity_key',
+      'outage review page': 'outage_claims_page_idx',
+      'outage history page': 'outage_claims_history_idx',
+      'competing outage claims': 'outage_claims_receipt_idx',
+      'online purchases of a receipt': 'sales_receipt_idx',
+      'reconciliation page': 'sales_unsettled_page_idx',
       'once per verified number': 'redemptions_once_per_number_idx',
     };
     for (const entry of plans) expect(entry.plan, entry.label).toContain(expected[entry.label]);

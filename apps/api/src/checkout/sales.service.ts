@@ -1,8 +1,8 @@
 import { HttpStatus } from '@nestjs/common';
-import type { Kysely, Transaction } from 'kysely';
+import { sql, type Kysely, type Transaction } from 'kysely';
 import type { z } from 'zod';
 import { loadEffectiveEntitlement } from '@tornaki/billing';
-import type { createSaleRequest, issueQrRequest } from '@tornaki/contracts';
+import type { createSaleRequest, issueQrRequest, PageQuery } from '@tornaki/contracts';
 import type { Database } from '@tornaki/db';
 import {
   firstScanDeadline,
@@ -15,12 +15,14 @@ import type { Clock } from '@tornaki/platform';
 import { writeAudit } from '../audit.js';
 import type { Principal, SessionService } from '../auth/session.service.js';
 import type { AuthorizationService, ShopAccess } from '../authorization/authorization.service.js';
-import { ApiError, forbidden, unauthenticated } from '../errors.js';
+import { ApiError, forbidden, invalidRequest, unauthenticated } from '../errors.js';
+import { pageOf } from '../pagination.js';
 import { claimOperation, completeOperation } from './operations.js';
 import { beginSaleCommand, requireOutcome } from './sale-command.js';
 import { parseReceipt } from './receipts.js';
 import {
   cashierView,
+  cashierViews,
   saleScope,
   stateConflict,
   updateSale,
@@ -234,7 +236,7 @@ export class SalesService {
       );
       const shop = await trx
         .selectFrom('shops')
-        .select('time_zone')
+        .select(['time_zone', 'pos_parking'])
         .where('id', '=', access.shop.id)
         .executeTakeFirstOrThrow();
       const sale = await trx
@@ -250,7 +252,8 @@ export class SalesService {
           business_date: localDateOf(now, shop.time_zone),
           inputs: JSON.stringify(purchase),
           selection: JSON.stringify(selectionView(selection)),
-          pos_can_park: body.posCanPark,
+          // The shop's setting now; the sale keeps it whatever the shop changes later (decision 42).
+          pos_can_park: shop.pos_parking === 'supported',
           offer_id: body.offerId ?? null,
           offer_status: body.offerId ? 'open' : 'none',
           receipt_reference: receipt.receiptReference,
@@ -518,29 +521,40 @@ export class SalesService {
   }
 
   /**
-   * The shop's open sales (parked ones to resume by reference) or, for a manager, the shift-close
-   * reconciliation list: sales still awaiting payment or a claim, oldest first.
+   * One page of the shop's open sales (parked ones to resume by reference) or, for a manager, of the
+   * shift-close reconciliation list: sales still awaiting payment or a claim. Oldest first, by a key
+   * that never changes, so every unresolved sale is reachable.
    */
-  async open(principal: Principal, shopId: string, scope: 'open' | 'reconciliation') {
+  async open(principal: Principal, shopId: string, scope: 'open' | 'reconciliation', query: PageQuery) {
     const capability: ShopCapability =
       scope === 'reconciliation' ? 'sale.void_any_unsettled' : 'qr.purchase.issue';
     const access = await this.authz.requireShop(principal, shopId, capability);
     const now = this.clock.now();
-    const rows = await this.db
-      .selectFrom('sales')
-      .selectAll()
-      .where('retailer_id', '=', access.retailer.id)
-      .where('shop_id', '=', access.shop.id)
+    const scoped = this.db
+      .selectFrom('sales as s')
+      .where('s.retailer_id', '=', access.retailer.id)
+      .where('s.shop_id', '=', access.shop.id);
+    if (query.cursor && !(await scoped.select('s.id').where('s.id', '=', query.cursor).executeTakeFirst()))
+      throw invalidRequest('Unknown cursor');
+    const rows = await scoped
+      .selectAll('s')
       .where(
-        'status',
+        's.status',
         'in',
         scope === 'reconciliation' ? ['approved', 'scanned', 'parked'] : ['parked', 'approved'],
       )
-      .orderBy('created_at')
-      .orderBy('id')
-      .limit(100)
+      .$if(query.cursor !== undefined, (qb) =>
+        qb.where(
+          sql<boolean>`(s.created_at, s.id) >
+            (select c.created_at, c.id from sales c where c.id = ${query.cursor})`,
+        ),
+      )
+      .orderBy('s.created_at')
+      .orderBy('s.id')
+      .limit(query.limit + 1)
       .execute();
-    return { sales: await Promise.all(rows.map((row) => cashierView(this.db, row, now))) };
+    const page = pageOf(rows, query);
+    return { sales: await cashierViews(this.db, page.rows, now), nextCursor: page.nextCursor };
   }
 
   /**

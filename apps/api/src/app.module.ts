@@ -33,6 +33,8 @@ import {
 import { BillingErrorFilter } from './billing/billing-error.filter.js';
 import { CheckoutController } from './checkout/checkout.controller.js';
 import { ClaimsService } from './checkout/claims.service.js';
+import { OutageProofs } from './checkout/outage-proofs.js';
+import { OutageReviewService } from './checkout/outage-review.service.js';
 import { OutageService } from './checkout/outage.service.js';
 import { SalesService } from './checkout/sales.service.js';
 import { SettlementService } from './checkout/settlement.service.js';
@@ -90,6 +92,7 @@ import {
   INVITATION_SERVICE,
   MALWARE_SCANNER,
   MFA_ADAPTER,
+  OUTAGE_REVIEW_SERVICE,
   OUTAGE_SERVICE,
   PG_POOL,
   PHONE_SERVICE,
@@ -396,21 +399,25 @@ export class AppModule {
           useFactory: (
             db: AnyDb,
             clock: Clock,
-            authz: AuthorizationService,
             sessions: SessionService,
             limiter: PostgresRateLimiter,
             store: EvidenceStore,
             scanner: MalwareScanner,
-          ) => new OutageService(db, clock, authz, sessions, limiter, store, scanner),
-          inject: [
-            DB,
-            CLOCK,
-            AUTHORIZATION_SERVICE,
-            SESSION_SERVICE,
-            RATE_LIMITER,
-            EVIDENCE_STORE,
-            MALWARE_SCANNER,
-          ],
+          ) => new OutageService(db, clock, sessions, limiter, new OutageProofs(db, clock, store, scanner)),
+          inject: [DB, CLOCK, SESSION_SERVICE, RATE_LIMITER, EVIDENCE_STORE, MALWARE_SCANNER],
+        },
+        {
+          provide: OUTAGE_REVIEW_SERVICE,
+          useFactory: (
+            db: AnyDb,
+            clock: Clock,
+            authz: AuthorizationService,
+            sessions: SessionService,
+            store: EvidenceStore,
+            scanner: MalwareScanner,
+          ) =>
+            new OutageReviewService(db, clock, authz, sessions, new OutageProofs(db, clock, store, scanner)),
+          inject: [DB, CLOCK, AUTHORIZATION_SERVICE, SESSION_SERVICE, EVIDENCE_STORE, MALWARE_SCANNER],
         },
         {
           provide: SALE_STATUS_SERVICE,

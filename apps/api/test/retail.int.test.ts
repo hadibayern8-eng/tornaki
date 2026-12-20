@@ -344,6 +344,40 @@ describe('first approval → payment → activation', () => {
     );
     expect(pin.rows[0]).toEqual({ lat: '33.893800', lng: '35.501800' });
     expect(await shopsOf()).toBe(1);
+    // Owner decision 42: the POS parking setting is unknown until the owner, with MFA, confirms it.
+    const parking = (token: string, body: unknown, target = firstShop) =>
+      api(base, 'POST', `/v1/retailers/${retailerId}/shops/${target}/pos-parking`, { token, body });
+    const setting = async () =>
+      (await pool.query('SELECT pos_parking FROM shops WHERE id = $1', [firstShop])).rows[0].pos_parking;
+    expect(await setting()).toBe('unknown');
+    expect(code(await parking(plain, { posParking: 'supported' }))).toBe('mfa_required');
+    expect((await parking(await as('synthetic-owner-a'), { posParking: 'supported' })).status).toBe(403);
+    expect((await parking(await as('synthetic-manager-a'), { posParking: 'supported' })).status).toBe(403);
+    expect((await parking(owner, { posParking: 'sometimes' })).status).toBe(400);
+    // Another retailer's shop is not reachable through one's own retailer.
+    expect(
+      code(
+        await parking(
+          owner,
+          { posParking: 'supported' },
+          SYNTHETIC_TENANTS.retailerA.brands.cedarCup.shops.one.id,
+        ),
+      ),
+    ).toBe('shop_not_found');
+    expect(await setting()).toBe('unknown');
+    expect((await parking(owner, { posParking: 'supported' })).body).toEqual({ posParking: 'supported' });
+    expect((await parking(owner, { posParking: 'supported' })).status).toBe(200);
+    expect(await setting()).toBe('supported');
+    const changes = await pool.query(
+      `SELECT details FROM audit_events WHERE action = 'shop.pos_parking_changed' AND shop_id = $1`,
+      [firstShop],
+    );
+    expect(changes.rows).toEqual([{ details: { from: 'unknown', to: 'supported' } }]);
+    expect(
+      ((await overview(owner, retailerId)) as unknown as { shops: { posParking: string }[] }).shops[0]
+        ?.posParking,
+    ).toBe('supported');
+
     // A second shop needs a paid additional-shop slot first.
     const noSlot = await api(base, 'POST', `/v1/retailers/${retailerId}/shops`, {
       token: owner,

@@ -77,85 +77,99 @@ export function parkingLapsed(sale: Pick<SaleRow, 'status' | 'park_expires_at'>,
 }
 
 /**
- * The cashier's view of a sale: committed state only, read now. No shopper identity, no token, no
- * receipt image. `releasesCashier` tells the app when to return to the tiles.
+ * The cashier's view of sales: committed state only, read now. No shopper identity, no token, no
+ * receipt image. `releasesCashier` tells the app when to return to the tiles. A list costs the same
+ * four queries as one sale.
  */
-export async function cashierView(db: Db, sale: SaleRow, now: Date) {
-  const [token, pending, offer, credits] = await Promise.all([
+export async function cashierViews(db: Db, sales: readonly SaleRow[], now: Date) {
+  if (sales.length === 0) return [];
+  const ids = sales.map((sale) => sale.id);
+  const offerIds = [...new Set(sales.flatMap((sale) => (sale.offer_id ? [sale.offer_id] : [])))];
+  const [tokens, pendings, offers, credits] = await Promise.all([
     db
       .selectFrom('qr_tokens')
-      .select(['first_scan_deadline'])
-      .where('sale_id', '=', sale.id)
+      .select(['sale_id', 'first_scan_deadline'])
+      .where('sale_id', 'in', ids)
       .where('scanned_at', 'is', null)
       .where('invalidated_at', 'is', null)
-      .executeTakeFirst(),
+      .execute(),
     db
       .selectFrom('pending_claims')
-      .select(['expires_at', 'status'])
-      .where('sale_id', '=', sale.id)
-      .executeTakeFirst(),
-    sale.offer_id
-      ? db
+      .select(['sale_id', 'expires_at', 'status'])
+      .where('sale_id', 'in', ids)
+      .execute(),
+    offerIds.length === 0
+      ? []
+      : db
           .selectFrom('offers')
           .select(['id', 'title', 'kind', 'value_minor', 'currency', 'earns_loyalty', 'ends_at'])
-          .where('id', '=', sale.offer_id)
-          .executeTakeFirst()
-      : Promise.resolve(undefined),
+          .where('id', 'in', offerIds)
+          .execute(),
     db
       .selectFrom('sale_credits as c')
       .innerJoin('programs as p', 'p.id', 'c.program_id')
-      .select(['c.program_id', 'p.name', 'c.quantity', 'c.status'])
-      .where('c.sale_id', '=', sale.id)
+      .select(['c.sale_id', 'c.program_id', 'p.name', 'c.quantity', 'c.status'])
+      .where('c.sale_id', 'in', ids)
       .orderBy('c.program_id')
       .execute(),
   ]);
-  const qrDeadline = token?.first_scan_deadline ?? null;
-  const pendingDeadline = pending?.status === 'open' ? pending.expires_at : null;
-  const status = effectiveStatus(sale, qrDeadline, pendingDeadline, now);
-  const offerView = offer
-    ? {
-        id: offer.id,
-        title: offer.title,
-        kind: offer.kind,
-        valueMinor: safeInteger(offer.value_minor),
-        currency: offer.currency,
-        earnsLoyalty: offer.earns_loyalty,
-        endsAt: offer.ends_at.toISOString(),
-      }
-    : null;
-  return {
-    id: sale.id,
-    reference: sale.reference,
-    shopId: sale.shop_id,
-    status,
-    version: sale.version,
-    purchasedAt: sale.purchased_at.toISOString(),
-    offerStatus: sale.offer_status,
-    offerRefusal: sale.offer_refusal,
-    offer: offerView,
-    posCanPark: sale.pos_can_park,
-    parkExpiresAt: sale.park_expires_at?.toISOString() ?? null,
-    qrDeadline: status === 'issued' && qrDeadline ? qrDeadline.toISOString() : null,
-    pendingClaimExpiresAt: pendingDeadline?.toISOString() ?? null,
-    receiptRequired: receiptRequired(
-      offerView
-        ? { kind: offerView.kind, valueMinor: offerView.valueMinor, currency: offerView.currency }
-        : null,
-    ),
-    receiptReference: sale.receipt_reference,
-    tillId: sale.till_id,
-    inputs: sale.inputs,
-    selection: sale.selection as SelectionView,
-    credits: credits.map((credit) => ({
-      programId: credit.program_id,
-      name: credit.name,
-      quantity: safeInteger(credit.quantity),
-      status: credit.status,
-    })),
-    voidReason: sale.void_reason,
-    releasesCashier: releasesCashier({ status, offerStatus: sale.offer_status }),
-    serverTime: now.toISOString(),
-  };
+  return sales.map((sale) => {
+    const pending = pendings.find((row) => row.sale_id === sale.id);
+    const offer = offers.find((row) => row.id === sale.offer_id);
+    const qrDeadline = tokens.find((row) => row.sale_id === sale.id)?.first_scan_deadline ?? null;
+    const pendingDeadline = pending?.status === 'open' ? pending.expires_at : null;
+    const status = effectiveStatus(sale, qrDeadline, pendingDeadline, now);
+    const offerView = offer
+      ? {
+          id: offer.id,
+          title: offer.title,
+          kind: offer.kind,
+          valueMinor: safeInteger(offer.value_minor),
+          currency: offer.currency,
+          earnsLoyalty: offer.earns_loyalty,
+          endsAt: offer.ends_at.toISOString(),
+        }
+      : null;
+    return {
+      id: sale.id,
+      reference: sale.reference,
+      shopId: sale.shop_id,
+      status,
+      version: sale.version,
+      purchasedAt: sale.purchased_at.toISOString(),
+      offerStatus: sale.offer_status,
+      offerRefusal: sale.offer_refusal,
+      offer: offerView,
+      posCanPark: sale.pos_can_park,
+      parkExpiresAt: sale.park_expires_at?.toISOString() ?? null,
+      qrDeadline: status === 'issued' && qrDeadline ? qrDeadline.toISOString() : null,
+      pendingClaimExpiresAt: pendingDeadline?.toISOString() ?? null,
+      receiptRequired: receiptRequired(
+        offerView
+          ? { kind: offerView.kind, valueMinor: offerView.valueMinor, currency: offerView.currency }
+          : null,
+      ),
+      receiptReference: sale.receipt_reference,
+      tillId: sale.till_id,
+      inputs: sale.inputs,
+      selection: sale.selection as SelectionView,
+      credits: credits
+        .filter((credit) => credit.sale_id === sale.id)
+        .map((credit) => ({
+          programId: credit.program_id,
+          name: credit.name,
+          quantity: safeInteger(credit.quantity),
+          status: credit.status,
+        })),
+      voidReason: sale.void_reason,
+      releasesCashier: releasesCashier({ status, offerStatus: sale.offer_status }),
+      serverTime: now.toISOString(),
+    };
+  });
 }
 
-export type CashierSaleView = Awaited<ReturnType<typeof cashierView>>;
+export async function cashierView(db: Db, sale: SaleRow, now: Date): Promise<CashierSaleView> {
+  return (await cashierViews(db, [sale], now))[0] as CashierSaleView;
+}
+
+export type CashierSaleView = Awaited<ReturnType<typeof cashierViews>>[number];

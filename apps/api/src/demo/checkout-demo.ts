@@ -283,6 +283,8 @@ export async function prepareCheckoutDemo(
 ): Promise<DemoSummary> {
   const clock = new SystemClock();
   await paidRetailerB(db, clock);
+  // The demonstration shop's POS can suspend a bill, so parking can be shown (owner decision 42).
+  await db.updateTable('shops').set({ pos_parking: 'supported' }).where('id', '=', DEMO_SHOP).execute();
   const programs = await programsB(db, clock);
   const offerId = await offerB(db, clock);
   const window = options.recordOutage ? await recordDemoOutage(db, clock.now()) : null;

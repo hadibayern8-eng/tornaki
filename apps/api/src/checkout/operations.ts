@@ -36,6 +36,13 @@ export type CheckoutCommand =
   | 'checkout.outage_submit'
   | 'checkout.outage_decide';
 
+export const operationKeyReused = () =>
+  new ApiError(
+    HttpStatus.CONFLICT,
+    'idempotency_key_reused',
+    'This Idempotency-Key was used for a different request',
+  );
+
 export type Claimed = { kind: 'new' } | { kind: 'replay'; body: Record<string, unknown> };
 
 export async function claimOperation(
@@ -75,11 +82,7 @@ export async function claimOperation(
     .where('idempotency_key', '=', input.key)
     .executeTakeFirstOrThrow();
   if (existing.request_hash !== hash) {
-    throw new ApiError(
-      HttpStatus.CONFLICT,
-      'idempotency_key_reused',
-      'This Idempotency-Key was used for a different request',
-    );
+    throw operationKeyReused();
   }
   return { kind: 'replay', body: existing.response_body as Record<string, unknown> };
 }

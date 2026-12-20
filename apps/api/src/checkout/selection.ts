@@ -2,11 +2,13 @@ import type { Kysely, Transaction } from 'kysely';
 import type { Database } from '@tornaki/db';
 import { loadHistoricalEntitlement } from '@tornaki/billing';
 import {
+  earningInputFor,
   selectPrograms,
   templateOf,
   type PurchaseInputs,
   type SelectionCandidate,
   type SelectionResult,
+  type SharingMode,
 } from '@tornaki/domain';
 import { termsOf } from '../loyalty/program-rows.js';
 import { resolveProgramVersionAt } from '../loyalty/program-versions.js';
@@ -32,7 +34,17 @@ export interface PurchaseSelection extends SelectionResult {
   /** Display facts for each candidate program. */
   programs: Map<
     string,
-    { name: string; template: string; endsAt: Date; threshold: number; mechanic: string; emblem: string }
+    {
+      name: string;
+      template: string;
+      endsAt: Date;
+      threshold: number;
+      mechanic: string;
+      emblem: string;
+      sharing: SharingMode;
+      /** What to enter for it, by the version then in force; null when it was not open to this shop. */
+      input: ReturnType<typeof earningInputFor> | null;
+    }
   >;
 }
 
@@ -78,6 +90,8 @@ export async function purchaseSelection(
       threshold: row.threshold,
       mechanic: row.mechanic,
       emblem: row.emblem,
+      sharing: bound?.sharing ?? row.sharing,
+      input: bound?.shopIds.includes(input.shopId) ? earningInputFor(bound.earning) : null,
     });
   }
   const result = selectPrograms(candidates, input.purchase, input.at);

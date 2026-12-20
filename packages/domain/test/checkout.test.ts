@@ -6,9 +6,11 @@ import {
   commandOutcome,
   firstScanDeadline,
   isOpen,
+  matchTill,
   normalizeReceiptReference,
   normalizeTillId,
   offerRefusal,
+  onlineResolution,
   outageSubmissionDeadline,
   parkDeadline,
   pendingClaimDeadline,
@@ -197,5 +199,26 @@ describe('offer eligibility', () => {
       offerRefusal({ ...base, offer: { ...base.offer, oncePerNumber: false }, numberAlreadyRedeemed: true }),
     ).toBeNull();
     expect(offerRefusal({ ...base, cashierRedemptions: 2 })).toBe('cashier_limit_reached');
+  });
+});
+
+describe('matching a receipt with an online purchase (docs/decisions/0018)', () => {
+  it('different tills are different receipts; a missing till is never assumed to be another one', () => {
+    expect(matchTill('1', '1')).toBe('same');
+    expect(matchTill(null, null)).toBe('same');
+    expect(matchTill('1', null)).toBe('ambiguous');
+    expect(matchTill(null, '1')).toBe('ambiguous');
+    expect(matchTill('1', '2')).toBe('different');
+    // Identifiers, not numbers.
+    expect(matchTill('1', '01')).toBe('different');
+  });
+
+  it('every sale status has one meaning for a later credit of its receipt', () => {
+    const by = (resolution: string) =>
+      SALE_STATUSES.filter((status) => onlineResolution(status) === resolution);
+    expect(by('unresolved')).toEqual(['issued', 'scanned', 'parked', 'approved']);
+    expect(by('unscanned')).toEqual(['editing', 'qr_expired']);
+    expect(by('credited')).toEqual(['claimed', 'settled']);
+    expect([by('voided'), by('expired')]).toEqual([['voided'], ['expired']]);
   });
 });
