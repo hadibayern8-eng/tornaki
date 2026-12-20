@@ -14,3 +14,8 @@ regexes = ['''token cleanup, bounce/complaint''']
 description = "Documented local fake-auth personas, accepted only when APP_ENV is local or test"
 regexTarget = "match"
 regexes = ['''Bearer fake-synthetic-(owner-a|cashier-a|customer-1)(["'`\s]|$)''']
+
+[[allowlists]]
+description = "Name of the localStorage entry for a pending claim (apps/web/lib/claim-model.ts PENDING_KEY), not a secret"
+regexTarget = "match"
+regexes = ['''PENDING_KEY = 'tornaki\.claim\.pending\.v1\'''']
