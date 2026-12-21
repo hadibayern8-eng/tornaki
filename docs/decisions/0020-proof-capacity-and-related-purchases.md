@@ -1,6 +1,6 @@
 # 0020 · Proof capacity, potentially related purchases and outage claim recovery
 
-- **Status:** Accepted (phase 04 third corrective pass; section 5 added in the fourth, owner decision 45; phase 04 itself is not accepted or closed)
+- **Status:** Accepted (phase 04 third corrective pass; section 5 added in the fourth, owner decision 45, and section 6 in the fifth, owner decision 46; phase 04 itself is not accepted or closed)
 - **Date:** December 21, 2026
 - **Decider:** Technical lead, within owner decision 44
 - **Context:** The independent review of `3e8c910` found that the limit on proof scans counted waits, not work (P04-10), that a lost answer could make the browser send an outage claim under a new key (P04-R01), and that shops after the first 200 could not be chosen (P04-11). The owner also approved an informational list of nearby purchases (P04-12, revision R20). Evidence: [status](../delivery/status.md#phase-04-third-corrective-pass--december-21-2026). This record amends sections 4 and 5 of [0019](0019-outage-reconciliation-and-proof-scans.md).
@@ -84,12 +84,30 @@ A request counts as unresolved **from the moment it is sent**, not only after it
 | Survives | Nothing but the open page | Changing tab, page or shop in the review | Reload, language change, sign-in and return |
 | Meanwhile | Form locked; **Change the details instead** | Only **Try again**: no other decision, no edit | Only **Try again**: the choice is locked |
 | Success needs | The claim's ID | This claim, in a decided state | A complete receipt |
-| Another account | Everything is discarded | Everything is discarded | Told that another account started the claim; cannot claim the purchase in this browser until the outcome is known or the pending claim ends |
+| Another account | Everything is discarded | Everything is discarded | Told that another account started the claim, but not which programs it chose (P04-17); cannot claim the purchase in this browser until the outcome is known or the pending claim ends |
 
 - Retries are always the person's choice. The client repeats a request by itself only once, after a refresh.
 - The API was not changed: it already replays an operation by its key, returns a claim's receipt to its own customer whatever the key, and refuses a decision with an old version.
 - The manager's list is the authority: a claim it shows as decided has nothing left to recover. A purchase claim the API reports as completed shows its receipt without sending again.
 - **A reload loses a manager's unresolved decision.** The list then shows whether it was recorded, and the claim's version prevents a second one.
+
+### 6. One stored purchase, several tabs (owner decision 46, P04-19)
+
+The browser keeps one pending purchase (section 5). Answers used to clear or overwrite it without checking what it held, so a late answer about purchase A erased purchase B, scanned meanwhile in another tab.
+
+`ClaimStore` (`apps/web/lib/claim-store.ts`) is now the only code that writes it. Each change reads what is stored at that moment and changes it under one Web Lock, `tornaki-claim-storage`. The lock is never held during a request.
+
+| Change | Applies only when |
+|---|---|
+| A scan's answer | The purchase is already the stored one (its operation is kept), or was scanned after the stored one. A purchase that was reopened, but finished or replaced meanwhile, does not come back |
+| Start of a claim | This tab shows what is stored for the purchase. If another tab sent a claim meanwhile, this tab shows that claim and sends nothing |
+| Release after a refusal | The stored operation is the one that was refused |
+| Removal after success or a final refusal | The purchase is the stored one, and no different operation is unresolved |
+
+- A tab whose purchase is no longer the stored one goes on in memory, with the same key and choice, until it is reloaded.
+- The record gained an optional `scannedAt`. Records without it are read as before and count as older.
+- **Why a lock.** Checking a value and writing it later is not one step across tabs. The refresh already relies on Web Locks. Without that API, each change is still checked, but two tabs could make one at the same instant. Web storage itself does not promise when another process sees a write; the lock orders the changes, and nothing in the browser can promise more. The API still allows one claim for a purchase, whatever the browser stores.
+- **Unchanged policy:** scanning another purchase replaces the stored one, even when its claim is unresolved. Whether that should change is a [question for the owner](../delivery/handover.md#questions-for-the-owner).
 
 ## Migration
 
@@ -109,6 +127,7 @@ Readiness still requires `0011`: the code works without the index. The `3e8c910`
 - **Freeing a place after some longer time.** The call may still be running; only its end is proof.
 - **Related purchases in the queue answer.** Every page would carry them for claims nobody opens.
 - **Keeping the claim in browser storage.** It holds a receipt image.
+- **One stored record for each purchase.** It would avoid the lock, but it is a list of purchases to show, order and expire: a new feature.
 
 ## Consequences
 

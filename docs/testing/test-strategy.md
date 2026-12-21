@@ -134,9 +134,12 @@ Phase 04 checkout suites ([evidence](../delivery/status.md#phase-04-evidence)):
 | `apps/api/test/outage-shops.int.test.ts` | More than 501 shops, shared names, filters, cursors (P04-11) |
 | `apps/web/test/outage-submission.test.ts` | What each answer proves, and one key per exact request (P04-R01, P04-14) |
 | `apps/web/test/account-continuity.test.ts`, `claim-model.test.ts`, `outage-model.test.ts` | One account per call with two people in one browser, with and without notifications or the API's check; the stored purchase claim; what a success must contain (P04-13, P04-14) |
+| `apps/web/test/claim-store.test.ts` | Late answers and the one stored purchase: two purchases, one purchase in two tabs, two accounts, deadlines, earlier records, with and without Web Locks (P04-19) |
+| `apps/web/test/account-presence.test.ts` | When a resumed page may show its account's data, and how often it asks (P04-18). `account-continuity.test.ts` also covers private files (P04-16) |
 | `apps/web/e2e/checkout.spec.ts` | Shopper, capped-offer and outage journeys in Chromium |
-| `apps/web/e2e/outage.spec.ts` | Claims the server really recorded whose answers are then lost or broken, the shop pages, and related purchases, in English and Arabic |
+| `apps/web/e2e/outage.spec.ts` | Claims the server really recorded whose answers are then lost or broken, the shop pages, and related purchases, in English and Arabic. `E2E_LIST_DELAY_MS=400` makes the paged lists slow to answer and to redraw, which the tests must survive (P04-R04) |
 | `apps/web/e2e/recovery.spec.ts` | Two tabs and two accounts, with and without notifications, delayed answers, a file still being read, a resumed tab (P04-13); purchase claims, approvals and rejections whose answers are lost or broken, with their stored effects counted (P04-14) |
+| `apps/web/e2e/continuity.spec.ts` | Proof downloads and who is audited (P04-16); a choice hidden from another account (P04-17); a suspended, restored or replaced dashboard, its second-factor prompt and its traffic (P04-18); late answers with two purchases, or one in two tabs, with the stored record compared (P04-19) |
 
 **Sign-in budget.** The earlier browser specs already use almost all of the 30 sign-ins per address in 10 minutes. The limit is unchanged. The test API trusts one proxy hop, as production does, and the checkout journeys present their own client address; the other specs send none and keep theirs.
 
