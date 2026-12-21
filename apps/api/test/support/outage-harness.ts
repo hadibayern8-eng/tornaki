@@ -1,6 +1,7 @@
 import type { ProofLimits } from '../../src/checkout/outage-proofs.js';
 import { OutageProofs } from '../../src/checkout/outage-proofs.js';
 import { OutageReviewService } from '../../src/checkout/outage-review.service.js';
+import { OutageService } from '../../src/checkout/outage.service.js';
 import {
   CASHIER_A,
   CEDAR1,
@@ -33,8 +34,14 @@ export function createOutageHarness(poolSize = 20) {
     h.clock.advance(2 * 60_000);
   }
 
-  async function submit(customer: string, receipt: string, till?: string, shopId: string = CEDAR1) {
-    const sent = await c.outage.submit(await sessionFor(customer), key(), {
+  async function submit(
+    customer: string,
+    receipt: string,
+    till?: string,
+    shopId: string = CEDAR1,
+    service: OutageService = c.outage,
+  ) {
+    const sent = await service.submit(await sessionFor(customer), key(), {
       shopId,
       purchasedAt: purchasedAt.toISOString(),
       receiptReference: receipt,
@@ -79,7 +86,11 @@ export function createOutageHarness(poolSize = 20) {
   /** Another API process over the same database, storage and scanner. */
   function otherProcess(limits: ProofLimits) {
     const proofs = new OutageProofs(db, h.clock, c.store, c.scanner, limits);
-    return { proofs, review: new OutageReviewService(db, h.clock, c.authz, h.sessions, proofs) };
+    return {
+      proofs,
+      review: new OutageReviewService(db, h.clock, c.authz, h.sessions, proofs),
+      outage: new OutageService(db, h.clock, h.sessions, c.limiter, proofs),
+    };
   }
 
   const entries = async () => (await db.selectFrom('ledger_entries').select('id').execute()).length;

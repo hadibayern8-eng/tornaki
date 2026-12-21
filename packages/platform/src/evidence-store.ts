@@ -12,8 +12,17 @@ import { ConfigError, fakesAllowed, type AppEnv } from './env.js';
 export interface EvidenceStore {
   readonly mode: 'local' | 'disabled';
   put(key: string, bytes: Buffer, contentType: string): Promise<void>;
-  get(key: string): Promise<Buffer>;
-  delete(key: string): Promise<void>;
+  get(key: string, options?: CallOptions): Promise<Buffer>;
+  delete(key: string, options?: CallOptions): Promise<void>;
+}
+
+/**
+ * Cancelling an external call (docs/decisions/0020, section 1). An adapter that can stop its work does
+ * so on abort. Either way its promise settles only once the work has really ended, because the caller
+ * counts the calls still running by it.
+ */
+export interface CallOptions {
+  signal?: AbortSignal;
 }
 
 const KEY = /^[a-z0-9/_-]{1,200}$/;
@@ -63,10 +72,11 @@ export class LocalEvidenceStore implements EvidenceStore {
     await rename(temporary, path);
   }
 
-  async get(key: string): Promise<Buffer> {
-    return readFile(this.#path(key));
+  async get(key: string, options: CallOptions = {}): Promise<Buffer> {
+    return readFile(this.#path(key), options.signal ? { signal: options.signal } : {});
   }
 
+  /** Node cannot cancel a removal, so the signal is not used. */
   async delete(key: string): Promise<void> {
     await rm(this.#path(key), { force: true });
   }
@@ -79,7 +89,7 @@ export class LocalEvidenceStore implements EvidenceStore {
  */
 export interface MalwareScanner {
   readonly mode: 'fake' | 'disabled';
-  scan(bytes: Buffer): Promise<'clean' | 'infected' | 'unavailable'>;
+  scan(bytes: Buffer, options?: CallOptions): Promise<'clean' | 'infected' | 'unavailable'>;
 }
 
 const EICAR = 'X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*';
