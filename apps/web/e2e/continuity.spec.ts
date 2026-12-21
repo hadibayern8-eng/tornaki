@@ -187,7 +187,8 @@ async function outageClaim(): Promise<{ id: string; receipt: string }> {
      VALUES (now() - interval '10 minutes', now() - interval '1 second', 'Synthetic browser outage', true, now())`,
   );
   const receipt = `C-${unique()}`;
-  const customer = await apiAs('synthetic-customer-2');
+  // An account of its own: the other journeys need the ten claims a day of Customers 1 and 2.
+  const customer = await apiAs('synthetic-spare-facebook');
   const { claim } = await customer<{ claim: { id: string } }>('/v1/outage-claims', {
     shopId: SHOP,
     purchasedAt: new Date(Math.floor(Date.now() / 1000) * 1000 - 5 * 60_000).toISOString(),
@@ -677,9 +678,19 @@ test('a dashboard restored by the back button is confirmed first (P04-18)', asyn
         if (event.persisted) Object.assign(window, { restoredWith: document.body.innerText });
       });
     });
+    // Requests cannot be given an address here without turning that cache off, so these two sign-ins are
+    // made outside the page: they must not use up the address every earlier journey shares.
+    const signInAs = async (persona: string) => {
+      const answer = await context.request.post(`${API}/v1/auth/sessions`, {
+        headers: { 'x-forwarded-for': address },
+        data: { credential: `fake-${persona}`, client: 'web' },
+      });
+      expect(answer.status()).toBe(201);
+    };
     const claim = await outageClaim();
     const page = await context.newPage();
-    await openAs(page, MANAGER, REVIEW);
+    await signInAs('synthetic-manager-b');
+    await page.goto(REVIEW);
     const card = reviewCard(page, claim.receipt);
     await card.getByRole('button', { name: 'Review', exact: true }).click();
     await card.getByLabel('Reason').fill('Kept by the browser');
@@ -699,7 +710,7 @@ test('a dashboard restored by the back button is confirmed first (P04-18)', asyn
     await expect(card.getByLabel('Reason')).toHaveValue('Kept by the browser');
 
     await page.goto('/en/');
-    await replaceBy(await context.newPage(), OWNER_A);
+    await signInAs('synthetic-owner-a');
     await goBack();
     await expect(page.locator('.workspace-top').getByText(OWNER_A.name)).toBeVisible();
     await expect(card).toHaveCount(0);
