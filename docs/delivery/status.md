@@ -706,8 +706,9 @@ The two columns used different scanner delays, so compare queries and scans, not
 | Types, lint, format, server and web builds | Passed |
 | Clean install and upgrade from 0010 | Synthetic 0010 database with 10 sales: the 3 proven purchases linked, the other 7 untouched, claims, credits and audit identical; a second run applied nothing |
 | Previous release on the new schema | The `f20745c` API code and its `checkout`, `outage`, `checkout-offers` and `outage-review` suites on schema 0011: 58 passed |
+| CI | [run 50793731073](https://github.com/hadibayern8-eng/tornaki/actions/runs/50793731073) on `1b68dee`: all five jobs green on attempt 2. Unit 1,405, component 14, integration 432 (35 files), browser 61 passed with 13 documented skips. Attempt 1 failed in the Docker Compose job only: the runner could not resolve `registry.npmjs.org` (`EAI_AGAIN`) while downloading pnpm, before any project code was built. That job was rerun unchanged |
 
-One existing assertion changed on purpose: reissuing a QR after an approval is now refused at once (`sale_reconciled_by_outage`), not later at the claim. The broader checkout run was justified because sale creation and QR issue now take the receipt lock. Browser tests were left to CI: no web code changed.
+One existing assertion changed on purpose: reissuing a QR after an approval is now refused at once (`sale_reconciled_by_outage`), not later at the claim. The broader checkout run was justified because sale creation and QR issue now take the receipt lock. Browser tests ran in CI only: no web code changed.
 
 **Not verified.** The closed-purchase screen was not seen on an emulator, a phone or iOS. The owner's local database was not upgraded or changed. Real scanners and production storage stay pending.
 
