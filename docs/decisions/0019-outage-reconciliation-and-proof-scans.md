@@ -1,6 +1,6 @@
 # 0019 · Outage reconciliation of online purchases, proof scan ownership and bounded review scans
 
-- **Status:** Accepted (phase 04 second corrective pass; phase 04 itself is not accepted or closed)
+- **Status:** Accepted (phase 04 second corrective pass; phase 04 itself is not accepted or closed); sections 4 and 5 amended by [0020](0020-proof-capacity-and-related-purchases.md)
 - **Date:** December 21, 2026
 - **Decider:** Technical lead, within owner decision 43
 - **Context:** The independent review of `f20745c` raised P04-07 to P04-09. Each was confirmed in the code and reproduced against `f20745c` before it was corrected ([evidence](../delivery/status.md#phase-04-second-corrective-pass--december-21-2026)). The rules are in the [business flow](../product/business-flow.md#cashier-checkout) (revisions R18 and R19) and the [checkout rules](../product/checkout-rules.md). This record amends sections 3 and 4 of [0018](0018-checkout-corrections.md) and section 11 of [0017](0017-checkout-transactions.md).
@@ -52,7 +52,7 @@ The page scanned its quarantined proofs one after the other. It cost one query a
 |---|---|
 | Authorization, claims, proof states, receipt matches | Constant per page (7 queries in the test) |
 | Taking the due proofs, and rereading their state | Constant: 2 more queries, only when the page has quarantined or rejected proofs |
-| Scans in progress | At most 5 per API process, over all requests; none waits for a free place |
+| Scans in progress | At most 5 per API process, over all requests; none waits for a free place. *As first built this counted waits: calls that outlived their timeout were not included. Corrected in [0020](0020-proof-capacity-and-related-purchases.md), section 1* |
 | Time the page waits for scans | At most 2 seconds; the work then continues without it |
 | Committing verdicts and deletions | One transaction per proof actually judged or deleted |
 
@@ -96,7 +96,7 @@ Approvals made under 0009 recorded no purchase names, so a purchase whose receip
 
 ## Consequences
 
-- An online purchase with **no** receipt recorded, or whose receipt was changed before the approval, cannot be recognized as the outage purchase. The manager is shown only what the records match. This limit is not new.
+- An online purchase with **no** receipt recorded, or whose receipt was changed before the approval, cannot be recognized as the outage purchase. The manager is shown only what the records match. This limit is not new. Since [0020](0020-proof-capacity-and-related-purchases.md), such purchases near the claimed time are listed for information.
 - An approval can be refused because someone is changing the purchase at that moment; trying again is enough.
 - During a scanner outage, proofs are judged only when a manager opens a page, five or more at a time.
 - Rejected files are cleaned up only through review pages. A production sweep belongs with the retention sweep ([0011](0011-verification-evidence-storage.md)).

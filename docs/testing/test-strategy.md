@@ -123,13 +123,18 @@ Phase 04 checkout suites ([evidence](../delivery/status.md#phase-04-evidence)):
 | `apps/api/test/checkout-races.int.test.ts` | Races staged with held row locks and `pg_stat_activity`; revocation, sign-out and refresh during Confirm paid; listener reconnect |
 | `apps/api/test/outage.int.test.ts` | OUT-01, evidence access, the 48-hour boundary, submission recovery (P04-06) |
 | `apps/api/test/outage-reconciliation.int.test.ts` | One credit per purchase after an outage approval (P04-07): every edit and reissue, void, offers, tills, shops and tenants, lost answers, and staged races with edit, reissue, correction and claim |
-| `apps/api/test/outage-proofs.int.test.ts` | Scan ownership with a scanner the test controls (P04-08); review pages of 1, 20 and 50 unscanned proofs with an unavailable, hanging, failing and recovered scanner, with counted queries and scans (P04-09) |
+| `apps/api/test/outage-proofs.int.test.ts` | Scan ownership with a scanner the test controls (P04-08); review pages of 1, 20 and 50 unscanned proofs with an unavailable, hanging, failing and recovered scanner, with counted queries and scans (P04-09); calls that never end across repeated timeouts, counted by the test itself, with late files and verdicts, cancellation, deletions and recovery (P04-10) |
 | `apps/api/test/outage-review.int.test.ts` | Competing claims, review pages, online reconciliation, the customer's choice (P04-01, 02, 03, 05), with staged races |
 | `apps/api/test/checkout-reconciliation.int.test.ts` | Shift-close reconciliation (P04-04) and POS parking by shop |
 | `apps/api/test/checkout-api.int.test.ts` | Two built API processes: a commit through one wakes a poll on the other; no token in logs |
 | `packages/db/test/checkout-schema.int.test.ts` | Upgrades from 0008 and from a populated 0009, database guards, DB-01 (plans are written to `.local/evidence/db-01-plans.txt`) |
 | `apps/mobile/test/checkout-flow.test.ts`, `test/component/` | The cashier flow and rendered screens (`pnpm test:components`) |
+| `apps/api/test/proof-capacity.test.ts` | The places themselves, with fake timers (P04-10) |
+| `apps/api/test/outage-related.int.test.ts` | Potentially related purchases: the exact window, midnight and daylight saving, receipts and tills, real histories, permissions, pages, and that a read writes nothing (P04-12) |
+| `apps/api/test/outage-shops.int.test.ts` | More than 501 shops, shared names, filters, cursors (P04-11) |
+| `apps/web/test/outage-submission.test.ts` | What each answer proves, and one key per exact request (P04-R01) |
 | `apps/web/e2e/checkout.spec.ts` | Shopper, capped-offer and outage journeys in Chromium |
+| `apps/web/e2e/outage.spec.ts` | Claims the server really recorded whose answers are then lost or broken, the shop pages, and related purchases, in English and Arabic |
 
 **Sign-in budget.** The earlier browser specs already use almost all of the 30 sign-ins per address in 10 minutes. The limit is unchanged. The test API trusts one proxy hop, as production does, and the checkout journeys present their own client address; the other specs send none and keep theirs.
 

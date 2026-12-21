@@ -4,12 +4,21 @@ Tornaki is an international retail loyalty platform, launching first in Lebanon.
 
 ## Status
 
-Two implementation phases are in place:
+| Phase | Scope | State |
+|---|---|---|
+| 00 | Local foundation and CI | Done |
+| 01 | Identity, tenants and permissions | Done |
+| 02 | Retailer onboarding, verification and subscription | Done |
+| 03 | Loyalty programs and ledger | Accepted by the project owner |
+| 04 | Checkout, web claim and settlement | **Implemented; under independent review, awaiting owner acceptance** |
+| 05 | Returns, rewards, complaints and wallet | Not started |
+| 06 | Discovery, campaigns and reporting | Not started |
+| 07 | Deployment, monitoring and recovery | Not started |
+| 08 | End-to-end qualification and handover | Not started |
 
-- **Phase 00, local foundation and CI:** a TypeScript workspace with an API, a worker, web and mobile apps, local PostgreSQL, migrations, synthetic fixtures and CI.
-- **Phase 01, identity, tenants and permissions:** canonical users and linked identities, verified phone numbers, revocable sessions, server-side retailer and shop authorization, and English and Arabic sign-in screens. It runs with local fake providers; real providers are not connected.
+Everything runs locally with synthetic data. Sign-in, WhatsApp, payments, email, storage, malware scanning and accounting use local fakes. Nothing is deployed, and no real provider, physical device or production behavior has been verified. What must happen first is in [release readiness](docs/delivery/release-readiness.md).
 
-Progress is tracked in [docs/delivery/status.md](docs/delivery/status.md).
+The authoritative record, with evidence, is [docs/delivery/status.md](docs/delivery/status.md).
 
 ## Quick start
 
@@ -21,6 +30,12 @@ pnpm install
 pnpm local:up      # PostgreSQL, migrations and seed, API on :3000, worker
 curl http://127.0.0.1:3000/v1/health/ready
 ```
+
+| Part | Start it |
+|---|---|
+| Website, retailer dashboard and shopper pages | `pnpm --filter @tornaki/web dev -- --port 3001`, then `http://localhost:3001/en/` |
+| Customer and cashier app (Expo Go) | `pnpm --filter @tornaki/mobile start` |
+| Checkout demonstration | [Steps and synthetic accounts](docs/operations/local-development.md#checkout-demonstration-phase-04) |
 
 All commands, environment variables and local fakes: [docs/operations/local-development.md](docs/operations/local-development.md).
 

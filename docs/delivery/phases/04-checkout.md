@@ -1,6 +1,13 @@
 # Phase 04 · Checkout, web claim and settlement
 
-**Status.** Implemented under owner decision 41 and awaiting independent review and owner acceptance; not closed ([evidence](../status.md#phase-04-evidence)). The independent review raised P04-01 to P04-06; the corrections authorized by owner decision 42 are implemented ([evidence](../status.md#phase-04-corrective-pass--december-20-2026)) and await the same review and acceptance. Technical decisions: [0017](../../decisions/0017-checkout-transactions.md), [0018](../../decisions/0018-checkout-corrections.md).
+**Status.** Implemented and open: awaiting independent review and owner acceptance. Phase 05 is not authorized.
+
+| Step | Owner decision | Findings | Design | Evidence |
+|---|---|---|---|---|
+| Delivery | 41 | — | [0017](../../decisions/0017-checkout-transactions.md) | [Phase 04](../status.md#phase-04-evidence) |
+| First corrective pass | 42 | P04-01 to P04-06, POS parking by shop | [0018](../../decisions/0018-checkout-corrections.md) | [December 20](../status.md#phase-04-corrective-pass--december-20-2026) |
+| Second corrective pass | 43 | P04-07 to P04-09 (P04-07 and P04-08 accepted by decision 44 within their verified scope) | [0019](../../decisions/0019-outage-reconciliation-and-proof-scans.md) | [December 21](../status.md#phase-04-second-corrective-pass--december-21-2026) |
+| Third corrective pass | 44 | P04-10, which completes P04-09; P04-11; P04-12; P04-R01 to P04-R03 | [0020](../../decisions/0020-proof-capacity-and-related-purchases.md) | [December 21](../status.md#phase-04-third-corrective-pass--december-21-2026) |
 
 **Entry condition.** Program publication and transactional progress pass.
 

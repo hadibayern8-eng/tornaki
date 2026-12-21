@@ -8,7 +8,7 @@ Tenant is the retailer. A brand is retailer-scoped, and a shop is one brand at o
 |---|---|---|
 | Customer | Own profile, consents, purchases, wallet, collection and disputes | Test a second user cannot read or mutate the first user’s data |
 | Cashier | At an actively assigned shop only: issue authorized purchase and reward-collection QR codes; confirm payment within the authorized shop and checkout workflow; void their own unsettled sales where the checkout rules permit; verify reward short codes | Check active retailer and shop assignment on every request, revoke on offboarding; no managerial, financial or campaign permissions |
-| Shop manager | Assigned-shop invitations, drafts, returns/corrections, outage reviews, first dispute response; revoking cashier assignments at the assigned shop (revision R4) | Require receipt/reason; deny unrelated branches |
+| Shop manager | Assigned-shop invitations, drafts, returns/corrections, outage reviews (with the shop's potentially related purchases, information only, revision R20), first dispute response; revoking cashier assignments at the assigned shop (revision R4) | Require receipt/reason; deny unrelated branches |
 | Retailer owner | Retailer-wide subscriptions, publishing and invitations | Require MFA for privileged actions; audit ownership transfer and recovery |
 | Platform reviewer/support | Assigned cases and minimum required evidence or complaints | Separate moderation, document review and dispute actions; log evidence access |
 | Tornaki support agent (approved, **not implemented**, revision R19) | Investigate contested receipts and gather evidence; no decision on ownership | Assigned cases only; log evidence access |
