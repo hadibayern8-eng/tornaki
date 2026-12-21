@@ -26,6 +26,12 @@ export const REFRESH_COOKIE = '__Secure-tornaki_refresh';
 /** The refresh cookie is sent only to the endpoints that use it. */
 export const REFRESH_COOKIE_PATH = '/v1/auth/sessions';
 export const CSRF_HEADER = 'x-csrf-token';
+/**
+ * Optional: the user ID a request belongs to (owner decision 45, P04-13). Tabs of one browser share
+ * cookies, so a page can outlive its account; the request is then refused instead of running as
+ * whoever signed in since. It only ever refuses: it never authenticates or grants anything.
+ */
+export const ACCOUNT_HEADER = 'x-tornaki-account';
 
 const IS_PUBLIC = 'tornaki:public';
 
@@ -92,6 +98,11 @@ export class SessionGuard implements CanActivate {
       throw result.code === 'session_expired'
         ? unauthenticated('session_expired', 'The session needs to be refreshed')
         : unauthenticated();
+    }
+
+    const account = header(request, ACCOUNT_HEADER);
+    if (account !== undefined && account !== result.principal.userId) {
+      throw new ApiError(HttpStatus.FORBIDDEN, 'account_changed', 'Another account is signed in');
     }
 
     if (viaCookie && UNSAFE_METHODS.has(request.method.toUpperCase())) {

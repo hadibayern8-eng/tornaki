@@ -17,12 +17,23 @@
  *   which makes the server revoke that orphaned session, and the page signs out.
  * - After a reload the page restores the CSRF token from another open tab, or else by
  *   refreshing, which returns a new one.
+ *
+ * Every call belongs to one account (owner decision 45, P04-13; section 5, *One account per call*):
+ * the user ID the API gave with the session, never a name or a token. Tabs share cookies, so another
+ * tab can replace the account at any moment, with or without a notification. A call therefore names
+ * its account to the API, which refuses it under any other; it is never sent, or repeated after a
+ * refresh, once this client knows of another account; and an answer that arrives after a change is
+ * dropped. A refresh of the same account changes none of this.
  */
 
 export interface SessionState {
   csrf: string;
-  user: { displayName: string | null };
+  /** `id` is the account's permanent identifier: it survives refreshes and differs between accounts. */
+  user: { id: string; displayName: string | null };
 }
+
+/** Names the account a request belongs to. The API refuses it under any other (`account_changed`). */
+export const ACCOUNT_HEADER = 'x-tornaki-account';
 
 export interface ApiFailure {
   code?: string;
@@ -43,7 +54,12 @@ export interface TransportResponse {
 export type Transport = (
   method: string,
   path: string,
-  options: { body?: unknown; csrf?: string | null; headers?: Record<string, string> },
+  options: {
+    body?: unknown;
+    csrf?: string | null;
+    account?: string;
+    headers?: Record<string, string>;
+  },
 ) => Promise<TransportResponse>;
 
 export class NetworkError extends Error {
@@ -86,6 +102,7 @@ function isSessionState(value: unknown): value is SessionState {
     typeof candidate?.csrf === 'string' &&
     typeof candidate.user === 'object' &&
     candidate.user !== null &&
+    typeof candidate.user.id === 'string' &&
     (candidate.user.displayName === null || typeof candidate.user.displayName === 'string')
   );
 }
@@ -95,7 +112,10 @@ function failureOf(response: TransportResponse): ApiFailure {
 }
 
 type Attempt = { kind: 'ok'; state: SessionState } | { kind: 'rejected' } | { kind: 'ambiguous' };
-type Probe = 'usable' | 'unrecognized' | 'unknown';
+/** What the browser's cookies name now; `userId` only when the API said whose session it is. */
+type Probe = { kind: 'usable'; userId?: string } | { kind: 'unrecognized' } | { kind: 'unknown' };
+/** Whether the browser still holds the account this page shows. */
+export type Continuity = 'same' | 'changed' | 'unknown';
 
 export class SessionClient {
   #state: SessionState | null = null;
@@ -151,9 +171,37 @@ export class SessionClient {
     const shared = await this.#askPeers();
     if (shared) {
       const probe = await this.#probe();
-      if (probe === 'usable') return this.#state;
+      // A tab that missed a change may have shared the account before it.
+      if (probe.kind === 'usable' && (probe.userId ?? shared.user.id) === shared.user.id) return this.#state;
     }
     return this.refresh();
+  }
+
+  /**
+   * Ask the API whose session the browser holds, for a page that may have slept through a sign-out or
+   * another sign-in (P04-13). Needs no notification. An account that ended or was replaced leaves the
+   * state at once, even if the new one cannot be read. `unknown`: no answer, so nothing is confirmed.
+   */
+  async confirm(): Promise<Continuity> {
+    const account = this.#state?.user.id;
+    try {
+      // Under the refresh lock: a rotation in another tab would make live cookies look unknown.
+      const probe = await this.#withLock(() => this.#probe());
+      if (probe.kind === 'unknown') return 'unknown';
+      if (probe.kind === 'usable' && probe.userId !== undefined && probe.userId !== account)
+        await this.#replaced(account);
+      else if (probe.kind !== 'usable' || probe.userId === undefined) await this.refresh();
+    } catch {
+      return 'unknown';
+    }
+    return this.#state?.user.id === account ? 'same' : 'changed';
+  }
+
+  /** The browser no longer holds this account: drop it first, then learn which one it holds. */
+  async #replaced(account: string | undefined): Promise<void> {
+    if (this.#state?.user.id !== account) return;
+    this.#set(null, false);
+    await this.refresh().catch(() => undefined);
   }
 
   /** Rotate the session once, however many callers ask at the same time. */
@@ -172,28 +220,56 @@ export class SessionClient {
   }
 
   /**
-   * An authenticated call. An expired access token or a stale CSRF token (another tab
-   * refreshed) triggers one coordinated refresh and one retry.
+   * An authenticated call, for the account signed in now or the one the caller names. An expired
+   * access token or a stale CSRF token (another tab refreshed) triggers one coordinated refresh and
+   * one retry, for the same account only.
    */
   async request<T>(
     method: string,
     path: string,
     body?: unknown,
     headers?: Record<string, string>,
+    options: { account?: string } = {},
   ): Promise<T> {
-    let response = await this.#transport(method, path, { body, csrf: this.#state?.csrf, headers });
+    const account = options.account ?? this.#state?.user.id;
+    const send = () => this.#send(account, method, path, body, headers);
+    let response = await send();
     const failure = failureOf(response);
     if (
       (response.status === 401 && failure.code === 'session_expired') ||
       (response.status === 403 && failure.code === 'csrf_rejected')
     ) {
-      const refreshed = await this.refresh();
-      if (!refreshed) throw { code: 'unauthenticated' } satisfies ApiFailure;
-      response = await this.#transport(method, path, { body, csrf: refreshed.csrf, headers });
+      if (!(await this.refresh())) throw { code: 'unauthenticated' } satisfies ApiFailure;
+      response = await send();
     }
-    if (response.status < 200 || response.status >= 300)
-      throw { ...failureOf(response), status: response.status } satisfies ApiFailure;
+    if (response.status < 200 || response.status >= 300) {
+      const refusal = { ...failureOf(response), status: response.status } satisfies ApiFailure;
+      if (refusal.code === 'account_changed') await this.#replaced(account);
+      // Signed out elsewhere, or only rotated meanwhile: the page must not keep an ended account.
+      if (response.status === 401 && account !== undefined) await this.confirm();
+      throw refusal;
+    }
     return response.body as T;
+  }
+
+  async #send(
+    account: string | undefined,
+    method: string,
+    path: string,
+    body: unknown,
+    headers: Record<string, string> | undefined,
+  ): Promise<TransportResponse> {
+    const held = () => account === undefined || this.#state?.user.id === account;
+    if (!held()) throw { code: 'account_changed' } satisfies ApiFailure;
+    const response = await this.#transport(method, path, {
+      body,
+      csrf: this.#state?.csrf,
+      account,
+      headers,
+    });
+    // The request was sent, so nothing is known about its effect: only its answer is dropped.
+    if (!held()) throw { code: 'answer_dropped' } satisfies ApiFailure;
+    return response;
   }
 
   async signOut(): Promise<void> {
@@ -206,22 +282,29 @@ export class SessionClient {
   }
 
   async #rotate(): Promise<SessionState | null> {
+    const account = this.#state?.user.id;
+    // A late answer for an account that left meanwhile must not bring it back, here or in other tabs.
+    const settle = (next: SessionState | null) => {
+      const now = this.#state?.user.id;
+      const left = account !== undefined && now !== account && now !== next?.user.id;
+      return left ? this.#state : this.#set(next, true);
+    };
     const first = await this.#attempt();
-    if (first.kind === 'ok') return this.#set(first.state, true);
-    if (first.kind === 'rejected') return this.#set(null, true);
+    if (first.kind === 'ok') return settle(first.state);
+    if (first.kind === 'rejected') return settle(null);
 
     const probe = await this.#probe();
-    if (probe === 'usable') {
+    if (probe.kind === 'usable') {
       const second = await this.#attempt();
-      if (second.kind === 'ok') return this.#set(second.state, true);
-      if (second.kind === 'rejected') return this.#set(null, true);
+      if (second.kind === 'ok') return settle(second.state);
+      if (second.kind === 'rejected') return settle(null);
       throw new NetworkError();
     }
-    if (probe === 'unrecognized') {
+    if (probe.kind === 'unrecognized') {
       // A rotation took effect whose cookies never reached this browser. Replaying the old
       // token on purpose makes the server revoke that orphaned session.
       await this.#attempt().catch(() => undefined);
-      return this.#set(null, true);
+      return settle(null);
     }
     throw new NetworkError();
   }
@@ -234,10 +317,13 @@ export class SessionClient {
       return { kind: 'ambiguous' };
     }
     if (response.status === 200) {
-      const body = response.body as { csrfToken?: unknown; user?: { displayName?: unknown } };
+      const body = response.body as {
+        csrfToken?: unknown;
+        user?: { id?: unknown; displayName?: unknown };
+      };
       const state = {
         csrf: body.csrfToken,
-        user: { displayName: body.user?.displayName ?? null },
+        user: { id: body.user?.id, displayName: body.user?.displayName ?? null },
       };
       return isSessionState(state) ? { kind: 'ok', state } : { kind: 'ambiguous' };
     }
@@ -249,13 +335,15 @@ export class SessionClient {
   async #probe(): Promise<Probe> {
     try {
       const response = await this.#transport('GET', SESSION_PATH, {});
-      if (response.status === 200) return 'usable';
-      if (response.status === 401) {
-        return failureOf(response).code === 'session_expired' ? 'usable' : 'unrecognized';
+      if (response.status === 200) {
+        const { userId } = (response.body ?? {}) as { userId?: unknown };
+        return { kind: 'usable', ...(typeof userId === 'string' ? { userId } : {}) };
       }
-      return 'unknown';
+      if (response.status === 401)
+        return { kind: failureOf(response).code === 'session_expired' ? 'usable' : 'unrecognized' };
+      return { kind: 'unknown' };
     } catch {
-      return 'unknown';
+      return { kind: 'unknown' };
     }
   }
 
@@ -317,7 +405,7 @@ const clients = new Map<string, SessionClient>();
 export function browserSessionClient(apiBase: string): SessionClient {
   const existing = clients.get(apiBase);
   if (existing) return existing;
-  const transport: Transport = async (method, path, { body, csrf, headers }) => {
+  const transport: Transport = async (method, path, { body, csrf, account, headers }) => {
     let response: Response;
     try {
       response = await fetch(`${apiBase}${path}`, {
@@ -326,6 +414,7 @@ export function browserSessionClient(apiBase: string): SessionClient {
         headers: {
           ...(body === undefined ? {} : { 'content-type': 'application/json' }),
           ...(csrf ? { 'x-csrf-token': csrf } : {}),
+          ...(account ? { [ACCOUNT_HEADER]: account } : {}),
           ...headers,
         },
         body: body === undefined ? undefined : JSON.stringify(body),

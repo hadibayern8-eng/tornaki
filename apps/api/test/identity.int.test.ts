@@ -12,6 +12,7 @@ import {
   api,
   freePort,
   latestCode,
+  nextTestIp,
   operationKey,
   resetTestDatabase,
   startNode,
@@ -526,6 +527,58 @@ describe('sessions and revocation', () => {
       headers: { cookie: access, origin: WEB_ORIGIN, 'x-csrf-token': body.csrfToken ?? '' },
     });
     expect(ok.status).toBe(200);
+  });
+
+  it('refuses a request that names another account than its session, and never trusts the name alone (P04-13)', async () => {
+    const signIn = async (persona: Parameters<typeof credentialFor>[0], client: 'web' | 'mobile') =>
+      fetch(`${base}/v1/auth/sessions`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-forwarded-for': nextTestIp(),
+          origin: WEB_ORIGIN,
+        },
+        body: JSON.stringify({ credential: credentialFor(persona), client }),
+      });
+    const other = (await (await signIn('synthetic-customer-2', 'mobile')).json()) as {
+      user: { id: string };
+      accessToken: string;
+    };
+    const response = await signIn('synthetic-customer-1', 'web');
+    const own = (await response.json()) as { user: { id: string }; csrfToken: string };
+    const cookie = response.headers
+      .getSetCookie()
+      .find((c) => c.startsWith('__Host-tornaki_access='))
+      ?.split(';')[0] as string;
+    const web = (account: string, method = 'GET', path = '/v1/session') =>
+      api(base, method, path, {
+        headers: { cookie, origin: WEB_ORIGIN, 'x-csrf-token': own.csrfToken, 'x-tornaki-account': account },
+      });
+    // Even with this session's own cookie and CSRF token: the page belongs to another account.
+    for (const account of [other.user.id, 'not-an-account', '']) {
+      const read = await web(account);
+      expect([read.status, code(read)]).toEqual([403, 'account_changed']);
+    }
+    const ended = await web(other.user.id, 'POST', '/v1/me/sessions/revoke-all');
+    expect([ended.status, code(ended)]).toEqual([403, 'account_changed']);
+    expect((await web(own.user.id)).status).toBe(200);
+    // The same for a bearer token; and the name is not a credential.
+    const bearer = await api(base, 'GET', '/v1/session', {
+      token: other.accessToken,
+      headers: { 'x-tornaki-account': own.user.id },
+    });
+    expect(code(bearer)).toBe('account_changed');
+    const nameOnly = await api(base, 'GET', '/v1/session', { headers: { 'x-tornaki-account': own.user.id } });
+    expect(nameOnly.status).toBe(401);
+    const preflight = await fetch(`${base}/v1/outage-claims`, {
+      method: 'OPTIONS',
+      headers: {
+        origin: WEB_ORIGIN,
+        'access-control-request-method': 'POST',
+        'access-control-request-headers': 'x-tornaki-account',
+      },
+    });
+    expect(preflight.headers.get('access-control-allow-headers')).toContain('x-tornaki-account');
   });
 
   it('refuses sign-in from a disallowed browser origin, non-JSON bodies, and marks responses no-store', async () => {

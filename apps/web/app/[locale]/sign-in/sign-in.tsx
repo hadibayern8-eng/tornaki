@@ -156,7 +156,7 @@ export function SignIn({ locale, apiBase }: { locale: Locale; apiBase: string })
     }
   }
 
-  async function finishSignIn(issued: { csrfToken?: string; user: { displayName: string | null } }) {
+  async function finishSignIn(issued: { csrfToken?: string; user: SessionState['user'] }) {
     if (issued.csrfToken) session.current?.adopt({ csrf: issued.csrfToken, user: issued.user });
     setNotice(null);
     setCode('');
@@ -177,7 +177,7 @@ export function SignIn({ locale, apiBase }: { locale: Locale; apiBase: string })
 
   const signInAs = (persona: Persona) =>
     run(async () => {
-      const issued = await call<{ csrfToken?: string; user: { displayName: string | null } }>(
+      const issued = await call<{ csrfToken?: string; user: SessionState['user'] }>(
         'POST',
         '/v1/auth/sessions',
         {
@@ -204,7 +204,7 @@ export function SignIn({ locale, apiBase }: { locale: Locale; apiBase: string })
   const verifyCode = (event: FormEvent, challenge: Challenge) => {
     event.preventDefault();
     return run(async () => {
-      const issued = await call<{ csrfToken?: string; user: { displayName: string | null } }>(
+      const issued = await call<{ csrfToken?: string; user: SessionState['user'] }>(
         'POST',
         `/v1/auth/phone/challenges/${challenge.challengeId}/verify`,
         { code, client: 'web' },

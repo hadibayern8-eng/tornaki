@@ -465,7 +465,7 @@ describe('phase 03 through the API', () => {
       const methods = (response.headers.get('access-control-allow-methods') ?? '').split(',');
       expect(methods).toEqual(['GET', 'POST', 'PUT', 'DELETE']);
       expect(response.headers.get('access-control-allow-headers')).toBe(
-        'content-type,authorization,x-csrf-token,idempotency-key',
+        'content-type,authorization,x-csrf-token,x-tornaki-account,idempotency-key',
       );
     }
     // No wildcard: another origin gets no CORS grant, so its browser cannot read or send.

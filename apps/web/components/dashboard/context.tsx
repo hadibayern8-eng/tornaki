@@ -11,7 +11,12 @@ import {
   type ReactNode,
 } from 'react';
 import { CATALOGS, errorMessage, t, type Locale, type MessageKey } from '@tornaki/i18n';
-import { browserSessionClient, type ApiFailure, type SessionClient } from '../../lib/session-client';
+import {
+  browserSessionClient,
+  type ApiFailure,
+  type SessionClient,
+  type SessionState,
+} from '../../lib/session-client';
 
 export const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://localhost:3000';
 
@@ -28,6 +33,8 @@ interface DashboardValue {
   errorText: (failure: unknown) => string;
   session: 'loading' | 'signed-out' | 'signed-in';
   displayName: string | null;
+  /** The signed-in account's user ID. The sections shown belong to it, and leave with it. */
+  accountId: string | null;
   call: <T>(method: string, path: string, body?: unknown, headers?: Record<string, string>) => Promise<T>;
   client: SessionClient | null;
   retailers: RetailerRef[];
@@ -63,6 +70,7 @@ export function DashboardProvider({ locale, children }: { locale: Locale; childr
   const [client, setClient] = useState<SessionClient | null>(null);
   const [session, setSession] = useState<DashboardValue['session']>('loading');
   const [displayName, setDisplayName] = useState<string | null>(null);
+  const [accountId, setAccountId] = useState<string | null>(null);
   const [retailers, setRetailers] = useState<RetailerRef[]>([]);
   const [retailerId, setRetailerId] = useState<string | null>(null);
   const [mfaOpen, setMfaOpen] = useState(false);
@@ -114,15 +122,17 @@ export function DashboardProvider({ locale, children }: { locale: Locale; childr
       headers?: Record<string, string>,
     ): Promise<T> => {
       if (!client) throw { code: 'network' };
+      // The account shown on screen, also after the second-factor prompt (P04-13).
+      const options = accountId ? { account: accountId } : {};
       try {
-        return await client.request<T>(method, path, body, headers);
+        return await client.request<T>(method, path, body, headers, options);
       } catch (failure) {
         if ((failure as { code?: string }).code !== 'mfa_required') throw failure;
         if (!(await askMfa())) throw failure;
-        return client.request<T>(method, path, body, headers);
+        return client.request<T>(method, path, body, headers, options);
       }
     },
-    [client, askMfa],
+    [client, askMfa, accountId],
   );
 
   const reloadRetailers = useCallback(async () => {
@@ -137,25 +147,29 @@ export function DashboardProvider({ locale, children }: { locale: Locale; childr
   useEffect(() => {
     const instance = browserSessionClient(API_BASE);
     setClient(instance);
-    const unsubscribe = instance.subscribe((state) => {
+    const show = (state: SessionState | null) => {
       setSession(state ? 'signed-in' : 'signed-out');
       setDisplayName(state?.user.displayName ?? null);
-    });
-    void instance.restore().then(
-      (state) => {
-        setSession(state ? 'signed-in' : 'signed-out');
-        setDisplayName(state?.user.displayName ?? null);
-      },
-      () => setSession('signed-out'),
-    );
+      setAccountId(state?.user.id ?? null);
+    };
+    const unsubscribe = instance.subscribe(show);
+    void instance.restore().then(show, () => setSession('signed-out'));
     return () => {
       unsubscribe();
     };
   }, []);
 
   useEffect(() => {
-    if (session === 'signed-in') void reloadRetailers().catch(() => undefined);
-  }, [session, reloadRetailers]);
+    if (!accountId) return;
+    void reloadRetailers().catch(() => undefined);
+    return () => {
+      // Signed out or replaced: nothing of this account stays, not even an open second-factor prompt.
+      setRetailers([]);
+      setRetailerId(null);
+      setMfaOpen(false);
+      mfaResolve.current?.(false);
+    };
+  }, [accountId, reloadRetailers]);
 
   useEffect(() => {
     if (mfaOpen) dialog.current?.showModal();
@@ -191,6 +205,7 @@ export function DashboardProvider({ locale, children }: { locale: Locale; childr
       errorText,
       session,
       displayName,
+      accountId,
       call,
       client,
       retailers,
@@ -198,7 +213,19 @@ export function DashboardProvider({ locale, children }: { locale: Locale; childr
       selectRetailer,
       reloadRetailers,
     }),
-    [locale, text, errorText, session, displayName, call, client, retailers, retailerId, reloadRetailers],
+    [
+      locale,
+      text,
+      errorText,
+      session,
+      displayName,
+      accountId,
+      call,
+      client,
+      retailers,
+      retailerId,
+      reloadRetailers,
+    ],
   );
 
   return (

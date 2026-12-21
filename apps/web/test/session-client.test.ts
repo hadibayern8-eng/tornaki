@@ -34,7 +34,7 @@ class StrictServer {
       if (path === '/v1/session' && method === 'GET') {
         if (this.revoked || sent.access !== this.current.access)
           return { status: 401, body: { code: 'unauthenticated' } };
-        return { status: 200, body: {} };
+        return { status: 200, body: { userId: 'user-a' } };
       }
       if (path === '/v1/session' && method === 'DELETE') {
         if (this.revoked || sent.access !== this.current.access)
@@ -68,7 +68,7 @@ class StrictServer {
         browser.jar = { access: this.current.access, refresh: this.current.refresh };
         return {
           status: 200,
-          body: { csrfToken: this.current.csrf, user: { displayName: 'Synthetic Owner A' } },
+          body: { csrfToken: this.current.csrf, user: { id: 'user-a', displayName: 'Synthetic Owner A' } },
         };
       }
       return { status: 404, body: {} };

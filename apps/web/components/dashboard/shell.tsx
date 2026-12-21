@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { direction, type Locale, type MessageKey } from '@tornaki/i18n';
 import { BrandLogo } from '../ui/brand';
 import { DashboardProvider, useDashboard } from './context';
@@ -18,7 +18,7 @@ const NAV: { section: Section; path: string; key: MessageKey }[] = [
 ];
 
 function ShellFrame({ section, children }: { section: Section; children: ReactNode }) {
-  const { locale, text, session, displayName, retailers, retailerId, selectRetailer, client } =
+  const { locale, text, session, displayName, accountId, retailers, retailerId, selectRetailer, client } =
     useDashboard();
   const [search, setSearch] = useState('');
   useEffect(() => setSearch(window.location.search), [retailerId]);
@@ -105,7 +105,7 @@ function ShellFrame({ section, children }: { section: Section; children: ReactNo
               </a>
             </div>
           )}
-          {session === 'signed-in' && children}
+          {session === 'signed-in' && <Fragment key={accountId}>{children}</Fragment>}
         </main>
       </div>
     </div>
