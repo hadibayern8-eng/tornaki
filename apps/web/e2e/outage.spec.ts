@@ -1,6 +1,14 @@
 import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { expect, test, type Browser, type Page, type Route } from '@playwright/test';
+import {
+  expect,
+  test,
+  type Browser,
+  type BrowserContext,
+  type Locator,
+  type Page,
+  type Route,
+} from '@playwright/test';
 import { createDb, createPool, SYNTHETIC_TENANTS } from '@tornaki/db';
 
 /**
@@ -9,7 +17,7 @@ import { createDb, createPool, SYNTHETIC_TENANTS } from '@tornaki/db';
  * recorded it (P04-R01), reaches a shop beyond the former limit of 200 (P04-11), and the manager sees
  * potentially related purchases (P04-12). English on desktop, Arabic on a narrow screen. Synthetic data
  * only. These journeys use their own client address, as checkout.spec.ts does.
- * Set CAPTURE_PHASE04=1 to refresh the screenshots.
+ * Set CAPTURE_PHASE04=1 to refresh the screenshots, E2E_LIST_DELAY_MS to answer the paged lists slowly.
  */
 const API = 'http://localhost:4100';
 const SHOP = SYNTHETIC_TENANTS.retailerB.brands.harborPages.shops.one.id;
@@ -19,6 +27,8 @@ const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/x8AAwM
 const PROOF = { name: 'receipt.png', mimeType: 'image/png', buffer: Buffer.from(PNG, 'base64') };
 const HOUR = 60 * 60_000;
 const SUBMIT = `${API}/v1/outage-claims`;
+const LISTS = /\/outage-claims\/shops\?|\/related-purchases\?/;
+const LIST_DELAY_MS = Number(process.env.E2E_LIST_DELAY_MS ?? 0);
 const withClient = (route: Route) => ({ ...route.request().headers(), ...CLIENT });
 const pool = createPool({
   connectionString: process.env.TEST_DATABASE_URL as string,
@@ -51,9 +61,23 @@ test.afterAll(async () => {
   await pool.end();
 });
 
-test.beforeEach(async ({ context }) => {
-  await context.route(`${API}/**`, (route) => route.continue({ headers: withClient(route) }));
-});
+/** Every request has these journeys' address. With a delay, a paged list is slow to answer and to redraw. */
+async function prepare(context: BrowserContext) {
+  await context.route(`${API}/**`, async (route) => {
+    if (LIST_DELAY_MS && LISTS.test(route.request().url()))
+      await new Promise((resolve) => setTimeout(resolve, LIST_DELAY_MS));
+    await route.continue({ headers: withClient(route) });
+  });
+  if (!LIST_DELAY_MS) return;
+  // React does its later work through a MessageChannel: the moments between two redraws last 50 ms longer.
+  await context.addInitScript(() => {
+    const post = MessagePort.prototype.postMessage;
+    MessagePort.prototype.postMessage = function (this: MessagePort, message: unknown) {
+      setTimeout(() => post.call(this, message), 50);
+    };
+  });
+}
+test.beforeEach(({ context }) => prepare(context));
 
 async function capture(page: Page, name: string) {
   if (process.env.CAPTURE_PHASE04 !== '1') return;
@@ -77,6 +101,17 @@ async function recordOutage(startedAt: number, restoredAt: number): Promise<stri
 }
 const localInput = (at: Date) =>
   new Date(at.getTime() - at.getTimezoneOffset() * 60_000).toISOString().slice(0, 19);
+/**
+ * Turns a paged list and waits until the page the API answered is the one on screen (owner decision 46,
+ * P04-R04). The page number alone changes first, beside the previous page's rows or none.
+ */
+async function turn<Answer>(page: Page, button: Locator, shows: (answer: Answer) => Promise<void>) {
+  const answered = page.waitForResponse((response) => LISTS.test(response.url()) && response.ok());
+  await button.click();
+  const answer = (await (await answered).json()) as Answer;
+  await shows(answer);
+  return answer;
+}
 /** The claims recorded for a receipt, with how many proofs they have. */
 async function recorded(receipt: string) {
   const { rows } = await pool.query<{ shop_id: string; submit_key: string; proofs: number }>(
@@ -260,12 +295,15 @@ test('Arabic: a shop beyond the former limit is reached page by page, stays chos
   await expect(previous).toBeDisabled();
 
   // Page 12 holds shops 221 to 240. One page is on screen at a time and nothing repeats.
-  const seen = new Set(await radios.locator('xpath=..').allInnerTexts());
+  const labels = radios.locator('xpath=..');
+  const listed = ({ shops }: { shops: { name: string; brand: string }[] }) =>
+    expect(labels).toHaveText(shops.map((shop) => `${shop.name} ${shop.brand}`));
+  const seen = new Set(await labels.allInnerTexts());
   for (let index = 2; index <= 12; index += 1) {
-    await next.click();
+    await turn(page, next, listed);
     await expect(page.getByText(`الصفحة ${index}`)).toBeVisible();
     await expect(radios).toHaveCount(20);
-    for (const label of await radios.locator('xpath=..').allInnerTexts()) seen.add(label);
+    for (const label of await labels.allInnerTexts()) seen.add(label);
   }
   expect(seen.size).toBe(240);
   await page.getByRole('radio', { name: /Orchard 230/ }).check();
@@ -275,7 +313,7 @@ test('Arabic: a shop beyond the former limit is reached page by page, stays chos
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 
   // The choice survives paging and another search, where two shops share a name.
-  await previous.click();
+  await turn(page, previous, listed);
   await expect(page.getByText('الصفحة 11')).toBeVisible();
   await expect(page.getByRole('radio', { checked: true })).toHaveCount(0);
   await expect(chosen).toBeVisible();
@@ -388,7 +426,7 @@ async function relatedJourney(browser: Browser, info: { project: { name: string 
   const context = await browser.newContext(
     info.project.name === 'narrow-mobile-chromium' ? { viewport: { width: 412, height: 915 } } : {},
   );
-  await context.route(`${API}/**`, (route) => route.continue({ headers: withClient(route) }));
+  await prepare(context);
   const page = await context.newPage();
   await page.goto(`/${locale}/sign-in/?next=${encodeURIComponent(`/${locale}/dashboard/outage/`)}`);
   await signIn(page, 'Synthetic Manager B');
@@ -409,11 +447,15 @@ async function relatedJourney(browser: Browser, info: { project: { name: string 
   const texts: string[] = await items.allInnerTexts();
   const next = related.getByRole('button', { name: words.next });
   while (await next.isEnabled()) {
-    const before = await items.first().innerText();
-    await next.click();
-    await expect
-      .poll(async () => (await items.count()) > 0 && (await items.first().innerText()))
-      .not.toBe(before);
+    await turn<{ purchases: { reference: string }[]; nextCursor: string | null }>(
+      page,
+      next,
+      async ({ purchases, nextCursor }) => {
+        expect(purchases.length).toBeGreaterThan(0);
+        await expect(items).toContainText(purchases.map((purchase) => purchase.reference));
+        await expect(next).toBeEnabled({ enabled: nextCursor !== null });
+      },
+    );
     texts.push(...(await items.allInnerTexts()));
   }
   const last = (index: number) =>
