@@ -103,6 +103,40 @@ export function heldByOther(claim: PendingClaim | null, account: string | null):
   return claim?.unresolved !== undefined && claim.account !== account;
 }
 
+/** The same claim of the same purchase, whichever tab shows it. */
+export function sameOperation(one: PendingClaim | null, other: PendingClaim | null): boolean {
+  return (
+    one !== null &&
+    other !== null &&
+    one.pendingToken === other.pendingToken &&
+    one.unresolved?.key === other.unresolved?.key
+  );
+}
+
+/**
+ * Whether the shopper must be warned before another purchase code is used (owner decision 47, P04-21):
+ * the stored purchase has a claim whose outcome is unknown, and it is not exactly the one they already
+ * agreed to replace. A code does not say which purchase it is for until it is used, so the same purchase
+ * scanned again is warned about too.
+ */
+export function mustWarn(stored: PendingClaim | null, agreed: PendingClaim | null): stored is PendingClaim {
+  return stored?.unresolved !== undefined && !sameOperation(stored, agreed);
+}
+
+/** Whether a scan's answer can be kept: its private token and the deadline of its claim. */
+export function isScanAnswer(value: unknown): boolean {
+  const { pendingToken, claim } = (value ?? {}) as {
+    pendingToken?: unknown;
+    claim?: { expiresAt?: unknown };
+  };
+  return (
+    typeof pendingToken === 'string' &&
+    PENDING_TOKEN.test(pendingToken) &&
+    typeof claim?.expiresAt === 'string' &&
+    !Number.isNaN(Date.parse(claim.expiresAt))
+  );
+}
+
 /**
  * Whether an answer really carries a claim's receipt. An empty, cut-off or unexpected one proves
  * nothing, so the pending claim is kept.

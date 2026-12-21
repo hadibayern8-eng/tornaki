@@ -129,6 +129,17 @@ export const checkoutEn = {
     'We could not confirm whether your claim was recorded. Try again: the same claim is sent, and it never counts twice.',
   'claim.otherAccount':
     'Another account started claiming this purchase in this browser, and the result is not confirmed. Sign in with that account to finish.',
+  'claim.replace.title': 'You have an unfinished purchase',
+  'claim.replace.text':
+    'We could not confirm whether your previous purchase was credited. Starting another purchase may remove your ability to recover it.',
+  'claim.replace.otherAccount':
+    'A purchase in this browser is unfinished, and the account that started it is not signed in. We could not confirm whether it was credited. Starting another purchase may remove the ability to recover it.',
+  'claim.replace.unused': 'The new code has not been used. If you return, scan it again afterwards.',
+  'claim.replace.changed': 'The unfinished purchase changed in another tab. Please choose again.',
+  'claim.replace.finished': 'The previous purchase is no longer waiting in this browser.',
+  'claim.replace.kept': 'Your unfinished purchase is still kept in this browser.',
+  'claim.replace.return': 'Return to previous purchase',
+  'claim.replace.continue': 'Continue with new purchase',
   // Shopper and dashboard pages: the signed-in account
   'account.replaced': 'You are now signed in with another account. What was on this page was cleared.',
   'account.unconfirmed':
@@ -417,6 +428,17 @@ export const checkoutAr: Record<CheckoutKey, string> = {
     'لم نتمكن من التأكد من تسجيل مطالبتك. حاول مجددًا: تُرسل المطالبة نفسها ولا تُحتسب مرتين أبدًا.',
   'claim.otherAccount':
     'بدأ حساب آخر المطالبة بعملية الشراء هذه في هذا المتصفح، ولم تتأكد النتيجة. سجّل الدخول بذلك الحساب لإكمالها.',
+  'claim.replace.title': 'لديك عملية شراء غير مكتملة',
+  'claim.replace.text':
+    'لم نتمكن من التأكد من إضافة رصيد عملية الشراء السابقة. قد يؤدي بدء عملية شراء أخرى إلى فقدان إمكانية استردادها.',
+  'claim.replace.otherAccount':
+    'توجد في هذا المتصفح عملية شراء غير مكتملة، والحساب الذي بدأها غير مسجّل الدخول. لم نتمكن من التأكد من إضافة رصيدها. قد يؤدي بدء عملية شراء أخرى إلى فقدان إمكانية استردادها.',
+  'claim.replace.unused': 'لم يُستخدم الرمز الجديد. إذا عدت، فامسحه مجددًا بعد ذلك.',
+  'claim.replace.changed': 'تغيّرت عملية الشراء غير المكتملة في علامة تبويب أخرى. اختر مجددًا.',
+  'claim.replace.finished': 'لم تعد عملية الشراء السابقة بانتظارك في هذا المتصفح.',
+  'claim.replace.kept': 'لا تزال عملية الشراء غير المكتملة محفوظة في هذا المتصفح.',
+  'claim.replace.return': 'العودة إلى عملية الشراء السابقة',
+  'claim.replace.continue': 'المتابعة بعملية الشراء الجديدة',
   'account.replaced': 'أنت الآن مسجّل الدخول بحساب آخر. أُزيل ما كان على هذه الصفحة.',
   'account.unconfirmed':
     'لم نتمكن من التأكد من الحساب المسجّل دخوله، لذلك أُخفيت هذه الصفحة. تحقّق من اتصالك وحاول مجددًا.',

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
 import { direction, errorMessage, t, toAsciiDigits, type Locale, type MessageKey } from '@tornaki/i18n';
 import { formatSpend, type SpendCurrency } from '@tornaki/domain/programs';
 import { BrandLogo } from '../ui/brand';
@@ -9,6 +9,8 @@ import {
   TERMINAL_CODES,
   heldByOther,
   isClaimReceipt,
+  isScanAnswer,
+  mustWarn,
   newWebKey,
   qrTokenFromHash,
   type PendingClaim,
@@ -17,6 +19,7 @@ import { browserClaimStore } from '../../lib/claim-store';
 import { operationOutcome } from '../../lib/pending-operation';
 import { useAccount, type Account } from '../../lib/use-account';
 import { AccountGate, AccountUnconfirmed } from '../session/account-gate';
+import { ReplaceWarning } from './replace-warning';
 
 /**
  * The shopper's mobile-web claim (business flow: Customer signup and checkout; docs/decisions/0017).
@@ -28,6 +31,10 @@ import { AccountGate, AccountUnconfirmed } from '../session/account-gate';
  *
  * What it shows belongs to one account, or to nobody yet: `ClaimFlow` starts again for another one
  * (`useAccount`; owner decision 45, P04-13). The scanned purchase itself stays in this browser.
+ *
+ * Using a purchase code is final: it can be scanned once. So while a stored purchase has a claim whose
+ * outcome is unknown, a new code waits in memory only, unused, until the shopper chooses
+ * (`ReplaceWarning`; owner decision 47, P04-21).
  */
 type Program = { programId: string; name: string; quantity: number; threshold: number | null };
 type Option = { kind: 'sharing_set' | 'exclusive'; programs: Program[] };
@@ -59,12 +66,20 @@ interface Receipt {
   }[];
 }
 type Settlement = 'awaiting_payment' | 'settled' | 'voided' | 'complete';
-type ApiFailure = { code?: string; retryAfterSeconds?: number; details?: Record<string, unknown> };
+type ApiFailure = {
+  code?: string;
+  status?: number;
+  retryAfterSeconds?: number;
+  details?: Record<string, unknown>;
+};
 
 type Step =
   | { kind: 'loading' }
   | { kind: 'empty' }
-  | { kind: 'failed'; code: string }
+  /** `again`: the code may be tried again. `kept`: an unfinished purchase is still stored. */
+  | { kind: 'failed'; code: string; again: boolean; kept: boolean }
+  /** `held`: the unfinished purchase the shopper is asked about; null once it is no longer waiting. */
+  | { kind: 'replace'; held: PendingClaim | null; changed: boolean }
   | { kind: 'pending'; view: PendingView }
   | { kind: 'done'; receipt: Receipt; settlement: Settlement };
 
@@ -84,7 +99,7 @@ async function publicPost<T>(path: string, body: unknown): Promise<T> {
     throw { code: 'network' } satisfies ApiFailure;
   }
   const payload = await response.json().catch(() => ({}));
-  if (!response.ok) throw payload as ApiFailure;
+  if (!response.ok) throw { ...(payload as ApiFailure), status: response.status };
   return payload as T;
 }
 
@@ -99,14 +114,15 @@ function Ltr({ children }: { children: string }) {
 export function ClaimPage({ locale }: { locale: Locale }) {
   const view = useAccount(API);
   const { client, account } = view;
-  /** undefined until the address bar was read. */
-  const [qrToken, setQrToken] = useState<string | null | undefined>(undefined);
+  /** The purchase code opened by the camera, until it is used or given up. Only ever in memory. */
+  const incoming = useRef<string | null>(null);
+  const [addressRead, setAddressRead] = useState(false);
 
   // The fragment is read once and removed at once.
   useEffect(() => {
-    const found = qrTokenFromHash(window.location.hash);
+    incoming.current ??= qrTokenFromHash(window.location.hash);
     if (window.location.hash) window.history.replaceState(null, '', window.location.pathname);
-    setQrToken((current) => current ?? found);
+    setAddressRead(true);
   }, []);
 
   const other: Locale = locale === 'ar' ? 'en' : 'ar';
@@ -119,7 +135,7 @@ export function ClaimPage({ locale }: { locale: Locale }) {
         </a>
       </header>
       <main className="panel stack" aria-live="polite">
-        {client && account !== undefined && qrToken !== undefined ? (
+        {client && account !== undefined && addressRead ? (
           <AccountGate locale={locale} view={view}>
             <div className="stack">
               <ClaimFlow
@@ -127,7 +143,7 @@ export function ClaimPage({ locale }: { locale: Locale }) {
                 locale={locale}
                 client={client}
                 account={account}
-                qrToken={qrToken}
+                incoming={incoming}
               />
             </div>
           </AccountGate>
@@ -150,12 +166,12 @@ function ClaimFlow({
   locale,
   client,
   account,
-  qrToken,
+  incoming,
 }: {
   locale: Locale;
   client: SessionClient;
   account: Account | null;
-  qrToken: string | null;
+  incoming: RefObject<string | null>;
 }) {
   const text = useCallback(
     (key: MessageKey, params?: Record<string, string | number>) => t(locale, key, params),
@@ -169,6 +185,10 @@ function ClaimFlow({
   const [busy, setBusy] = useState(false);
   /** Set at once, unlike state: a double click sends one request. */
   const claiming = useRef(false);
+  /** The same for a purchase code, which can be used only once. */
+  const opening = useRef(false);
+  /** The unfinished purchase the shopper agreed to replace. */
+  const agreed = useRef<PendingClaim | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [phoneStep, setPhoneStep] = useState<'none' | 'number' | 'code'>('none');
   const [phone, setPhone] = useState('');
@@ -216,12 +236,23 @@ function ClaimFlow({
     [call],
   );
 
-  // Start: register the scan, or reopen the stored claim.
-  useEffect(() => {
-    void (async () => {
-      const store = browserClaimStore();
+  /**
+   * Use the new purchase code, or reopen the stored claim. A code is not used while the shopper has not
+   * agreed to replace the unfinished purchase stored now: another tab may have changed it since.
+   */
+  const start = useCallback(async () => {
+    if (opening.current) return;
+    opening.current = true;
+    const qrToken = incoming.current;
+    const store = browserClaimStore();
+    try {
       const stored = await store.open();
       setPending(stored);
+      if (qrToken && mustWarn(stored, agreed.current)) {
+        setStep({ kind: 'replace', held: stored, changed: agreed.current !== null });
+        return;
+      }
+      setStep({ kind: 'loading' });
       /** Its own completed claim shows its receipt, which settles an unknown outcome; else the purchase. */
       const show = async (held: PendingClaim, view: PendingView) => {
         if (view.status === 'completed' && accountId && !heldByOther(held, accountId)) {
@@ -236,11 +267,15 @@ function ClaimFlow({
             qrToken,
             ...(stored ? { pendingToken: stored.pendingToken } : {}),
           });
+          // Only a complete answer replaces anything.
+          if (!isScanAnswer(scanned)) throw {};
           const held = await store.remember(stored, {
             pendingToken: scanned.pendingToken,
             expiresAt: scanned.claim.expiresAt,
             scannedAt,
           });
+          // Used: from now on this purchase is the stored one.
+          incoming.current = null;
           setPending(held);
           await show(held, scanned.claim);
           return;
@@ -271,10 +306,39 @@ function ClaimFlow({
           }
         }
         if (TERMINAL_CODES.has(codeValue) && !qrToken && stored) await store.clear(stored);
-        setStep({ kind: 'failed', code: codeValue });
+        setStep({
+          kind: 'failed',
+          code: codeValue,
+          // Never by itself: a lost answer may mean that the code was used.
+          again: incoming.current !== null && operationOutcome(failure) !== 'refused',
+          kept: qrToken !== null && stored?.unresolved !== undefined,
+        });
       }
-    })();
-  }, [accountId, call, qrToken, showPurchase]);
+    } finally {
+      opening.current = false;
+    }
+  }, [accountId, call, incoming, showPurchase]);
+
+  useEffect(() => void start(), [start]);
+
+  /** Leave the new code unused, and show the stored purchase exactly as it was. */
+  async function returnToPrevious() {
+    if (opening.current) return;
+    opening.current = true;
+    const stored = await browserClaimStore().open();
+    opening.current = false;
+    if (!stored) {
+      setStep({ kind: 'replace', held: null, changed: false });
+      return;
+    }
+    incoming.current = null;
+    await start();
+  }
+
+  function continueWithNew(held: PendingClaim | null) {
+    agreed.current = held;
+    void start();
+  }
 
   // A promotional purchase waits for the cashier's payment confirmation: re-read now and then.
   useEffect(() => {
@@ -384,6 +448,17 @@ function ClaimFlow({
   const unresolved = pending?.unresolved ?? null;
   const otherAccount = heldByOther(pending, accountId);
 
+  if (step.kind === 'replace')
+    return (
+      <ReplaceWarning
+        text={text}
+        kind={step.held ? (heldByOther(step.held, accountId) ? 'otherAccount' : 'own') : 'finished'}
+        changed={step.changed}
+        onReturn={() => void returnToPrevious()}
+        onContinue={() => continueWithNew(step.held)}
+      />
+    );
+
   return (
     <>
       <h1>{step.kind === 'done' ? text('claim.done.title') : text('claim.title')}</h1>
@@ -393,9 +468,24 @@ function ClaimFlow({
       {step.kind === 'loading' && <p>{text('claim.loading')}</p>}
       {step.kind === 'empty' && <p className="alert alert-info">{errorMessage(locale, 'claim_not_found')}</p>}
       {step.kind === 'failed' && (
-        <p className="alert alert-error" role="alert">
-          {errorMessage(locale, step.code)}
-        </p>
+        <>
+          <p className="alert alert-error" role="alert">
+            {errorMessage(locale, step.code)}
+          </p>
+          {step.kept && (
+            <>
+              <p>{text('claim.replace.kept')}</p>
+              <button type="button" className="button button-primary" onClick={() => void returnToPrevious()}>
+                {text('claim.replace.return')}
+              </button>
+            </>
+          )}
+          {step.again && (
+            <button type="button" className="button button-secondary" onClick={() => void start()}>
+              {text('common.retry')}
+            </button>
+          )}
+        </>
       )}
       {step.kind === 'pending' && (
         <PendingPanel

@@ -746,6 +746,8 @@ for (const [kind, answer] of Object.entries(lateAnswers))
 
     const other = await context.newPage();
     await other.goto(second.link);
+    // The first claim is still unanswered, so its replacement is the shopper's choice (P04-21).
+    await other.getByRole('button', { name: 'Continue with new purchase' }).click();
     await expect(other.getByRole('radio')).toHaveCount(2);
     const newer = await stored(other);
     expect(newer?.pendingToken).not.toBe(before?.pendingToken);

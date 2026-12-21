@@ -3,6 +3,7 @@ import {
   PENDING_KEY,
   heldByOther,
   isClaimReceipt,
+  isScanAnswer,
   qrTokenFromHash,
   readPending,
   type PendingClaim,
@@ -150,5 +151,20 @@ describe('a claim receipt', () => {
       { ...receipt, credits: [null] },
     ])
       expect(isClaimReceipt(broken)).toBe(false);
+  });
+});
+
+describe('a scan’s answer', () => {
+  it('is kept only when complete', () => {
+    const answer = { pendingToken: PENDING, claim: { expiresAt: ENDS } };
+    expect(isScanAnswer(answer)).toBe(true);
+    for (const broken of [
+      undefined,
+      {},
+      { ...answer, pendingToken: 'tp_short' },
+      { ...answer, claim: undefined },
+      { ...answer, claim: { expiresAt: 'soon' } },
+    ])
+      expect(isScanAnswer(broken)).toBe(false);
   });
 });

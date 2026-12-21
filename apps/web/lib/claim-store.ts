@@ -1,6 +1,7 @@
 import {
   PENDING_KEY,
   heldByOther,
+  mustWarn,
   readPending,
   savePending,
   type ClaimOperation,
@@ -34,6 +35,8 @@ function withoutOperation(claim: PendingClaim): PendingClaim {
  * Web Lock, and only to the purchase and the operation it is about:
  * - an answer about one purchase never changes the record of another;
  * - of two purchases, the one scanned last is kept, whichever answer arrives first;
+ * - a purchase whose claim is unresolved is replaced only if the shopper was warned about that very claim
+ *   (owner decision 47, P04-21);
  * - a tab whose purchase is no longer the stored one goes on in memory only.
  * Without the Web Locks API each change is still checked, but two tabs could make one at the same instant.
  */
@@ -54,7 +57,10 @@ export class ClaimStore {
     return this.#update((stored) => stored);
   }
 
-  /** Keep what a scan returned. `seen` is what was stored when it was sent. */
+  /**
+   * Keep what a scan returned. `seen` is what was stored when it was sent: if its claim was unresolved,
+   * the shopper agreed to replace it. A claim sent since then was not part of that, and stays.
+   */
   remember(seen: PendingClaim | null, scan: ScannedClaim): Promise<PendingClaim> {
     return this.#update((stored) => {
       if (stored?.pendingToken === scan.pendingToken) {
@@ -66,7 +72,8 @@ export class ClaimStore {
       // Reopened, but finished or replaced since: it does not come back.
       if (seen?.pendingToken === scan.pendingToken) return { ...seen, expiresAt: scan.expiresAt };
       const claim: PendingClaim = { ...scan, operations: {} };
-      if ((stored?.scannedAt ?? 0) <= scan.scannedAt) savePending(this.storage, claim);
+      if ((stored?.scannedAt ?? 0) <= scan.scannedAt && !mustWarn(stored, seen))
+        savePending(this.storage, claim);
       return claim;
     });
   }

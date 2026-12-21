@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PENDING_KEY, type PendingClaim } from '../lib/claim-model';
+import { PENDING_KEY, mustWarn, type PendingClaim } from '../lib/claim-model';
 import { CLAIM_LOCK, ClaimStore } from '../lib/claim-store';
 import type { LockManagerLike } from '../lib/session-client';
 
@@ -144,6 +144,51 @@ describe('one purchase in two tabs', () => {
     await one.release(sent);
     await one.remember(claim, scan('A', 9));
     expect(stored()).toBeNull();
+  });
+});
+
+describe('replacing an unfinished purchase (owner decision 47, P04-21)', () => {
+  async function unfinished() {
+    const b = browser();
+    const claim = await b.one.remember(null, scan('A', 1));
+    const sent = (await b.one.begin(claim, 'user-a', ['p1'], b.newKey)).claim;
+    return { ...b, claim, sent };
+  }
+
+  it('is warned about while its outcome is unknown, for exactly that claim', async () => {
+    const { one, two, claim, sent, newKey } = await unfinished();
+    expect(mustWarn(null, null)).toBe(false);
+    expect(mustWarn(claim, null)).toBe(false);
+    expect(mustWarn(sent, null)).toBe(true);
+    expect(mustWarn(sent, claim)).toBe(true);
+    expect(mustWarn(sent, sent)).toBe(false);
+    // Agreed to replace the first claim; another one was sent since, then a newer purchase.
+    const freed = await two.release(sent);
+    expect(mustWarn(freed, sent)).toBe(false);
+    const later = (await two.begin(freed, 'user-a', ['p2'], newKey)).claim;
+    expect(mustWarn(later, sent)).toBe(true);
+    await one.clear(later);
+    const newer = await two.remember(null, scan('C', 5));
+    expect(mustWarn((await two.begin(newer, 'user-a', null, newKey)).claim, sent)).toBe(true);
+  });
+
+  it('happens for the claim the shopper was warned about, and for no later one', async () => {
+    const agreed = await unfinished();
+    await agreed.one.remember(agreed.sent, scan('B', 2));
+    expect(agreed.stored()?.pendingToken).toBe(token('B'));
+
+    const changed = await unfinished();
+    const freed = await changed.two.release(changed.sent);
+    const later = (await changed.two.begin(freed, 'user-a', ['p2'], changed.newKey)).claim;
+    // The new purchase goes on in its own tab.
+    expect((await changed.one.remember(changed.sent, scan('B', 9))).pendingToken).toBe(token('B'));
+    expect(changed.stored()).toEqual(later);
+  });
+
+  it('does not happen when the claim was sent after the new code was used without a warning', async () => {
+    const { one, claim, sent, stored } = await unfinished();
+    await one.remember(claim, scan('B', 9));
+    expect(stored()).toEqual(sent);
   });
 });
 
