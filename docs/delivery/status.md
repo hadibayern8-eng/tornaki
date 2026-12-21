@@ -751,7 +751,9 @@ One existing assertion changed on purpose: reissuing a QR after an approval is n
 | Component tests; types, lint, format, server and web builds | 14 passed; passed |
 | Browser: `outage.spec` (new) and `checkout.spec` | 7 passed, 7 documented skips. The server really records the claim, then the browser gets a reset, 500, 502, 503, 504, an empty 201, a cut-off 201 or an expired session: one key, one claim, one proof, recovered after the 48 hours |
 
-The full integration and browser suites were not rerun locally; CI runs them. Screenshots: [related purchases](../ux/screenshots/phase-04/web/outage-related-en.png), [Arabic](../ux/screenshots/phase-04/web/outage-related-ar.png); [shops](../ux/screenshots/phase-04/web/outage-shops-ar.png); [unknown outcome](../ux/screenshots/phase-04/web/outage-unknown-en.png), [Arabic](../ux/screenshots/phase-04/web/outage-unknown-ar.png).
+The full integration and browser suites were not rerun locally. **CI:** [run 50807545588](https://github.com/hadibayern8-eng/tornaki/actions/runs/50807545588) on `cb656ea`, all five jobs green on the first attempt: unit 1,430, component 14, integration 452 (37 files), browser 65 passed with 17 documented skips (each new journey runs in one of the two browser projects). There, the never-ending scanner test again peaked at 5 calls, with pages in 12 to 76 ms.
+
+Screenshots: [related purchases](../ux/screenshots/phase-04/web/outage-related-en.png), [Arabic](../ux/screenshots/phase-04/web/outage-related-ar.png); [shops](../ux/screenshots/phase-04/web/outage-shops-ar.png); [unknown outcome](../ux/screenshots/phase-04/web/outage-unknown-en.png), [Arabic](../ux/screenshots/phase-04/web/outage-unknown-ar.png).
 
 **Android emulator (P04-R03).** `Tornaki_Pixel_7`, Android 16, Expo Go 58.0.7, Metro with the API at `10.0.2.2:3000`, an isolated Compose stack of this commit's code (PostgreSQL 17, deleted afterwards), Synthetic Retailer B. Screenshots 22 to 33: [android](../ux/screenshots/phase-04/android/).
 
