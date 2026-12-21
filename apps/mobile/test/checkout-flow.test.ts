@@ -225,6 +225,28 @@ describe('QR, long poll and release', () => {
 });
 
 describe('Settlement pending after a lost Confirm paid', () => {
+  it('settled by the server after the app gave up: the poll clears the pending state and its error (seen on the emulator)', async () => {
+    const api = new FakeApi();
+    api.current = sale({ status: 'approved', offerStatus: 'approved', version: 4, qrDeadline: null });
+    const original = api.call;
+    api.call = (async (method: string, path: string, headers?: Record<string, string>, body?: unknown) => {
+      if (path.endsWith('/confirm-paid')) throw { code: 'network' };
+      return original(method, path, headers, body);
+    }) as CheckoutCall;
+    const { flow } = setup(api);
+    await flow.show('sale-1');
+    await flow.confirmPaid('R-1', '');
+    await flush();
+    expect(flow.getState()).toMatchObject({
+      uncertain: { command: 'confirm-paid' },
+      error: { code: 'network' },
+    });
+    api.change({ status: 'settled', offerStatus: 'settled' });
+    await flush();
+    expect(flow.getState()).toMatchObject({ sale: { status: 'settled' }, uncertain: null, error: null });
+    flow.leave();
+  });
+
   it('reads the committed state first; resends the same operation only while nothing moved', async () => {
     const api = new FakeApi();
     api.current = sale({ status: 'approved', offerStatus: 'approved', version: 4, qrDeadline: null });

@@ -274,15 +274,16 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
         const after = store.get();
         if (after.kind !== 'sale' || after.sale.id !== sale.id) return;
         if (answer.sale.version >= after.sale.version) {
+          // A lost command the server committed is no longer pending, nor is its connection error.
+          const committed = after.uncertain !== null && answer.sale.version > after.uncertain.version;
           store.set({
             ...after,
             sale: answer.sale,
             qr: answer.sale.status === 'issued' ? after.qr : null,
             skewMs: skewOf(answer.sale),
             connection: 'live',
-            // A lost command the server committed is no longer pending.
-            uncertain:
-              after.uncertain && answer.sale.version > after.uncertain.version ? null : after.uncertain,
+            uncertain: committed ? null : after.uncertain,
+            error: committed ? null : after.error,
           });
         }
       } catch (failure) {
