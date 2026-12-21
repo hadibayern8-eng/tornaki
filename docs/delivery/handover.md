@@ -41,7 +41,7 @@ This is the one current handover. Replace the **Current state** section at each 
 
 ### Sixth corrective pass commits
 
-Filled in when pushed: see the last commit on `main` that records them.
+`0654280` (P04-20), `3e728ad` (P04-21), `7f82dc5` (SEC-01, phase 02 maintenance), `b6a932d` (documents), then this record. CI [run 50898171094](https://github.com/hadibayern8-eng/tornaki/actions/runs/50898171094) on `b6a932d`: four of five jobs green on the first attempt (unit 49 files, component tests, integration 37 files, browser 113 passed, build, local stack). **Dependency and secret scanning failed** on a high advisory published that afternoon, [GHSA-rwwr-mcmf-whxp](https://github.com/advisories/GHSA-rwwr-mcmf-whxp) in `plist` 3.1.1, reached through `apps/mobile` > `expo` > `@expo/config-plugins` > `xcode` > `simple-plist`. No lockfile or manifest changed in this pass; the same lockfile passed that job at 17:22 UTC on `6917a85`. Unrelated to decision 47; the gate was not weakened. Correcting it changes a dependency and needs owner authorization.
 
 ### Questions for the owner
 
@@ -71,6 +71,7 @@ Values still owed by finance or advisers: the Lebanese tax rate, a holiday calen
 | Item | Impact | Owner and retest |
 |---|---|---|
 | ~~The console's download of verification documents (`apps/web/components/dashboard/admin.tsx`, phase 02) does not name its account~~ | **Corrected December 21, 2026** (decision 47, SEC-01): `SessionClient.download()` ([status](status.md#phase-04-sixth-corrective-pass--december-21-2026)) | — |
+| `pnpm audit --prod --audit-level high` fails CI since December 21, 2026: `plist` < 5.0.1 (GHSA-rwwr-mcmf-whxp) through the Expo build tooling of `apps/mobile` | The **Dependency and secret scanning** job is red on every commit until it is corrected. Build-time tooling only; no web or API runtime path | Owner authorization for a dependency change (an Expo patch or a `plist` override), then rerun CI |
 | A web refresh given up after its 8-second deadline may still reach the API later (decision 47, P04-20) | If it does, the next try meets the replay rule: the session is revoked and the person signs in again. Tabs of the earlier release wait for the lock without a deadline until reloaded | Inherent without a protocol change; none planned |
 | NetCommerce, Odoo, S3 evidence, malware scanner, the WhatsApp notice channel and any bank integration are fakes or manual only | No real payment, posting, storage, message or bank feed; automatic renewal is refused outside local and test | [Release readiness](release-readiness.md) finance and verification rows |
 | Bank value-date convention (00:00 local in the market zone), market-calendar term arithmetic and approval-delay compensation suggestions | Implemented per R11; not yet validated with finance and the bank | Finance before paid launch ([release readiness](release-readiness.md)) |

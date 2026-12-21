@@ -941,7 +941,7 @@ Found and corrected while verifying (P04-20): a tab waiting for the lock sent th
 
 **Waiting times** (Chromium, real connections left open): 8.0 to 9.6 seconds from the request to **Try again** or the claim's unknown state; a lock held forever: 8.1 seconds. **Requests:** one refresh per attempt, none repeated by itself; one session question per return.
 
-**Not verified.** Physical phones, iOS, Safari and Firefox (Web Locks, `AbortController` and `BroadcastChannel` behave the same there by specification, not by observation); real providers; production. The Android emulator was not run: no mobile code changed. GitHub CI on the final commit is recorded in the [handover](handover.md).
+**Not verified.** Physical phones, iOS, Safari and Firefox (Web Locks, `AbortController` and `BroadcastChannel` behave the same there by specification, not by observation); real providers; production. The Android emulator was not run: no mobile code changed. CI [run 50898171094](https://github.com/hadibayern8-eng/tornaki/actions/runs/50898171094) on `b6a932d`: four of five jobs green on the first attempt (unit 49 files, component tests, integration 37 files, browser 113 passed, build, local stack). **Dependency and secret scanning failed** on a high advisory published that afternoon, [GHSA-rwwr-mcmf-whxp](https://github.com/advisories/GHSA-rwwr-mcmf-whxp) in `plist` 3.1.1, reached through `apps/mobile` > `expo` > `@expo/config-plugins` > `xcode` > `simple-plist`. No lockfile or manifest changed in this pass; the same lockfile passed that job at 17:22 UTC on `6917a85`. Unrelated to decision 47; the gate was not weakened. Correcting it changes a dependency and needs owner authorization.
 
 **Remaining limits.**
 
