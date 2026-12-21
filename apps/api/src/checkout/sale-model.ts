@@ -162,7 +162,13 @@ export async function cashierViews(db: Db, sales: readonly SaleRow[], now: Date)
           status: credit.status,
         })),
       voidReason: sale.void_reason,
-      releasesCashier: releasesCashier({ status, offerStatus: sale.offer_status }),
+      /** Credited through an outage claim instead (owner decision 43): closed to every command. */
+      reconciledByOutage: sale.outage_claim_id !== null,
+      releasesCashier: releasesCashier({
+        status,
+        offerStatus: sale.offer_status,
+        reconciledByOutage: sale.outage_claim_id !== null,
+      }),
       serverTime: now.toISOString(),
     };
   });

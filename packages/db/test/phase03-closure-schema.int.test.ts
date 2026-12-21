@@ -177,6 +177,7 @@ describe('0008_phase03_closure on a populated 0007 database', () => {
       '0008_phase03_closure',
       '0009_checkout',
       '0010_checkout_corrections',
+      '0011_outage_reconciliation',
     ]);
     expect((await query(snapshot)).rows).toEqual(before);
     const activation = async (id: string) =>

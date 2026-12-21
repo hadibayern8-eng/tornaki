@@ -18,6 +18,10 @@ type Trx = Transaction<Database>;
 
 const REFUSALS: Record<string, [string, string]> = {
   sale_final: ['sale_final', 'This sale is already final'],
+  sale_reconciled_by_outage: [
+    'sale_reconciled_by_outage',
+    'This purchase was already credited through an outage claim',
+  ],
   sale_state_conflict: ['sale_state_conflict', 'This sale is no longer in a state that allows this'],
   parking_unavailable: [
     'parking_unavailable',
@@ -86,7 +90,12 @@ export async function requireOutcome(trx: Trx, sale: SaleRow, command: SaleComma
     });
   }
   const outcome = commandOutcome(
-    { status: sale.status, offerStatus: sale.offer_status, posCanPark: sale.pos_can_park },
+    {
+      status: sale.status,
+      offerStatus: sale.offer_status,
+      posCanPark: sale.pos_can_park,
+      reconciledByOutage: sale.outage_claim_id !== null,
+    },
     command,
   );
   if (!outcome.ok) {

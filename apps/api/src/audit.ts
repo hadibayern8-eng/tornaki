@@ -72,9 +72,12 @@ export type AuditAction =
   | 'sale.offer_refused'
   | 'sale.settled'
   | 'sale.voided'
+  | 'sale.outage_reconciled'
   | 'outage_claim.submitted'
   | 'outage_claim.decided'
   | 'outage_evidence.scanned'
+  | 'outage_evidence.deleted'
+  | 'outage_evidence.deletion_failed'
   | 'outage_evidence.accessed';
 
 export interface AuditEvent {

@@ -48,29 +48,43 @@ describe('sale state machine', () => {
       status,
       offerStatus,
       posCanPark,
+      reconciledByOutage: false,
     });
     expect(commandOutcome(facts('issued'), 'edit')).toEqual({ ok: true, next: 'editing' });
     expect(commandOutcome(facts('scanned'), 'edit')).toEqual({ ok: false, reason: 'sale_state_conflict' });
     expect(commandOutcome(facts('editing'), 'issue_qr')).toEqual({ ok: true, next: 'issued' });
     expect(commandOutcome(facts('qr_expired'), 'issue_qr')).toEqual({ ok: true, next: 'issued' });
     expect(commandOutcome(facts('scanned'), 'park')).toEqual({ ok: false, reason: 'not_promotional' });
-    expect(commandOutcome({ status: 'scanned', offerStatus: 'open', posCanPark: false }, 'park')).toEqual({
+    expect(
+      commandOutcome(
+        { status: 'scanned', offerStatus: 'open', posCanPark: false, reconciledByOutage: false },
+        'park',
+      ),
+    ).toEqual({
       ok: false,
       reason: 'parking_unavailable',
     });
-    expect(commandOutcome({ status: 'scanned', offerStatus: 'open', posCanPark: true }, 'park')).toEqual({
+    expect(
+      commandOutcome(
+        { status: 'scanned', offerStatus: 'open', posCanPark: true, reconciledByOutage: false },
+        'park',
+      ),
+    ).toEqual({
       ok: true,
       next: 'parked',
     });
     expect(
-      commandOutcome({ status: 'parked', offerStatus: 'open', posCanPark: true }, 'finish_without_offer'),
+      commandOutcome(
+        { status: 'parked', offerStatus: 'open', posCanPark: true, reconciledByOutage: false },
+        'finish_without_offer',
+      ),
     ).toEqual({
       ok: true,
       next: 'scanned',
     });
     expect(
       commandOutcome(
-        { status: 'approved', offerStatus: 'approved', posCanPark: true },
+        { status: 'approved', offerStatus: 'approved', posCanPark: true, reconciledByOutage: false },
         'finish_without_offer',
       ),
     ).toEqual({
@@ -78,7 +92,10 @@ describe('sale state machine', () => {
       reason: 'offer_not_open',
     });
     expect(
-      commandOutcome({ status: 'approved', offerStatus: 'approved', posCanPark: false }, 'confirm_paid'),
+      commandOutcome(
+        { status: 'approved', offerStatus: 'approved', posCanPark: false, reconciledByOutage: false },
+        'confirm_paid',
+      ),
     ).toEqual({
       ok: true,
       next: 'settled',
@@ -92,14 +109,40 @@ describe('sale state machine', () => {
     }
   });
 
+  it('closes a purchase credited through an outage claim to every command, and releases the cashier', () => {
+    const commands = [
+      'edit',
+      'issue_qr',
+      'park',
+      'resume',
+      'confirm_paid',
+      'void',
+      'finish_without_offer',
+    ] as const;
+    for (const status of ['issued', 'editing', 'qr_expired', 'scanned', 'parked'] as const) {
+      const facts = { status, offerStatus: 'open' as const, posCanPark: true, reconciledByOutage: true };
+      for (const command of commands)
+        expect(commandOutcome(facts, command)).toEqual({ ok: false, reason: 'sale_reconciled_by_outage' });
+      expect(releasesCashier(facts)).toBe(true);
+    }
+  });
+
   it('releases the cashier after an ordinary first scan, but a promotional sale only once parked or final', () => {
-    expect(releasesCashier({ status: 'issued', offerStatus: 'none' })).toBe(false);
-    expect(releasesCashier({ status: 'scanned', offerStatus: 'none' })).toBe(true);
-    expect(releasesCashier({ status: 'scanned', offerStatus: 'closed_without_offer' })).toBe(true);
-    expect(releasesCashier({ status: 'scanned', offerStatus: 'open' })).toBe(false);
-    expect(releasesCashier({ status: 'parked', offerStatus: 'open' })).toBe(true);
-    expect(releasesCashier({ status: 'approved', offerStatus: 'approved' })).toBe(false);
-    expect(releasesCashier({ status: 'settled', offerStatus: 'settled' })).toBe(true);
+    expect(releasesCashier({ status: 'issued', offerStatus: 'none', reconciledByOutage: false })).toBe(false);
+    expect(releasesCashier({ status: 'scanned', offerStatus: 'none', reconciledByOutage: false })).toBe(true);
+    expect(
+      releasesCashier({ status: 'scanned', offerStatus: 'closed_without_offer', reconciledByOutage: false }),
+    ).toBe(true);
+    expect(releasesCashier({ status: 'scanned', offerStatus: 'open', reconciledByOutage: false })).toBe(
+      false,
+    );
+    expect(releasesCashier({ status: 'parked', offerStatus: 'open', reconciledByOutage: false })).toBe(true);
+    expect(releasesCashier({ status: 'approved', offerStatus: 'approved', reconciledByOutage: false })).toBe(
+      false,
+    );
+    expect(releasesCashier({ status: 'settled', offerStatus: 'settled', reconciledByOutage: false })).toBe(
+      true,
+    );
   });
 });
 

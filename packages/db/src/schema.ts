@@ -1004,6 +1004,8 @@ export interface SalesTable {
   offer_closed_at: OptNull<Date>;
   offer_closed_by: OptNull<string>;
   closed_at: OptNull<Date>;
+  /** 0011: the outage claim that credited this purchase instead; the sale is closed. */
+  outage_claim_id: OptNull<string>;
   created_at: Timestamp;
   updated_at: Timestamp;
 }

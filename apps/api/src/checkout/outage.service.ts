@@ -203,7 +203,7 @@ export class OutageService {
     }
     // Two identical requests at once each stored a copy: only the first one's belongs to the claim.
     if (result.replayed) await this.proofs.discard(objectKey);
-    else await this.proofs.scan(result.row.id, bytes);
+    else await this.proofs.process([result.row.id], bytes);
     return { claim: await this.#view(result.row), replayed: result.replayed };
   }
 

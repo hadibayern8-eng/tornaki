@@ -93,6 +93,7 @@ import {
   MALWARE_SCANNER,
   MFA_ADAPTER,
   OUTAGE_REVIEW_SERVICE,
+  OUTAGE_PROOFS,
   OUTAGE_SERVICE,
   PG_POOL,
   PHONE_SERVICE,
@@ -395,16 +396,22 @@ export class AppModule {
           inject: [DB, CLOCK, SESSION_SERVICE, RATE_LIMITER],
         },
         {
+          // One per process: its limit on work in progress covers submissions and reviews together.
+          provide: OUTAGE_PROOFS,
+          useFactory: (db: AnyDb, clock: Clock, store: EvidenceStore, scanner: MalwareScanner) =>
+            new OutageProofs(db, clock, store, scanner),
+          inject: [DB, CLOCK, EVIDENCE_STORE, MALWARE_SCANNER],
+        },
+        {
           provide: OUTAGE_SERVICE,
           useFactory: (
             db: AnyDb,
             clock: Clock,
             sessions: SessionService,
             limiter: PostgresRateLimiter,
-            store: EvidenceStore,
-            scanner: MalwareScanner,
-          ) => new OutageService(db, clock, sessions, limiter, new OutageProofs(db, clock, store, scanner)),
-          inject: [DB, CLOCK, SESSION_SERVICE, RATE_LIMITER, EVIDENCE_STORE, MALWARE_SCANNER],
+            proofs: OutageProofs,
+          ) => new OutageService(db, clock, sessions, limiter, proofs),
+          inject: [DB, CLOCK, SESSION_SERVICE, RATE_LIMITER, OUTAGE_PROOFS],
         },
         {
           provide: OUTAGE_REVIEW_SERVICE,
@@ -413,11 +420,9 @@ export class AppModule {
             clock: Clock,
             authz: AuthorizationService,
             sessions: SessionService,
-            store: EvidenceStore,
-            scanner: MalwareScanner,
-          ) =>
-            new OutageReviewService(db, clock, authz, sessions, new OutageProofs(db, clock, store, scanner)),
-          inject: [DB, CLOCK, AUTHORIZATION_SERVICE, SESSION_SERVICE, EVIDENCE_STORE, MALWARE_SCANNER],
+            proofs: OutageProofs,
+          ) => new OutageReviewService(db, clock, authz, sessions, proofs),
+          inject: [DB, CLOCK, AUTHORIZATION_SERVICE, SESSION_SERVICE, OUTAGE_PROOFS],
         },
         {
           provide: SALE_STATUS_SERVICE,

@@ -71,10 +71,17 @@ export interface SaleFacts {
   status: SaleStatus;
   offerStatus: OfferOutcome;
   posCanPark: boolean;
+  /** Its receipt was credited through an outage claim (owner decision 43): the sale is closed. */
+  reconciledByOutage: boolean;
 }
 
 export type CommandRefusal =
-  'sale_final' | 'sale_state_conflict' | 'parking_unavailable' | 'offer_not_open' | 'not_promotional';
+  | 'sale_final'
+  | 'sale_reconciled_by_outage'
+  | 'sale_state_conflict'
+  | 'parking_unavailable'
+  | 'offer_not_open'
+  | 'not_promotional';
 
 /**
  * Whether a command may run on a sale in this state, and the status it leads to. A refusal is a
@@ -86,6 +93,8 @@ export function commandOutcome(
 ): { ok: true; next: SaleStatus } | { ok: false; reason: CommandRefusal } {
   const { status, offerStatus } = facts;
   if (isFinalSale(status)) return { ok: false, reason: 'sale_final' };
+  // Every command, Void included: the purchase was paid and credited, so no void reason is true of it.
+  if (facts.reconciledByOutage) return { ok: false, reason: 'sale_reconciled_by_outage' };
   const promotionalOpen = offerStatus === 'open';
   switch (command) {
     case 'edit':
@@ -127,8 +136,8 @@ export function commandOutcome(
  * the sale on screen. An ordinary purchase releases once the first scan is registered; a
  * promotional one only after settlement (business flow, Customer signup and checkout, step 3).
  */
-export function releasesCashier(facts: Pick<SaleFacts, 'status' | 'offerStatus'>): boolean {
-  if (isFinalSale(facts.status)) return true;
+export function releasesCashier(facts: Omit<SaleFacts, 'posCanPark'>): boolean {
+  if (isFinalSale(facts.status) || facts.reconciledByOutage) return true;
   if (facts.status === 'parked') return true;
   if (facts.status !== 'scanned') return false;
   return facts.offerStatus !== 'open';

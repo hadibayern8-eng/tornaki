@@ -57,8 +57,9 @@ export interface ReceiptGroup {
  * Serialize everything about one receipt reference at one shop and business date: the row the till
  * guard locks for every credit (migration 0009). An outage submission and an outage decision take it
  * too, so a decision sees every committed claim of the receipt and no new one can slip in behind it
- * (docs/decisions/0018). Lock order: after the session and the outage claim, before the ledger. Never
- * wait for a sale while holding it: an online claim holds its sale when it asks for this row.
+ * (docs/decisions/0018); so does a purchase being given this receipt (0019). Lock order: after the
+ * session and the sale or outage claim, before the ledger. Never wait for a sale while holding it: an
+ * online claim holds its sale when it asks for this row.
  */
 export async function lockReceiptGroup(trx: Trx, group: ReceiptGroup): Promise<void> {
   await trx

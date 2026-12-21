@@ -3,7 +3,7 @@ import { sql, type Kysely, type Transaction } from 'kysely';
 import type { z } from 'zod';
 import { loadEffectiveEntitlement } from '@tornaki/billing';
 import type { createSaleRequest, issueQrRequest, PageQuery } from '@tornaki/contracts';
-import type { Database } from '@tornaki/db';
+import { localDateText, type Database } from '@tornaki/db';
 import {
   firstScanDeadline,
   localDateOf,
@@ -18,6 +18,7 @@ import type { AuthorizationService, ShopAccess } from '../authorization/authoriz
 import { ApiError, forbidden, invalidRequest, unauthenticated } from '../errors.js';
 import { pageOf } from '../pagination.js';
 import { claimOperation, completeOperation } from './operations.js';
+import { requireReceiptNotOutageCredited } from './outage-reconciliation.js';
 import { beginSaleCommand, requireOutcome } from './sale-command.js';
 import { parseReceipt } from './receipts.js';
 import {
@@ -239,6 +240,13 @@ export class SalesService {
         .select(['time_zone', 'pos_parking'])
         .where('id', '=', access.shop.id)
         .executeTakeFirstOrThrow();
+      const businessDate = localDateOf(now, shop.time_zone);
+      await requireReceiptNotOutageCredited(trx, {
+        retailerId: access.retailer.id,
+        shopId: access.shop.id,
+        businessDate,
+        ...receipt,
+      });
       const sale = await trx
         .insertInto('sales')
         .values({
@@ -249,7 +257,7 @@ export class SalesService {
           create_key: key,
           status: 'issued',
           purchased_at: now,
-          business_date: localDateOf(now, shop.time_zone),
+          business_date: businessDate,
           inputs: JSON.stringify(purchase),
           selection: JSON.stringify(selectionView(selection)),
           // The shop's setting now; the sale keeps it whatever the shop changes later (decision 42).
@@ -331,12 +339,13 @@ export class SalesService {
       let sale = begun.sale;
       await requireOutcome(trx, sale, 'issue_qr', now);
       await this.#requireQrEntitlement(trx, sale.retailer_id, sale.shop_id, now);
+      let receipt = { receiptReference: sale.receipt_reference, tillId: sale.till_id };
       const changes: Record<string, unknown> = { status: 'issued' };
       if (body.inputs) {
         if (sale.status !== 'editing') {
           throw stateConflict('inputs_locked', 'Tap Edit before changing the purchase details');
         }
-        const receipt = parseReceipt(body.inputs);
+        receipt = parseReceipt(body.inputs);
         const purchase: PurchaseInputs = {
           ...(body.inputs.currency ? { currency: body.inputs.currency } : {}),
           ...(body.inputs.transactionSpendMinor !== undefined
@@ -357,6 +366,12 @@ export class SalesService {
         changes.receipt_reference = receipt.receiptReference;
         changes.till_id = receipt.tillId;
       }
+      await requireReceiptNotOutageCredited(trx, {
+        retailerId: sale.retailer_id,
+        shopId: sale.shop_id,
+        businessDate: localDateText(sale.business_date),
+        ...receipt,
+      });
       await this.#invalidateLiveTokens(trx, saleId, 'regenerated', now);
       sale = await updateSale(trx, sale, changes, now);
       const qr = await this.#issueToken(trx, sale, now);

@@ -154,6 +154,8 @@ export class ClaimsService {
         }
         return { kind: 'already' as const };
       }
+      // Credited through an outage claim: the same answer as for any purchase someone else holds.
+      if (sale.outage_claim_id) return { kind: 'already' as const };
       if (row.invalidated_at) {
         return {
           kind: row.invalidated_reason === 'expired' ? ('expired' as const) : ('invalidated' as const),
@@ -246,7 +248,7 @@ export class ClaimsService {
     await this.db.transaction().execute(async (trx) => {
       const sale = await lockSale(trx, saleId, retailerId);
       if (!['scanned', 'parked'].includes(sale.status) || sale.offer_status !== 'open') return;
-      if (sale.offer_refusal === code) return;
+      if (sale.outage_claim_id || sale.offer_refusal === code) return;
       await updateSale(trx, sale, { offer_refusal: code }, now);
       await writeAudit(trx, this.clock, {
         action: 'sale.offer_refused',
@@ -318,6 +320,8 @@ export class ClaimsService {
         ) {
           throw gone('claim_expired', 'The time to claim this purchase has ended');
         }
+        // Credited through an outage claim while this request waited for the sale (owner decision 43).
+        if (sale.outage_claim_id) throw alreadyProcessed();
         if (sale.status !== 'scanned' && sale.status !== 'parked') throw alreadyProcessed();
         if (sale.issued_by === principal.userId) {
           throw new ApiError(

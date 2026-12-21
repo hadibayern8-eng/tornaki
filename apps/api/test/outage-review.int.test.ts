@@ -423,14 +423,12 @@ describe('P04-03: online purchases of the same receipt', () => {
       .select('details')
       .where('action', '=', 'outage_claim.decided')
       .executeTakeFirstOrThrow();
-    expect(audit.details).toMatchObject({ unscannedSales: online.sale.reference });
-    const again = await c.sales.issueQr(online.cashier, online.sale.id, key(), {
+    expect(audit.details).toMatchObject({ reconciledSales: online.sale.reference });
+    // Closed by the approval (owner decision 43; outage-reconciliation.int.test.ts has every edit).
+    const again = c.sales.issueQr(online.cashier, online.sale.id, key(), {
       expectedVersion: (await c.sales.read(online.cashier, online.sale.id)).version,
     });
-    const pendingToken = await scan(again.qr?.token as string);
-    expect(await code(c.claims.claim(await sessionFor(CUSTOMER_2), key(), { pendingToken }))).toBe(
-      'receipt_conflict',
-    );
+    expect(await code(again)).toBe('sale_reconciled_by_outage');
     expect(await entries()).toBe(1);
   });
 

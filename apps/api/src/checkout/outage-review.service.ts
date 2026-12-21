@@ -21,6 +21,7 @@ import { claimOperation, completeOperation } from './operations.js';
 import { approvalBlocker, receiptMatches, type ReceiptMatches } from './outage-matching.js';
 import { outageClaimView, proofStatuses } from './outage-model.js';
 import { OUTAGE_EVIDENCE_RETENTION_MS, type OutageProofs } from './outage-proofs.js';
+import { lockOpenSales, reconcileSales } from './outage-reconciliation.js';
 import { creditReceipt, lockReceiptGroup } from './receipts.js';
 import { purchaseSelection, selectionView } from './selection.js';
 
@@ -86,8 +87,10 @@ export class OutageReviewService {
   /**
    * One page of a review view, with what the decision needs: other customers' unresolved claims for
    * the same receipt, its credits, and the online purchases to reconcile. Claimants are shown by
-   * display name only. The number of queries does not depend on the page size; only proofs still in
-   * quarantine on a pending page are scanned, each at most once per retry interval.
+   * display name only. The reads are a fixed number of queries whatever the page size. Proofs still in
+   * quarantine on a pending page are scanned, and rejected files still in storage deleted, within the
+   * limits of `OutageProofs`: a slow or absent scanner delays a page by a fixed time at most, and never
+   * hides a claim.
    */
   async queue(principal: Principal, shopId: string, view: OutageReviewView, query: PageQuery) {
     const access = await this.authz.requireShop(principal, shopId, 'outage_claim.review');
@@ -120,12 +123,12 @@ export class OutageReviewService {
       this.db,
       page.rows.map((row) => row.id),
     );
-    if (view === 'pending') {
-      for (const row of page.rows) {
-        if (proof.get(row.id) !== 'quarantined') continue;
-        const status = await this.proofs.scan(row.id);
-        if (status) proof.set(row.id, status);
-      }
+    const unfinished = [...proof].flatMap(([id, status]) =>
+      status === 'rejected' || (status === 'quarantined' && view === 'pending') ? [id] : [],
+    );
+    if (unfinished.length > 0) {
+      await this.proofs.process(unfinished);
+      for (const [id, status] of await proofStatuses(this.db, unfinished)) proof.set(id, status);
     }
     const matches = await receiptMatches(
       this.db,
@@ -222,11 +225,12 @@ export class OutageReviewService {
 
   /**
    * The manager's decision, in one transaction (docs/decisions/0017, lock order, and 0018):
-   * assignment FOR SHARE, operation, session, claim FOR UPDATE, receipt group FOR UPDATE, ledger.
-   * With the group locked, the receipt's other claims, credits and online purchases are read again:
-   * no claim can be submitted and no credit recorded for it until this commits. Online purchases are
-   * read without a lock (their claims hold the sale before the group); one that is being credited
-   * right now still reads as unresolved, and the unique receipt credit refuses a second credit.
+   * assignment FOR SHARE, operation, session, claim FOR UPDATE, receipt group FOR UPDATE, the
+   * receipt's open online purchases (without waiting), ledger. With the group locked, the receipt's
+   * other claims, credits and online purchases are read again: no claim can be submitted, no credit
+   * recorded and no purchase given this receipt until this commits. An approval holds the open
+   * purchases it finds; one another request is changing right now counts as unresolved. Those nobody
+   * claimed are closed with the credit (0019), so none can be credited later.
    */
   async decide(
     principal: Principal,
@@ -331,7 +335,12 @@ export class OutageReviewService {
         receiptReference: claim.receipt_reference,
       };
       await lockReceiptGroup(trx, receipt);
+      const open =
+        body.decision === 'approve'
+          ? await lockOpenSales(trx, receipt, claim.till_id)
+          : { held: [], busy: new Set<string>() };
       const matches = (await receiptMatches(trx, receipt, [claim], now)).get(claim.id) as ReceiptMatches;
+      for (const sale of matches.online) if (open.busy.has(sale.id)) sale.resolution = 'unresolved';
       const blocker = approvalBlocker(matches);
 
       if (body.decision === 'reject') {
@@ -439,6 +448,11 @@ export class OutageReviewService {
           throw error;
         }
       }
+      const reconciled = await reconcileSales(trx, this.clock, open.held, {
+        outageClaimId: claim.id,
+        actorUserId: principal.userId,
+        now,
+      });
       return close('approved', body.reason, {
         inputs: purchase,
         credited,
@@ -447,11 +461,8 @@ export class OutageReviewService {
           programIds: chosen.programs.map((program) => program.programId).join(','),
           optionsOffered: selection.options.length,
           choiceRecorded: body.programIds !== undefined,
-          // Matching online purchases nobody ever scanned: this credit takes their receipt.
-          unscannedSales: matches.online
-            .filter((sale) => sale.resolution === 'unscanned')
-            .map((sale) => sale.reference)
-            .join(','),
+          // Matching online purchases nobody claimed: closed by this credit.
+          reconciledSales: reconciled.join(','),
         },
       });
     });

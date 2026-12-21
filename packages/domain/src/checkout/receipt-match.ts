@@ -20,8 +20,8 @@ export function matchTill(one: string | null, other: string | null): TillMatch {
  * - credited: its loyalty is already recorded;
  * - unresolved: it can still end in a credit, so it is reconciled first (business flow: "Reconcile
  *   any pending transaction first");
- * - unscanned: no shopper ever scanned it and it has no live QR. Nobody holds a claim on it; if a
- *   fresh QR were issued later, the receipt identity would refuse the second credit;
+ * - unscanned: no shopper ever scanned it and it has no live QR. Nobody holds a claim on it, so it
+ *   does not block (owner decision 43); the approval closes it, so no later QR can credit it again;
  * - voided, expired: final without credit.
  * The caller passes the status as server time reads it (a lapsed claim is `expired`).
  */

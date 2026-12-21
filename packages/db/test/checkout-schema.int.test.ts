@@ -12,6 +12,14 @@ import {
   testPool,
 } from '../../../tests/support/integration.js';
 
+/** A folder with the migrations before `end`, to stop an upgrade there. */
+async function migrationsBefore(end: string) {
+  const dir = await mkdtemp(join(tmpdir(), `tornaki-before-${end}-`));
+  for (const name of (await readdir(MIGRATIONS_DIR)).filter((file) => file < end))
+    await copyFile(join(MIGRATIONS_DIR, name), join(dir, name));
+  return dir;
+}
+
 /**
  * 0009_checkout (phase 04; docs/decisions/0017): the upgrade from a populated phase 03 database,
  * the database-level invariants (status and version progression, one live and one scanned token,
@@ -69,11 +77,7 @@ async function insertSale(status = 'issued', extra: Record<string, unknown> = {}
 describe('0009_checkout on a populated phase 03 database', () => {
   it('applies forward-only, preserves every existing row and reruns as a no-op', async () => {
     await dropSchema(pool);
-    const dir = await mkdtemp(join(tmpdir(), 'tornaki-0008-'));
-    for (const name of (await readdir(MIGRATIONS_DIR)).filter((file) => file < '0009')) {
-      await copyFile(join(MIGRATIONS_DIR, name), join(dir, name));
-    }
-    await migrate(pool, dir);
+    await migrate(pool, await migrationsBefore('0009'));
     await seed(pool, SEEDS_DIR, 'test');
     await q(
       `INSERT INTO idempotency_records (actor_user_id, command, idempotency_key, request_hash, response_status, response_body, created_at)
@@ -82,7 +86,11 @@ describe('0009_checkout on a populated phase 03 database', () => {
     );
     const before = await q('SELECT count(*)::int AS n FROM idempotency_records');
     const result = await migrate(pool, MIGRATIONS_DIR);
-    expect(result.applied).toEqual(['0009_checkout', '0010_checkout_corrections']);
+    expect(result.applied).toEqual([
+      '0009_checkout',
+      '0010_checkout_corrections',
+      '0011_outage_reconciliation',
+    ]);
     expect((await migrate(pool, MIGRATIONS_DIR)).applied).toEqual([]);
     const after = await q('SELECT count(*)::int AS n, max(idempotency_key) AS k FROM idempotency_records');
     expect(after.rows[0]).toEqual({ n: before.rows[0].n, k: 'phase03-shift-key' });
@@ -98,10 +106,7 @@ describe('0009_checkout on a populated phase 03 database', () => {
 describe('0010_checkout_corrections on a populated 0009 database', () => {
   it('gives every existing shop the unknown parking setting and keeps every sale, claim and proof', async () => {
     await dropSchema(pool);
-    const dir = await mkdtemp(join(tmpdir(), 'tornaki-0009-'));
-    for (const name of (await readdir(MIGRATIONS_DIR)).filter((file) => file < '0010'))
-      await copyFile(join(MIGRATIONS_DIR, name), join(dir, name));
-    await migrate(pool, dir);
+    await migrate(pool, await migrationsBefore('0010'));
     await seed(pool, SEEDS_DIR, 'test');
     const attested = await insertSale('scanned', { pos_can_park: true });
     await insertSale('issued');
@@ -124,8 +129,9 @@ describe('0010_checkout_corrections on a populated 0009 database', () => {
     const facts = `SELECT (SELECT json_agg(s ORDER BY s.id) FROM sales s) AS sales,
                           (SELECT json_agg(o ORDER BY o.id) FROM outage_claims o) AS claims`;
     const before = await q(facts);
-    expect((await migrate(pool, MIGRATIONS_DIR)).applied).toEqual(['0010_checkout_corrections']);
-    expect((await migrate(pool, MIGRATIONS_DIR)).applied).toEqual([]);
+    const upTo0010 = await migrationsBefore('0011');
+    expect((await migrate(pool, upTo0010)).applied).toEqual(['0010_checkout_corrections']);
+    expect((await migrate(pool, upTo0010)).applied).toEqual([]);
     expect((await q(facts)).rows).toEqual(before.rows);
     expect((await q('SELECT DISTINCT pos_parking FROM shops')).rows).toEqual([{ pos_parking: 'unknown' }]);
     expect((await q('SELECT scan_status, scan_attempted_at FROM outage_evidence')).rows).toEqual([
@@ -141,6 +147,123 @@ describe('0010_checkout_corrections on a populated 0009 database', () => {
       ),
     ).toBe('sales_identity_immutable');
     expect(await failure(q(`UPDATE shops SET pos_parking = 'maybe'`))).toBe('shops_pos_parking_check');
+  });
+});
+
+describe('0011_outage_reconciliation on a populated 0010 database', () => {
+  it('links the purchases the records prove, leaves everything else untouched, and reruns as a no-op', async () => {
+    await dropSchema(pool);
+    await migrate(pool, await migrationsBefore('0011'));
+    await seed(pool, SEEDS_DIR, 'test');
+    const outage = await q(
+      `INSERT INTO service_outages (started_at, restored_at, created_at)
+       VALUES (now() - interval '2 hours', now() - interval '1 hour', now()) RETURNING id`,
+    );
+    const claim = (
+      await q(
+        `INSERT INTO outage_claims (retailer_id, shop_id, customer_id, outage_id, submit_key, purchased_at, business_date,
+                                    receipt_reference, till_id, status, submitted_at, inputs, credited, decided_at, decided_by,
+                                    decision_reason, closed_at)
+         VALUES ($1, $2, $3, $4, 'approved-claim', now(), '2027-06-01', '0042', '1', 'approved', now(), '{}', '[]', now(),
+                 $5, 'Matched', now()) RETURNING id`,
+        [A.id, SHOP1, CUSTOMER, outage.rows[0].id, CASHIER],
+      )
+    ).rows[0].id as string;
+    await q(
+      `INSERT INTO receipt_credits (retailer_id, shop_id, business_date, receipt_reference, till_id, source_kind,
+                                    outage_claim_id, created_at)
+       VALUES ($1, $2, '2027-06-01', '0042', '1', 'outage_claim', $3, now())`,
+      [A.id, SHOP1, claim],
+    );
+    const receipt = (receipt_reference: string, till_id: string | null) => ({ receipt_reference, till_id });
+    // Named by the approval, and its receipt was edited away since: only the audit still proves it.
+    const edited = await insertSale('qr_expired', { reference: 'NAMED222' });
+    const linked = [
+      edited,
+      await insertSale('scanned', receipt('0042', '1')),
+      await insertSale('editing', receipt('0042', '1')),
+    ];
+    const untouched = [
+      // Never proven the same purchase: no till, another till, another reference or date, no receipt.
+      await insertSale('qr_expired', receipt('0042', null)),
+      await insertSale('qr_expired', receipt('0042', '2')),
+      await insertSale('qr_expired', receipt('042', '1')),
+      await insertSale('qr_expired', { ...receipt('0042', '1'), business_date: '2027-06-02' }),
+      await insertSale('issued'),
+      // Holding a slot, or already credited: for review, not for a migration.
+      await insertSale('approved', { ...receipt('0042', '1'), approved_at: new Date().toISOString() }),
+      await insertSale('claimed', {
+        reference: 'NAMED333',
+        customer_id: CUSTOMER,
+        claimed_at: new Date().toISOString(),
+        closed_at: new Date().toISOString(),
+      }),
+    ];
+    await q(
+      `INSERT INTO audit_events (occurred_at, action, retailer_id, shop_id, details)
+       VALUES (now(), 'outage_claim.decided', $1, $2, $3)`,
+      [
+        A.id,
+        SHOP1,
+        JSON.stringify({ outageClaimId: claim, status: 'approved', unscannedSales: 'NAMED222,NAMED333' }),
+      ],
+    );
+    // Everything but what linking a sale changes.
+    const facts = `
+      SELECT (SELECT json_agg(to_jsonb(s) - '{outage_claim_id,version,updated_at}'::text[] ORDER BY s.id) FROM sales s) AS sales,
+             (SELECT json_agg(o ORDER BY o.id) FROM outage_claims o) AS claims,
+             (SELECT json_agg(r ORDER BY r.id) FROM receipt_credits r) AS credits,
+             (SELECT json_agg(a ORDER BY a.id) FROM audit_events a) AS audit,
+             (SELECT json_agg(json_build_array(s.id, s.version, s.updated_at) ORDER BY s.id) FROM sales s
+               WHERE s.id = ANY ($1::uuid[])) AS untouched`;
+    const before = (await q(facts, [untouched])).rows;
+    expect((await migrate(pool, MIGRATIONS_DIR)).applied).toEqual(['0011_outage_reconciliation']);
+    const after = (await q(facts, [untouched])).rows;
+    expect(after).toEqual(before);
+    const links = await q(
+      'SELECT id, outage_claim_id, version FROM sales WHERE outage_claim_id IS NOT NULL ORDER BY id',
+    );
+    expect(links.rows).toEqual([...linked].sort().map((id) => ({ id, outage_claim_id: claim, version: 2 })));
+    expect((await migrate(pool, MIGRATIONS_DIR)).applied).toEqual([]);
+    expect((await q('SELECT sum(version)::int AS n FROM sales')).rows[0].n).toBe(
+      2 * linked.length + untouched.length,
+    );
+  });
+
+  it('closes a linked sale to everything but the sweeps, and links only within one retailer', async () => {
+    const claim = (await q('SELECT id FROM outage_claims LIMIT 1')).rows[0].id as string;
+    const change = (id: string, set: string) =>
+      failure(q(`UPDATE sales SET ${set}, version = version + 1 WHERE id = $1`, [id]));
+    const link = (id: string) => change(id, `outage_claim_id = '${claim}'`);
+    const lapsed = await insertSale('issued', { receipt_reference: '0050' });
+    expect(await change(lapsed, `outage_claim_id = '${claim}', receipt_reference = NULL`)).toBe(
+      'sales_outage_reconciled',
+    );
+    expect(await link(lapsed)).toBe('ok');
+    for (const set of [
+      `status = 'editing'`,
+      `status = 'scanned'`,
+      `status = 'voided', voided_at = now(), voided_by = issued_by, void_reason = 'bill_cancelled', closed_at = now()`,
+      `receipt_reference = NULL`,
+      `till_id = '2'`,
+      `outage_claim_id = NULL`,
+    ])
+      expect(await change(lapsed, set), set).toBe('sales_outage_reconciled');
+    expect(await change(lapsed, `status = 'qr_expired'`)).toBe('ok');
+    expect(await change(lapsed, `status = 'issued'`)).toBe('sales_outage_reconciled');
+    const scanned = await insertSale('scanned');
+    expect(await link(scanned)).toBe('ok');
+    expect(await change(scanned, `status = 'approved', approved_at = now()`)).toBe('sales_outage_reconciled');
+    expect(await change(scanned, `status = 'expired', closed_at = now()`)).toBe('ok');
+    // A purchase holding a slot can never be linked, nor one of another retailer.
+    const approved = await insertSale('approved', { approved_at: new Date().toISOString() });
+    expect(await link(approved)).toBe('sales_outage_reconciled_check');
+    const other = SYNTHETIC_TENANTS.retailerB;
+    const foreign = await insertSale('qr_expired', {
+      retailer_id: other.id,
+      shop_id: other.brands.harborPages.shops.one.id,
+    });
+    expect(await link(foreign)).toBe('sales_outage_claim_fkey');
   });
 });
 
