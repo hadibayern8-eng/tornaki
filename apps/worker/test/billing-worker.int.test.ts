@@ -49,17 +49,20 @@ describe('billing worker', () => {
       [A],
     );
     const id = event.rows[0].id as string;
-    await pool.query(
-      `INSERT INTO outbox (topic, payload) VALUES ('accounting.post', $1), ('accounting.post', $1)`,
+    const accounting = await pool.query<{ id: string }>(
+      `INSERT INTO outbox (topic, payload) VALUES ('accounting.post', $1), ('accounting.post', $1) RETURNING id`,
       [JSON.stringify({ accountingEventId: id })],
     );
     const notice = await pool.query(
       `INSERT INTO retailer_notices (retailer_id, kind, details, created_at) VALUES ($1, 'payment_confirmed', '{}', now()) RETURNING id`,
       [A],
     );
-    await pool.query(`INSERT INTO outbox (topic, payload) VALUES ('notification.retailer', $1)`, [
-      JSON.stringify({ noticeId: notice.rows[0].id, retailerId: A, kind: 'payment_confirmed' }),
-    ]);
+    const notification = await pool.query<{ id: string }>(
+      `INSERT INTO outbox (topic, payload) VALUES ('notification.retailer', $1) RETURNING id`,
+      [JSON.stringify({ noticeId: notice.rows[0].id, retailerId: A, kind: 'payment_confirmed' })],
+    );
+    const seeded = [...accounting.rows, ...notification.rows].map((row) => row.id);
+    expect(seeded).toHaveLength(3);
 
     const accountingDir = await mkdtemp(join(tmpdir(), 'tornaki-worker-odoo-'));
     const mailbox = await mkdtemp(join(tmpdir(), 'tornaki-worker-mail-'));
@@ -85,7 +88,18 @@ describe('billing worker', () => {
       await waitFor(async () => ((await readdir(mailbox)).length > 0 ? true : undefined), {
         what: 'notice emailed',
       });
+      // The worker marks an event published only after delivering it, in a statement of its own: the
+      // posted event and the email can be seen before the marks (owner decision 45, P04-15).
+      const isPublished = async () => {
+        const { rows } = await pool.query<{ id: string }>(
+          'SELECT id FROM outbox WHERE id = ANY ($1::bigint[]) AND published_at IS NOT NULL AND dead_at IS NULL',
+          [seeded],
+        );
+        return rows.length === seeded.length ? true : undefined;
+      };
+      await waitFor(isPublished, { what: `the seeded events published. Output:\n${worker.output()}` });
       expect(await readdir(accountingDir)).toEqual([`${id}.json`]);
+      expect(await readdir(mailbox)).toHaveLength(1);
       const deliveries = await pool.query(
         'SELECT channel, status, detail FROM notification_deliveries ORDER BY channel',
       );
