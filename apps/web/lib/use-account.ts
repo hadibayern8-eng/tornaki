@@ -1,6 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
+import { AccountPresence, type Presence } from './account-presence';
 import { browserSessionClient, type SessionClient, type SessionState } from './session-client';
 
 /** How long a resumed page waits before it says the account cannot be confirmed. */
@@ -13,26 +15,35 @@ export interface AccountView {
   account: Account | null | undefined;
   /** Another account took the place of the one this page showed. */
   replaced: boolean;
-  /**
-   * Whether this page may show the account's data. A tab that was hidden or restored could have missed
-   * a sign-out, so it shows nothing private until the API confirms the account again.
-   */
-  presence: 'confirmed' | 'checking' | 'unconfirmed';
+  /** Whether this page may show the account's data (`AccountGate`). */
+  presence: Presence;
   confirm: () => Promise<void>;
 }
 
+/** Where the person was, lost when the page's content is hidden. */
+interface Place {
+  focused: Element | null;
+  scroll: number;
+}
+function returnTo({ focused, scroll }: Place): void {
+  window.scrollTo({ top: scroll, behavior: 'instant' });
+  if (focused instanceof HTMLElement && focused.isConnected && document.activeElement === document.body)
+    focused.focus({ preventScroll: true });
+}
+
 /**
- * The account of a shopper page that holds private state (owner decision 45, P04-13). Such a page keeps
- * that state in a component keyed by `account.id`: a refresh of the same account keeps it, and a
- * sign-out or another account discards all of it at once, with whatever its unfinished work returns.
+ * The account of a page that holds private state, for shoppers and for the dashboard (owner decisions 45
+ * and 46, P04-13 and P04-18). Such a page keeps that state in a component keyed by `account.id`: a refresh
+ * of the same account keeps it, and a sign-out or another account discards all of it at once, with
+ * whatever its unfinished work returns.
  */
 export function useAccount(apiBase: string): AccountView {
   const [client, setClient] = useState<SessionClient | null>(null);
   const [account, setAccount] = useState<Account | null | undefined>(undefined);
   const [replaced, setReplaced] = useState(false);
-  const [presence, setPresence] = useState<AccountView['presence']>('confirmed');
+  const [presence, setPresence] = useState<Presence>('confirmed');
   const last = useRef<string | null>(null);
-  const check = useRef(0);
+  const gate = useRef<AccountPresence | null>(null);
 
   useEffect(() => {
     const instance = browserSessionClient(apiBase);
@@ -48,40 +59,49 @@ export function useAccount(apiBase: string): AccountView {
     setClient(instance);
     const unsubscribe = instance.subscribe(show);
     void instance.restore().then(show, () => show(null));
+
+    let mounted = false;
+    let place: Place | null = null;
+    const own = new AccountPresence(
+      () => (instance.state ? instance.confirm() : Promise.resolve('same')),
+      (next, answer) => {
+        if (!active) return;
+        if (next === 'checking')
+          place ??= { focused: document.activeElement, scroll: document.documentElement.scrollTop };
+        // At once: a page can be suspended right after it is hidden, and is then shown as it was.
+        if (mounted) flushSync(() => setPresence(next));
+        else setPresence(next);
+        if (next !== 'confirmed') return;
+        if (place && answer === 'same') returnTo(place);
+        place = null;
+      },
+      CONFIRM_MS,
+    );
+    gate.current = own;
+    // Opened in the background: nothing is confirmed until it is first seen.
+    if (document.visibilityState === 'hidden') own.hide();
+    mounted = true;
+    const visibility = () => {
+      if (document.visibilityState === 'visible') void own.resume();
+      else own.hide();
+    };
+    const leaving = () => own.hide();
+    const restored = (event: PageTransitionEvent) => {
+      if (event.persisted) void own.resume();
+    };
+    document.addEventListener('visibilitychange', visibility);
+    window.addEventListener('pagehide', leaving);
+    window.addEventListener('pageshow', restored);
     return () => {
       active = false;
       unsubscribe();
+      document.removeEventListener('visibilitychange', visibility);
+      window.removeEventListener('pagehide', leaving);
+      window.removeEventListener('pageshow', restored);
     };
   }, [apiBase]);
 
-  const confirm = useCallback(async () => {
-    const mine = ++check.current;
-    setPresence('checking');
-    const late = new Promise<'unknown'>((resolve) => setTimeout(() => resolve('unknown'), CONFIRM_MS));
-    const answer = client?.state ? await Promise.race([client.confirm(), late]) : 'same';
-    if (mine === check.current) setPresence(answer === 'unknown' ? 'unconfirmed' : 'confirmed');
-  }, [client]);
-
-  useEffect(() => {
-    const visibility = () => {
-      if (document.visibilityState === 'visible') {
-        void confirm();
-        return;
-      }
-      // Hidden now, so nothing private is on screen when the page is seen again.
-      check.current += 1;
-      setPresence('checking');
-    };
-    const restored = (event: PageTransitionEvent) => {
-      if (event.persisted) void confirm();
-    };
-    document.addEventListener('visibilitychange', visibility);
-    window.addEventListener('pageshow', restored);
-    return () => {
-      document.removeEventListener('visibilitychange', visibility);
-      window.removeEventListener('pageshow', restored);
-    };
-  }, [confirm]);
+  const confirm = useCallback(async () => gate.current?.resume(), []);
 
   return { client, account, replaced, presence, confirm };
 }

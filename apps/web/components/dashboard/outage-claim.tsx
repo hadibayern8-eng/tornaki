@@ -4,7 +4,8 @@ import { useRef, useState } from 'react';
 import type { MessageKey } from '@tornaki/i18n';
 import { buildPurchaseInputs, transactionCurrencies } from '@tornaki/domain/checkout';
 import { operationOutcome, type PendingOperation } from '../../lib/pending-operation';
-import { API_BASE, useDashboard } from './context';
+import { saveFile } from '../../lib/save-file';
+import { useDashboard } from './context';
 import {
   decidedStatus,
   optionIds,
@@ -78,7 +79,7 @@ export function OutageClaim({
   operation: PendingOperation<DecisionRequest>;
   onDecided: (status: ReviewClaim['status']) => void;
 }) {
-  const { text, errorText, call, locale } = useDashboard();
+  const { text, errorText, call, download, locale } = useDashboard();
   const [preview, setPreview] = useState<ReviewPreview | null>(null);
   const [transaction, setTransaction] = useState<Record<string, string>>({});
   const [values, setValues] = useState<Record<string, string>>({});
@@ -181,17 +182,7 @@ export function OutageClaim({
       if (decision) await send(decision);
     });
 
-  const download = () =>
-    run(async () => {
-      const response = await fetch(`${API_BASE}${path}/evidence`, { credentials: 'include' });
-      if (!response.ok) throw await response.json().catch(() => ({}));
-      const url = URL.createObjectURL(await response.blob());
-      const anchor = document.createElement('a');
-      anchor.href = url;
-      anchor.download = 'proof-of-purchase';
-      anchor.click();
-      URL.revokeObjectURL(url);
-    });
+  const saveProof = () => run(async () => saveFile(await download(`${path}/evidence`), 'proof-of-purchase'));
 
   const field = (key: string, label: string, value: string, whole: boolean, set: (next: string) => void) => (
     <label key={key} className="field">
@@ -238,7 +229,7 @@ export function OutageClaim({
           type="button"
           className="button button-secondary button-small"
           disabled={busy}
-          onClick={() => void download()}
+          onClick={() => void saveProof()}
         >
           {text('review.proof')}
         </button>

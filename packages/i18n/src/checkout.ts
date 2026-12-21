@@ -129,7 +129,7 @@ export const checkoutEn = {
     'We could not confirm whether your claim was recorded. Try again: the same claim is sent, and it never counts twice.',
   'claim.otherAccount':
     'Another account started claiming this purchase in this browser, and the result is not confirmed. Sign in with that account to finish.',
-  // Shopper pages: the signed-in account
+  // Shopper and dashboard pages: the signed-in account
   'account.replaced': 'You are now signed in with another account. What was on this page was cleared.',
   'account.unconfirmed':
     'We could not confirm which account is signed in, so this page is hidden. Check your connection and try again.',
@@ -293,6 +293,8 @@ export const checkoutEn = {
   'error.self_review_forbidden': 'You cannot review your own claim.',
   'error.unauthenticated': 'Sign in again to continue.',
   'error.account_changed': 'Another account is signed in now, so nothing was sent.',
+  'error.account_unconfirmed':
+    'We could not confirm which account is signed in, so the file was not saved. Try again.',
 } as const;
 
 export type CheckoutKey = keyof typeof checkoutEn;
@@ -569,4 +571,5 @@ export const checkoutAr: Record<CheckoutKey, string> = {
   'error.self_review_forbidden': 'لا يمكنك مراجعة مطالبتك.',
   'error.unauthenticated': 'سجّل الدخول مجددًا للمتابعة.',
   'error.account_changed': 'حساب آخر مسجّل الدخول الآن، لذلك لم يُرسل شيء.',
+  'error.account_unconfirmed': 'لم نتمكن من التأكد من الحساب المسجّل دخوله، لذلك لم يُحفظ الملف. حاول مجددًا.',
 };

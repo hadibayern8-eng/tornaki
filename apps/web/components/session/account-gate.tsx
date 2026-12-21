@@ -6,7 +6,7 @@ import type { AccountView } from '../../lib/use-account';
 
 /**
  * Hides one account's private content, without discarding it, while a resumed page has not confirmed
- * that this account is still the one signed in (owner decision 45, P04-13).
+ * that this account is still the one signed in (owner decisions 45 and 46, P04-13 and P04-18).
  */
 export function AccountGate({
   locale,
@@ -35,9 +35,7 @@ export function AccountGate({
           </button>
         </>
       )}
-      <div hidden={view.presence !== 'confirmed'}>
-        <div className="stack">{children}</div>
-      </div>
+      <div hidden={view.presence !== 'confirmed'}>{children}</div>
     </>
   );
 }

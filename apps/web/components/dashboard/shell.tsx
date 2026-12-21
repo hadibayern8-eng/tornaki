@@ -1,7 +1,8 @@
 'use client';
 
-import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { direction, type Locale, type MessageKey } from '@tornaki/i18n';
+import { AccountGate } from '../session/account-gate';
 import { BrandLogo } from '../ui/brand';
 import { DashboardProvider, useDashboard } from './context';
 
@@ -18,8 +19,9 @@ const NAV: { section: Section; path: string; key: MessageKey }[] = [
 ];
 
 function ShellFrame({ section, children }: { section: Section; children: ReactNode }) {
-  const { locale, text, session, displayName, accountId, retailers, retailerId, selectRetailer, client } =
-    useDashboard();
+  const { locale, text, session, view, retailers, retailerId, selectRetailer, client } = useDashboard();
+  /** The frame names the account's retailers and person: they wait for the same confirmation. */
+  const shown = view.presence === 'confirmed';
   const [search, setSearch] = useState('');
   useEffect(() => setSearch(window.location.search), [retailerId]);
   // On narrow screens the navigation is a horizontal strip: keep the current section in view.
@@ -42,7 +44,7 @@ function ShellFrame({ section, children }: { section: Section; children: ReactNo
             <BrandLogo lockup="compact" treatment="primary" alt={text('brand.home')} />
           </a>
           <div className="row">
-            {retailers.length > 1 && section !== 'admin' && (
+            {shown && retailers.length > 1 && section !== 'admin' && (
               <label className="row small">
                 <span className="muted">{text('dash.retailer')}</span>
                 <select
@@ -58,7 +60,9 @@ function ShellFrame({ section, children }: { section: Section; children: ReactNo
                 </select>
               </label>
             )}
-            {displayName && <span className="small muted">{displayName}</span>}
+            {shown && view.account?.displayName && (
+              <span className="small muted">{view.account.displayName}</span>
+            )}
             <a
               className="lang-link"
               href={`/${other}/${here}${search}`}
@@ -105,7 +109,11 @@ function ShellFrame({ section, children }: { section: Section; children: ReactNo
               </a>
             </div>
           )}
-          {session === 'signed-in' && <Fragment key={accountId}>{children}</Fragment>}
+          {session === 'signed-in' && (
+            <AccountGate locale={locale} view={view}>
+              {children}
+            </AccountGate>
+          )}
         </main>
       </div>
     </div>

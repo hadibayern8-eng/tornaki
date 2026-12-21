@@ -11,12 +11,8 @@ import {
   type ReactNode,
 } from 'react';
 import { CATALOGS, errorMessage, t, type Locale, type MessageKey } from '@tornaki/i18n';
-import {
-  browserSessionClient,
-  type ApiFailure,
-  type SessionClient,
-  type SessionState,
-} from '../../lib/session-client';
+import type { ApiFailure, SessionClient } from '../../lib/session-client';
+import { useAccount, type AccountView } from '../../lib/use-account';
 
 export const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://localhost:3000';
 
@@ -32,10 +28,11 @@ interface DashboardValue {
   text: (key: MessageKey, params?: Record<string, string | number>) => string;
   errorText: (failure: unknown) => string;
   session: 'loading' | 'signed-out' | 'signed-in';
-  displayName: string | null;
-  /** The signed-in account's user ID. The sections shown belong to it, and leave with it. */
-  accountId: string | null;
+  /** The signed-in account, and whether the page may show its data now. */
+  view: AccountView;
   call: <T>(method: string, path: string, body?: unknown, headers?: Record<string, string>) => Promise<T>;
+  /** A private file of this account, complete; refused once the account is another one (P04-16). */
+  download: (path: string) => Promise<Blob>;
   client: SessionClient | null;
   retailers: RetailerRef[];
   retailerId: string | null;
@@ -61,16 +58,44 @@ function uniqueRetailers(rows: RetailerRef[]): RetailerRef[] {
   return [...map.values()];
 }
 
+/** A page outlives an account: the retailer chosen by the earlier one must not stay in its address. */
+function forgetRetailer(): void {
+  const url = new URL(window.location.href);
+  if (!url.searchParams.has('retailer')) return;
+  url.searchParams.delete('retailer');
+  window.history.replaceState(null, '', url);
+}
+
 /**
- * Session and API access for authenticated pages. The session lives in HttpOnly cookies managed
+ * Everything the dashboard holds belongs to one account and is discarded with it: the provider below
+ * starts again for another one (`useAccount`; owner decisions 45 and 46, P04-13 and P04-18).
+ */
+export function DashboardProvider({ locale, children }: { locale: Locale; children: ReactNode }) {
+  const view = useAccount(API_BASE);
+  return (
+    <AccountProvider key={view.account?.id ?? 'none'} locale={locale} view={view}>
+      {children}
+    </AccountProvider>
+  );
+}
+
+/**
+ * Session and API access for one account's pages. The session lives in HttpOnly cookies managed
  * by the session client; a call refused with mfa_required opens the second-factor prompt and is
  * retried once after a successful verification.
  */
-export function DashboardProvider({ locale, children }: { locale: Locale; children: ReactNode }) {
-  const [client, setClient] = useState<SessionClient | null>(null);
-  const [session, setSession] = useState<DashboardValue['session']>('loading');
-  const [displayName, setDisplayName] = useState<string | null>(null);
-  const [accountId, setAccountId] = useState<string | null>(null);
+function AccountProvider({
+  locale,
+  view,
+  children,
+}: {
+  locale: Locale;
+  view: AccountView;
+  children: ReactNode;
+}) {
+  const { client, account, presence } = view;
+  const accountId = account?.id ?? null;
+  const session = account === undefined ? 'loading' : account ? 'signed-in' : 'signed-out';
   const [retailers, setRetailers] = useState<RetailerRef[]>([]);
   const [retailerId, setRetailerId] = useState<string | null>(null);
   const [mfaOpen, setMfaOpen] = useState(false);
@@ -114,67 +139,60 @@ export function DashboardProvider({ locale, children }: { locale: Locale; childr
     [],
   );
 
-  const call = useCallback(
-    async <T,>(
-      method: string,
-      path: string,
-      body?: unknown,
-      headers?: Record<string, string>,
-    ): Promise<T> => {
-      if (!client) throw { code: 'network' };
-      // The account shown on screen, also after the second-factor prompt (P04-13).
-      const options = accountId ? { account: accountId } : {};
+  /** For the account shown on screen, also after the second-factor prompt (P04-13). */
+  const asAccount = useCallback(
+    async <T,>(work: (client: SessionClient, account: string) => Promise<T>): Promise<T> => {
+      if (!client || !accountId) throw { code: client ? 'unauthenticated' : 'network' };
       try {
-        return await client.request<T>(method, path, body, headers, options);
+        return await work(client, accountId);
       } catch (failure) {
         if ((failure as { code?: string }).code !== 'mfa_required') throw failure;
         if (!(await askMfa())) throw failure;
-        return client.request<T>(method, path, body, headers, options);
+        return work(client, accountId);
       }
     },
     [client, askMfa, accountId],
   );
+  const call = useCallback(
+    <T,>(method: string, path: string, body?: unknown, headers?: Record<string, string>) =>
+      asAccount((own, account) => own.request<T>(method, path, body, headers, { account })),
+    [asAccount],
+  );
+  const download = useCallback(
+    (path: string) => asAccount((own, account) => own.download(path, account)),
+    [asAccount],
+  );
 
   const reloadRetailers = useCallback(async () => {
-    if (!client) return;
-    const result = await client.request<{ retailers: RetailerRef[] }>('GET', '/v1/me/retailers');
+    if (!client || !accountId) return;
+    const result = await client.request<{ retailers: RetailerRef[] }>(
+      'GET',
+      '/v1/me/retailers',
+      undefined,
+      undefined,
+      { account: accountId },
+    );
     const list = uniqueRetailers(result.retailers);
     setRetailers(list);
     const wanted = new URLSearchParams(window.location.search).get('retailer');
     setRetailerId((current) => current ?? list.find((row) => row.id === wanted)?.id ?? list[0]?.id ?? null);
-  }, [client]);
-
-  useEffect(() => {
-    const instance = browserSessionClient(API_BASE);
-    setClient(instance);
-    const show = (state: SessionState | null) => {
-      setSession(state ? 'signed-in' : 'signed-out');
-      setDisplayName(state?.user.displayName ?? null);
-      setAccountId(state?.user.id ?? null);
-    };
-    const unsubscribe = instance.subscribe(show);
-    void instance.restore().then(show, () => setSession('signed-out'));
-    return () => {
-      unsubscribe();
-    };
-  }, []);
+  }, [client, accountId]);
 
   useEffect(() => {
     if (!accountId) return;
     void reloadRetailers().catch(() => undefined);
     return () => {
-      // Signed out or replaced: nothing of this account stays, not even an open second-factor prompt.
-      setRetailers([]);
-      setRetailerId(null);
-      setMfaOpen(false);
+      // Signed out or replaced. The rest leaves with this component.
+      forgetRetailer();
       mfaResolve.current?.(false);
     };
   }, [accountId, reloadRetailers]);
 
   useEffect(() => {
-    if (mfaOpen) dialog.current?.showModal();
+    // It is drawn above the page, so the page's own gate does not cover it.
+    if (mfaOpen && presence === 'confirmed') dialog.current?.showModal();
     else dialog.current?.close();
-  }, [mfaOpen]);
+  }, [mfaOpen, presence]);
 
   const finishMfa = async (submit: boolean) => {
     if (!submit) {
@@ -183,7 +201,9 @@ export function DashboardProvider({ locale, children }: { locale: Locale; childr
       return;
     }
     try {
-      await client?.request('POST', '/v1/auth/mfa/verify', { code: mfaCode });
+      if (!client || !accountId) return;
+      const body = { code: mfaCode };
+      await client.request('POST', '/v1/auth/mfa/verify', body, undefined, { account: accountId });
       setMfaOpen(false);
       mfaResolve.current?.(true);
     } catch (failure) {
@@ -204,28 +224,16 @@ export function DashboardProvider({ locale, children }: { locale: Locale; childr
       text,
       errorText,
       session,
-      displayName,
-      accountId,
+      view,
       call,
+      download,
       client,
       retailers,
       retailerId,
       selectRetailer,
       reloadRetailers,
     }),
-    [
-      locale,
-      text,
-      errorText,
-      session,
-      displayName,
-      accountId,
-      call,
-      client,
-      retailers,
-      retailerId,
-      reloadRetailers,
-    ],
+    [locale, text, errorText, session, view, call, download, client, retailers, retailerId, reloadRetailers],
   );
 
   return (

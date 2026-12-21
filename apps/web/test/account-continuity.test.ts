@@ -47,8 +47,19 @@ class Api {
     return { csrf: session.csrf, user: { id: session.user, displayName: 'Same Name' } };
   }
 
-  transport: Transport = async (method, path, { csrf, account, headers }): Promise<TransportResponse> => {
+  /** A connection that never answers: only the caller's own limit ends it. */
+  silent = false;
+
+  transport: Transport = async (
+    method,
+    path,
+    { csrf, account, headers, signal },
+  ): Promise<TransportResponse> => {
     if (this.offline) throw new NetworkError();
+    if (this.silent)
+      return new Promise((_, reject) =>
+        signal?.addEventListener('abort', () => reject(new NetworkError()), { once: true }),
+      );
     const sent = this.jar;
     const answer = this.#answer(sent, method, path, csrf, account, headers);
     await new Promise((resolve) => setTimeout(resolve, 1));
@@ -105,7 +116,8 @@ function browser(count: number, { linked = true } = {}) {
     close: () => undefined,
   });
   const tabs = listeners.map(
-    (_, index) => new SessionClient({ transport: api.transport, channel: channel(index), peerWaitMs: 5 }),
+    (_, index) =>
+      new SessionClient({ transport: api.transport, channel: channel(index), peerWaitMs: 5, probeMs: 20 }),
   );
   const deliver = (index: number, data: unknown) => listeners[index]?.forEach((own) => own({ data }));
   return { api, tabs: tabs as [SessionClient, SessionClient], deliver };
@@ -271,5 +283,82 @@ describe('a resumed page', () => {
     const failure = await failureOf(command(tabs[0]));
     expect([failure?.code, operationOutcome(failure)]).toEqual(['unauthenticated', 'not_sent']);
     expect(tabs[0].state).toBeNull();
+  });
+});
+
+describe('a private file (P04-16)', () => {
+  const FILE = '/v1/shops/s/outage-claims/c/evidence';
+  const download = (tab: SessionClient) => tab.download(FILE, 'user-a');
+
+  it('is delivered to its account, also across an expired session', async () => {
+    const { api, tabs } = browser(1, { linked: false });
+    tabs[0].adopt(api.state(api.signIn('user-a')));
+    expect(await download(tabs[0])).toEqual({ owner: 'user-a' });
+    api.expire();
+    expect(await download(tabs[0])).toEqual({ owner: 'user-a' });
+    expect(api.commands.map((one) => one.user)).toEqual(['user-a', 'user-a']);
+  });
+
+  it('is never read under another account, nor asked for again after a refresh into one', async () => {
+    for (const expired of [false, true]) {
+      const { api, tabs } = browser(1, { linked: false });
+      tabs[0].adopt(api.state(api.signIn('user-a')));
+      api.signIn('user-b');
+      if (expired) api.expire();
+      expect((await failureOf(download(tabs[0])))?.code).toBe('account_changed');
+      expect(api.commands).toEqual([]);
+    }
+  });
+
+  for (const linked of [true, false])
+    for (const next of ['user-b', null])
+      it(`is dropped when it arrives after ${next ?? 'a sign-out'} (notifications: ${linked})`, async () => {
+        const { api, tabs } = browser(2, { linked });
+        tabs[0].adopt(api.state(api.signIn('user-a')));
+        const late = gate();
+        api.hold = { path: FILE, until: late.until };
+        const work = failureOf(download(tabs[0]));
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        if (next) tabs[1].adopt(api.state(api.signIn(next)));
+        else {
+          await tabs[1].restore();
+          await tabs[1].signOut();
+          api.signOut();
+        }
+        late.open();
+        expect((await work)?.code).toBe('answer_dropped');
+        expect(tabs[0].state?.user.id ?? null).toBe(next);
+      });
+
+  it('is not delivered while nobody can say whose session it is', async () => {
+    const { api, tabs } = browser(1, { linked: false });
+    tabs[0].adopt(api.state(api.signIn('user-a')));
+    const late = gate();
+    api.hold = { path: FILE, until: late.until };
+    const work = failureOf(download(tabs[0]));
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    api.offline = true;
+    late.open();
+    expect((await work)?.code).toBe('account_unconfirmed');
+  });
+});
+
+describe('a question that is never answered (P04-18)', () => {
+  it('is given up, and leaves the refresh lock free for the next one', async () => {
+    const api = new Api();
+    let last: Promise<unknown> = Promise.resolve();
+    const locks = {
+      request: <T>(_: string, work: () => Promise<T>) => {
+        const run = last.then(work, work);
+        last = run.catch(() => undefined);
+        return run;
+      },
+    };
+    const tab = new SessionClient({ transport: api.transport, locks, probeMs: 20 });
+    tab.adopt(api.state(api.signIn('user-a')));
+    api.silent = true;
+    expect(await tab.confirm()).toBe('unknown');
+    api.silent = false;
+    expect(await tab.confirm()).toBe('same');
   });
 });

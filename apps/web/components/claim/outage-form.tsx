@@ -10,7 +10,7 @@ import { isRecorded, type OutageRequest } from '../../lib/outage-submission';
 import { operationOutcome, PendingOperation } from '../../lib/pending-operation';
 import { useAccount } from '../../lib/use-account';
 import { Ltr } from '../ui/ltr';
-import { AccountGate } from './account-gate';
+import { AccountGate } from '../session/account-gate';
 import { OutageShops, type OutageShop } from './outage-shops';
 
 /**
@@ -68,7 +68,9 @@ export function OutageForm({ locale }: { locale: Locale }) {
         )}
         {client && account && (
           <AccountGate locale={locale} view={view}>
-            <OutageClaimForm key={account.id} locale={locale} client={client} accountId={account.id} />
+            <div className="stack">
+              <OutageClaimForm key={account.id} locale={locale} client={client} accountId={account.id} />
+            </div>
           </AccountGate>
         )}
       </main>

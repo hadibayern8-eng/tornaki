@@ -16,7 +16,7 @@ import {
 import { browserClaimStore } from '../../lib/claim-store';
 import { operationOutcome } from '../../lib/pending-operation';
 import { useAccount, type Account } from '../../lib/use-account';
-import { AccountGate } from './account-gate';
+import { AccountGate } from '../session/account-gate';
 
 /**
  * The shopper's mobile-web claim (business flow: Customer signup and checkout; docs/decisions/0017).
@@ -121,13 +121,15 @@ export function ClaimPage({ locale }: { locale: Locale }) {
       <main className="panel stack" aria-live="polite">
         {client && account !== undefined && qrToken !== undefined ? (
           <AccountGate locale={locale} view={view}>
-            <ClaimFlow
-              key={account?.id ?? 'guest'}
-              locale={locale}
-              client={client}
-              account={account}
-              qrToken={qrToken}
-            />
+            <div className="stack">
+              <ClaimFlow
+                key={account?.id ?? 'guest'}
+                locale={locale}
+                client={client}
+                account={account}
+                qrToken={qrToken}
+              />
+            </div>
           </AccountGate>
         ) : (
           <>

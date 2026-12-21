@@ -289,4 +289,67 @@ describe('checkout over HTTP', () => {
     expect((await api(baseOne, 'GET', `/v1/sales/${created.body.sale.id}`)).status).toBe(401);
     expect(SYNTHETIC_PERSONAS['synthetic-manager-b'].userId).toBeTruthy();
   });
+
+  it('a proof is served, and audited, only to the same-shop manager the request names (P04-16)', async () => {
+    await pool.query(
+      `INSERT INTO service_outages (started_at, restored_at, note, is_synthetic, created_at)
+       VALUES (now() - interval '10 minutes', now() - interval '1 second', 'Synthetic outage', true, now())`,
+    );
+    const png =
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=';
+    const submitted = await api<{ claim: { id: string } }>(baseOne, 'POST', '/v1/outage-claims', {
+      token: await as('synthetic-customer-2'),
+      headers: key(),
+      body: {
+        shopId: DEMO_SHOP,
+        purchasedAt: new Date(Date.now() - 5 * 60_000).toISOString(),
+        receiptReference: 'P04-16',
+        evidence: { contentType: 'image/png', dataBase64: png },
+      },
+    });
+    expect(submitted.status, JSON.stringify(submitted.body)).toBe(201);
+    const manager = await as('synthetic-manager-b');
+    const id = submitted.body.claim.id;
+    await api(baseOne, 'GET', `/v1/shops/${DEMO_SHOP}/outage-claims`, { token: manager });
+    const own = SYNTHETIC_PERSONAS['synthetic-manager-b'].userId;
+    const read = async (persona: Parameters<typeof as>[0], account?: string) =>
+      fetch(`${baseOne}/v1/shops/${DEMO_SHOP}/outage-claims/${id}/evidence`, {
+        headers: {
+          authorization: `Bearer ${await as(persona)}`,
+          ...(account === undefined ? {} : { 'x-tornaki-account': account }),
+        },
+      });
+    const audited = async () =>
+      (
+        await pool.query<{ actor: string }>(
+          `SELECT actor_user_id AS actor FROM audit_events
+            WHERE action = 'outage_evidence.accessed' AND details->>'outageClaimId' = $1`,
+          [id],
+        )
+      ).rows.map((row) => row.actor);
+
+    const refusals = [
+      ['synthetic-manager-b', SYNTHETIC_PERSONAS['synthetic-manager-a'].userId, 'account_changed'],
+      ['synthetic-manager-b', '', 'account_changed'],
+      ['synthetic-manager-a', SYNTHETIC_PERSONAS['synthetic-manager-a'].userId, 'forbidden'],
+      ['synthetic-cashier-b', SYNTHETIC_PERSONAS['synthetic-cashier-b'].userId, 'forbidden'],
+      ['synthetic-customer-2', SYNTHETIC_PERSONAS['synthetic-customer-2'].userId, 'forbidden'],
+    ] as const;
+    for (const [persona, account, expected] of refusals) {
+      const refused = await read(persona, account);
+      expect([refused.status, await refused.json()]).toMatchObject([403, { code: expected }]);
+    }
+    expect(await audited()).toEqual([]);
+
+    const file = await read('synthetic-manager-b', own);
+    expect(file.status).toBe(200);
+    expect(Buffer.from(await file.arrayBuffer()).toString('base64')).toBe(png);
+    expect(file.headers.get('content-type')).toBe('image/png');
+    expect(file.headers.get('content-disposition')).toBe('attachment; filename="proof-of-purchase"');
+    expect(file.headers.get('cache-control')).toBe('no-store');
+    expect(await audited()).toEqual([own]);
+    // A client that does not name its account, such as the app, is served as before.
+    expect((await read('synthetic-manager-b')).status).toBe(200);
+    expect(await audited()).toEqual([own, own]);
+  });
 });

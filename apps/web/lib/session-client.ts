@@ -59,6 +59,9 @@ export type Transport = (
     csrf?: string | null;
     account?: string;
     headers?: Record<string, string>;
+    /** A successful answer is a file: `body` is its complete `Blob`. A refusal stays JSON. */
+    file?: boolean;
+    signal?: AbortSignal;
   },
 ) => Promise<TransportResponse>;
 
@@ -86,6 +89,8 @@ export const REFRESH_LOCK = 'tornaki-session-refresh';
 export const SESSION_CHANNEL = 'tornaki-session';
 const REFRESH_PATH = '/v1/auth/sessions/refresh';
 const SESSION_PATH = '/v1/session';
+/** A question that is never answered must not keep the refresh lock, or no retry could ever ask again. */
+const PROBE_MS = 8_000;
 
 export interface SessionClientOptions {
   transport: Transport;
@@ -93,6 +98,7 @@ export interface SessionClientOptions {
   channel?: ChannelLike | null;
   /** How long a reloaded tab waits for another tab to share the session. */
   peerWaitMs?: number;
+  probeMs?: number;
   onChange?: (state: SessionState | null) => void;
 }
 
@@ -128,6 +134,7 @@ export class SessionClient {
   readonly #locks: LockManagerLike | null;
   readonly #channel: ChannelLike | null;
   readonly #peerWaitMs: number;
+  readonly #probeMs: number;
   readonly #listeners = new Set<(state: SessionState | null) => void>();
   readonly #peerWaiters = new Set<(state: SessionState) => void>();
 
@@ -136,6 +143,7 @@ export class SessionClient {
     this.#locks = options.locks ?? null;
     this.#channel = options.channel ?? null;
     this.#peerWaitMs = options.peerWaitMs ?? 150;
+    this.#probeMs = options.probeMs ?? PROBE_MS;
     if (options.onChange) this.#listeners.add(options.onChange);
     this.#channel?.addEventListener('message', (event) => this.#receive(event.data as Message));
   }
@@ -229,10 +237,10 @@ export class SessionClient {
     path: string,
     body?: unknown,
     headers?: Record<string, string>,
-    options: { account?: string } = {},
+    options: { account?: string; file?: boolean } = {},
   ): Promise<T> {
     const account = options.account ?? this.#state?.user.id;
-    const send = () => this.#send(account, method, path, body, headers);
+    const send = () => this.#send(account, method, path, { body, headers, file: options.file });
     let response = await send();
     const failure = failureOf(response);
     if (
@@ -256,20 +264,31 @@ export class SessionClient {
     account: string | undefined,
     method: string,
     path: string,
-    body: unknown,
-    headers: Record<string, string> | undefined,
+    content: { body?: unknown; headers?: Record<string, string>; file?: boolean },
   ): Promise<TransportResponse> {
     const held = () => account === undefined || this.#state?.user.id === account;
     if (!held()) throw { code: 'account_changed' } satisfies ApiFailure;
     const response = await this.#transport(method, path, {
-      body,
+      ...content,
       csrf: this.#state?.csrf,
       account,
-      headers,
     });
     // The request was sent, so nothing is known about its effect: only its answer is dropped.
     if (!held()) throw { code: 'answer_dropped' } satisfies ApiFailure;
     return response;
+  }
+
+  /**
+   * A private file for one account (owner decision 46, P04-16). A file handed to the browser cannot be
+   * taken back, so once it has arrived in full the API is asked again whose session this is: another
+   * tab may have replaced the account without this one being told.
+   */
+  async download(path: string, account: string): Promise<Blob> {
+    const file = await this.request<Blob>('GET', path, undefined, undefined, { account, file: true });
+    const continuity = await this.confirm();
+    if (this.#state?.user.id !== account) throw { code: 'answer_dropped' } satisfies ApiFailure;
+    if (continuity === 'unknown') throw { code: 'account_unconfirmed' } satisfies ApiFailure;
+    return file;
   }
 
   async signOut(): Promise<void> {
@@ -334,7 +353,9 @@ export class SessionClient {
   /** Do the cookies this browser holds still name a live session? */
   async #probe(): Promise<Probe> {
     try {
-      const response = await this.#transport('GET', SESSION_PATH, {});
+      const response = await this.#transport('GET', SESSION_PATH, {
+        signal: AbortSignal.timeout(this.#probeMs),
+      });
       if (response.status === 200) {
         const { userId } = (response.body ?? {}) as { userId?: unknown };
         return { kind: 'usable', ...(typeof userId === 'string' ? { userId } : {}) };
@@ -405,7 +426,7 @@ const clients = new Map<string, SessionClient>();
 export function browserSessionClient(apiBase: string): SessionClient {
   const existing = clients.get(apiBase);
   if (existing) return existing;
-  const transport: Transport = async (method, path, { body, csrf, account, headers }) => {
+  const transport: Transport = async (method, path, { body, csrf, account, headers, file, signal }) => {
     let response: Response;
     try {
       response = await fetch(`${apiBase}${path}`, {
@@ -418,7 +439,10 @@ export function browserSessionClient(apiBase: string): SessionClient {
           ...headers,
         },
         body: body === undefined ? undefined : JSON.stringify(body),
+        signal,
       });
+      // A file cut off on its way is no answer, never a shorter file.
+      if (file && response.ok) return { status: response.status, body: await response.blob() };
     } catch {
       throw new NetworkError();
     }
