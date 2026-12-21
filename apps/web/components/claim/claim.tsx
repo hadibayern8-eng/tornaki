@@ -7,17 +7,13 @@ import { BrandLogo } from '../ui/brand';
 import type { SessionClient } from '../../lib/session-client';
 import {
   TERMINAL_CODES,
-  beginClaim,
-  clearPending,
   heldByOther,
   isClaimReceipt,
   newWebKey,
   qrTokenFromHash,
-  readPending,
-  releaseClaim,
-  rememberPending,
   type PendingClaim,
 } from '../../lib/claim-model';
+import { browserClaimStore } from '../../lib/claim-store';
 import { operationOutcome } from '../../lib/pending-operation';
 import { useAccount, type Account } from '../../lib/use-account';
 import { AccountGate } from './account-gate';
@@ -217,27 +213,28 @@ function ClaimFlow({
   // Start: register the scan, or reopen the stored claim.
   useEffect(() => {
     void (async () => {
-      const stored = readPending(window.localStorage, new Date());
+      const store = browserClaimStore();
+      const stored = await store.open();
       setPending(stored);
       /** Its own completed claim shows its receipt, which settles an unknown outcome; else the purchase. */
       const show = async (held: PendingClaim, view: PendingView) => {
         if (view.status === 'completed' && accountId && !heldByOther(held, accountId)) {
           await showPurchase(view.transactionId);
-          if (held.unresolved) releaseClaim(window.localStorage, held);
+          if (held.unresolved) await store.release(held);
         } else setStep({ kind: 'pending', view });
       };
       try {
         if (qrToken) {
+          const scannedAt = Date.now();
           const scanned = await publicPost<{ pendingToken: string; claim: PendingView }>('/v1/claims/scan', {
             qrToken,
             ...(stored ? { pendingToken: stored.pendingToken } : {}),
           });
-          const held = rememberPending(
-            window.localStorage,
-            stored,
-            scanned.pendingToken,
-            scanned.claim.expiresAt,
-          );
+          const held = await store.remember(stored, {
+            pendingToken: scanned.pendingToken,
+            expiresAt: scanned.claim.expiresAt,
+            scannedAt,
+          });
           setPending(held);
           await show(held, scanned.claim);
           return;
@@ -267,7 +264,7 @@ function ClaimFlow({
             // Someone else's purchase: the same answer as for anyone.
           }
         }
-        if (TERMINAL_CODES.has(codeValue) && !qrToken) clearPending(window.localStorage);
+        if (TERMINAL_CODES.has(codeValue) && !qrToken && stored) await store.clear(stored);
         setStep({ kind: 'failed', code: codeValue });
       }
     })();
@@ -290,20 +287,21 @@ function ClaimFlow({
   /** Claim with this choice, or send the unresolved claim again exactly as it was. */
   async function claim() {
     if (!accountId || !pending || claiming.current) return;
-    // Another tab of this browser may have sent a claim meanwhile.
-    const stored = readPending(window.localStorage, new Date());
-    const current = stored?.pendingToken === pending.pendingToken ? stored : pending;
-    const wasUnknown = current.unresolved !== undefined;
-    const begun = beginClaim(window.localStorage, current, accountId, choice, newWebKey);
-    if (!begun) {
-      setPending(current);
-      return;
-    }
     claiming.current = true;
     setBusy(true);
     setError(null);
-    const { key, programIds } = begun.operation;
+    const store = browserClaimStore();
+    const wasUnknown = pending.unresolved !== undefined;
+    let sent: PendingClaim = pending;
     try {
+      const { claim: current, operation } = await store.begin(pending, accountId, choice, newWebKey);
+      if (!operation) {
+        // Another tab, or another account, sent a claim meanwhile: show that one, send nothing.
+        setPending(current);
+        return;
+      }
+      sent = current;
+      const { key, programIds } = operation;
       const result = await call<{ receipt: Receipt }>(
         'POST',
         '/v1/claims',
@@ -312,7 +310,7 @@ function ClaimFlow({
       );
       // Only a complete receipt proves the claim: until then everything needed to repeat it is kept.
       if (!isClaimReceipt(result.receipt)) throw {};
-      clearPending(window.localStorage);
+      await store.clear(sent);
       setPending(null);
       await showPurchase(result.receipt.transactionId).catch(() =>
         setStep({
@@ -326,13 +324,13 @@ function ClaimFlow({
       const codeValue = (failure as ApiFailure).code;
       if (outcome === 'unknown') {
         // Says so by itself, with the only step left.
-        setPending(begun.claim);
+        setPending(sent);
         return;
       }
       // A retry stopped before it was judged says nothing about the first attempt.
-      if (outcome === 'refused' || !wasUnknown) setPending(releaseClaim(window.localStorage, begun.claim));
+      if (outcome === 'refused' || !wasUnknown) setPending(await store.release(sent));
       if (codeValue === 'phone_verification_required') setPhoneStep('number');
-      if (codeValue && TERMINAL_CODES.has(codeValue)) clearPending(window.localStorage);
+      if (codeValue && TERMINAL_CODES.has(codeValue)) await store.clear(sent);
       setError(describe(failure));
     } finally {
       claiming.current = false;
@@ -400,7 +398,8 @@ function ClaimFlow({
           text={text}
           money={money}
           time={time}
-          choice={unresolved ? unresolved.programIds : choice}
+          // What another account chose is its own (P04-17): only that a claim exists is said.
+          choice={otherAccount ? null : unresolved ? unresolved.programIds : choice}
           locked={busy || unresolved !== null}
           onChoose={setChoice}
         />

@@ -1,6 +1,6 @@
 /**
- * The mobile-web claim's private state (docs/decisions/0017, QR and pending-claim tokens). Pure
- * except for the storage it is given, so it runs in unit tests.
+ * The mobile-web claim's private state (docs/decisions/0017, QR and pending-claim tokens): what is
+ * stored and what it means. Only `ClaimStore` (`claim-store.ts`) writes it.
  *
  * - The purchase QR token arrives in the URL fragment (`#t=…`), which no server or Referer ever
  *   sees. The page reads it once and removes it from the address bar and history.
@@ -32,6 +32,8 @@ export interface PendingClaim {
   account?: string;
   /** The claim that was sent and has no definite answer yet. */
   unresolved?: ClaimOperation;
+  /** When its first scan was sent (ms): of two purchases, the one scanned last is kept. */
+  scannedAt?: number;
 }
 
 /** One claim as it is sent: the chosen programs, or null for the automatic selection. */
@@ -56,6 +58,7 @@ export function qrTokenFromHash(hash: string): string | null {
   return token && QR_TOKEN.test(token) ? token : null;
 }
 
+/** The stored claim. Removes one that expired or cannot be read, so only `ClaimStore` calls it. */
 export function readPending(storage: StorageLike, now: Date): PendingClaim | null {
   let parsed: unknown;
   try {
@@ -87,6 +90,7 @@ export function readPending(storage: StorageLike, now: Date): PendingClaim | nul
     ...(typeof value.account === 'string' && isOperation(value.unresolved)
       ? { unresolved: value.unresolved }
       : {}),
+    ...(typeof value.scannedAt === 'number' ? { scannedAt: value.scannedAt } : {}),
   };
 }
 
@@ -94,64 +98,9 @@ export function savePending(storage: StorageLike, claim: PendingClaim): void {
   storage.setItem(PENDING_KEY, JSON.stringify(claim));
 }
 
-export function clearPending(storage: StorageLike): void {
-  storage.removeItem(PENDING_KEY);
-}
-
-/** Remember a pending claim; a different token replaces the old one and its operation keys. */
-export function rememberPending(
-  storage: StorageLike,
-  current: PendingClaim | null,
-  pendingToken: string,
-  expiresAt: string,
-): PendingClaim {
-  const claim =
-    current && current.pendingToken === pendingToken
-      ? { ...current, expiresAt }
-      : { pendingToken, expiresAt, operations: {} };
-  savePending(storage, claim);
-  return claim;
-}
-
 /** Whether another account sent a claim for this purchase whose outcome is still unknown. */
 export function heldByOther(claim: PendingClaim | null, account: string | null): boolean {
   return claim?.unresolved !== undefined && claim.account !== account;
-}
-
-/**
- * Start sending a claim, stored before it is sent: the unresolved one if there is one, else this
- * choice, with its stored key (a retry repeats the same operation) or a new one. Null when the
- * unresolved claim is another account's.
- */
-export function beginClaim(
-  storage: StorageLike,
-  claim: PendingClaim,
-  account: string,
-  choice: readonly string[] | null,
-  newKey: () => string,
-): { claim: PendingClaim; operation: ClaimOperation } | null {
-  if (heldByOther(claim, account)) return null;
-  if (claim.unresolved) return { claim, operation: claim.unresolved };
-  // Keys belong to an account: another one starts its own operations.
-  const operations = claim.account === account ? claim.operations : {};
-  const slot = choice ? [...choice].sort().join(',') : '';
-  const operation = { key: operations[slot] ?? newKey(), programIds: choice ? [...choice] : null };
-  const next: PendingClaim = {
-    ...claim,
-    account,
-    operations: { ...operations, [slot]: operation.key },
-    unresolved: operation,
-  };
-  savePending(storage, next);
-  return { claim: next, operation };
-}
-
-/** The claim was judged, or never reached the API: nothing is unknown, and any choice is free again. */
-export function releaseClaim(storage: StorageLike, claim: PendingClaim): PendingClaim {
-  const next = { ...claim };
-  delete next.unresolved;
-  savePending(storage, next);
-  return next;
 }
 
 /**

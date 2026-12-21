@@ -1,17 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
   PENDING_KEY,
-  beginClaim,
-  clearPending,
   heldByOther,
   isClaimReceipt,
   qrTokenFromHash,
   readPending,
-  releaseClaim,
-  rememberPending,
   type PendingClaim,
   type StorageLike,
 } from '../lib/claim-model';
+import { ClaimStore } from '../lib/claim-store';
 
 /** The mobile-web claim's private state (docs/decisions/0017): fragment token, stored pending claim, operation keys. */
 function memory(): StorageLike & { data: Map<string, string> } {
@@ -36,12 +33,15 @@ describe('claim link fragment', () => {
   });
 });
 
+const ENDS = '2027-06-02T10:00:00Z';
+const scan = (pendingToken = PENDING, scannedAt = 1) => ({ pendingToken, expiresAt: ENDS, scannedAt });
+
 describe('stored pending claim', () => {
-  it('keeps one claim with its deadline, drops expired or malformed entries', () => {
+  it('keeps one claim with its deadline, drops expired or malformed entries', async () => {
     const storage = memory();
-    const claim = rememberPending(storage, null, PENDING, '2027-06-02T10:00:00Z');
+    const claim = await new ClaimStore(storage, null, () => now).remember(null, scan());
     expect(readPending(storage, now)).toEqual(claim);
-    expect(readPending(storage, new Date('2027-06-02T10:00:00Z'))).toBeNull();
+    expect(readPending(storage, new Date(ENDS))).toBeNull();
     expect(storage.data.has(PENDING_KEY)).toBe(false);
     storage.setItem(PENDING_KEY, '{"pendingToken":"nope"}');
     expect(readPending(storage, now)).toBeNull();
@@ -49,66 +49,65 @@ describe('stored pending claim', () => {
     expect(readPending(storage, now)).toBeNull();
   });
 
-  it('reuses the operation key of a choice across retries, and a new claim starts fresh', () => {
-    const { storage, claim, begin } = started();
-    const first = begin(claim, 'user-a', null);
-    const refused = releaseClaim(storage, first.claim);
-    expect(begin(refused, 'user-a', null).operation).toEqual(first.operation);
-    const exclusive = begin(refused, 'user-a', ['p2']);
+  it('reuses the operation key of a choice across retries, and a new claim starts fresh', async () => {
+    const { storage, store, claim, begin } = await started();
+    const first = await begin(claim, 'user-a', null);
+    const refused = await store.release(first.claim);
+    expect((await begin(refused, 'user-a', null)).operation).toEqual(first.operation);
+    await store.release(first.claim);
+    const exclusive = await begin(refused, 'user-a', ['p2']);
     expect(exclusive.operation.key).not.toBe(first.operation.key);
-    const other = rememberPending(storage, exclusive.claim, `tp_${'C'.repeat(43)}`, '2027-06-02T10:00:00Z');
-    expect(other).toEqual({
-      pendingToken: `tp_${'C'.repeat(43)}`,
-      expiresAt: '2027-06-02T10:00:00Z',
-      operations: {},
-    });
-    clearPending(storage);
+    const other = await store.remember(exclusive.claim, scan(`tp_${'C'.repeat(43)}`, 2));
+    expect(other).toEqual({ ...scan(`tp_${'C'.repeat(43)}`, 2), operations: {} });
+    expect(readPending(storage, now)).toEqual(other);
+    await store.clear(other);
     expect(readPending(storage, now)).toBeNull();
   });
 });
 
-function started() {
+async function started() {
   const storage = memory();
+  const store = new ClaimStore(storage, null, () => now);
   let counter = 0;
   const newKey = () => `web-${(counter += 1)}`;
-  const claim = rememberPending(storage, null, PENDING, '2027-06-02T10:00:00Z');
-  const begin = (from: PendingClaim, account: string, choice: string[] | null) => {
-    const begun = beginClaim(storage, from, account, choice, newKey);
-    if (!begun) throw new Error('held by another account');
-    return begun;
+  const claim = await store.remember(null, scan());
+  const begin = async (from: PendingClaim, account: string, choice: string[] | null) => {
+    const { claim: sent, operation } = await store.begin(from, account, choice, newKey);
+    if (!operation) throw new Error('nothing to send');
+    return { claim: sent, operation };
   };
-  return { storage, claim, begin, newKey };
+  return { storage, store, claim, begin, newKey };
 }
 
 describe('a claim whose outcome is unknown (P04-14)', () => {
-  it('is stored before it is sent, and is the only one that can be sent, even after a reload', () => {
-    const { storage, claim, begin } = started();
-    const sent = begin(claim, 'user-a', ['p2', 'p1']);
+  it('is stored before it is sent, and is the only one that can be sent, even after a reload', async () => {
+    const { storage, store, claim, begin } = await started();
+    const sent = await begin(claim, 'user-a', ['p2', 'p1']);
     const reloaded = readPending(storage, now) as PendingClaim;
     expect(reloaded.unresolved).toEqual({ key: 'web-1', programIds: ['p2', 'p1'] });
-    expect(begin(reloaded, 'user-a', ['p3']).operation).toEqual(sent.operation);
-    expect(begin(reloaded, 'user-a', null).operation).toEqual(sent.operation);
+    expect((await begin(reloaded, 'user-a', ['p3'])).operation).toEqual(sent.operation);
+    expect((await begin(reloaded, 'user-a', null)).operation).toEqual(sent.operation);
     // The same purchase reopened by its QR code keeps it.
-    const reopened = rememberPending(storage, reloaded, PENDING, '2027-06-02T10:00:00Z');
+    const reopened = await store.remember(reloaded, scan());
     expect(reopened.unresolved).toEqual(sent.operation);
   });
 
-  it('is never another account, which starts its own operation once the first is settled', () => {
-    const { storage, claim, begin, newKey } = started();
-    const sent = begin(claim, 'user-a', null);
+  it('is never another account, which starts its own operation once the first is settled', async () => {
+    const { storage, store, claim, begin, newKey } = await started();
+    const sent = await begin(claim, 'user-a', null);
     expect(heldByOther(sent.claim, 'user-b')).toBe(true);
     expect(heldByOther(sent.claim, null)).toBe(true);
     expect(heldByOther(sent.claim, 'user-a')).toBe(false);
-    expect(beginClaim(storage, sent.claim, 'user-b', null, newKey)).toBeNull();
+    expect((await store.begin(sent.claim, 'user-b', null, newKey)).operation).toBeNull();
     expect(readPending(storage, now)?.unresolved).toEqual(sent.operation);
-    const settled = releaseClaim(storage, sent.claim);
+    const settled = await store.release(sent.claim);
     expect(heldByOther(settled, 'user-b')).toBe(false);
-    expect(begin(settled, 'user-b', null).operation.key).toBe('web-2');
+    expect((await begin(settled, 'user-b', null)).operation.key).toBe('web-2');
     expect(readPending(storage, now)).toMatchObject({ account: 'user-b', operations: { '': 'web-2' } });
   });
 
-  it('is dropped from storage when it has no account or is malformed', () => {
-    const { storage, claim } = started();
+  it('is dropped from storage when it has no account or is malformed', async () => {
+    const { storage, claim } = await started();
     for (const extra of [
       { unresolved: { key: 'web-1', programIds: null } },
       { account: 'user-a', unresolved: { key: 'web-1' } },
