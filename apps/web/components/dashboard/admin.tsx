@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import type { MessageKey } from '@tornaki/i18n';
+import { saveFile } from '../../lib/save-file';
 import { CaseStatusChip, formatDate } from '../ui/summaries';
-import { API_BASE, useDashboard } from './context';
+import { useDashboard } from './context';
 import { Finance } from './admin-finance';
 import { ErrorNote, useAction } from './shell';
 
@@ -100,7 +101,7 @@ export function Admin() {
 }
 
 function Verification() {
-  const { text, call, locale } = useDashboard();
+  const { text, call, download, locale } = useDashboard();
   const [queue, setQueue] = useState<QueueCase[]>([]);
   const [selected, setSelected] = useState<CaseDetail | null>(null);
   const [reason, setReason] = useState('');
@@ -129,20 +130,12 @@ function Verification() {
       setReason('');
     });
 
-  const download = (evidenceId: string) =>
+  /** Only to the reviewer on screen: the shared download asks again whose session it is (SEC-01). */
+  const saveEvidence = (evidenceId: string) =>
     action.run(async () => {
       if (!selected) return;
-      const response = await fetch(
-        `${API_BASE}/v1/platform/verification/cases/${selected.id}/evidence/${evidenceId}`,
-        { credentials: 'include' },
-      );
-      if (!response.ok) throw (await response.json().catch(() => ({}))) as { code?: string };
-      const url = URL.createObjectURL(await response.blob());
-      const anchor = document.createElement('a');
-      anchor.href = url;
-      anchor.download = 'evidence';
-      anchor.click();
-      URL.revokeObjectURL(url);
+      const path = `/v1/platform/verification/cases/${selected.id}/evidence/${evidenceId}`;
+      saveFile(await download(path), 'evidence');
     });
 
   return (
@@ -237,7 +230,7 @@ function Verification() {
                   <button
                     type="button"
                     className="button button-secondary button-small"
-                    onClick={() => void download(item.id)}
+                    onClick={() => void saveEvidence(item.id)}
                   >
                     {text('admin.view')}
                   </button>

@@ -741,7 +741,20 @@ describe('verification evidence authorization', () => {
     ]);
     const evidenceId = detail.body.evidence[0]?.id as string;
     const url = `/v1/platform/verification/cases/${view.business.id}/evidence/${evidenceId}`;
-    const ok = await fetch(`${base}${url}`, { headers: { authorization: `Bearer ${reviewer}` } });
+    // The console names its reviewer (SEC-01): under any other account nothing is looked for or served.
+    const accountOf = (persona: string) => sessions.get(`${persona}:true`)?.user.id as string;
+    await as('synthetic-reviewer-2');
+    const mismatched = await fetch(`${base}${url}`, {
+      headers: {
+        authorization: `Bearer ${reviewer}`,
+        'x-tornaki-account': accountOf('synthetic-reviewer-2'),
+      },
+    });
+    expect(mismatched.status).toBe(403);
+    expect(((await mismatched.json()) as { code: string }).code).toBe('account_changed');
+    const ok = await fetch(`${base}${url}`, {
+      headers: { authorization: `Bearer ${reviewer}`, 'x-tornaki-account': accountOf('synthetic-reviewer') },
+    });
     expect(ok.status).toBe(200);
     expect(ok.headers.get('content-disposition')).toContain('attachment');
     expect(ok.headers.get('cache-control')).toBe('no-store');
