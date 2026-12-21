@@ -145,7 +145,7 @@ Scope relationships with composite tenant keys wherever a record references anot
 
 ### Identity and session API
 
-Phase 01, implemented. Wire schemas are in `packages/contracts`. Every route needs a session unless it is marked public. Errors are `{code, message}`, plus `retryAfterSeconds` or `attemptsRemaining` where they apply.
+Phase 01, implemented. Wire schemas are in `packages/contracts`. Every route needs a session unless it is marked public. Any of them may carry `X-Tornaki-Account`, the user ID the request belongs to: under another account's session it is refused with `account_changed` (403) and does nothing ([0005](../decisions/0005-identity-sessions-and-phone-verification.md), section 5). Errors are `{code, message}`, plus `retryAfterSeconds` or `attemptsRemaining` where they apply.
 
 | Route | Who | Result and error codes |
 |---|---|---|
@@ -232,7 +232,7 @@ Implemented under owner decision 41 ([0017](../decisions/0017-checkout-transacti
 | `GET /v1/shops/{shopId}/outage-claims?view=pending\|support\|history`; `GET …/{id}/evidence` | `outage_claim.review` (same-shop manager) | Paged. Each claim carries `competingClaims`, `receiptCredits`, `onlineSales` (reference, state, receipt, `resolution`, `match`) and `blocker`, why Approve cannot credit it now. Proofs still in quarantine are scanned within fixed limits (at most 5 external operations running per process, including those that outlived their timeout; a wait of at most 2 seconds), so the page answers while the scanner is slow or down; `evidenceStatus` is always the committed one |
 | `GET …/outage-claims/{id}/related-purchases` | `outage_claim.review` | Paged, by purchase time. Never-scanned online purchases of the shop within 15 minutes of the claimed time that the receipt does not match: `{purchases: [{id, reference, status, purchasedAt, receiptReference, tillId, total}], nextCursor}`; `total` is `{amountMinor, currency}` only when the whole transaction's total was recorded. Information only; writes nothing and never affects `blocker` or a decision |
 | `POST …/outage-claims/{id}/preview` `{inputs?}` | `outage_claim.review` | Writes nothing. The programs open at the purchase time with what to enter and, with `inputs`, the options the purchase had |
-| `POST …/outage-claims/{id}/decision` `{decision, reason, inputs?, programIds?}` | `outage_claim.review` | Approve, reject or refer to support. Approving a contested receipt, an ambiguous till or an unresolved history commits `needs_support`. `receipt_already_credited`, `online_transaction_unresolved` (`details.onlineSales`; also while another request is changing the purchase: try again), `receipt_ownership_contested` (reject only), `evidence_not_clean`, `outage_claim_decided` (409); `choice_required`, `choice_invalid`, `nothing_to_credit` (422) |
+| `POST …/outage-claims/{id}/decision` `{decision, reason, inputs?, programIds?}` | `outage_claim.review` | Approve, reject or refer to support. A client keeps the key and the exact request until the outcome is known ([0020](../decisions/0020-proof-capacity-and-related-purchases.md), section 5), as for `POST /v1/claims`. Approving a contested receipt, an ambiguous till or an unresolved history commits `needs_support`. `receipt_already_credited`, `online_transaction_unresolved` (`details.onlineSales`; also while another request is changing the purchase: try again), `receipt_ownership_contested` (reject only), `evidence_not_clean`, `outage_claim_decided` (409); `choice_required`, `choice_invalid`, `nothing_to_credit` (422) |
 
 ### Program selection inputs
 

@@ -8,6 +8,7 @@
 | First corrective pass | 42 | P04-01 to P04-06, POS parking by shop | [0018](../../decisions/0018-checkout-corrections.md) | [December 20](../status.md#phase-04-corrective-pass--december-20-2026) |
 | Second corrective pass | 43 | P04-07 to P04-09 (P04-07 and P04-08 accepted by decision 44 within their verified scope) | [0019](../../decisions/0019-outage-reconciliation-and-proof-scans.md) | [December 21](../status.md#phase-04-second-corrective-pass--december-21-2026) |
 | Third corrective pass | 44 | P04-10, which completes P04-09; P04-11; P04-12; P04-R01 to P04-R03 | [0020](../../decisions/0020-proof-capacity-and-related-purchases.md) | [December 21](../status.md#phase-04-third-corrective-pass--december-21-2026) |
+| Fourth corrective pass | 45 | P04-13 to P04-15 (P04-10 to P04-12, P04-R02 and P04-R03 accepted by decision 45 within their reviewed scope) | [0005](../../decisions/0005-identity-sessions-and-phone-verification.md), section 5; [0020](../../decisions/0020-proof-capacity-and-related-purchases.md), section 5 | [December 21](../status.md#phase-04-fourth-corrective-pass--december-21-2026) |
 
 **Entry condition.** Program publication and transactional progress pass.
 

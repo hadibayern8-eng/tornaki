@@ -1,6 +1,6 @@
 # 0020 · Proof capacity, potentially related purchases and outage claim recovery
 
-- **Status:** Accepted (phase 04 third corrective pass; phase 04 itself is not accepted or closed)
+- **Status:** Accepted (phase 04 third corrective pass; section 5 added in the fourth, owner decision 45; phase 04 itself is not accepted or closed)
 - **Date:** December 21, 2026
 - **Decider:** Technical lead, within owner decision 44
 - **Context:** The independent review of `3e8c910` found that the limit on proof scans counted waits, not work (P04-10), that a lost answer could make the browser send an outage claim under a new key (P04-R01), and that shops after the first 200 could not be chosen (P04-11). The owner also approved an informational list of nearby purchases (P04-12, revision R20). Evidence: [status](../delivery/status.md#phase-04-third-corrective-pass--december-21-2026). This record amends sections 4 and 5 of [0019](0019-outage-reconciliation-and-proof-scans.md).
@@ -59,12 +59,37 @@ The form dropped its key after any answer but a network error, so a 502 after th
 - The shopper can choose **Change the details instead**. That is a new operation, and the page first points to the list of their claims.
 - The request, proof included, is kept in memory only. **A reload or a sign-in loses it.** The list of the shopper's claims then shows whether it arrived, and the API refuses the same receipt twice (`outage_claim_duplicate`).
 - `SessionClient` now reports the HTTP status with a refusal. Nothing else in it changed, and neither did the API's recovery.
+- Section 5 extends this to the purchase claim and the manager's decision.
 
 ### 4. The shop list is paged (P04-11)
 
 `GET /v1/outage-claims/shops` takes `limit`, `cursor` and `q`, and answers `nextCursor`. It is ordered by name, then ID, so shops that share a name are neither skipped nor repeated. `q` matches the shop's or brand's name literally. It narrows this list only and is not discovery (phase 06). The page keeps one page of 20 in memory, and shows the chosen shop apart from it.
 
 Two shops with the same name **and** brand cannot be told apart: no further detail is exposed.
+
+### 5. The same rule for purchase claims and manager decisions (owner decision 45, P04-14)
+
+The manager's page dropped its key after any answer but a network error. The claim page cleared the stored claim before it had checked the answer. Both now use the table of section 3 (`operationOutcome`, `apps/web/lib/pending-operation.ts`), with two additions:
+
+| Answer | Meaning |
+|---|---|
+| 403 `self_claim_forbidden`, `self_review_forbidden` | Refused: the API judged the request itself |
+| `account_changed`, from the API or the client | Not sent. An answer dropped after an account change is **unknown** |
+
+A request counts as unresolved **from the moment it is sent**, not only after it failed.
+
+| | Outage claim | Manager's decision | Purchase claim |
+|---|---|---|---|
+| Kept | Exact request and key, in memory | Exact request and key, in memory | Key and chosen programs, in `localStorage` beside the private pending token, with the user ID |
+| Survives | Nothing but the open page | Changing tab, page or shop in the review | Reload, language change, sign-in and return |
+| Meanwhile | Form locked; **Change the details instead** | Only **Try again**: no other decision, no edit | Only **Try again**: the choice is locked |
+| Success needs | The claim's ID | This claim, in a decided state | A complete receipt |
+| Another account | Everything is discarded | Everything is discarded | Told that another account started the claim; cannot claim the purchase in this browser until the outcome is known or the pending claim ends |
+
+- Retries are always the person's choice. The client repeats a request by itself only once, after a refresh.
+- The API was not changed: it already replays an operation by its key, returns a claim's receipt to its own customer whatever the key, and refuses a decision with an old version.
+- The manager's list is the authority: a claim it shows as decided has nothing left to recover. A purchase claim the API reports as completed shows its receipt without sending again.
+- **A reload loses a manager's unresolved decision.** The list then shows whether it was recorded, and the claim's version prevents a second one.
 
 ## Migration
 
