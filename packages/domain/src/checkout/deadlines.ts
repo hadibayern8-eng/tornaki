@@ -19,6 +19,8 @@ export const CHECKOUT_LIMITS = {
   longPollMs: 25_000,
   /** An outage receipt claim is submitted within this time after service restoration. */
   outageSubmissionMs: 48 * HOUR,
+  /** A purchase this close to an outage claim's purchase time, either way, may be the same one (R20). */
+  relatedPurchaseMs: 15 * MINUTE,
   /** A post-expiry outage reward's collection period, from the reward-ready notification. */
   postExpiryCollectionDays: 7,
 } as const;

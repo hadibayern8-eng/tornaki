@@ -23,6 +23,7 @@ import { outageClaimView, proofStatuses } from './outage-model.js';
 import { OUTAGE_EVIDENCE_RETENTION_MS, type OutageProofs } from './outage-proofs.js';
 import { lockOpenSales, reconcileSales } from './outage-reconciliation.js';
 import { creditReceipt, lockReceiptGroup } from './receipts.js';
+import { relatedPurchases } from './related-purchases.js';
 import { purchaseSelection, selectionView } from './selection.js';
 
 const TILL_AMBIGUOUS = 'receipt matches a credit with different till information';
@@ -182,6 +183,16 @@ export class OutageReviewService {
       details: { outageClaimId: claimId },
     });
     return { contentType: row.content_type, bytes };
+  }
+
+  /**
+   * Unscanned online purchases near the claimed time that the receipt does not match (owner decision
+   * 44, D3): shown for the manager's own comparison with the POS. Read only, one claim at a time; it
+   * takes no part in the queue, the blocker or the decision.
+   */
+  async relatedPurchases(principal: Principal, shopId: string, claimId: string, query: PageQuery) {
+    const { claim } = await this.#claimAt(principal, shopId, claimId);
+    return relatedPurchases(this.db, claim, query, this.clock.now());
   }
 
   /**

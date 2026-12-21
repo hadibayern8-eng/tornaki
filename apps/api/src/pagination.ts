@@ -1,8 +1,8 @@
 import type { PageQuery } from '@tornaki/contracts';
 
 /**
- * Keyset pages over a list ordered by (time, id), both immutable (docs/architecture/data-api.md,
- * "Paged lists"). The cursor is the ID of the last row shown; the query compares with that row's
+ * Keyset pages over a list ordered by a stable key and the ID (docs/architecture/data-api.md, "Paged
+ * lists"). The cursor is the ID of the last row shown; the query compares with that row's
  * stored values, so no timestamp is rounded on the way through the client. The caller reads one row
  * more than the page to know whether another follows.
  */

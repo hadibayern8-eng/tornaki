@@ -22,6 +22,7 @@ import {
   outageDecisionRequest,
   outagePreviewRequest,
   outageReviewView,
+  outageShopQuery,
   pageQuery,
   pendingClaimReadRequest,
   saleVersionRequest,
@@ -303,8 +304,8 @@ export class CheckoutController {
   }
 
   @Get('outage-claims/shops')
-  outageShops() {
-    return this.outage.shops();
+  outageShops(@Query() query: Record<string, unknown>) {
+    return this.outage.shops(parseBody(outageShopQuery, query));
   }
 
   @Get('me/outage-claims')
@@ -340,6 +341,22 @@ export class CheckoutController {
       requireUuid(shopId),
       requireUuid(claimId),
       parseBody(outagePreviewRequest, body),
+    );
+  }
+
+  /** Unscanned online purchases near the claimed time: information for the manager, never a decision. */
+  @Get('shops/:shopId/outage-claims/:claimId/related-purchases')
+  relatedPurchases(
+    @CurrentPrincipal() principal: Principal,
+    @Param('shopId') shopId: string,
+    @Param('claimId') claimId: string,
+    @Query() query: Record<string, unknown>,
+  ) {
+    return this.review.relatedPurchases(
+      principal,
+      requireUuid(shopId),
+      requireUuid(claimId),
+      parseBody(pageQuery, query),
     );
   }
 

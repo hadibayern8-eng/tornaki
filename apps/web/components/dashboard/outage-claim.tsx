@@ -12,17 +12,11 @@ import {
   type ReviewOption,
   type ReviewPreview,
 } from './outage-model';
+import { Ltr } from '../ui/ltr';
+import { RelatedPurchases } from './related-purchases';
 import { ErrorNote } from './shell';
 
 type Decision = 'approve' | 'reject' | 'refer_to_support';
-
-function Ltr({ children }: { children: string }) {
-  return (
-    <bdi dir="ltr" className="ltr">
-      {children}
-    </bdi>
-  );
-}
 
 /** The online purchases the manager reconciles with this receipt: references and states only. */
 function OnlineSales({ sales, time }: { sales: OnlineSale[]; time: (iso: string) => string }) {
@@ -230,6 +224,7 @@ export function OutageClaim({
       )}
       {claim.status === 'pending' && preview && (
         <div className="stack">
+          <RelatedPurchases path={path} time={time} />
           {preview.entitlement === 'unresolved' && (
             <p className="alert alert-warning">{text('review.entitlementUnresolved')}</p>
           )}

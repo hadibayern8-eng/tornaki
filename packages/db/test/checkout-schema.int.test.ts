@@ -90,6 +90,7 @@ describe('0009_checkout on a populated phase 03 database', () => {
       '0009_checkout',
       '0010_checkout_corrections',
       '0011_outage_reconciliation',
+      '0012_related_purchases_index',
     ]);
     expect((await migrate(pool, MIGRATIONS_DIR)).applied).toEqual([]);
     const after = await q('SELECT count(*)::int AS n, max(idempotency_key) AS k FROM idempotency_records');
@@ -217,14 +218,24 @@ describe('0011_outage_reconciliation on a populated 0010 database', () => {
              (SELECT json_agg(json_build_array(s.id, s.version, s.updated_at) ORDER BY s.id) FROM sales s
                WHERE s.id = ANY ($1::uuid[])) AS untouched`;
     const before = (await q(facts, [untouched])).rows;
-    expect((await migrate(pool, MIGRATIONS_DIR)).applied).toEqual(['0011_outage_reconciliation']);
+    const upTo0011 = await migrationsBefore('0012');
+    expect((await migrate(pool, upTo0011)).applied).toEqual(['0011_outage_reconciliation']);
     const after = (await q(facts, [untouched])).rows;
     expect(after).toEqual(before);
     const links = await q(
       'SELECT id, outage_claim_id, version FROM sales WHERE outage_claim_id IS NOT NULL ORDER BY id',
     );
     expect(links.rows).toEqual([...linked].sort().map((id) => ({ id, outage_claim_id: claim, version: 2 })));
+    expect((await migrate(pool, upTo0011)).applied).toEqual([]);
+    // 0012 adds an index only: every row, linked ones included, stays exactly as 0011 left it.
+    const everything = `SELECT (SELECT json_agg(s ORDER BY s.id) FROM sales s) AS sales,
+                               (SELECT json_agg(o ORDER BY o.id) FROM outage_claims o) AS claims,
+                               (SELECT json_agg(r ORDER BY r.id) FROM receipt_credits r) AS credits,
+                               (SELECT json_agg(a ORDER BY a.id) FROM audit_events a) AS audit`;
+    const at0011 = (await q(everything)).rows;
+    expect((await migrate(pool, MIGRATIONS_DIR)).applied).toEqual(['0012_related_purchases_index']);
     expect((await migrate(pool, MIGRATIONS_DIR)).applied).toEqual([]);
+    expect((await q(everything)).rows).toEqual(at0011);
     expect((await q('SELECT sum(version)::int AS n FROM sales')).rows[0].n).toBe(
       2 * linked.length + untouched.length,
     );
@@ -465,6 +476,13 @@ describe('DB-01: query plans and uniqueness', () => {
         [A.id, SHOP1],
       ),
       await plan(
+        'unscanned purchases near an outage claim',
+        `SELECT id FROM sales WHERE retailer_id = $1 AND shop_id = $2 AND status IN ('issued', 'editing', 'qr_expired')
+           AND purchased_at >= now() - interval '10 days 15 minutes' AND purchased_at <= now() - interval '10 days'
+         ORDER BY purchased_at, id LIMIT 21`,
+        [A.id, SHOP1],
+      ),
+      await plan(
         'competing outage claims',
         `SELECT id FROM outage_claims WHERE retailer_id = $1 AND shop_id = $2 AND status IN ('pending', 'needs_support')
            AND (business_date, receipt_reference) IN (SELECT * FROM unnest(ARRAY[current_date - 1], ARRAY['OC31']))`,
@@ -500,6 +518,7 @@ describe('DB-01: query plans and uniqueness', () => {
       'receipt identity check': 'receipt_credits_identity_key',
       'outage review page': 'outage_claims_page_idx',
       'outage history page': 'outage_claims_history_idx',
+      'unscanned purchases near an outage claim': 'sales_unscanned_time_idx',
       'competing outage claims': 'outage_claims_receipt_idx',
       'online purchases of a receipt': 'sales_receipt_idx',
       'reconciliation page': 'sales_unsettled_page_idx',

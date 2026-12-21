@@ -1,13 +1,21 @@
 import { HttpStatus } from '@nestjs/common';
-import type { Kysely, Transaction } from 'kysely';
+import { sql, type Kysely, type Transaction } from 'kysely';
 import type { z } from 'zod';
-import type { outageClaimRequest } from '@tornaki/contracts';
+import type { outageClaimRequest, OutageShopQuery } from '@tornaki/contracts';
 import type { Database } from '@tornaki/db';
 import { isOpen, localDateOf, outageSubmissionDeadline } from '@tornaki/domain';
 import type { Clock } from '@tornaki/platform';
 import { writeAudit } from '../audit.js';
 import type { Principal, SessionService } from '../auth/session.service.js';
-import { ApiError, forbidden, isUniqueViolation, rateLimited, unauthenticated } from '../errors.js';
+import {
+  ApiError,
+  forbidden,
+  invalidRequest,
+  isUniqueViolation,
+  rateLimited,
+  unauthenticated,
+} from '../errors.js';
+import { pageOf } from '../pagination.js';
 import { LIMITS, type PostgresRateLimiter } from '../rate-limit.js';
 import { decodeEvidence } from '../retail/evidence.js';
 import { claimOperation, completeOperation, operationKeyReused } from './operations.js';
@@ -244,19 +252,34 @@ export class OutageService {
   }
 
   /**
-   * Active shops a customer can name in an outage claim (name and brand only: public business
-   * facts). Discovery and search arrive in phase 06; this list is bounded.
+   * One page of the active shops a customer can name in an outage claim (name and brand only: public
+   * business facts), by name and then ID, so shops sharing a name are never skipped or repeated. The
+   * text only narrows this list; discovery and search arrive in phase 06.
    */
-  async shops() {
-    const rows = await this.db
-      .selectFrom('shops as s')
+  async shops(query: OutageShopQuery) {
+    const active = this.db.selectFrom('shops as s').where('s.lifecycle_status', '=', 'active');
+    if (query.cursor && !(await active.select('s.id').where('s.id', '=', query.cursor).executeTakeFirst()))
+      throw invalidRequest('Unknown cursor');
+    const rows = await active
       .innerJoin('brands as b', 'b.id', 's.brand_id')
       .select(['s.id', 's.name', 'b.name as brand'])
-      .where('s.lifecycle_status', '=', 'active')
+      .$if(query.q !== '', (qb) =>
+        qb.where(
+          sql<boolean>`(strpos(lower(s.name), lower(${query.q})) > 0
+            or strpos(lower(b.name), lower(${query.q})) > 0)`,
+        ),
+      )
+      .$if(query.cursor !== undefined, (qb) =>
+        qb.where(
+          sql<boolean>`(s.name, s.id) > (select c.name, c.id from shops c where c.id = ${query.cursor})`,
+        ),
+      )
       .orderBy('s.name')
-      .limit(200)
+      .orderBy('s.id')
+      .limit(query.limit + 1)
       .execute();
-    return { shops: rows };
+    const page = pageOf(rows, query);
+    return { shops: page.rows, nextCursor: page.nextCursor };
   }
 
   /** The customer's own outage claims. */

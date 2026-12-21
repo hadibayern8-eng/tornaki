@@ -617,6 +617,13 @@ export const pageQuery = z.object({
 });
 export type PageQuery = z.infer<typeof pageQuery>;
 
+/**
+ * GET /v1/outage-claims/shops: one page of the active shops a customer can name, by name. `q` narrows
+ * it to shops whose own name or brand contains the text; it is not a discovery search (phase 06).
+ */
+export const outageShopQuery = pageQuery.extend({ q: z.string().trim().max(60).default('') });
+export type OutageShopQuery = z.infer<typeof outageShopQuery>;
+
 /** Outage review views: what waits for the manager, what went to support, what was decided. */
 export const outageReviewView = z.enum(['pending', 'support', 'history']);
 export type OutageReviewView = z.infer<typeof outageReviewView>;

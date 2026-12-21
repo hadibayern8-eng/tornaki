@@ -54,6 +54,12 @@ const TRANSITIONS: Readonly<Record<SaleStatus, readonly SaleStatus[]>> = {
   expired: [],
 };
 
+/**
+ * The states only a purchase nobody ever scanned can be in: a first scan leaves them for good. A
+ * lapsed QR alone proves nothing, since a scanned purchase can expire too.
+ */
+export const NEVER_SCANNED_STATUSES: readonly SaleStatus[] = ['issued', 'editing', 'qr_expired'];
+
 export function isFinalSale(status: SaleStatus): boolean {
   return FINAL_SALE_STATUSES.includes(status);
 }

@@ -1,4 +1,5 @@
 import type { FormProgram } from '@tornaki/domain/checkout';
+import type { SpendCurrency } from '@tornaki/domain/programs';
 
 /** The manager's outage review as the API answers it (docs/architecture/data-api.md, checkout API). */
 export type ReviewView = 'pending' | 'support' | 'history';
@@ -15,6 +16,18 @@ export interface OnlineSale {
   tillId: string | null;
   match: 'receipt' | 'till_ambiguous' | 'claimant_no_receipt';
 }
+
+/** An unscanned online purchase near the claimed time: information, never a match (0020). */
+export interface RelatedPurchase {
+  id: string;
+  reference: string;
+  status: 'issued' | 'editing' | 'qr_expired';
+  purchasedAt: string;
+  receiptReference: string | null;
+  tillId: string | null;
+  total: { amountMinor: number; currency: SpendCurrency } | null;
+}
+export const RELATED_PAGE = 10;
 
 export interface ReviewClaim {
   id: string;
