@@ -870,7 +870,7 @@ The browser journeys count stored effects. After 9 sends of one purchase claim: 
 
 **Traffic.** One return to the dashboard: one `GET /v1/session`, no refresh. Ten hides and returns in one instant: at most two. Restoring by the back button was observed in Chromium's real back-forward cache.
 
-**CI:** pending.
+**CI:** [run 50854667156](https://github.com/hadibayern8-eng/tornaki/actions/runs/50854667156) on `7dba4b8`, all five jobs green on the first attempt: unit 1,484, component 14, integration 454 (37 files), browser 88 passed with 40 documented skips.
 
 **Not verified.** Physical phones, iOS, Safari and Firefox (suspension was simulated through visibility events, except the back-forward cache); real providers; production. The Android emulator was not run: no mobile code changed.
 
