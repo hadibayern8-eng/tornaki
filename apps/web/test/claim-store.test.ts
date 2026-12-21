@@ -21,7 +21,7 @@ function lockManager() {
   const names: string[] = [];
   let last: Promise<unknown> = Promise.resolve();
   const locks: LockManagerLike = {
-    request: (name, work) => {
+    request: (name, _options, work) => {
       names.push(name);
       const run = last.then(work, work);
       last = run.catch(() => undefined);

@@ -79,7 +79,7 @@ class StrictServer {
 /** One lock for the whole "browser", like navigator.locks across tabs of one origin. */
 class Locks implements LockManagerLike {
   #tail: Promise<unknown> = Promise.resolve();
-  request<T>(_name: string, callback: () => Promise<T>): Promise<T> {
+  request<T>(_name: string, _options: object, callback: () => Promise<T>): Promise<T> {
     const run = this.#tail.then(callback, callback);
     this.#tail = run.catch(() => undefined);
     return run;

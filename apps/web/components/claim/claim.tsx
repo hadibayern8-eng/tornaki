@@ -16,7 +16,7 @@ import {
 import { browserClaimStore } from '../../lib/claim-store';
 import { operationOutcome } from '../../lib/pending-operation';
 import { useAccount, type Account } from '../../lib/use-account';
-import { AccountGate } from '../session/account-gate';
+import { AccountGate, AccountUnconfirmed } from '../session/account-gate';
 
 /**
  * The shopper's mobile-web claim (business flow: Customer signup and checkout; docs/decisions/0017).
@@ -134,7 +134,11 @@ export function ClaimPage({ locale }: { locale: Locale }) {
         ) : (
           <>
             <h1>{t(locale, 'claim.title')}</h1>
-            <p>{t(locale, 'claim.loading')}</p>
+            {view.presence === 'unconfirmed' ? (
+              <AccountUnconfirmed locale={locale} view={view} />
+            ) : (
+              <p>{t(locale, 'claim.loading')}</p>
+            )}
           </>
         )}
       </main>

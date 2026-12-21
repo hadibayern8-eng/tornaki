@@ -47,7 +47,7 @@ export class ClaimStore {
   /** Nothing in `change` waits: a tab never holds the lock while it asks the API. */
   #update<T>(change: (stored: PendingClaim | null) => T): Promise<T> {
     const work = async () => change(readPending(this.storage, this.now()));
-    return this.locks ? this.locks.request(CLAIM_LOCK, work) : work();
+    return this.locks ? this.locks.request(CLAIM_LOCK, {}, work) : work();
   }
 
   open(): Promise<PendingClaim | null> {

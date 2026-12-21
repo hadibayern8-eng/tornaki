@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { direction, type Locale, type MessageKey } from '@tornaki/i18n';
-import { AccountGate } from '../session/account-gate';
+import { AccountGate, AccountUnconfirmed } from '../session/account-gate';
 import { BrandLogo } from '../ui/brand';
 import { DashboardProvider, useDashboard } from './context';
 
@@ -97,7 +97,12 @@ function ShellFrame({ section, children }: { section: Section; children: ReactNo
           ))}
         </nav>
         <main id="main">
-          {session === 'loading' && <p className="muted">{text('common.loading')}</p>}
+          {session === 'loading' &&
+            (view.presence === 'unconfirmed' ? (
+              <AccountUnconfirmed locale={locale} view={view} />
+            ) : (
+              <p className="muted">{text('common.loading')}</p>
+            ))}
           {session === 'signed-out' && (
             <div className="card">
               <p>{text('common.signInNeeded')}</p>

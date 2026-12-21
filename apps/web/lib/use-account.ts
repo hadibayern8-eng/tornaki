@@ -11,7 +11,10 @@ const CONFIRM_MS = 10_000;
 export type Account = SessionState['user'];
 export interface AccountView {
   client: SessionClient | null;
-  /** undefined until the session is restored; null when nobody is signed in. */
+  /**
+   * undefined until the session is restored; null when nobody is signed in. Still undefined with the
+   * presence `unconfirmed`: nobody could say (P04-20). `AccountUnconfirmed` then offers another try.
+   */
   account: Account | null | undefined;
   /** Another account took the place of the one this page showed. */
   replaced: boolean;
@@ -58,12 +61,17 @@ export function useAccount(apiBase: string): AccountView {
     };
     setClient(instance);
     const unsubscribe = instance.subscribe(show);
-    void instance.restore().then(show, () => show(null));
+    // No answer is not a sign-out: the page says so and can ask again.
+    instance.restore().then(show, () => active && setPresence('unconfirmed'));
 
     let mounted = false;
     let place: Place | null = null;
     const own = new AccountPresence(
-      () => (instance.state ? instance.confirm() : Promise.resolve('same')),
+      async () => {
+        if (instance.state) return instance.confirm();
+        show(await instance.restore());
+        return 'same';
+      },
       (next, answer) => {
         if (!active) return;
         if (next === 'checking')

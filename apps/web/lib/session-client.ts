@@ -15,6 +15,10 @@
  *   safe. If they are no longer recognized, a rotation happened whose cookies never arrived:
  *   the session cannot continue in this browser, so the old token is sent once on purpose,
  *   which makes the server revoke that orphaned session, and the page signs out.
+ * - Refreshes never answered (owner decision 47, P04-20): each request and each wait for the lock is
+ *   given up after `LIMIT_MS`, which cancels it and frees the lock. A refresh given up may still reach
+ *   the server, so it is never repeated by itself, here or by a tab that was waiting: only a later call,
+ *   or the person's own retry, sends another one.
  * - After a reload the page restores the CSRF token from another open tab, or else by
  *   refreshing, which returns a new one.
  *
@@ -73,7 +77,8 @@ export class NetworkError extends Error {
 }
 
 export interface LockManagerLike {
-  request<T>(name: string, callback: () => Promise<T>): Promise<T>;
+  /** `signal` ends only the wait: a lock already granted is kept until the callback ends. */
+  request<T>(name: string, options: { signal?: AbortSignal }, callback: () => Promise<T>): Promise<T>;
 }
 
 export interface ChannelLike {
@@ -83,14 +88,26 @@ export interface ChannelLike {
 }
 
 type Message =
-  { type: 'session'; state: SessionState } | { type: 'signed-out' } | { type: 'who-has-session' };
+  | { type: 'session'; state: SessionState }
+  | { type: 'signed-out' }
+  | { type: 'who-has-session' }
+  /** A refresh was given up without an answer. Tabs waiting for their turn must not send the same token. */
+  | { type: 'refresh-unanswered' };
 
 export const REFRESH_LOCK = 'tornaki-session-refresh';
 export const SESSION_CHANNEL = 'tornaki-session';
 const REFRESH_PATH = '/v1/auth/sessions/refresh';
 const SESSION_PATH = '/v1/session';
-/** A question that is never answered must not keep the refresh lock, or no retry could ever ask again. */
-const PROBE_MS = 8_000;
+/**
+ * How long the session question, a refresh and the wait for the refresh lock may each take, to the last
+ * byte of the answer. One never answered must not keep the lock, or no retry could ever ask again.
+ */
+export const LIMIT_MS = 8_000;
+/**
+ * How long a tab that gave up a refresh keeps the lock after saying so, so that a tab waiting for it hears
+ * that first, instead of sending the same token while the first request may still be on its way.
+ */
+export const QUIET_MS = 1_000;
 
 export interface SessionClientOptions {
   transport: Transport;
@@ -98,7 +115,7 @@ export interface SessionClientOptions {
   channel?: ChannelLike | null;
   /** How long a reloaded tab waits for another tab to share the session. */
   peerWaitMs?: number;
-  probeMs?: number;
+  limitMs?: number;
   onChange?: (state: SessionState | null) => void;
 }
 
@@ -117,7 +134,12 @@ function failureOf(response: TransportResponse): ApiFailure {
   return (response.body ?? {}) as ApiFailure;
 }
 
-type Attempt = { kind: 'ok'; state: SessionState } | { kind: 'rejected' } | { kind: 'ambiguous' };
+/**
+ * `rejected`: the API's own refusal. `ambiguous`: it failed, so the server may or may not have rotated.
+ * `unanswered`: given up, so it may even still be on its way.
+ */
+type Attempt =
+  { kind: 'ok'; state: SessionState } | { kind: 'rejected' } | { kind: 'ambiguous' } | { kind: 'unanswered' };
 /** What the browser's cookies name now; `userId` only when the API said whose session it is. */
 type Probe = { kind: 'usable'; userId?: string } | { kind: 'unrecognized' } | { kind: 'unknown' };
 /** Whether the browser still holds the account this page shows. */
@@ -130,11 +152,17 @@ export class SessionClient {
   #inflight: Promise<SessionState | null> | null = null;
   #restoring: Promise<SessionState | null> | null = null;
   #restored = false;
+  /** Cancels the refresh request on its way, if there is one. */
+  #attempting: AbortController | null = null;
+  /** Counts the refreshes given up, here or in another tab. */
+  #unanswered = 0;
+  /** Whether the rotation under way gave up a request. */
+  #gaveUp = false;
   readonly #transport: Transport;
   readonly #locks: LockManagerLike | null;
   readonly #channel: ChannelLike | null;
   readonly #peerWaitMs: number;
-  readonly #probeMs: number;
+  readonly #limitMs: number;
   readonly #listeners = new Set<(state: SessionState | null) => void>();
   readonly #peerWaiters = new Set<(state: SessionState) => void>();
 
@@ -143,7 +171,7 @@ export class SessionClient {
     this.#locks = options.locks ?? null;
     this.#channel = options.channel ?? null;
     this.#peerWaitMs = options.peerWaitMs ?? 150;
-    this.#probeMs = options.probeMs ?? PROBE_MS;
+    this.#limitMs = options.limitMs ?? LIMIT_MS;
     if (options.onChange) this.#listeners.add(options.onChange);
     this.#channel?.addEventListener('message', (event) => this.#receive(event.data as Message));
   }
@@ -160,18 +188,27 @@ export class SessionClient {
 
   /** Record a session just issued by sign-in, and share it with the other tabs. */
   adopt(state: SessionState): void {
+    // An earlier session's late answer would put its cookies back over the new ones.
+    this.#attempting?.abort();
+    this.#restored = true;
     this.#set(state, true);
   }
 
   /**
    * After a page load: take the session from another tab, or refresh to get a CSRF token.
-   * Runs once per page; later calls return the current state.
+   * Runs once per page; later calls return the current state. Without an answer it fails, and the next
+   * call asks again: nobody is taken for signed out because the connection was lost.
    */
   restore(): Promise<SessionState | null> {
     if (this.#restored) return Promise.resolve(this.#state);
-    this.#restoring ??= this.#restore().finally(() => {
-      this.#restored = true;
-    });
+    this.#restoring ??= this.#restore()
+      .then((state) => {
+        this.#restored = true;
+        return state;
+      })
+      .finally(() => {
+        this.#restoring = null;
+      });
     return this.#restoring;
   }
 
@@ -212,13 +249,19 @@ export class SessionClient {
     await this.refresh().catch(() => undefined);
   }
 
-  /** Rotate the session once, however many callers ask at the same time. */
+  /**
+   * Rotate the session once, however many callers ask at the same time. Always ends: a refresh without
+   * an answer fails with NetworkError and changes nothing, so the person can try again.
+   */
   refresh(): Promise<SessionState | null> {
     if (!this.#inflight) {
       const seen = this.#generation;
+      const unanswered = this.#unanswered;
       this.#inflight = this.#withLock(async () => {
         // Another tab refreshed while this one waited for the lock: use its result.
         if (this.#generation !== seen) return this.#state;
+        // It got no answer instead: its request may still arrive, so the same token is not sent again now.
+        if (this.#unanswered !== unanswered) throw new NetworkError();
         return this.#rotate();
       }).finally(() => {
         this.#inflight = null;
@@ -293,6 +336,7 @@ export class SessionClient {
 
   async signOut(): Promise<void> {
     await this.request('DELETE', SESSION_PATH);
+    this.#attempting?.abort();
     this.#set(null, true);
   }
 
@@ -301,39 +345,62 @@ export class SessionClient {
   }
 
   async #rotate(): Promise<SessionState | null> {
-    const account = this.#state?.user.id;
-    // A late answer for an account that left meanwhile must not bring it back, here or in other tabs.
-    const settle = (next: SessionState | null) => {
-      const now = this.#state?.user.id;
-      const left = account !== undefined && now !== account && now !== next?.user.id;
-      return left ? this.#state : this.#set(next, true);
-    };
+    const began = this.#generation;
+    this.#gaveUp = false;
+    // Signed out, or signed in again, meanwhile: whatever this refresh learns is about an earlier session
+    // and must not bring it back or end the newer one, here or in other tabs.
+    const moved = () => this.#generation !== began;
+    const settle = (next: SessionState | null) =>
+      moved() && (next === null || this.#state?.user.id !== next.user.id)
+        ? this.#state
+        : this.#set(next, true);
     const first = await this.#attempt();
     if (first.kind === 'ok') return settle(first.state);
     if (first.kind === 'rejected') return settle(null);
+    if (moved()) return this.#state;
+    if (first.kind === 'unanswered') this.#giveUp();
+    const failed = async () => {
+      if (this.#gaveUp) await new Promise((resolve) => setTimeout(resolve, QUIET_MS));
+      return new NetworkError();
+    };
 
     const probe = await this.#probe();
-    if (probe.kind === 'usable') {
+    if (moved()) return this.#state;
+    if (probe.kind === 'usable' && first.kind === 'ambiguous') {
       const second = await this.#attempt();
       if (second.kind === 'ok') return settle(second.state);
       if (second.kind === 'rejected') return settle(null);
-      throw new NetworkError();
+      if (moved()) return this.#state;
+      if (second.kind === 'unanswered') this.#giveUp();
+      throw await failed();
     }
     if (probe.kind === 'unrecognized') {
       // A rotation took effect whose cookies never reached this browser. Replaying the old
       // token on purpose makes the server revoke that orphaned session.
-      await this.#attempt().catch(() => undefined);
+      await this.#attempt();
       return settle(null);
     }
-    throw new NetworkError();
+    throw await failed();
+  }
+
+  #giveUp(): void {
+    this.#gaveUp = true;
+    this.#unanswered += 1;
+    this.#post({ type: 'refresh-unanswered' });
   }
 
   async #attempt(): Promise<Attempt> {
+    const limit = new AbortController();
+    const timer = setTimeout(() => limit.abort(), this.#limitMs);
+    this.#attempting = limit;
     let response: TransportResponse;
     try {
-      response = await this.#transport('POST', REFRESH_PATH, { body: {} });
+      response = await this.#transport('POST', REFRESH_PATH, { body: {}, signal: limit.signal });
     } catch {
-      return { kind: 'ambiguous' };
+      return { kind: limit.signal.aborted ? 'unanswered' : 'ambiguous' };
+    } finally {
+      clearTimeout(timer);
+      this.#attempting = null;
     }
     if (response.status === 200) {
       const body = response.body as {
@@ -346,30 +413,43 @@ export class SessionClient {
       };
       return isSessionState(state) ? { kind: 'ok', state } : { kind: 'ambiguous' };
     }
-    if (response.status === 401 || response.status === 403) return { kind: 'rejected' };
-    return { kind: 'ambiguous' };
+    // Only the API's own code is a refusal: a gateway's 401 or 403 says nothing about the session.
+    const refused = response.status === 401 || response.status === 403;
+    return { kind: refused && typeof failureOf(response).code === 'string' ? 'rejected' : 'ambiguous' };
   }
 
   /** Do the cookies this browser holds still name a live session? */
   async #probe(): Promise<Probe> {
     try {
       const response = await this.#transport('GET', SESSION_PATH, {
-        signal: AbortSignal.timeout(this.#probeMs),
+        signal: AbortSignal.timeout(this.#limitMs),
       });
       if (response.status === 200) {
         const { userId } = (response.body ?? {}) as { userId?: unknown };
         return { kind: 'usable', ...(typeof userId === 'string' ? { userId } : {}) };
       }
-      if (response.status === 401)
-        return { kind: failureOf(response).code === 'session_expired' ? 'usable' : 'unrecognized' };
+      const { code } = failureOf(response);
+      if (response.status === 401 && typeof code === 'string')
+        return { kind: code === 'session_expired' ? 'usable' : 'unrecognized' };
       return { kind: 'unknown' };
     } catch {
       return { kind: 'unknown' };
     }
   }
 
-  #withLock<T>(task: () => Promise<T>): Promise<T> {
-    return this.#locks ? this.#locks.request(REFRESH_LOCK, task) : task();
+  /** Fails when the lock is not free in time, for example held by a tab of an earlier release. */
+  async #withLock<T>(task: () => Promise<T>): Promise<T> {
+    if (!this.#locks) return task();
+    let granted = false;
+    const work = () => {
+      granted = true;
+      return task();
+    };
+    try {
+      return await this.#locks.request(REFRESH_LOCK, { signal: AbortSignal.timeout(this.#limitMs) }, work);
+    } catch (failure) {
+      throw granted ? failure : new NetworkError();
+    }
   }
 
   async #askPeers(): Promise<SessionState | null> {
@@ -400,12 +480,26 @@ export class SessionClient {
       if (this.#state) this.#post({ type: 'session', state: this.#state });
       return;
     }
+    if (message?.type === 'refresh-unanswered') {
+      this.#unanswered += 1;
+      return;
+    }
     if (message?.type === 'session' && isSessionState(message.state)) {
+      this.#leave(message.state.user.id);
       this.#set(message.state, false);
       for (const waiter of [...this.#peerWaiters]) waiter(message.state);
       return;
     }
-    if (message?.type === 'signed-out') this.#set(null, false);
+    if (message?.type === 'signed-out') {
+      this.#leave(undefined);
+      this.#set(null, false);
+    }
+  }
+
+  /** Another tab ended or replaced this account: a refresh still on its way was for the earlier one. */
+  #leave(next: string | undefined): void {
+    const account = this.#state?.user.id;
+    if (account !== undefined && account !== next) this.#attempting?.abort();
   }
 
   #set(state: SessionState | null, broadcast: boolean): SessionState | null {
@@ -414,6 +508,15 @@ export class SessionClient {
     if (broadcast) this.#post(state ? { type: 'session', state } : { type: 'signed-out' });
     for (const listener of [...this.#listeners]) listener(state);
     return state;
+  }
+}
+
+/** A complete answer that is not JSON, such as a gateway's page or an empty 204, says nothing. */
+function parsed(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return {};
   }
 }
 
@@ -427,9 +530,8 @@ export function browserSessionClient(apiBase: string): SessionClient {
   const existing = clients.get(apiBase);
   if (existing) return existing;
   const transport: Transport = async (method, path, { body, csrf, account, headers, file, signal }) => {
-    let response: Response;
     try {
-      response = await fetch(`${apiBase}${path}`, {
+      const response = await fetch(`${apiBase}${path}`, {
         method,
         credentials: 'include',
         headers: {
@@ -441,13 +543,13 @@ export function browserSessionClient(apiBase: string): SessionClient {
         body: body === undefined ? undefined : JSON.stringify(body),
         signal,
       });
-      // A file cut off on its way is no answer, never a shorter file.
+      // An answer cut off on its way, or given up, is no answer: never a shorter file or an empty refusal.
       if (file && response.ok) return { status: response.status, body: await response.blob() };
+      const text = await response.text();
+      return { status: response.status, body: parsed(text) };
     } catch {
       throw new NetworkError();
     }
-    const payload = response.status === 204 ? {} : await response.json().catch(() => ({}));
-    return { status: response.status, body: payload };
   };
   const locks = typeof navigator !== 'undefined' && navigator.locks ? navigator.locks : null;
   const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel(SESSION_CHANNEL) : null;

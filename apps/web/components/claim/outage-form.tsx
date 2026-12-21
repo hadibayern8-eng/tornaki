@@ -10,7 +10,7 @@ import { isRecorded, type OutageRequest } from '../../lib/outage-submission';
 import { operationOutcome, PendingOperation } from '../../lib/pending-operation';
 import { useAccount } from '../../lib/use-account';
 import { Ltr } from '../ui/ltr';
-import { AccountGate } from '../session/account-gate';
+import { AccountGate, AccountUnconfirmed } from '../session/account-gate';
 import { OutageShops, type OutageShop } from './outage-shops';
 
 /**
@@ -58,6 +58,7 @@ export function OutageForm({ locale }: { locale: Locale }) {
       <main className="panel stack">
         <h1>{t(locale, 'outage.title')}</h1>
         <p className="muted">{t(locale, 'outage.intro')}</p>
+        {account === undefined && <AccountUnconfirmed locale={locale} view={view} />}
         {account === null && (
           <a
             className="button button-primary"

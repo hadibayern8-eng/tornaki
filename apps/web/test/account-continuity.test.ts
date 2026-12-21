@@ -117,7 +117,7 @@ function browser(count: number, { linked = true } = {}) {
   });
   const tabs = listeners.map(
     (_, index) =>
-      new SessionClient({ transport: api.transport, channel: channel(index), peerWaitMs: 5, probeMs: 20 }),
+      new SessionClient({ transport: api.transport, channel: channel(index), peerWaitMs: 5, limitMs: 20 }),
   );
   const deliver = (index: number, data: unknown) => listeners[index]?.forEach((own) => own({ data }));
   return { api, tabs: tabs as [SessionClient, SessionClient], deliver };
@@ -348,13 +348,13 @@ describe('a question that is never answered (P04-18)', () => {
     const api = new Api();
     let last: Promise<unknown> = Promise.resolve();
     const locks = {
-      request: <T>(_: string, work: () => Promise<T>) => {
+      request: <T>(_: string, _options: object, work: () => Promise<T>) => {
         const run = last.then(work, work);
         last = run.catch(() => undefined);
         return run;
       },
     };
-    const tab = new SessionClient({ transport: api.transport, locks, probeMs: 20 });
+    const tab = new SessionClient({ transport: api.transport, locks, limitMs: 20 });
     tab.adopt(api.state(api.signIn('user-a')));
     api.silent = true;
     expect(await tab.confirm()).toBe('unknown');
