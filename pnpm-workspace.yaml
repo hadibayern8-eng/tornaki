@@ -1,3 +1,9 @@
 packages:
   - apps/*
   - packages/*
+
+# Owner decision 48, SEC-02 (GHSA-rwwr-mcmf-whxp): only simple-plist's copy of plist, reached through
+# expo > @expo/config-plugins > xcode, at build-time tooling. Why, the compatibility evidence and when to
+# remove it: docs/security/security-privacy.md, Dependency overrides.
+overrides:
+  simple-plist>plist: 5.2.2
