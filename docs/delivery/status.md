@@ -169,6 +169,7 @@ Recorded at the start of the Arabic RTL runtime correction. From this date devel
 | 44. The **phase 04 third corrective pass** authorized after the independent review of `3e8c910`. **D1:** P04-07 and P04-08 accepted within their verified scope; this does not accept phase 04. **D2:** P04-10, a limit on actual scanner concurrency, completing P04-09. **D3:** an informational list of nearby purchases for the outage review, ±15 minutes. **D4:** browser submission recovery (P04-R01) and a paged customer shop selector (P04-11). **D5:** README and phase brief synchronized. **D6:** targeted Android emulator verification of shift close, POS parking by shop and reconciled purchases. **D7:** production outage governance, incident declaration, Support Supervisor tooling and production evidence infrastructure stay deferred. **D8:** phase 04 stays open; phase 05 stays unauthorized | Yes | D3: business-flow revision R20 ([baseline](../product/baseline.md#approved-revisions)); technical: [0020](../decisions/0020-proof-capacity-and-related-purchases.md) | D2 to D6 **implemented** ([evidence](#phase-04-third-corrective-pass--december-21-2026)). D7 **not implemented**, by decision |
 | 45. The **phase 04 fourth corrective pass** authorized after the independent review of `8dcca81`. **D1:** P04-10, P04-11, P04-12, P04-R02 and P04-R03 (Android, within the tested scope) accepted within their independently reviewed scope; this does not accept phase 04. **D2:** P04-13, account isolation for pending outage submissions and sensitive browser state. **D3:** P04-14, consistent recovery of uncertain manager decisions and ordinary customer claims. **D4:** P04-15, a deterministic billing worker integration test, strictly test-only. **D5:** targeted regression testing, quality checks and the normal CI. **D6:** phase 04 stays open until independent review and explicit owner acceptance. **D7:** phase 05 stays unauthorized; the repository stays public, expenditure zero, iOS simulator and physical-device testing deferred | Yes | Technical: [0005](../decisions/0005-identity-sessions-and-phone-verification.md), section 5, and [0020](../decisions/0020-proof-capacity-and-related-purchases.md), section 5 | D2 to D5 **implemented** ([evidence](#phase-04-fourth-corrective-pass--december-21-2026)) |
 | 46. The **phase 04 fifth corrective pass** authorized after the independent review of `5c0797a`. **D1:** P04-13 and P04-14 accepted within their independently verified scope. **D2:** P04-15 accepted completely. **D3:** P04-16, account-bound manager evidence downloads. **D4:** P04-17, another account is not shown the program an earlier one chose. **D5:** P04-18, the dashboard confirms its account when it is resumed. **D6:** P04-19, stale writes to the stored pending purchase, to be reproduced and corrected if confirmed. **D7:** P04-R04, deterministic corrections of the two unreliable browser tests, strictly test-only. **D8:** targeted regression testing, quality checks and the normal CI. **D9:** phase 04 stays open until independent verification and owner acceptance. **D10:** phase 05 stays unauthorized; the repository stays public, expenditure zero, iOS simulator and physical-device testing deferred | Yes | Technical: [0005](../decisions/0005-identity-sessions-and-phone-verification.md), section 5, and [0020](../decisions/0020-proof-capacity-and-related-purchases.md), section 6 | D3 to D8 **implemented** ([evidence](#phase-04-fifth-corrective-pass--december-21-2026)) |
+| 47. The **phase 04 sixth corrective pass and closure preparation**, authorized after the independent review of `6917a85`. **D1:** P04-16, P04-17, P04-18, P04-19 and P04-R04 accepted within their independently verified scope and documented limitations. **D2:** the phase 04 functional acceptance evidence accepted, subject to completion and independent verification of the remaining corrections; this does not close phase 04. **D3:** P04-20, bounded authentication refresh and reliable recovery. **D4:** P04-21, option B: warn the shopper before replacing an unresolved purchase, before the incoming QR is used. **D5:** SEC-01, narrowly scoped phase 02 maintenance: account-bound downloads of verification documents in the console. **D6:** the single pending purchase stays; storing several stays deferred. **D7:** targeted regression testing, affected quality checks and the normal CI. **D8:** phase 04 stays open until independent verification and explicit owner acceptance. **D9:** phase 05 stays unauthorized; the repository stays public, expenditure zero, iOS simulator and physical-device testing deferred | Yes | D4: business-flow revision R21 ([baseline](../product/baseline.md#approved-revisions)); technical: [0005](../decisions/0005-identity-sessions-and-phone-verification.md), section 5, and [0020](../decisions/0020-proof-capacity-and-related-purchases.md), section 7 | D3 to D5 and D7 **implemented** ([evidence](#phase-04-sixth-corrective-pass--december-21-2026)). D6 kept |
 
 ## Phase 01 evidence
 
@@ -879,31 +880,109 @@ The browser journeys count stored effects. After 9 sends of one purchase claim: 
 - On a tab nobody hid, a missed notification is noticed at the next request, which is refused.
 - A file handed to the device cannot be recalled.
 - The stored record of an unresolved claim, with its user ID and program IDs, can be read with the browser's own tools.
-- A purchase replaced in storage by a later scan survives only while its own tab stays open ([question for the owner](handover.md#questions-for-the-owner)).
+- A purchase replaced in storage by a later scan survives only while its own tab stays open. *Answered by owner decision 47 (revision R21): an unresolved one is now replaced only after a warning.*
 - A tab still running the earlier release writes the stored purchase without these checks until it is reloaded.
-- If a refresh itself is never answered, **Try again** keeps waiting for it.
+- If a refresh itself is never answered, **Try again** keeps waiting for it. *Corrected under owner decision 47 (P04-20).*
+
+### Phase 04 sixth corrective pass · December 21, 2026
+
+**Delivered under owner decision 47 from `6917a85`; phase 04 is not accepted or closed.** Design: [0005](../decisions/0005-identity-sessions-and-phone-verification.md), section 5 (*Refreshes that are never answered*), [0020](../decisions/0020-proof-capacity-and-related-purchases.md), section 7, and business-flow revision R21. SEC-01 is phase 02 maintenance and does not reopen phase 02. Commits: listed in the [handover](handover.md).
+
+**Reproduced on `6917a85`.** The 25 new browser journeys were run against its web build (Chromium, built API, PostgreSQL): 23 fail. The two that pass guard unchanged behavior: a code used at once when nothing is unfinished, and a resumed page that gives up after 10 seconds while another tab holds the lock (the earlier page did, but its lock wait never ended).
+
+| Item | Observed on `6917a85` | Root cause |
+|---|---|---|
+| P04-20 | A refresh left unanswered: the resumed dashboard showed **Try again** after 10 seconds, still holding the refresh lock (`navigator.locks.query()`: held 1). **Try again** joined the same refresh, so the page stayed hidden; the shopper's claim never reached its unknown-outcome state; a page opened while the refresh hung stayed on "Loading…" for good. A refresh answered with headers and a body that never ended did the same. A session rotated by the API but never answered was not ended | `#attempt()` sent the refresh without a deadline or cancellation, inside the single flight and the Web Lock; the transport read bodies without a deadline; a failed restore was shown as signed out |
+| P04-21 | Opening a second purchase code while the first claim was unresolved sent `POST /v1/claims/scan` at once: the new code was used, and the stored record replaced, before the shopper could choose | Decision 46's policy (replace) |
+| SEC-01 | After another reviewer signed in in another tab, the console's download ran as that reviewer: without notifications it was refused for lack of their second factor, and a file already on its way was still saved | A plain `fetch` with cookies, outside the session client |
+
+Distinguished for P04-20 (unit tests with controlled time, `session-refresh.test.ts`, and browser journeys, `refresh.spec.ts`):
+
+| Case | Now |
+|---|---|
+| A request that fails at once | Probe, then one retry, as before |
+| A request never answered | Cancelled after 8 seconds; one probe; no retry; the lock is free; the next try works |
+| Rotated on the server, answer lost | The existing deliberate replay: the session is revoked (`refresh_reuse`, 1 audit event), the page signs out |
+| Answer after the deadline | Not read; if it rotated, the next try is refused and signs out safely |
+| Lock held by another tab | The wait ends after 8 seconds with nothing sent; the next try works once it is free |
+| Session question that fails or never answers | `unknown` after at most 8 seconds; the page stays hidden with **Try again** |
+
+**Corrected**
+
+| Item | Correction | Main files |
+|---|---|---|
+| P04-20 | An 8-second deadline (`LIMIT_MS`) with real cancellation for each refresh, session question and lock wait, to the last byte; no automatic repetition after a timeout; a `refresh-unanswered` notice and 1 second of quiet for waiting tabs; late answers and cookies cancelled or ignored after a sign-in or sign-out; only the API's own 401 or 403 is a refusal; a page that cannot restore its session says so with **Try again** | `apps/web/lib/session-client.ts`, `use-account.ts`, `components/session/account-gate.tsx`, `components/dashboard/shell.tsx`, `components/claim/outage-form.tsx`, `claim.tsx` |
+| P04-21 | The warning before the code is used; returning keeps everything; continuing rechecks the stored claim, then scans; only a complete answer replaces, and only the claim the shopper was warned about | `apps/web/components/claim/claim.tsx`, `replace-warning.tsx`, `lib/claim-model.ts`, `claim-store.ts`, `packages/i18n/src/checkout.ts` |
+| SEC-01 | The console downloads through `useDashboard().download`, that is `SessionClient.download()`, and `saveFile()` | `apps/web/components/dashboard/admin.tsx` |
+
+Found and corrected while verifying (P04-20): a tab waiting for the lock sent the same token again 12 ms after another tab gave up, before the notice reached it (observed in a two-tab journey's trace). The quiet second closes this; a unit test and four repeated browser runs confirm it.
+
+**Results** (local, isolated PostgreSQL 17 containers without volumes, parallel browser shards each with its own database, ports and copy of the export; the owner's database and volumes were not used)
+
+| Check | Observed |
+|---|---|
+| Unit | 1,510 passed (26 new: 22 in `session-refresh.test.ts`, 3 in `claim-store.test.ts`, 1 in `claim-model.test.ts`) |
+| Integration | 197 passed in 13 files: `retail.int` (the console's account header: refused before any read, 1 audit event for the served file), identity, review corrections, API, checkout, checkout API, offers, races, reconciliation, outage proofs, review and reconciliation. No API code changed |
+| Browser, new | 25: `replacement.spec` 12, `refresh.spec` 8, `verification-download.spec` 5, all passed; 23 fail on `6917a85` |
+| Browser, whole suite | 113 passed, 65 documented skips (each journey runs in one of the two projects), against the final build in three shards: the session, claim and console files together in one database (60 passed), the others in two more (31 and 22). The two-tab journey also passed four repeated runs. Broader than targeted because the refresh is shared by every private page |
+| Types, lint, format, web build | Passed |
+
+| Scenario (PostgreSQL) | Stored effects |
+|---|---|
+| Warning shown for 1.5 seconds, then returning | New sale `issued`; 0 scans, pending claims, claims, credits, redemptions, `sale.scanned` events; stock unchanged; stored record identical |
+| Continue pressed twice at once | 1 scan request, 1 pending claim, 1 `sale.scanned`; then 1 claim and 1 credit |
+| Returning, the same customer retries | The same request twice under one key: 1 claim, 1 credit |
+| Another account continues | Its own key and account; the first purchase: 0 claims |
+| Manager's decision during an unanswered refresh | The same request twice, 1 decision (version 2) |
+| Shopper's claim during an unanswered refresh | 1 claim, 1 credit, all sends one operation |
+| Two tabs, an unanswered refresh | 1 refresh request, then 1 to recover; the session rotated once more, no replay |
+| Rotation never answered | 2 refresh requests; the session revoked as `refresh_reuse`, 1 audit event |
+| Console downloads | One `evidence.accessed` per file the API served, for the account that asked; none for a request refused by its account header |
+
+**Waiting times** (Chromium, real connections left open): 8.0 to 9.6 seconds from the request to **Try again** or the claim's unknown state; a lock held forever: 8.1 seconds. **Requests:** one refresh per attempt, none repeated by itself; one session question per return.
+
+**Not verified.** Physical phones, iOS, Safari and Firefox (Web Locks, `AbortController` and `BroadcastChannel` behave the same there by specification, not by observation); real providers; production. The Android emulator was not run: no mobile code changed. GitHub CI on the final commit is recorded in the [handover](handover.md).
+
+**Remaining limits.**
+
+- A refresh given up may still arrive at the server later; if it does, the next try meets the replay rule and the person signs in again. No client can know, and the protocol was not changed.
+- A tab of the earlier release holds the lock without a deadline until it is reloaded; the new pages give up waiting after 8 seconds.
+- Without notifications between tabs, a waiting tab learns of an unanswered refresh only from its own lock wait.
+- The new code waits in memory: a reload or a language change while the warning is shown leaves it unused, to be scanned again.
+- A purchase whose claim is unresolved can still be replaced by the shopper's explicit choice, and then survives only in its own tab, as before.
+- A new code used while a claim was sent in another tab is kept in its own page only (the claim stays stored).
+- The same purchase scanned again is warned about too: a code says which purchase it is for only once it is used.
 
 ### Acceptance evidence for the phase 04 review
 
-Prepared under decision 46 from existing evidence; it does not declare phase 04 accepted. "Verified" means locally and in CI with fake providers.
+Updated under decision 47 from the earlier evidence, which remains valid; it does not declare phase 04 accepted. "Verified" means locally and in CI with fake providers, in Chromium for the web.
 
-| Criterion | Implementation | Evidence | Status | Limitation |
+| Requirement | Implementation | Evidence | Classification | Limitation or dependency |
 |---|---|---|---|---|
-| QR-01, concurrent last-slot claims | `apps/api/src/checkout/claims.service.ts`, `offers.ts` | `checkout-offers.int`, `checkout-races.int`; [scenarios](#acceptance-scenarios) | Verified | The 10 QR per second load test is a release item |
-| QR-02, lost settlement acknowledgement | `settlement.service.ts`, `operations.ts` | `checkout-offers.int`, `checkout-races.int`, `checkout-api.int`; [emulator](#android-emulator-december-16-and-17-2026), twice more in the [third pass](#phase-04-third-corrective-pass--december-21-2026) | Verified | None known |
-| QR-03, expiry, edit and later sign-up | `sales.service.ts`, `claims.service.ts` | `checkout.int`; `checkout.spec` | Verified | Codes were decoded from screenshots, not read by a phone's camera |
-| OUT-01, outage claims | `outage.service.ts`, `outage-review.service.ts` | `outage.int`, `outage-review.int`, `outage-reconciliation.int`, `outage-proofs.int` | Verified | Outage declaration and support decisions are not built |
-| Shopper on mobile web | `apps/web/components/claim` | `checkout.spec`, `recovery.spec`, `continuity.spec`, English and Arabic | Verified in Chromium | Safari and other phone browsers |
-| Cashier in the app | `apps/mobile/src/checkout-flow.ts` | Unit and component tests; the emulator in both languages | Verified on Android's emulator | iOS and physical devices |
-| Receipt reconciliation | `receipts.ts`, `outage-matching.ts`, `outage-reconciliation.ts` | `outage-reconciliation.int`, `checkout-reconciliation.int` | Verified | A purchase with no receipt, or a changed one, is only shown to the manager |
-| Manager outage review | `outage-review.service.ts`, `components/dashboard/outage-review.tsx` | `outage-review.int`, `outage-related.int`; `checkout.spec`, `outage.spec`, `recovery.spec`, `continuity.spec` | Verified | Contested receipts wait with support |
-| POS parking | `settlement.service.ts`, `shops.pos_parking` | `checkout-offers.int`, `checkout-races.int`, `retail.int`; emulator, including the ten-minute limit | Verified | Each real shop's POS must be confirmed |
-| Account isolation and uncertain transactions | `guard.ts`, `session-client.ts`, `pending-operation.ts`, `claim-store.ts` | `identity.int`; `account-continuity`, `account-presence`, `claim-store` tests; `recovery.spec`, `continuity.spec` | Verified in Chromium; decision 46's part awaits independent review | The limits above |
+| QR-01, concurrent last-slot claims | `apps/api/src/checkout/claims.service.ts`, `offers.ts` | `checkout-offers.int`, `checkout-races.int`; [scenarios](#acceptance-scenarios) | Implemented and verified | The 10 QR per second load test: production-release dependency |
+| QR-02, lost settlement acknowledgement | `settlement.service.ts`, `operations.ts` | `checkout-offers.int`, `checkout-races.int`, `checkout-api.int`; [emulator](#android-emulator-december-16-and-17-2026), again in the [third pass](#phase-04-third-corrective-pass--december-21-2026) | Implemented and verified | None known |
+| QR-03, expiry, edit and later sign-up | `sales.service.ts`, `claims.service.ts` | `checkout.int`; `checkout.spec`, `replacement.spec` | Implemented and verified | Codes were decoded from screenshots, not read by a phone's camera (device check) |
+| OUT-01, outage claims | `outage.service.ts`, `outage-review.service.ts` | `outage.int`, `outage-review.int`, `outage-reconciliation.int`, `outage-proofs.int` | Implemented with documented limitations | Outage declaration (R16) and claim windows (R18): owner-deferred, production-release dependency |
+| Concurrent last-slot claims | As QR-01 | As QR-01 | Implemented and verified | — |
+| Lost settlement acknowledgement | As QR-02 | As QR-02 | Implemented and verified | — |
+| Shopper on mobile web | `apps/web/components/claim` | `checkout.spec`, `recovery.spec`, `continuity.spec`, `replacement.spec`, `refresh.spec`, English and Arabic | Implemented and verified in Chromium | Safari and other phone browsers: production-release dependency |
+| Cashier in the app | `apps/mobile/src/checkout-flow.ts` | Unit and component tests; the emulator in both languages | Implemented and verified on Android's emulator | iOS and physical devices: owner-deferred |
+| Receipt reconciliation | `receipts.ts`, `outage-matching.ts`, `outage-reconciliation.ts` | `outage-reconciliation.int`, `checkout-reconciliation.int` | Implemented with documented limitations | A purchase with no receipt, or a changed one, is only shown to the manager (R20) |
+| Manager outage review | `outage-review.service.ts`, `components/dashboard/outage-review.tsx` | `outage-review.int`, `outage-related.int`; `checkout.spec`, `outage.spec`, `recovery.spec`, `continuity.spec`, `refresh.spec` | Implemented with documented limitations | Contested receipts wait with support; Support Supervisor tooling (R19) owner-deferred |
+| POS parking | `settlement.service.ts`, `shops.pos_parking` | `checkout-offers.int`, `checkout-races.int`, `retail.int`; emulator, including the ten-minute limit | Implemented and verified | Each real shop's POS must be confirmed: production-release dependency |
+| Account isolation and continuity | `guard.ts`, `session-client.ts`, `use-account.ts`, `account-presence.ts` | `identity.int`; `account-continuity`, `account-presence`, `session-refresh` tests; `recovery.spec`, `continuity.spec`, `refresh.spec` | Implemented and verified in Chromium; decision 47's part awaits independent verification | The limits of the [sixth pass](#phase-04-sixth-corrective-pass--december-21-2026) |
+| Uncertain transaction recovery | `pending-operation.ts`, `claim-store.ts`, `session-client.ts` | `outage-submission`, `claim-store`, `session-refresh` tests; `outage.spec`, `recovery.spec`, `refresh.spec` | Implemented and verified in Chromium; decision 47's part awaits independent verification | A refresh given up that later arrives ends the session (replay rule) |
+| Unresolved purchase replacement (R21) | `claim.tsx`, `replace-warning.tsx`, `claim-store.ts` | `claim-store`, `claim-model` tests; `replacement.spec` with stored rows, English and Arabic | Implemented and verified in Chromium; awaits independent verification | One stored purchase (owner decision 47, D6); the same purchase is warned about too |
+| Administrative document privacy (SEC-01, phase 02 maintenance) | `admin.tsx` through `SessionClient.download()` | `retail.int`; `verification-download.spec` | Implemented and verified in Chromium; awaits independent verification | A file handed to the device cannot be recalled |
 
-- **Outstanding phase 04 defects:** none known.
-- **Deferred by decision:** outage declaration (R16) and claim windows (R18), Support Supervisor tooling (R19), iOS simulator and physical-device testing.
-- **Production release dependencies:** the checkout row of [release readiness](release-readiness.md).
-- **For the owner:** acceptance of phase 04, and the [open questions](handover.md#questions-for-the-owner), none of which blocks it.
+1. **Verified phase 04 requirements:** every row above, within its limitation.
+2. **Outstanding phase 04 acceptance defects:** none known.
+3. **Accepted technical limitations:** those recorded for each corrective pass, including the [sixth](#phase-04-sixth-corrective-pass--december-21-2026).
+4. **Owner-approved deferred work:** outage declaration (R16) and claim windows (R18), Support Supervisor tooling (R19), production evidence storage and malware scanning, several stored purchases (decision 47, D6), iOS simulator and physical-device testing.
+5. **Production-release dependencies:** the checkout row of [release readiness](release-readiness.md).
+6. **Material outstanding owner decisions:** acceptance of phase 04. The [open questions](handover.md#questions-for-the-owner) do not block it.
+
+**Assessment.** The phase brief's acceptance criteria (QR-01 to QR-03 and OUT-01 on real PostgreSQL, a shopper on mobile web, a cashier in the app, concurrent last-slot claims and lost settlement acknowledgement) are technically satisfied by the evidence above. Phase 04 is ready for independent closure review. The decision belongs to the owner.
 
 ## Brand asset import · December 13, 2026
 

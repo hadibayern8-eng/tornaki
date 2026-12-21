@@ -1,6 +1,6 @@
 # 0020 · Proof capacity, potentially related purchases and outage claim recovery
 
-- **Status:** Accepted (phase 04 third corrective pass; section 5 added in the fourth, owner decision 45, and section 6 in the fifth, owner decision 46; phase 04 itself is not accepted or closed)
+- **Status:** Accepted (phase 04 third corrective pass; section 5 added in the fourth, owner decision 45, section 6 in the fifth, owner decision 46, and section 7 in the sixth, owner decision 47; phase 04 itself is not accepted or closed)
 - **Date:** December 21, 2026
 - **Decider:** Technical lead, within owner decision 44
 - **Context:** The independent review of `3e8c910` found that the limit on proof scans counted waits, not work (P04-10), that a lost answer could make the browser send an outage claim under a new key (P04-R01), and that shops after the first 200 could not be chosen (P04-11). The owner also approved an informational list of nearby purchases (P04-12, revision R20). Evidence: [status](../delivery/status.md#phase-04-third-corrective-pass--december-21-2026). This record amends sections 4 and 5 of [0019](0019-outage-reconciliation-and-proof-scans.md).
@@ -107,7 +107,29 @@ The browser keeps one pending purchase (section 5). Answers used to clear or ove
 - A tab whose purchase is no longer the stored one goes on in memory, with the same key and choice, until it is reloaded.
 - The record gained an optional `scannedAt`. Records without it are read as before and count as older.
 - **Why a lock.** Checking a value and writing it later is not one step across tabs. The refresh already relies on Web Locks. Without that API, each change is still checked, but two tabs could make one at the same instant. Web storage itself does not promise when another process sees a write; the lock orders the changes, and nothing in the browser can promise more. The API still allows one claim for a purchase, whatever the browser stores.
-- **Unchanged policy:** scanning another purchase replaces the stored one, even when its claim is unresolved. Whether that should change is a [question for the owner](../delivery/handover.md#questions-for-the-owner).
+- **Policy:** another purchase replaces the stored one. Since owner decision 47, one whose claim is unresolved is replaced only after a warning (section 7).
+
+### 7. Warning before an unfinished purchase is replaced (owner decision 47, P04-21; revision R21)
+
+Scanning uses a code for good: `POST /v1/claims/scan` consumes it, opens the pending claim and changes the sale. So the warning comes **before** that request, and the code waits in memory.
+
+- **When.** A page opened by a purchase code first reads the stored purchase. If it holds a claim whose outcome is unknown (`unresolved`, from the moment the claim is sent; an expired record is removed when it is read), the page shows the warning and sends nothing. Otherwise the code is used at once, as before.
+- **The code.** Read from the fragment and removed from the address as before; then kept only in the page's memory (`claim.tsx`), never in storage, the address, history, the document or a log. Returning, a reload or a language change leaves it unused: the shopper scans it again.
+- **Return to previous purchase** (primary). Nothing is sent: the stored purchase is shown as it is, with its account, key, choice and deadline, and its existing recovery (**Try again** for its owner). If it is no longer stored (finished in another tab, or expired), the page says so and offers only to continue.
+- **Continue with new purchase** (secondary, explicit). The page reads the stored purchase again. If its unresolved claim is no longer the one the shopper was asked about, it asks again. Then the ordinary scan. `ClaimStore.remember()` replaces the stored record only if the answer is complete (a well-formed private token and deadline) and the stored unresolved claim is still that one; a claim sent since, or a newer purchase, stays, and the new purchase goes on in its own page.
+- **The new code fails.** A refusal (invalid, expired, replaced, already processed) changes no stored state; the page says so and offers **Return to previous purchase**. With no answer, or an incomplete one, the code may or may not have been used: nothing is replaced, nothing is sent again by itself, and **Try again** sends the same code once more, which the API either opens or answers with `already_processed`.
+- **Another account.** If the stored claim belongs to another account, or nobody is signed in, the warning says only that a purchase in this browser is unfinished and its account is not signed in: no name, shop, programs, key or credit. Returning shows the existing "another account" state. Continuing replaces the record without passing anything on: the new purchase has no account, key or choice until its own claim. This follows the approved warning, which foresees a generic message for another account.
+- **The same purchase.** A code says which purchase it is for only once it is used, and no endpoint was added to find out earlier, so a camera re-read of the unfinished purchase is warned about too. Continuing reopens it with the stored private token, and its claim is kept.
+- **Double clicks.** One synchronous guard per page; a second press does nothing.
+- **Unchanged:** one stored purchase, the Web Lock, the API, deadlines, one-time use, idempotency.
+
+| Measured in Chromium, on PostgreSQL (`replacement.spec.ts`) | Observed |
+|---|---|
+| Warning shown, also for 1.5 seconds, then returning | 0 scan requests; the new sale `issued`, code unused, no pending claim, claim, credit, redemption or `sale.scanned` event; the stored record byte for byte the same |
+| Continue, pressed twice at once | 1 scan request; 1 pending claim; 1 `sale.scanned`; the first purchase unchanged |
+| Invalid, expired or unanswered new code | The stored record unchanged each time; an unanswered code was used once when the person tried again |
+| A code used whose answer was lost | 1 scan in the database, the stored record unchanged, the next try answered `already_processed` |
+
 
 ## Migration
 
