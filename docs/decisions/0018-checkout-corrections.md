@@ -1,6 +1,6 @@
 # 0018 · Checkout corrections: competing receipts, paged review, reconciliation, recorded choice, submission recovery and shop parking
 
-- **Status:** Accepted (phase 04 corrective pass; phase 04 itself is not accepted or closed)
+- **Status:** Accepted (phase 04 corrective pass; phase 04 itself is not accepted or closed); sections 2, 3 and 4 amended by [0019](0019-outage-reconciliation-and-proof-scans.md) (December 21, 2026)
 - **Date:** December 20, 2026
 - **Decider:** Technical lead, within owner decision 42
 - **Context:** The independent technical review of phase 04 (commit `74ea9c7`) raised P04-01 to P04-06, and owner decision 42 answered the open questions of [0017](0017-checkout-transactions.md). The rules are in the [business flow](../product/business-flow.md#cashier-checkout) (*Platform outage at the till*, revision R16; *Parking by shop*, revision R17) and the [checkout rules](../product/checkout-rules.md). This record amends 0017 where it says so; everything else in 0017 stands.

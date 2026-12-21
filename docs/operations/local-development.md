@@ -305,7 +305,7 @@ Start from a verified paid retailer, as in the phase 02 demonstration above. In 
 
 The ledger is exercised through `apps/api/test/programs.int.test.ts`, `ledger-integrity.int.test.ts` and `templates.int.test.ts`, with synthetic sources only.
 
-An existing local database upgrades to the latest migration (`0010_checkout_corrections`) with `pnpm db:migrate` (or on the next `pnpm local:up`); the API refuses readiness until it has. Slots settled before 0008 get their activation time from the invoice that settled them, where it can be identified; synthetic shops seeded before 0004 have no `shops.activated_at`, so historical earning at them is `unresolved` until a shop is verified through the review flow (tests record the activation in their fixtures).
+An existing local database upgrades to the latest migration (`0011_outage_reconciliation`) with `pnpm db:migrate` (or on the next `pnpm local:up`); the API refuses readiness until it has. Slots settled before 0008 get their activation time from the invoice that settled them, where it can be identified; synthetic shops seeded before 0004 have no `shops.activated_at`, so historical earning at them is `unresolved` until a shop is verified through the review flow (tests record the activation in their fixtures).
 
 ## Checkout demonstration (phase 04)
 
@@ -334,6 +334,7 @@ Synthetic data only. The preparation script refuses any database that is not loc
 8. **Outage receipt:** run the preparation script again with `--record-outage`, at least a few seconds after the programs were published. It prints an outage that just ended, covering at most the last 15 minutes. As a shopper, open `http://localhost:3001/en/outage/` and send a purchase time inside it, a receipt reference and any small PNG, JPEG or PDF (never a real receipt). As Synthetic Manager B, review it at `http://localhost:3001/en/dashboard/outage/`: **Review**, enter the items and an eligible spend for **Harbor points**, **Check what it earns**, pick the customer's choice, then **Approve credit**.
    - Send the same receipt and till as the other shopper first: both claims can only go to support.
    - Create a purchase in the app with the same receipt reference and scan it: the approval waits until it is claimed, voided or expires.
+   - Create one and let its QR expire unscanned instead: the approval goes through, and the app then shows the purchase as already credited, with **Done** only.
 9. **Shift close:** sign in to the app as `Synthetic Manager B` and tap **Shift close**. Open a scanned, parked or awaiting-payment sale to confirm, resume or void it.
 10. **Reset:** `pnpm local:reset` deletes the local database and volumes, then repeat step 1.
 

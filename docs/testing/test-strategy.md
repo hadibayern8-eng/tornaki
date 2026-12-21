@@ -122,6 +122,8 @@ Phase 04 checkout suites ([evidence](../delivery/status.md#phase-04-evidence)):
 | `apps/api/test/checkout-offers.int.test.ts` | QR-01, QR-02, parking, receipt rules, PRV-01, long poll |
 | `apps/api/test/checkout-races.int.test.ts` | Races staged with held row locks and `pg_stat_activity`; revocation, sign-out and refresh during Confirm paid; listener reconnect |
 | `apps/api/test/outage.int.test.ts` | OUT-01, evidence access, the 48-hour boundary, submission recovery (P04-06) |
+| `apps/api/test/outage-reconciliation.int.test.ts` | One credit per purchase after an outage approval (P04-07): every edit and reissue, void, offers, tills, shops and tenants, lost answers, and staged races with edit, reissue, correction and claim |
+| `apps/api/test/outage-proofs.int.test.ts` | Scan ownership with a scanner the test controls (P04-08); review pages of 1, 20 and 50 unscanned proofs with an unavailable, hanging, failing and recovered scanner, with counted queries and scans (P04-09) |
 | `apps/api/test/outage-review.int.test.ts` | Competing claims, review pages, online reconciliation, the customer's choice (P04-01, 02, 03, 05), with staged races |
 | `apps/api/test/checkout-reconciliation.int.test.ts` | Shift-close reconciliation (P04-04) and POS parking by shop |
 | `apps/api/test/checkout-api.int.test.ts` | Two built API processes: a commit through one wakes a poll on the other; no token in logs |

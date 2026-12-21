@@ -11,6 +11,8 @@ Tenant is the retailer. A brand is retailer-scoped, and a shop is one brand at o
 | Shop manager | Assigned-shop invitations, drafts, returns/corrections, outage reviews, first dispute response; revoking cashier assignments at the assigned shop (revision R4) | Require receipt/reason; deny unrelated branches |
 | Retailer owner | Retailer-wide subscriptions, publishing and invitations | Require MFA for privileged actions; audit ownership transfer and recovery |
 | Platform reviewer/support | Assigned cases and minimum required evidence or complaints | Separate moderation, document review and dispute actions; log evidence access |
+| Tornaki support agent (approved, **not implemented**, revision R19) | Investigate contested receipts and gather evidence; no decision on ownership | Assigned cases only; log evidence access |
+| Tornaki Support Supervisor (approved, **not implemented**, revision R19) | Final decision on who owns a contested receipt. A separate role: platform administrators do not hold it by being administrators | Recorded reason and auditable history for every decision; unproven ownership stays unresolved and uncredited |
 | Finance/operations | Reconciliation or operational diagnostics within assigned role | Separate merchant billing from loyalty sales; emergency elevation time-limited and audited |
 
 ## Rules from the business flow that set these scopes

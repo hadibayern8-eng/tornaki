@@ -19,6 +19,7 @@ Ship English and Arabic for core journeys. Use locale catalogs, document directi
 | Outage review (web, shop manager) | Tabs **To review** (default), **With support** and **Decided**; Previous and Next; loading, empty text per tab, error with Try again; a shop picker for a manager of several shops. Each claim shows its online purchases with a state in words, and one reason when Approve is not possible. A contested claim offers only **Send to support** |
 | Outage review, choice | **Review**, enter what the POS shows, **Check what it earns**. With several options nothing is preselected and **Approve credit** waits for the customer's recorded choice; changing a value clears it |
 | Shift close (app, shop manager) | Reference, state, time and receipt of each unresolved sale; **Show more**; opening one gives the existing actions and **Back to shift close**; failure keeps the loaded sales with Try again. Cashiers do not see it |
+| Purchase credited through an outage claim (app) | One sentence saying so, and **Done**. No Edit, new QR or Void |
 | Cashier, offer pending | **Park sale** only where the shop's setting allows it; otherwise a line says to wait or finish without the offer |
 | Brands and shops (web, owner) | **Can staff suspend a bill in this shop's POS?**: Not confirmed yet, Yes, No; in the add-shop form and on each shop |
 
