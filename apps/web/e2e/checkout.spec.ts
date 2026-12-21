@@ -334,7 +334,8 @@ test('outage receipt in Arabic, reviewed by the shop manager; the claim page rea
   await signIn(page, 'Synthetic Customer 2', 'apple');
   await page.waitForURL('**/ar/outage/');
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
-  await page.getByLabel('المتجر').selectOption({ label: 'Harbor Pages · Shop 1' });
+  await page.getByLabel('ابحث باسم المتجر أو العلامة التجارية').fill('Harbor Pages');
+  await page.getByRole('radio', { name: /Harbor Pages · Shop 1/ }).check();
   await page.getByLabel('تاريخ ووقت الشراء').fill(localInput);
   await page.getByLabel('رقم الإيصال').fill('٠٠٧٧٧');
   await page.getByLabel('الصندوق (إن كان مطبوعًا على الإيصال)').fill('2');
@@ -345,7 +346,8 @@ test('outage receipt in Arabic, reviewed by the shop manager; the claim page rea
   });
   await page.getByRole('button', { name: 'إرسال للمراجعة' }).click();
   await expect(page.getByText('تم الإرسال. سيراجعها مدير المتجر.')).toBeVisible();
-  await expect(page.getByText('بانتظار المراجعة')).toBeVisible();
+  const own = page.getByRole('listitem').filter({ hasText: '00777' });
+  await expect(own).toContainText('بانتظار المراجعة');
   await capture(page, 'outage-submitted-ar');
 
   // The Arabic claim page for an empty state reads right to left.
@@ -424,5 +426,5 @@ test('outage receipt in Arabic, reviewed by the shop manager; the claim page rea
   await expect(contested).toHaveCount(1);
   await manager.context.close();
   await page.goto('/ar/outage/');
-  await expect(page.getByText('تمت الموافقة')).toBeVisible();
+  await expect(own).toContainText('تمت الموافقة');
 });

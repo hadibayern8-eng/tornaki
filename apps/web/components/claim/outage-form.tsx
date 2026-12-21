@@ -4,16 +4,25 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { direction, errorMessage, t, type Locale, type MessageKey } from '@tornaki/i18n';
 import { normalizeReceiptReference, normalizeTillId } from '@tornaki/domain/checkout';
 import { BrandLogo } from '../ui/brand';
-import { browserSessionClient, type SessionClient } from '../../lib/session-client';
+import { browserSessionClient, type ApiFailure, type SessionClient } from '../../lib/session-client';
 import { newWebKey } from '../../lib/claim-model';
+import {
+  isRecorded,
+  OutageSubmission,
+  submissionFailure,
+  type OutageRequest,
+} from '../../lib/outage-submission';
+import { Ltr } from '../ui/ltr';
+import { OutageShops, type OutageShop } from './outage-shops';
 
 /**
  * Outage receipt claim (business flow: Platform outage at the till; owner decision 41, D3 and D4).
  * A signed-in shopper sends the shop, purchase time, receipt reference, optional till and proof of
  * purchase. The proof goes only to the API, which stores it privately; the shop manager reviews it.
- * One operation key per submission, kept until the API answers, so a retry never submits twice.
+ * While it is unknown whether a claim arrived, the form is locked and only that claim can be sent again
+ * (`OutageSubmission`). A reload loses that state: the shopper's own claims, listed below the form, then
+ * show whether it arrived, and the API refuses the same receipt twice.
  */
-type Shop = { id: string; name: string; brand: string };
 type OutageClaim = {
   id: string;
   status: 'pending' | 'approved' | 'rejected' | 'needs_support';
@@ -39,29 +48,38 @@ export function OutageForm({ locale }: { locale: Locale }) {
     [locale],
   );
   const clientRef = useRef<SessionClient | null>(null);
-  const keyRef = useRef<string | null>(null);
+  const submission = useRef(new OutageSubmission(newWebKey));
+  /** Set at once, unlike state: a double click sends one request. */
+  const sending = useRef(false);
   const [session, setSession] = useState<'loading' | 'out' | 'in'>('loading');
-  const [shops, setShops] = useState<Shop[]>([]);
   const [mine, setMine] = useState<OutageClaim[]>([]);
-  const [shopId, setShopId] = useState('');
+  const [shop, setShop] = useState<OutageShop | null>(null);
   const [purchasedAt, setPurchasedAt] = useState('');
   const [receipt, setReceipt] = useState('');
   const [till, setTill] = useState('');
   const [file, setFile] = useState<File | null>(null);
+  /** A new value empties the file input, which only the browser can clear. */
+  const [fileInput, setFileInput] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [sent, setSent] = useState(false);
+  const [notice, setNotice] = useState<MessageKey | null>(null);
+  const [unknown, setUnknown] = useState(false);
 
-  const load = useCallback(async () => {
-    const client = clientRef.current;
-    if (!client) return;
-    const [list, claims] = await Promise.all([
-      client.request<{ shops: Shop[] }>('GET', '/v1/outage-claims/shops'),
-      client.request<{ claims: OutageClaim[] }>('GET', '/v1/me/outage-claims'),
-    ]);
-    setShops(list.shops);
-    setMine(claims.claims);
+  /** The shopper's own claims. Losing this answer never changes what is known about a submission. */
+  const loadMine = useCallback(async () => {
+    const answer = await clientRef.current
+      ?.request<{ claims: OutageClaim[] }>('GET', '/v1/me/outage-claims')
+      .catch(() => null);
+    if (answer?.claims) setMine(answer.claims);
   }, []);
+  const loadShops = useCallback(
+    (query: string) =>
+      (clientRef.current as SessionClient).request<{ shops: OutageShop[]; nextCursor: string | null }>(
+        'GET',
+        `/v1/outage-claims/shops?${query}`,
+      ),
+    [],
+  );
 
   useEffect(() => {
     const client = browserSessionClient(API);
@@ -70,62 +88,107 @@ export function OutageForm({ locale }: { locale: Locale }) {
       .restore()
       .then(async (state) => {
         setSession(state ? 'in' : 'out');
-        if (state) await load();
+        if (state) await loadMine();
       })
       .catch(() => setSession('out'));
-  }, [load]);
+  }, [loadMine]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    const client = clientRef.current;
-    if (!client || busy) return;
-    setError(null);
-    const reference = normalizeReceiptReference(receipt);
-    const tillValue = till.trim() === '' ? null : normalizeTillId(till);
-    if (!reference.ok || (tillValue && !tillValue.ok)) {
-      setError(text('checkout.invalid.receipt'));
-      return;
-    }
-    if (
-      !shopId ||
-      !purchasedAt ||
-      !file ||
-      !PROOF_TYPES.includes(file.type as (typeof PROOF_TYPES)[number])
-    ) {
-      setError(errorMessage(locale, file ? 'evidence_type_unsupported' : 'inputs_required'));
-      return;
-    }
-    if (file.size > 5 * 1024 * 1024) {
-      setError(errorMessage(locale, 'evidence_too_large'));
-      return;
-    }
+    if (sending.current) return;
+    sending.current = true;
     setBusy(true);
-    keyRef.current ??= newWebKey();
+    setError(null);
+    setNotice(null);
     try {
-      await client.request(
-        'POST',
-        '/v1/outage-claims',
-        {
-          shopId,
-          purchasedAt: new Date(purchasedAt).toISOString(),
-          receiptReference: reference.value,
-          ...(tillValue && tillValue.ok ? { tillId: tillValue.value } : {}),
-          evidence: { contentType: file.type, dataBase64: await toBase64(file) },
-        },
-        { 'idempotency-key': keyRef.current },
-      );
-      keyRef.current = null;
-      setSent(true);
-      await load();
-    } catch (failure) {
-      // Only a definite refusal starts a new operation; a network failure keeps the key for the retry.
-      if ((failure as { code?: string }).code !== 'network') keyRef.current = null;
-      setError(errorMessage(locale, (failure as { code?: string }).code));
+      const request = submission.current.unresolved ?? (await typedRequest());
+      if (request) await send(request);
+    } catch {
+      // The proof could not be read from the device: nothing was sent.
+      setError(errorMessage(locale, undefined));
     } finally {
+      sending.current = false;
       setBusy(false);
     }
   }
 
+  /** The request the form describes, or null after saying what is missing. */
+  async function typedRequest(): Promise<OutageRequest | null> {
+    const reference = normalizeReceiptReference(receipt);
+    const tillValue = till.trim() === '' ? null : normalizeTillId(till);
+    if (!reference.ok || (tillValue && !tillValue.ok)) {
+      setError(text('checkout.invalid.receipt'));
+      return null;
+    }
+    if (!shop) {
+      setError(text('outage.shop.needed'));
+      return null;
+    }
+    if (!purchasedAt || !file) {
+      setError(text('outage.fieldsNeeded'));
+      return null;
+    }
+    if (!PROOF_TYPES.includes(file.type as (typeof PROOF_TYPES)[number])) {
+      setError(errorMessage(locale, 'evidence_type_unsupported'));
+      return null;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setError(errorMessage(locale, 'evidence_too_large'));
+      return null;
+    }
+    return {
+      shopId: shop.id,
+      purchasedAt: new Date(purchasedAt).toISOString(),
+      receiptReference: reference.value,
+      ...(tillValue && tillValue.ok ? { tillId: tillValue.value } : {}),
+      evidence: { contentType: file.type, dataBase64: await toBase64(file) },
+    };
+  }
+
+  async function send(typed: OutageRequest) {
+    const { key, request } = submission.current.prepare(typed);
+    try {
+      const answer = await (clientRef.current as SessionClient).request(
+        'POST',
+        '/v1/outage-claims',
+        request,
+        {
+          'idempotency-key': key,
+        },
+      );
+      if (!isRecorded(answer)) throw {};
+      submission.current.close();
+      setNotice('outage.sent');
+      setPurchasedAt('');
+      setReceipt('');
+      setTill('');
+      setFile(null);
+      setFileInput((count) => count + 1);
+    } catch (failure) {
+      submission.current.failed(submissionFailure(failure));
+      // Unknown says so by itself; otherwise the API's reason. A repeated receipt is listed below.
+      if (submissionFailure(failure) !== 'unknown')
+        setError(
+          errorMessage(locale, (failure as ApiFailure).code, {
+            seconds: (failure as ApiFailure).retryAfterSeconds ?? 0,
+          }),
+        );
+    }
+    setUnknown(submission.current.unresolved !== null);
+    void loadMine();
+  }
+
+  /** The shopper gives up the unresolved claim and starts another, after being told where to look. */
+  function change() {
+    submission.current.close();
+    setUnknown(false);
+    setError(null);
+    setNotice('outage.unknown.changed');
+    void loadMine();
+  }
+
+  /** Nothing can be edited while a claim is being sent or its outcome is unknown. */
+  const locked = busy || unknown;
   const other: Locale = locale === 'ar' ? 'en' : 'ar';
   return (
     <div className="signin" dir={direction(locale)}>
@@ -148,17 +211,13 @@ export function OutageForm({ locale }: { locale: Locale }) {
         )}
         {session === 'in' && (
           <form className="stack" onSubmit={(event) => void submit(event)}>
-            <label className="field">
-              <span>{text('outage.shop')}</span>
-              <select value={shopId} onChange={(event) => setShopId(event.target.value)} required>
-                <option value="" />
-                {shops.map((shop) => (
-                  <option key={shop.id} value={shop.id}>
-                    {shop.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <OutageShops
+              locale={locale}
+              chosen={shop}
+              onChoose={setShop}
+              load={loadShops}
+              disabled={locked}
+            />
             <label className="field">
               <span>{text('outage.purchasedAt')}</span>
               <input
@@ -166,6 +225,7 @@ export function OutageForm({ locale }: { locale: Locale }) {
                 step={1}
                 dir="ltr"
                 value={purchasedAt}
+                disabled={locked}
                 onChange={(event) => setPurchasedAt(event.target.value)}
                 required
               />
@@ -176,6 +236,7 @@ export function OutageForm({ locale }: { locale: Locale }) {
                 dir="ltr"
                 autoComplete="off"
                 value={receipt}
+                disabled={locked}
                 onChange={(event) => setReceipt(event.target.value)}
                 required
               />
@@ -186,13 +247,16 @@ export function OutageForm({ locale }: { locale: Locale }) {
                 dir="ltr"
                 autoComplete="off"
                 value={till}
+                disabled={locked}
                 onChange={(event) => setTill(event.target.value)}
               />
             </label>
             <label className="field">
               <span>{text('outage.proof')}</span>
               <input
+                key={fileInput}
                 type="file"
+                disabled={locked}
                 accept="image/jpeg,image/png,application/pdf"
                 onChange={(event) => setFile(event.target.files?.[0] ?? null)}
                 required
@@ -203,10 +267,27 @@ export function OutageForm({ locale }: { locale: Locale }) {
                 {error}
               </p>
             )}
-            {sent && !error && <p className="alert alert-success">{text('outage.sent')}</p>}
+            {unknown && !busy && (
+              <p className="alert alert-warning" role="alert">
+                {text('outage.unknown')}
+              </p>
+            )}
+            {notice && !error && (
+              <p
+                className={`alert ${notice === 'outage.sent' ? 'alert-success' : 'alert-info'}`}
+                role="status"
+              >
+                {text(notice)}
+              </p>
+            )}
             <button type="submit" className="button button-primary" disabled={busy}>
-              {text('outage.submit')}
+              {text(unknown ? 'common.retry' : 'outage.submit')}
             </button>
+            {unknown && (
+              <button type="button" className="button button-secondary" disabled={busy} onClick={change}>
+                {text('outage.unknown.change')}
+              </button>
+            )}
           </form>
         )}
         {mine.length > 0 && (
@@ -215,10 +296,7 @@ export function OutageForm({ locale }: { locale: Locale }) {
             <ul className="stack">
               {mine.map((claim) => (
                 <li key={claim.id}>
-                  <bdi dir="ltr" className="ltr">
-                    {claim.receiptReference}
-                  </bdi>{' '}
-                  · {text(`outage.status.${claim.status}` as MessageKey)}
+                  <Ltr>{claim.receiptReference}</Ltr> · {text(`outage.status.${claim.status}` as MessageKey)}
                 </li>
               ))}
             </ul>

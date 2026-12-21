@@ -26,6 +26,8 @@ export interface SessionState {
 
 export interface ApiFailure {
   code?: string;
+  /** The HTTP status of the refusal; absent when no answer to this request arrived. */
+  status?: number;
   retryAfterSeconds?: number;
   attemptsRemaining?: number;
   /** Safe facts explaining a refusal, such as the latest allowed end date (phase 03). */
@@ -189,7 +191,8 @@ export class SessionClient {
       if (!refreshed) throw { code: 'unauthenticated' } satisfies ApiFailure;
       response = await this.#transport(method, path, { body, csrf: refreshed.csrf, headers });
     }
-    if (response.status < 200 || response.status >= 300) throw failureOf(response);
+    if (response.status < 200 || response.status >= 300)
+      throw { ...failureOf(response), status: response.status } satisfies ApiFailure;
     return response.body as T;
   }
 
