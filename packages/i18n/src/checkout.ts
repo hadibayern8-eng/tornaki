@@ -125,6 +125,14 @@ export const checkoutEn = {
   'claim.nothing': 'This purchase earns no loyalty here.',
   'claim.install': 'Get the Tornaki app to follow your rewards.',
   'claim.signedInAs': 'Signed in as {name}',
+  'claim.unknown':
+    'We could not confirm whether your claim was recorded. Try again: the same claim is sent, and it never counts twice.',
+  'claim.otherAccount':
+    'Another account started claiming this purchase in this browser, and the result is not confirmed. Sign in with that account to finish.',
+  // Shopper pages: the signed-in account
+  'account.replaced': 'You are now signed in with another account. What was on this page was cleared.',
+  'account.unconfirmed':
+    'We could not confirm which account is signed in, so this page is hidden. Check your connection and try again.',
   // Shopper: outage receipt claim
   'outage.title': 'Claim a purchase made during an outage',
   'outage.intro':
@@ -222,6 +230,8 @@ export const checkoutEn = {
   'review.reject': 'Reject',
   'review.refer': 'Send to support',
   'review.decided': 'Decision recorded.',
+  'review.unknown':
+    'We could not confirm whether your decision was recorded ({decision}). Try again: the same decision is sent, and it is never applied twice.',
   // Errors
   'error.qr_invalid': 'This purchase code is not valid.',
   'error.qr_expired': 'This purchase code expired before it was scanned. Ask the cashier for a new one.',
@@ -282,6 +292,7 @@ export const checkoutEn = {
   'error.inputs_required': 'Confirm the eligible items or spend.',
   'error.self_review_forbidden': 'You cannot review your own claim.',
   'error.unauthenticated': 'Sign in again to continue.',
+  'error.account_changed': 'Another account is signed in now, so nothing was sent.',
 } as const;
 
 export type CheckoutKey = keyof typeof checkoutEn;
@@ -400,6 +411,13 @@ export const checkoutAr: Record<CheckoutKey, string> = {
   'claim.nothing': 'لا تكسب عملية الشراء هذه نقاط ولاء هنا.',
   'claim.install': 'نزّل تطبيق Tornaki لمتابعة مكافآتك.',
   'claim.signedInAs': 'مسجّل الدخول باسم {name}',
+  'claim.unknown':
+    'لم نتمكن من التأكد من تسجيل مطالبتك. حاول مجددًا: تُرسل المطالبة نفسها ولا تُحتسب مرتين أبدًا.',
+  'claim.otherAccount':
+    'بدأ حساب آخر المطالبة بعملية الشراء هذه في هذا المتصفح، ولم تتأكد النتيجة. سجّل الدخول بذلك الحساب لإكمالها.',
+  'account.replaced': 'أنت الآن مسجّل الدخول بحساب آخر. أُزيل ما كان على هذه الصفحة.',
+  'account.unconfirmed':
+    'لم نتمكن من التأكد من الحساب المسجّل دخوله، لذلك أُخفيت هذه الصفحة. تحقّق من اتصالك وحاول مجددًا.',
   'outage.title': 'المطالبة بعملية شراء تمت أثناء انقطاع الخدمة',
   'outage.intro':
     'إذا كانت Tornaki غير متاحة عند الدفع، أرسل إيصالك خلال 48 ساعة من عودة الخدمة. يتحقق مدير المتجر منه مقابل نظام نقاط البيع.',
@@ -492,6 +510,8 @@ export const checkoutAr: Record<CheckoutKey, string> = {
   'review.reject': 'رفض',
   'review.refer': 'إحالة إلى الدعم',
   'review.decided': 'سُجّل القرار.',
+  'review.unknown':
+    'لم نتمكن من التأكد من تسجيل قرارك ({decision}). حاول مجددًا: يُرسل القرار نفسه ولا يُطبَّق مرتين أبدًا.',
   'error.qr_invalid': 'رمز الشراء هذا غير صالح.',
   'error.qr_expired': 'انتهت صلاحية رمز الشراء قبل مسحه. اطلب رمزًا جديدًا من أمين الصندوق.',
   'error.qr_invalidated': 'استُبدل رمز الشراء هذا. امسح الرمز الذي يعرضه أمين الصندوق الآن.',
@@ -548,4 +568,5 @@ export const checkoutAr: Record<CheckoutKey, string> = {
   'error.inputs_required': 'أكّد المنتجات أو المبلغ المؤهل.',
   'error.self_review_forbidden': 'لا يمكنك مراجعة مطالبتك.',
   'error.unauthenticated': 'سجّل الدخول مجددًا للمتابعة.',
+  'error.account_changed': 'حساب آخر مسجّل الدخول الآن، لذلك لم يُرسل شيء.',
 };

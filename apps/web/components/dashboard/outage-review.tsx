@@ -1,11 +1,13 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useDashboard } from './context';
+import { PendingOperation } from '../../lib/pending-operation';
+import { newIdempotencyKey, useDashboard } from './context';
 import { OutageClaim } from './outage-claim';
 import {
   REVIEW_PAGE,
   REVIEW_VIEWS,
+  type DecisionRequest,
   type ReviewClaim,
   type ReviewPage,
   type ReviewView,
@@ -20,7 +22,8 @@ interface MyAssignment {
 /**
  * The shop manager's outage receipt review: claims waiting for a decision first, with support and
  * decided claims apart, in pages the API orders (docs/decisions/0018). A manager of several shops
- * reviews one at a time. Answers for an earlier shop, view or page are dropped.
+ * reviews one at a time. Answers for an earlier shop, view or page are dropped. A decision whose outcome
+ * is unknown is kept here, so leaving its tab or page and coming back cannot start another one (P04-14).
  */
 export function OutageReview() {
   const { text, errorText, call } = useDashboard();
@@ -35,6 +38,12 @@ export function OutageReview() {
   const [notice, setNotice] = useState<string | null>(null);
   const request = useRef(0);
   const cursor = trail.at(-1);
+  const [decisions] = useState(() => new Map<string, PendingOperation<DecisionRequest>>());
+  const decisionFor = (claimId: string) => {
+    const kept = decisions.get(claimId) ?? new PendingOperation<DecisionRequest>(newIdempotencyKey);
+    decisions.set(claimId, kept);
+    return kept;
+  };
 
   useEffect(() => {
     call<{ assignments: MyAssignment[] }>('GET', '/v1/me/assignments').then(
@@ -61,7 +70,10 @@ export function OutageReview() {
     try {
       const query = new URLSearchParams({ view, limit: String(REVIEW_PAGE), ...(cursor ? { cursor } : {}) });
       const answer = await call<ReviewPage>('GET', `/v1/shops/${shopId}/outage-claims?${query.toString()}`);
-      if (mine === request.current) setPage(answer);
+      if (mine !== request.current) return;
+      // The list is the server's own word: a decided claim has nothing left to recover.
+      for (const claim of answer.claims) if (claim.status !== 'pending') decisions.delete(claim.id);
+      setPage(answer);
     } catch (failure) {
       if (mine !== request.current) return;
       setPage(null);
@@ -69,7 +81,7 @@ export function OutageReview() {
     } finally {
       if (mine === request.current) setLoading(false);
     }
-  }, [call, errorText, shopId, view, cursor]);
+  }, [call, errorText, shopId, view, cursor, decisions]);
 
   useEffect(() => {
     void load();
@@ -88,6 +100,11 @@ export function OutageReview() {
     if (page?.claims.length === 1 && trail.length > 0) setTrail(trail.slice(0, -1));
     else void load();
   };
+  /** Always the latest: a decision may be answered after the manager moved to another view. */
+  const latest = useRef(decided);
+  useEffect(() => {
+    latest.current = decided;
+  });
 
   return (
     <div className="stack">
@@ -148,7 +165,13 @@ export function OutageReview() {
       {loading && <p className="muted">{text('common.loading')}</p>}
       {page?.claims.length === 0 && <p className="muted">{text(`review.empty.${view}`)}</p>}
       {page?.claims.map((claim) => (
-        <OutageClaim key={`${claim.id}:${claim.version}`} claim={claim} shopId={shopId} onDecided={decided} />
+        <OutageClaim
+          key={`${claim.id}:${claim.version}`}
+          claim={claim}
+          shopId={shopId}
+          operation={decisionFor(claim.id)}
+          onDecided={(status) => latest.current(status)}
+        />
       ))}
       {page && (trail.length > 0 || page.nextCursor) && (
         <nav className="row" aria-label={text('review.pages')}>

@@ -7,8 +7,11 @@
  * - The private pending-claim token that the first scan returns is kept in this browser's
  *   storage, with its deadline, so the shopper can sign in or sign up and come back without
  *   rescanning. It is removed when the claim completes, expires or is refused for good.
- * - One operation key per claim attempt (per pending claim and choice), kept with the token, so
- *   a retry after a lost response, even after a reload, repeats the same operation.
+ * - One operation key per claim attempt (per account, pending claim and choice), kept with the token,
+ *   so a retry after a lost response, even after a reload, repeats the same operation.
+ * - Scanning needs no account; claiming does. From the moment a claim is sent until its outcome is
+ *   known, it is stored as `unresolved`: only that account can send it again, unchanged, and no other
+ *   choice or account can claim the purchase from this browser (owner decision 45, P04-14).
  */
 export const QR_TOKEN = /^tq_[A-Za-z0-9_-]{43}$/;
 export const PENDING_TOKEN = /^tp_[A-Za-z0-9_-]{43}$/;
@@ -23,8 +26,27 @@ export interface StorageLike {
 export interface PendingClaim {
   pendingToken: string;
   expiresAt: string;
-  /** Operation keys by choice ('' for the automatic selection). */
+  /** Operation keys by choice ('' for the automatic selection), for `account` only. */
   operations: Record<string, string>;
+  /** The user ID of the last account that tried to claim. */
+  account?: string;
+  /** The claim that was sent and has no definite answer yet. */
+  unresolved?: ClaimOperation;
+}
+
+/** One claim as it is sent: the chosen programs, or null for the automatic selection. */
+export interface ClaimOperation {
+  key: string;
+  programIds: string[] | null;
+}
+
+function isOperation(value: unknown): value is ClaimOperation {
+  const { key, programIds } = (value ?? {}) as Partial<ClaimOperation>;
+  return (
+    typeof key === 'string' &&
+    (programIds === null ||
+      (Array.isArray(programIds) && programIds.every((program) => typeof program === 'string')))
+  );
 }
 
 /** The QR token in a fragment like `#t=tq_…`, or null. Anything else is ignored. */
@@ -57,8 +79,14 @@ export function readPending(storage: StorageLike, now: Date): PendingClaim | nul
     return null;
   }
   return {
-    ...value,
+    pendingToken: value.pendingToken,
+    expiresAt: value.expiresAt,
     operations: typeof value.operations === 'object' && value.operations ? value.operations : {},
+    ...(typeof value.account === 'string' ? { account: value.account } : {}),
+    // Without its account, an unresolved claim could be sent by the wrong one.
+    ...(typeof value.account === 'string' && isOperation(value.unresolved)
+      ? { unresolved: value.unresolved }
+      : {}),
   };
 }
 
@@ -85,23 +113,71 @@ export function rememberPending(
   return claim;
 }
 
+/** Whether another account sent a claim for this purchase whose outcome is still unknown. */
+export function heldByOther(claim: PendingClaim | null, account: string | null): boolean {
+  return claim?.unresolved !== undefined && claim.account !== account;
+}
+
 /**
- * The operation key for claiming with this choice: the stored one (a retry repeats the same
- * operation) or a new one, stored before it is sent.
+ * Start sending a claim, stored before it is sent: the unresolved one if there is one, else this
+ * choice, with its stored key (a retry repeats the same operation) or a new one. Null when the
+ * unresolved claim is another account's.
  */
-export function operationFor(
+export function beginClaim(
   storage: StorageLike,
   claim: PendingClaim,
+  account: string,
   choice: readonly string[] | null,
   newKey: () => string,
-): { claim: PendingClaim; key: string } {
+): { claim: PendingClaim; operation: ClaimOperation } | null {
+  if (heldByOther(claim, account)) return null;
+  if (claim.unresolved) return { claim, operation: claim.unresolved };
+  // Keys belong to an account: another one starts its own operations.
+  const operations = claim.account === account ? claim.operations : {};
   const slot = choice ? [...choice].sort().join(',') : '';
-  const existing = claim.operations[slot];
-  if (existing) return { claim, key: existing };
-  const key = newKey();
-  const next = { ...claim, operations: { ...claim.operations, [slot]: key } };
+  const operation = { key: operations[slot] ?? newKey(), programIds: choice ? [...choice] : null };
+  const next: PendingClaim = {
+    ...claim,
+    account,
+    operations: { ...operations, [slot]: operation.key },
+    unresolved: operation,
+  };
   savePending(storage, next);
-  return { claim: next, key };
+  return { claim: next, operation };
+}
+
+/** The claim was judged, or never reached the API: nothing is unknown, and any choice is free again. */
+export function releaseClaim(storage: StorageLike, claim: PendingClaim): PendingClaim {
+  const next = { ...claim };
+  delete next.unresolved;
+  savePending(storage, next);
+  return next;
+}
+
+/**
+ * Whether an answer really carries a claim's receipt. An empty, cut-off or unexpected one proves
+ * nothing, so the pending claim is kept.
+ */
+export function isClaimReceipt(value: unknown): boolean {
+  const receipt = (value ?? {}) as Record<string, unknown>;
+  const offer = receipt.offer as { title?: unknown; valueMinor?: unknown; currency?: unknown } | null;
+  return (
+    typeof receipt.transactionId === 'string' &&
+    typeof receipt.reference === 'string' &&
+    typeof (receipt.shop as { name?: unknown } | null | undefined)?.name === 'string' &&
+    (receipt.kind === 'ordinary' || receipt.kind === 'promotional') &&
+    (offer === null ||
+      (typeof offer?.title === 'string' &&
+        typeof offer.valueMinor === 'number' &&
+        typeof offer.currency === 'string')) &&
+    Array.isArray(receipt.credits) &&
+    receipt.credits.every(
+      (credit: { programId?: unknown; name?: unknown; quantity?: unknown } | null) =>
+        typeof credit?.programId === 'string' &&
+        typeof credit.name === 'string' &&
+        typeof credit.quantity === 'number',
+    )
+  );
 }
 
 /** A web operation key: `web-` and a random UUID (the server's key format). */

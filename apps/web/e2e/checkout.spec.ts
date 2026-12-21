@@ -216,8 +216,8 @@ test('a new shopper claims on mobile web after signing up; a lost answer is reco
     await route.continue({ headers: withClient(route) });
   });
   await page.getByRole('button', { name: 'Claim my purchase' }).click();
-  await expect(page.getByText('We cannot reach Tornaki. Check your connection and try again.')).toBeVisible();
-  await page.getByRole('button', { name: 'Claim my purchase' }).click();
+  await expect(page.getByText(/could not confirm whether your claim was recorded/)).toBeVisible();
+  await page.getByRole('button', { name: 'Try again' }).click();
   await expect(page.getByTestId('claim-receipt')).toContainText('Harbor coffee card: 2 of 10');
   expect(keys).toHaveLength(2);
   expect(keys[0]).toBe(keys[1]);

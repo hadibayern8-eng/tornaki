@@ -1,12 +1,14 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { MessageKey } from '@tornaki/i18n';
 import { buildPurchaseInputs, transactionCurrencies } from '@tornaki/domain/checkout';
-import { API_BASE, newIdempotencyKey, useDashboard } from './context';
+import { operationOutcome, type PendingOperation } from '../../lib/pending-operation';
+import { API_BASE, useDashboard } from './context';
 import {
-  DecisionKeys,
+  decidedStatus,
   optionIds,
+  type DecisionRequest,
   type OnlineSale,
   type ReviewClaim,
   type ReviewOption,
@@ -16,7 +18,12 @@ import { Ltr } from '../ui/ltr';
 import { RelatedPurchases } from './related-purchases';
 import { ErrorNote } from './shell';
 
-type Decision = 'approve' | 'reject' | 'refer_to_support';
+type Decision = DecisionRequest['decision'];
+const DECISION_LABEL: Record<Decision, MessageKey> = {
+  approve: 'review.approve',
+  reject: 'review.reject',
+  refer_to_support: 'review.refer',
+};
 
 /** The online purchases the manager reconciles with this receipt: references and states only. */
 function OnlineSales({ sales, time }: { sales: OnlineSale[]; time: (iso: string) => string }) {
@@ -56,15 +63,19 @@ function OnlineSales({ sales, time }: { sales: OnlineSale[]; time: (iso: string)
  * One outage receipt claim under review (business flow: Platform outage at the till; docs/decisions/
  * 0018). The manager reads the proof, enters what the POS record shows for the programs open at the
  * purchase time, checks what that earned, and records the customer's choice when there is one. The
- * API decides everything again; this only shows its answers.
+ * API decides everything again; this only shows its answers. While a decision's outcome is unknown, only
+ * that decision can be sent again, unchanged (`PendingOperation`; owner decision 45, P04-14).
  */
 export function OutageClaim({
   claim,
   shopId,
+  operation,
   onDecided,
 }: {
   claim: ReviewClaim;
   shopId: string;
+  /** This claim's decision, kept by the list while its outcome is unknown. */
+  operation: PendingOperation<DecisionRequest>;
   onDecided: (status: ReviewClaim['status']) => void;
 }) {
   const { text, errorText, call, locale } = useDashboard();
@@ -75,7 +86,12 @@ export function OutageClaim({
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [keys] = useState(() => new DecisionKeys(newIdempotencyKey));
+  /** Set at once, unlike state: Approve and Reject pressed together send one decision. */
+  const running = useRef(false);
+  const unresolved = claim.status === 'pending' ? operation.unresolved : null;
+  /** The decision to recover: not while it is being sent for the first time from this card. */
+  const recovering = unresolved && (operation.unknown || !busy) ? unresolved : null;
+  const locked = busy || recovering !== null;
   const path = `/v1/shops/${shopId}/outage-claims/${claim.id}`;
   const programs = preview?.programs ?? [];
   const options = preview?.selection?.options ?? null;
@@ -86,7 +102,8 @@ export function OutageClaim({
     }).format(new Date(iso));
 
   async function run(work: () => Promise<void>) {
-    if (busy) return;
+    if (running.current) return;
+    running.current = true;
     setBusy(true);
     setError(null);
     try {
@@ -94,6 +111,7 @@ export function OutageClaim({
     } catch (failure) {
       setError(errorText(failure));
     } finally {
+      running.current = false;
       setBusy(false);
     }
   }
@@ -132,23 +150,35 @@ export function OutageClaim({
       }
       const inputs = decision === 'approve' ? typedInputs() : null;
       if (decision === 'approve' && (!inputs || !choice)) return;
-      const body = {
+      await send({
         expectedVersion: claim.version,
         decision,
         reason: reason.trim(),
         ...(inputs && choice ? { inputs, programIds: optionIds(choice) } : {}),
-      };
-      try {
-        const answer = await call<{ claim: ReviewClaim }>('POST', `${path}/decision`, body, {
-          'idempotency-key': keys.keyFor(body),
-        });
-        keys.settle();
-        onDecided(answer.claim.status);
-      } catch (failure) {
-        // After a lost answer the same decision keeps its key, so it can never be applied twice.
-        if ((failure as { code?: string }).code !== 'network') keys.settle();
-        throw failure;
-      }
+      });
+    });
+
+  /** Send this decision, or the unresolved one again. The server replays what it already recorded. */
+  async function send(typed: DecisionRequest) {
+    const { key, request } = operation.prepare(typed);
+    try {
+      const answer = await call('POST', `${path}/decision`, request, { 'idempotency-key': key });
+      const status = decidedStatus(answer, claim.id);
+      if (!status) throw {};
+      operation.close();
+      onDecided(status);
+    } catch (failure) {
+      const outcome = operationOutcome(failure);
+      operation.failed(outcome);
+      // Unknown says so by itself, with the only step left; otherwise the API's reason.
+      if (outcome !== 'unknown') throw failure;
+    }
+  }
+
+  const retry = () =>
+    run(async () => {
+      const decision = operation.unresolved;
+      if (decision) await send(decision);
     });
 
   const download = () =>
@@ -171,7 +201,7 @@ export function OutageClaim({
         dir="ltr"
         inputMode={whole ? 'numeric' : 'decimal'}
         value={value}
-        disabled={busy}
+        disabled={locked}
         onChange={(event) => edit(() => set(event.target.value))}
       />
     </label>
@@ -217,8 +247,8 @@ export function OutageClaim({
           {text(claim.evidenceStatus === 'rejected' ? 'review.proof.rejected' : 'review.proof.waiting')}
         </p>
       )}
-      {claim.status === 'pending' && !preview && (
-        <button type="button" className="button button-primary" disabled={busy} onClick={() => void open()}>
+      {claim.status === 'pending' && !preview && !recovering && (
+        <button type="button" className="button button-primary" disabled={locked} onClick={() => void open()}>
           {text('review.open')}
         </button>
       )}
@@ -266,7 +296,7 @@ export function OutageClaim({
               <button
                 type="button"
                 className={`button ${options ? 'button-secondary' : 'button-primary'}`}
-                disabled={busy}
+                disabled={locked}
                 onClick={() => void check()}
               >
                 {text('review.check')}
@@ -285,7 +315,7 @@ export function OutageClaim({
                             type="radio"
                             name={`choice-${claim.id}`}
                             checked={choice === option}
-                            disabled={busy}
+                            disabled={locked}
                             onChange={() => setChoice(option)}
                           />
                           <span>{optionText(option)}</span>
@@ -309,44 +339,65 @@ export function OutageClaim({
             <input
               type="text"
               value={reason}
-              disabled={busy}
+              disabled={locked}
               onChange={(event) => setReason(event.target.value)}
             />
           </label>
-          <ErrorNote error={error} />
-          <div className="row">
-            {!claim.blocker && (
-              <button
-                type="button"
-                className="button button-primary"
-                disabled={busy || !choice}
-                onClick={() => void decide('approve')}
-              >
-                {text('review.approve')}
-              </button>
-            )}
-            <button
-              type="button"
-              className={`button ${contested ? 'button-primary' : 'button-secondary'}`}
-              disabled={busy}
-              onClick={() => void decide('refer_to_support')}
-            >
-              {text('review.refer')}
-            </button>
-            {!contested && (
-              <button
-                type="button"
-                className="button button-danger"
-                disabled={busy}
-                onClick={() => void decide('reject')}
-              >
-                {text('review.reject')}
-              </button>
-            )}
-          </div>
+          {!recovering && (
+            <>
+              <ErrorNote error={error} />
+              <div className="row">
+                {!claim.blocker && (
+                  <button
+                    type="button"
+                    className="button button-primary"
+                    disabled={locked || !choice}
+                    onClick={() => void decide('approve')}
+                  >
+                    {text('review.approve')}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className={`button ${contested ? 'button-primary' : 'button-secondary'}`}
+                  disabled={locked}
+                  onClick={() => void decide('refer_to_support')}
+                >
+                  {text('review.refer')}
+                </button>
+                {!contested && (
+                  <button
+                    type="button"
+                    className="button button-danger"
+                    disabled={locked}
+                    onClick={() => void decide('reject')}
+                  >
+                    {text('review.reject')}
+                  </button>
+                )}
+              </div>
+            </>
+          )}
         </div>
       )}
-      {!preview && <ErrorNote error={error} />}
+      {(!preview || recovering) && <ErrorNote error={error} />}
+      {recovering && (
+        <>
+          {!busy && (
+            <p className="alert alert-warning" role="alert">
+              {text('review.unknown', { decision: text(DECISION_LABEL[recovering.decision]) })}
+            </p>
+          )}
+          <button
+            type="button"
+            className="button button-primary"
+            disabled={busy}
+            onClick={() => void retry()}
+          >
+            {text('common.retry')}
+          </button>
+        </>
+      )}
     </article>
   );
 }

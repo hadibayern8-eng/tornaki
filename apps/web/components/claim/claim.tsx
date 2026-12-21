@@ -4,17 +4,23 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { direction, errorMessage, t, toAsciiDigits, type Locale, type MessageKey } from '@tornaki/i18n';
 import { formatSpend, type SpendCurrency } from '@tornaki/domain/programs';
 import { BrandLogo } from '../ui/brand';
-import { browserSessionClient, type SessionClient } from '../../lib/session-client';
+import type { SessionClient } from '../../lib/session-client';
 import {
   TERMINAL_CODES,
+  beginClaim,
   clearPending,
+  heldByOther,
+  isClaimReceipt,
   newWebKey,
-  operationFor,
   qrTokenFromHash,
   readPending,
+  releaseClaim,
   rememberPending,
   type PendingClaim,
 } from '../../lib/claim-model';
+import { operationOutcome } from '../../lib/pending-operation';
+import { useAccount, type Account } from '../../lib/use-account';
+import { AccountGate } from './account-gate';
 
 /**
  * The shopper's mobile-web claim (business flow: Customer signup and checkout; docs/decisions/0017).
@@ -23,6 +29,9 @@ import {
  * claim with the same account as the app. Everything is decided by the API; the page only shows
  * its committed answers. No analytics or third-party script runs here, and the page sends no
  * Referer (see the route's metadata).
+ *
+ * What it shows belongs to one account, or to nobody yet: `ClaimFlow` starts again for another one
+ * (`useAccount`; owner decision 45, P04-13). The scanned purchase itself stays in this browser.
  */
 type Program = { programId: string; name: string; quantity: number; threshold: number | null };
 type Option = { kind: 'sharing_set' | 'exclusive'; programs: Program[] };
@@ -92,23 +101,84 @@ function Ltr({ children }: { children: string }) {
 }
 
 export function ClaimPage({ locale }: { locale: Locale }) {
+  const view = useAccount(API);
+  const { client, account } = view;
+  /** undefined until the address bar was read. */
+  const [qrToken, setQrToken] = useState<string | null | undefined>(undefined);
+
+  // The fragment is read once and removed at once.
+  useEffect(() => {
+    const found = qrTokenFromHash(window.location.hash);
+    if (window.location.hash) window.history.replaceState(null, '', window.location.pathname);
+    setQrToken((current) => current ?? found);
+  }, []);
+
+  const other: Locale = locale === 'ar' ? 'en' : 'ar';
+  return (
+    <div className="signin" dir={direction(locale)}>
+      <header className="signin-header">
+        <BrandLogo lockup="compact" treatment="primary" alt={t(locale, 'brand.name')} />
+        <a className="language" href={`/${other}/claim/`} hrefLang={other} lang={other}>
+          {other === 'ar' ? 'العربية' : 'English'}
+        </a>
+      </header>
+      <main className="panel stack" aria-live="polite">
+        {client && account !== undefined && qrToken !== undefined ? (
+          <AccountGate locale={locale} view={view}>
+            <ClaimFlow
+              key={account?.id ?? 'guest'}
+              locale={locale}
+              client={client}
+              account={account}
+              qrToken={qrToken}
+            />
+          </AccountGate>
+        ) : (
+          <>
+            <h1>{t(locale, 'claim.title')}</h1>
+            <p>{t(locale, 'claim.loading')}</p>
+          </>
+        )}
+      </main>
+    </div>
+  );
+}
+
+function ClaimFlow({
+  locale,
+  client,
+  account,
+  qrToken,
+}: {
+  locale: Locale;
+  client: SessionClient;
+  account: Account | null;
+  qrToken: string | null;
+}) {
   const text = useCallback(
     (key: MessageKey, params?: Record<string, string | number>) => t(locale, key, params),
     [locale],
   );
+  const accountId = account?.id ?? null;
   const [step, setStep] = useState<Step>({ kind: 'loading' });
-  const [signedIn, setSignedIn] = useState<{ name: string | null } | null>(null);
+  /** The claim this browser holds, with the one that was sent and has no definite answer yet. */
+  const [pending, setPending] = useState<PendingClaim | null>(null);
   const [choice, setChoice] = useState<string[] | null>(null);
   const [busy, setBusy] = useState(false);
+  /** Set at once, unlike state: a double click sends one request. */
+  const claiming = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [phoneStep, setPhoneStep] = useState<'none' | 'number' | 'code'>('none');
   const [phone, setPhone] = useState('');
   const [code, setCode] = useState('');
   const [challengeId, setChallengeId] = useState<string | null>(null);
-  const clientRef = useRef<SessionClient | null>(null);
-  const pendingRef = useRef<PendingClaim | null>(null);
-  const qrRef = useRef<string | null>(null);
 
+  /** Every signed-in call is this account's: under any other it is not sent, or the API refuses it. */
+  const call = useCallback(
+    <T,>(method: string, path: string, body?: unknown, headers?: Record<string, string>) =>
+      client.request<T>(method, path, body, headers, accountId ? { account: accountId } : {}),
+    [client, accountId],
+  );
   const money = (minor: number, currency: SpendCurrency) => formatSpend(minor, currency, locale);
   const time = (iso: string) =>
     new Intl.DateTimeFormat(locale === 'ar' ? 'ar-LB-u-nu-latn' : 'en-GB', {
@@ -120,77 +190,77 @@ export function ClaimPage({ locale }: { locale: Locale }) {
       seconds: (failure as ApiFailure)?.retryAfterSeconds ?? 60,
     });
 
-  const showPurchase = useCallback(async (transactionId: string) => {
-    const client = clientRef.current;
-    if (!client) return;
-    const purchase = await client.request<{
-      receipt: Receipt;
-      settlement: Settlement;
-      credits: { programId: string; status: string; balance: number | null; rewardId: string | null }[];
-    }>('GET', `/v1/me/purchases/${transactionId}`);
-    // The receipt is immutable; settlement adds the balances recorded when payment was confirmed.
-    const live = new Map(purchase.credits.map((credit) => [credit.programId, credit]));
-    const receipt = {
-      ...purchase.receipt,
-      credits: purchase.receipt.credits.map((credit) => {
-        const now = live.get(credit.programId);
-        return now && now.status === 'credited'
-          ? { ...credit, status: 'credited' as const, balance: now.balance, rewardId: now.rewardId }
-          : credit;
-      }),
-    };
-    setStep({ kind: 'done', receipt, settlement: purchase.settlement });
-  }, []);
+  const showPurchase = useCallback(
+    async (transactionId: string) => {
+      const purchase = await call<{
+        receipt: Receipt;
+        settlement: Settlement;
+        credits: { programId: string; status: string; balance: number | null; rewardId: string | null }[];
+      }>('GET', `/v1/me/purchases/${transactionId}`);
+      if (!isClaimReceipt(purchase.receipt)) throw {};
+      // The receipt is immutable; settlement adds the balances recorded when payment was confirmed.
+      const live = new Map(purchase.credits.map((credit) => [credit.programId, credit]));
+      const receipt = {
+        ...purchase.receipt,
+        credits: purchase.receipt.credits.map((credit) => {
+          const now = live.get(credit.programId);
+          return now && now.status === 'credited'
+            ? { ...credit, status: 'credited' as const, balance: now.balance, rewardId: now.rewardId }
+            : credit;
+        }),
+      };
+      setStep({ kind: 'done', receipt, settlement: purchase.settlement });
+    },
+    [call],
+  );
 
-  // Start: read the fragment once, remove it, then register the scan or reopen the stored claim.
+  // Start: register the scan, or reopen the stored claim.
   useEffect(() => {
-    const client = browserSessionClient(API);
-    clientRef.current = client;
-    const qrToken = qrTokenFromHash(window.location.hash);
-    if (window.location.hash) window.history.replaceState(null, '', window.location.pathname);
-    qrRef.current = qrToken;
     void (async () => {
-      const session = await client.restore().catch(() => null);
-      setSignedIn(session ? { name: session.user.displayName } : null);
       const stored = readPending(window.localStorage, new Date());
-      pendingRef.current = stored;
+      setPending(stored);
+      /** Its own completed claim shows its receipt, which settles an unknown outcome; else the purchase. */
+      const show = async (held: PendingClaim, view: PendingView) => {
+        if (view.status === 'completed' && accountId && !heldByOther(held, accountId)) {
+          await showPurchase(view.transactionId);
+          if (held.unresolved) releaseClaim(window.localStorage, held);
+        } else setStep({ kind: 'pending', view });
+      };
       try {
         if (qrToken) {
           const scanned = await publicPost<{ pendingToken: string; claim: PendingView }>('/v1/claims/scan', {
             qrToken,
             ...(stored ? { pendingToken: stored.pendingToken } : {}),
           });
-          pendingRef.current = rememberPending(
+          const held = rememberPending(
             window.localStorage,
             stored,
             scanned.pendingToken,
             scanned.claim.expiresAt,
           );
-          setStep({ kind: 'pending', view: scanned.claim });
+          setPending(held);
+          await show(held, scanned.claim);
           return;
         }
         if (stored) {
           const read = await publicPost<{ claim: PendingView }>('/v1/claims/pending', {
             pendingToken: stored.pendingToken,
           });
-          if (read.claim.status === 'completed' && session) {
-            await showPurchase(read.claim.transactionId);
-            return;
-          }
-          setStep({ kind: 'pending', view: read.claim });
+          await show(stored, read.claim);
           return;
         }
         setStep({ kind: 'empty' });
       } catch (failure) {
         const codeValue = (failure as ApiFailure).code ?? 'generic';
         // A camera re-read of one's own claimed purchase shows its receipt.
-        if (codeValue === 'already_processed' && qrToken && session) {
+        if (codeValue === 'already_processed' && qrToken && accountId) {
           try {
-            const found = await client.request<{ receipt: Receipt; settlement: Settlement }>(
+            const found = await call<{ receipt: Receipt; settlement: Settlement }>(
               'POST',
               '/v1/claims/lookup',
               { qrToken },
             );
+            if (!isClaimReceipt(found.receipt)) throw {};
             setStep({ kind: 'done', receipt: found.receipt, settlement: found.settlement });
             return;
           } catch {
@@ -201,7 +271,7 @@ export function ClaimPage({ locale }: { locale: Locale }) {
         setStep({ kind: 'failed', code: codeValue });
       }
     })();
-  }, [showPurchase]);
+  }, [accountId, call, qrToken, showPurchase]);
 
   // A promotional purchase waits for the cashier's payment confirmation: re-read now and then.
   useEffect(() => {
@@ -217,23 +287,33 @@ export function ClaimPage({ locale }: { locale: Locale }) {
     return () => window.clearInterval(timer);
   }, [step, showPurchase]);
 
+  /** Claim with this choice, or send the unresolved claim again exactly as it was. */
   async function claim() {
-    const client = clientRef.current;
-    const pending = pendingRef.current;
-    if (!client || !pending || busy) return;
+    if (!accountId || !pending || claiming.current) return;
+    // Another tab of this browser may have sent a claim meanwhile.
+    const stored = readPending(window.localStorage, new Date());
+    const current = stored?.pendingToken === pending.pendingToken ? stored : pending;
+    const wasUnknown = current.unresolved !== undefined;
+    const begun = beginClaim(window.localStorage, current, accountId, choice, newWebKey);
+    if (!begun) {
+      setPending(current);
+      return;
+    }
+    claiming.current = true;
     setBusy(true);
     setError(null);
-    const { claim: updated, key } = operationFor(window.localStorage, pending, choice, newWebKey);
-    pendingRef.current = updated;
+    const { key, programIds } = begun.operation;
     try {
-      const result = await client.request<{ receipt: Receipt }>(
+      const result = await call<{ receipt: Receipt }>(
         'POST',
         '/v1/claims',
-        { pendingToken: pending.pendingToken, ...(choice ? { programIds: choice } : {}) },
+        { pendingToken: current.pendingToken, ...(programIds ? { programIds } : {}) },
         { 'idempotency-key': key },
       );
+      // Only a complete receipt proves the claim: until then everything needed to repeat it is kept.
+      if (!isClaimReceipt(result.receipt)) throw {};
       clearPending(window.localStorage);
-      pendingRef.current = null;
+      setPending(null);
       await showPurchase(result.receipt.transactionId).catch(() =>
         setStep({
           kind: 'done',
@@ -242,23 +322,31 @@ export function ClaimPage({ locale }: { locale: Locale }) {
         }),
       );
     } catch (failure) {
+      const outcome = operationOutcome(failure);
       const codeValue = (failure as ApiFailure).code;
+      if (outcome === 'unknown') {
+        // Says so by itself, with the only step left.
+        setPending(begun.claim);
+        return;
+      }
+      // A retry stopped before it was judged says nothing about the first attempt.
+      if (outcome === 'refused' || !wasUnknown) setPending(releaseClaim(window.localStorage, begun.claim));
       if (codeValue === 'phone_verification_required') setPhoneStep('number');
       if (codeValue && TERMINAL_CODES.has(codeValue)) clearPending(window.localStorage);
       setError(describe(failure));
     } finally {
+      claiming.current = false;
       setBusy(false);
     }
   }
 
   async function startPhone(event: FormEvent) {
     event.preventDefault();
-    const client = clientRef.current;
-    if (!client || busy) return;
+    if (busy) return;
     setBusy(true);
     setError(null);
     try {
-      const started = await client.request<{ challengeId: string }>('POST', '/v1/me/phone/challenges', {
+      const started = await call<{ challengeId: string }>('POST', '/v1/me/phone/challenges', {
         phone: toAsciiDigits(phone),
         locale,
       });
@@ -273,12 +361,11 @@ export function ClaimPage({ locale }: { locale: Locale }) {
 
   async function verifyPhone(event: FormEvent) {
     event.preventDefault();
-    const client = clientRef.current;
-    if (!client || !challengeId || busy) return;
+    if (!challengeId || busy) return;
     setBusy(true);
     setError(null);
     try {
-      await client.request('POST', `/v1/me/phone/challenges/${challengeId}/verify`, {
+      await call('POST', `/v1/me/phone/challenges/${challengeId}/verify`, {
         code: toAsciiDigits(code),
       });
       setPhoneStep('none');
@@ -289,105 +376,114 @@ export function ClaimPage({ locale }: { locale: Locale }) {
     }
   }
 
-  const other: Locale = locale === 'ar' ? 'en' : 'ar';
   const signInHref = `/${locale}/sign-in/?next=${encodeURIComponent(`/${locale}/claim/`)}`;
+  const unresolved = pending?.unresolved ?? null;
+  const otherAccount = heldByOther(pending, accountId);
 
   return (
-    <div className="signin" dir={direction(locale)}>
-      <header className="signin-header">
-        <BrandLogo lockup="compact" treatment="primary" alt={text('brand.name')} />
-        <a className="language" href={`/${other}/claim/`} hrefLang={other} lang={other}>
-          {other === 'ar' ? 'العربية' : 'English'}
-        </a>
-      </header>
-      <main className="panel stack" aria-live="polite">
-        <h1>{step.kind === 'done' ? text('claim.done.title') : text('claim.title')}</h1>
-        {signedIn && <p className="muted small">{text('claim.signedInAs', { name: signedIn.name ?? '' })}</p>}
-        {step.kind === 'loading' && <p>{text('claim.loading')}</p>}
-        {step.kind === 'empty' && (
-          <p className="alert alert-info">{errorMessage(locale, 'claim_not_found')}</p>
-        )}
-        {step.kind === 'failed' && (
-          <p className="alert alert-error" role="alert">
-            {errorMessage(locale, step.code)}
+    <>
+      <h1>{step.kind === 'done' ? text('claim.done.title') : text('claim.title')}</h1>
+      {account && (
+        <p className="muted small">{text('claim.signedInAs', { name: account.displayName ?? '' })}</p>
+      )}
+      {step.kind === 'loading' && <p>{text('claim.loading')}</p>}
+      {step.kind === 'empty' && <p className="alert alert-info">{errorMessage(locale, 'claim_not_found')}</p>}
+      {step.kind === 'failed' && (
+        <p className="alert alert-error" role="alert">
+          {errorMessage(locale, step.code)}
+        </p>
+      )}
+      {step.kind === 'pending' && (
+        <PendingPanel
+          view={step.view}
+          locale={locale}
+          text={text}
+          money={money}
+          time={time}
+          choice={unresolved ? unresolved.programIds : choice}
+          locked={busy || unresolved !== null}
+          onChoose={setChoice}
+        />
+      )}
+      {step.kind === 'pending' && step.view.status !== 'expired' && otherAccount && (
+        <>
+          <p className="alert alert-warning" role="alert">
+            {text('claim.otherAccount')}
           </p>
-        )}
-        {step.kind === 'pending' && (
-          <PendingPanel
-            view={step.view}
-            locale={locale}
-            text={text}
-            money={money}
-            time={time}
-            choice={choice}
-            onChoose={setChoice}
-          />
-        )}
-        {step.kind === 'pending' && step.view.status === 'open' && (
-          <>
-            {error && (
-              <p className="alert alert-error" role="alert">
-                {error}
-              </p>
-            )}
-            {signedIn ? (
-              phoneStep === 'none' ? (
-                <button
-                  type="button"
-                  className="button button-primary"
-                  disabled={busy || (step.view.selection.options.length > 1 && !choice)}
-                  onClick={() => void claim()}
-                >
-                  {text('claim.confirm')}
+          <a className="button button-primary" href={signInHref}>
+            {text('claim.signIn')}
+          </a>
+        </>
+      )}
+      {step.kind === 'pending' && step.view.status === 'open' && !otherAccount && (
+        <>
+          {unresolved && !busy && (
+            <p className="alert alert-warning" role="alert">
+              {text('claim.unknown')}
+            </p>
+          )}
+          {error && (
+            <p className="alert alert-error" role="alert">
+              {error}
+            </p>
+          )}
+          {account ? (
+            phoneStep === 'none' ? (
+              <button
+                type="button"
+                className="button button-primary"
+                disabled={busy || (!unresolved && step.view.selection.options.length > 1 && !choice)}
+                onClick={() => void claim()}
+              >
+                {text(unresolved ? 'common.retry' : 'claim.confirm')}
+              </button>
+            ) : phoneStep === 'number' ? (
+              <form className="stack" onSubmit={(event) => void startPhone(event)}>
+                <label className="field">
+                  <span>{t(locale, 'signIn.phone.label')}</span>
+                  <input
+                    dir="ltr"
+                    inputMode="tel"
+                    autoComplete="tel"
+                    value={phone}
+                    onChange={(event) => setPhone(event.target.value)}
+                  />
+                </label>
+                <button type="submit" className="button button-secondary" disabled={busy}>
+                  {t(locale, 'signIn.phone.submit')}
                 </button>
-              ) : phoneStep === 'number' ? (
-                <form className="stack" onSubmit={(event) => void startPhone(event)}>
-                  <label className="field">
-                    <span>{t(locale, 'signIn.phone.label')}</span>
-                    <input
-                      dir="ltr"
-                      inputMode="tel"
-                      autoComplete="tel"
-                      value={phone}
-                      onChange={(event) => setPhone(event.target.value)}
-                    />
-                  </label>
-                  <button type="submit" className="button button-secondary" disabled={busy}>
-                    {t(locale, 'signIn.phone.submit')}
-                  </button>
-                </form>
-              ) : (
-                <form className="stack" onSubmit={(event) => void verifyPhone(event)}>
-                  <label className="field">
-                    <span>{t(locale, 'signIn.code.submit')}</span>
-                    <input
-                      dir="ltr"
-                      inputMode="numeric"
-                      autoComplete="one-time-code"
-                      value={code}
-                      onChange={(event) => setCode(event.target.value)}
-                    />
-                  </label>
-                  <button type="submit" className="button button-secondary" disabled={busy}>
-                    {t(locale, 'signIn.code.submit')}
-                  </button>
-                </form>
-              )
+              </form>
             ) : (
-              <>
-                <p className="muted">{text('claim.signInHint')}</p>
-                <a className="button button-primary" href={signInHref}>
-                  {text('claim.signIn')}
-                </a>
-              </>
-            )}
-          </>
-        )}
-        {step.kind === 'done' && (
-          <ReceiptPanel receipt={step.receipt} settlement={step.settlement} text={text} money={money} />
-        )}
-      </main>
-    </div>
+              <form className="stack" onSubmit={(event) => void verifyPhone(event)}>
+                <label className="field">
+                  <span>{t(locale, 'signIn.code.submit')}</span>
+                  <input
+                    dir="ltr"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    value={code}
+                    onChange={(event) => setCode(event.target.value)}
+                  />
+                </label>
+                <button type="submit" className="button button-secondary" disabled={busy}>
+                  {t(locale, 'signIn.code.submit')}
+                </button>
+              </form>
+            )
+          ) : (
+            <>
+              <p className="muted">{text('claim.signInHint')}</p>
+              <a className="button button-primary" href={signInHref}>
+                {text('claim.signIn')}
+              </a>
+            </>
+          )}
+        </>
+      )}
+      {step.kind === 'done' && (
+        <ReceiptPanel receipt={step.receipt} settlement={step.settlement} text={text} money={money} />
+      )}
+    </>
   );
 }
 
@@ -397,6 +493,7 @@ function PendingPanel({
   money,
   time,
   choice,
+  locked,
   onChoose,
 }: {
   view: PendingView;
@@ -405,6 +502,8 @@ function PendingPanel({
   money: (minor: number, currency: SpendCurrency) => string;
   time: (iso: string) => string;
   choice: string[] | null;
+  /** While a claim is being sent, or its outcome is unknown, its choice cannot change. */
+  locked: boolean;
   onChoose: (ids: string[]) => void;
 }) {
   const options = view.selection.options;
@@ -458,7 +557,13 @@ function PendingPanel({
             const selected = choice !== null && [...choice].sort().join(',') === [...ids].sort().join(',');
             return (
               <label key={ids.join(',')} className="checkbox">
-                <input type="radio" name="choice" checked={selected} onChange={() => onChoose(ids)} />
+                <input
+                  type="radio"
+                  name="choice"
+                  checked={selected}
+                  disabled={locked}
+                  onChange={() => onChoose(ids)}
+                />
                 <span>
                   {label} ·{' '}
                   {option.programs

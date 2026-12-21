@@ -70,20 +70,19 @@ export interface ReviewPreview {
 
 export const optionIds = (option: ReviewOption) => option.programs.map((program) => program.programId);
 
-/** One operation key per decision: the same request keeps its key, a changed one gets a new key. */
-export class DecisionKeys {
-  #last: { body: string; key: string } | null = null;
+/** A decision as it is sent, kept whole until its outcome is known (`PendingOperation`). */
+export interface DecisionRequest {
+  expectedVersion: number;
+  decision: 'approve' | 'reject' | 'refer_to_support';
+  reason: string;
+  inputs?: unknown;
+  programIds?: string[];
+}
 
-  constructor(private readonly newKey: () => string) {}
+const DECIDED = new Set<unknown>(['approved', 'rejected', 'needs_support']);
 
-  keyFor(request: unknown): string {
-    const body = JSON.stringify(request);
-    if (this.#last?.body !== body) this.#last = { body, key: this.newKey() };
-    return this.#last.key;
-  }
-
-  /** The server answered definitely: the next decision is a new operation. */
-  settle() {
-    this.#last = null;
-  }
+/** The decided state a successful answer carries for this claim; null when it proves nothing. */
+export function decidedStatus(answer: unknown, claimId: string): ReviewClaim['status'] | null {
+  const claim = (answer as { claim?: { id?: unknown; status?: unknown } } | null)?.claim;
+  return claim?.id === claimId && DECIDED.has(claim.status) ? (claim.status as ReviewClaim['status']) : null;
 }

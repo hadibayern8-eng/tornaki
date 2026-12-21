@@ -4,15 +4,13 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { direction, errorMessage, t, type Locale, type MessageKey } from '@tornaki/i18n';
 import { normalizeReceiptReference, normalizeTillId } from '@tornaki/domain/checkout';
 import { BrandLogo } from '../ui/brand';
-import { browserSessionClient, type ApiFailure, type SessionClient } from '../../lib/session-client';
+import type { ApiFailure, SessionClient } from '../../lib/session-client';
 import { newWebKey } from '../../lib/claim-model';
-import {
-  isRecorded,
-  OutageSubmission,
-  submissionFailure,
-  type OutageRequest,
-} from '../../lib/outage-submission';
+import { isRecorded, type OutageRequest } from '../../lib/outage-submission';
+import { operationOutcome, PendingOperation } from '../../lib/pending-operation';
+import { useAccount } from '../../lib/use-account';
 import { Ltr } from '../ui/ltr';
+import { AccountGate } from './account-gate';
 import { OutageShops, type OutageShop } from './outage-shops';
 
 /**
@@ -20,8 +18,11 @@ import { OutageShops, type OutageShop } from './outage-shops';
  * A signed-in shopper sends the shop, purchase time, receipt reference, optional till and proof of
  * purchase. The proof goes only to the API, which stores it privately; the shop manager reviews it.
  * While it is unknown whether a claim arrived, the form is locked and only that claim can be sent again
- * (`OutageSubmission`). A reload loses that state: the shopper's own claims, listed below the form, then
+ * (`PendingOperation`). A reload loses that state: the shopper's own claims, listed below the form, then
  * show whether it arrived, and the API refuses the same receipt twice.
+ *
+ * Everything private (details, proof, unresolved claim, claim history) lives in `OutageClaimForm`, one
+ * per account: see `useAccount` (owner decision 45, P04-13).
  */
 type OutageClaim = {
   id: string;
@@ -43,15 +44,60 @@ async function toBase64(file: File): Promise<string> {
 }
 
 export function OutageForm({ locale }: { locale: Locale }) {
+  const view = useAccount(API);
+  const { client, account } = view;
+  const other: Locale = locale === 'ar' ? 'en' : 'ar';
+  return (
+    <div className="signin" dir={direction(locale)}>
+      <header className="signin-header">
+        <BrandLogo lockup="compact" treatment="primary" alt={t(locale, 'brand.name')} />
+        <a className="language" href={`/${other}/outage/`} hrefLang={other} lang={other}>
+          {other === 'ar' ? 'العربية' : 'English'}
+        </a>
+      </header>
+      <main className="panel stack">
+        <h1>{t(locale, 'outage.title')}</h1>
+        <p className="muted">{t(locale, 'outage.intro')}</p>
+        {account === null && (
+          <a
+            className="button button-primary"
+            href={`/${locale}/sign-in/?next=${encodeURIComponent(`/${locale}/outage/`)}`}
+          >
+            {t(locale, 'nav.signIn')}
+          </a>
+        )}
+        {client && account && (
+          <AccountGate locale={locale} view={view}>
+            <OutageClaimForm key={account.id} locale={locale} client={client} accountId={account.id} />
+          </AccountGate>
+        )}
+      </main>
+    </div>
+  );
+}
+
+function OutageClaimForm({
+  locale,
+  client,
+  accountId,
+}: {
+  locale: Locale;
+  client: SessionClient;
+  accountId: string;
+}) {
   const text = useCallback(
     (key: MessageKey, params?: Record<string, string | number>) => t(locale, key, params),
     [locale],
   );
-  const clientRef = useRef<SessionClient | null>(null);
-  const submission = useRef(new OutageSubmission(newWebKey));
+  /** Every call is this account's: under any other it is not sent, or the API refuses it. */
+  const call = useCallback(
+    <T,>(method: string, path: string, body?: unknown, headers?: Record<string, string>) =>
+      client.request<T>(method, path, body, headers, { account: accountId }),
+    [client, accountId],
+  );
+  const submission = useRef(new PendingOperation<OutageRequest>(newWebKey));
   /** Set at once, unlike state: a double click sends one request. */
   const sending = useRef(false);
-  const [session, setSession] = useState<'loading' | 'out' | 'in'>('loading');
   const [mine, setMine] = useState<OutageClaim[]>([]);
   const [shop, setShop] = useState<OutageShop | null>(null);
   const [purchasedAt, setPurchasedAt] = useState('');
@@ -67,30 +113,17 @@ export function OutageForm({ locale }: { locale: Locale }) {
 
   /** The shopper's own claims. Losing this answer never changes what is known about a submission. */
   const loadMine = useCallback(async () => {
-    const answer = await clientRef.current
-      ?.request<{ claims: OutageClaim[] }>('GET', '/v1/me/outage-claims')
-      .catch(() => null);
+    const answer = await call<{ claims?: OutageClaim[] }>('GET', '/v1/me/outage-claims').catch(() => null);
     if (answer?.claims) setMine(answer.claims);
-  }, []);
+  }, [call]);
   const loadShops = useCallback(
     (query: string) =>
-      (clientRef.current as SessionClient).request<{ shops: OutageShop[]; nextCursor: string | null }>(
-        'GET',
-        `/v1/outage-claims/shops?${query}`,
-      ),
-    [],
+      call<{ shops: OutageShop[]; nextCursor: string | null }>('GET', `/v1/outage-claims/shops?${query}`),
+    [call],
   );
 
   useEffect(() => {
-    const client = browserSessionClient(API);
-    clientRef.current = client;
-    void client
-      .restore()
-      .then(async (state) => {
-        setSession(state ? 'in' : 'out');
-        if (state) await loadMine();
-      })
-      .catch(() => setSession('out'));
+    void loadMine();
   }, [loadMine]);
 
   async function submit(event: FormEvent) {
@@ -148,14 +181,7 @@ export function OutageForm({ locale }: { locale: Locale }) {
   async function send(typed: OutageRequest) {
     const { key, request } = submission.current.prepare(typed);
     try {
-      const answer = await (clientRef.current as SessionClient).request(
-        'POST',
-        '/v1/outage-claims',
-        request,
-        {
-          'idempotency-key': key,
-        },
-      );
+      const answer = await call('POST', '/v1/outage-claims', request, { 'idempotency-key': key });
       if (!isRecorded(answer)) throw {};
       submission.current.close();
       setNotice('outage.sent');
@@ -165,9 +191,10 @@ export function OutageForm({ locale }: { locale: Locale }) {
       setFile(null);
       setFileInput((count) => count + 1);
     } catch (failure) {
-      submission.current.failed(submissionFailure(failure));
+      const outcome = operationOutcome(failure);
+      submission.current.failed(outcome);
       // Unknown says so by itself; otherwise the API's reason. A repeated receipt is listed below.
-      if (submissionFailure(failure) !== 'unknown')
+      if (outcome !== 'unknown')
         setError(
           errorMessage(locale, (failure as ApiFailure).code, {
             seconds: (failure as ApiFailure).retryAfterSeconds ?? 0,
@@ -189,120 +216,90 @@ export function OutageForm({ locale }: { locale: Locale }) {
 
   /** Nothing can be edited while a claim is being sent or its outcome is unknown. */
   const locked = busy || unknown;
-  const other: Locale = locale === 'ar' ? 'en' : 'ar';
   return (
-    <div className="signin" dir={direction(locale)}>
-      <header className="signin-header">
-        <BrandLogo lockup="compact" treatment="primary" alt={text('brand.name')} />
-        <a className="language" href={`/${other}/outage/`} hrefLang={other} lang={other}>
-          {other === 'ar' ? 'العربية' : 'English'}
-        </a>
-      </header>
-      <main className="panel stack">
-        <h1>{text('outage.title')}</h1>
-        <p className="muted">{text('outage.intro')}</p>
-        {session === 'out' && (
-          <a
-            className="button button-primary"
-            href={`/${locale}/sign-in/?next=${encodeURIComponent(`/${locale}/outage/`)}`}
-          >
-            {text('nav.signIn')}
-          </a>
+    <>
+      <form className="stack" onSubmit={(event) => void submit(event)}>
+        <OutageShops locale={locale} chosen={shop} onChoose={setShop} load={loadShops} disabled={locked} />
+        <label className="field">
+          <span>{text('outage.purchasedAt')}</span>
+          <input
+            type="datetime-local"
+            step={1}
+            dir="ltr"
+            value={purchasedAt}
+            disabled={locked}
+            onChange={(event) => setPurchasedAt(event.target.value)}
+            required
+          />
+        </label>
+        <label className="field">
+          <span>{text('outage.receipt')}</span>
+          <input
+            dir="ltr"
+            autoComplete="off"
+            value={receipt}
+            disabled={locked}
+            onChange={(event) => setReceipt(event.target.value)}
+            required
+          />
+        </label>
+        <label className="field">
+          <span>{text('outage.till')}</span>
+          <input
+            dir="ltr"
+            autoComplete="off"
+            value={till}
+            disabled={locked}
+            onChange={(event) => setTill(event.target.value)}
+          />
+        </label>
+        <label className="field">
+          <span>{text('outage.proof')}</span>
+          <input
+            key={fileInput}
+            type="file"
+            disabled={locked}
+            accept="image/jpeg,image/png,application/pdf"
+            onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+            required
+          />
+        </label>
+        {error && (
+          <p className="alert alert-error" role="alert">
+            {error}
+          </p>
         )}
-        {session === 'in' && (
-          <form className="stack" onSubmit={(event) => void submit(event)}>
-            <OutageShops
-              locale={locale}
-              chosen={shop}
-              onChoose={setShop}
-              load={loadShops}
-              disabled={locked}
-            />
-            <label className="field">
-              <span>{text('outage.purchasedAt')}</span>
-              <input
-                type="datetime-local"
-                step={1}
-                dir="ltr"
-                value={purchasedAt}
-                disabled={locked}
-                onChange={(event) => setPurchasedAt(event.target.value)}
-                required
-              />
-            </label>
-            <label className="field">
-              <span>{text('outage.receipt')}</span>
-              <input
-                dir="ltr"
-                autoComplete="off"
-                value={receipt}
-                disabled={locked}
-                onChange={(event) => setReceipt(event.target.value)}
-                required
-              />
-            </label>
-            <label className="field">
-              <span>{text('outage.till')}</span>
-              <input
-                dir="ltr"
-                autoComplete="off"
-                value={till}
-                disabled={locked}
-                onChange={(event) => setTill(event.target.value)}
-              />
-            </label>
-            <label className="field">
-              <span>{text('outage.proof')}</span>
-              <input
-                key={fileInput}
-                type="file"
-                disabled={locked}
-                accept="image/jpeg,image/png,application/pdf"
-                onChange={(event) => setFile(event.target.files?.[0] ?? null)}
-                required
-              />
-            </label>
-            {error && (
-              <p className="alert alert-error" role="alert">
-                {error}
-              </p>
-            )}
-            {unknown && !busy && (
-              <p className="alert alert-warning" role="alert">
-                {text('outage.unknown')}
-              </p>
-            )}
-            {notice && !error && (
-              <p
-                className={`alert ${notice === 'outage.sent' ? 'alert-success' : 'alert-info'}`}
-                role="status"
-              >
-                {text(notice)}
-              </p>
-            )}
-            <button type="submit" className="button button-primary" disabled={busy}>
-              {text(unknown ? 'common.retry' : 'outage.submit')}
-            </button>
-            {unknown && (
-              <button type="button" className="button button-secondary" disabled={busy} onClick={change}>
-                {text('outage.unknown.change')}
-              </button>
-            )}
-          </form>
+        {unknown && !busy && (
+          <p className="alert alert-warning" role="alert">
+            {text('outage.unknown')}
+          </p>
         )}
-        {mine.length > 0 && (
-          <section className="stack">
-            <h2>{text('outage.mine')}</h2>
-            <ul className="stack">
-              {mine.map((claim) => (
-                <li key={claim.id}>
-                  <Ltr>{claim.receiptReference}</Ltr> · {text(`outage.status.${claim.status}` as MessageKey)}
-                </li>
-              ))}
-            </ul>
-          </section>
+        {notice && !error && (
+          <p className={`alert ${notice === 'outage.sent' ? 'alert-success' : 'alert-info'}`} role="status">
+            {text(notice)}
+          </p>
         )}
-      </main>
-    </div>
+        <button type="submit" className="button button-primary" disabled={busy}>
+          {text(unknown ? 'common.retry' : 'outage.submit')}
+        </button>
+        {unknown && (
+          <button type="button" className="button button-secondary" disabled={busy} onClick={change}>
+            {text('outage.unknown.change')}
+          </button>
+        )}
+      </form>
+      {mine.length > 0 && (
+        <section className="stack">
+          <h2>{text('outage.mine')}</h2>
+          <ul className="stack">
+            {mine.map((claim) => (
+              <li key={claim.id}>
+                <Ltr>{claim.receiptReference}</Ltr> · {text(`outage.status.${claim.status}` as MessageKey)}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </>
   );
 }
