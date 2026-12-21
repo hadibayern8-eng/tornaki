@@ -1,3 +1,6 @@
+import { SALE_STATUSES, type SaleStatus } from '@tornaki/domain/checkout';
+import { SPEND_CURRENCIES, type SpendCurrency } from '@tornaki/domain/programs';
+
 /**
  * The mobile-web claim's private state (docs/decisions/0017, QR and pending-claim tokens): what is
  * stored and what it means. Only `ClaimStore` (`claim-store.ts`) writes it.
@@ -123,17 +126,108 @@ export function mustWarn(stored: PendingClaim | null, agreed: PendingClaim | nul
   return stored?.unresolved !== undefined && !sameOperation(stored, agreed);
 }
 
-/** Whether a scan's answer can be kept: its private token and the deadline of its claim. */
-export function isScanAnswer(value: unknown): boolean {
-  const { pendingToken, claim } = (value ?? {}) as {
-    pendingToken?: unknown;
-    claim?: { expiresAt?: unknown };
-  };
+/** One program an option credits, as the shopper sees it before claiming. */
+export interface ClaimProgram {
+  programId: string;
+  name: string;
+  quantity: number;
+  threshold: number | null;
+}
+export interface ClaimOption {
+  kind: 'sharing_set' | 'exclusive';
+  programs: ClaimProgram[];
+}
+/**
+ * A purchase before it is claimed, as `POST /v1/claims/scan` and `POST /v1/claims/pending` show it
+ * (`ClaimsService`, pending view; the selection as `selectionView` stores it on the sale). The page reads
+ * only these fields; the API may send more, which are ignored.
+ */
+export interface PendingView {
+  transactionId: string;
+  reference: string;
+  shop: { name: string; brand: string };
+  purchasedAt: string;
+  expiresAt: string;
+  status: 'open' | 'completed' | 'expired';
+  saleStatus: SaleStatus;
+  selection: { automatic: boolean; options: ClaimOption[] };
+  offer: { title: string; valueMinor: number; currency: SpendCurrency; earnsLoyalty: boolean } | null;
+}
+
+type Fields = Record<string, unknown>;
+const isFields = (value: unknown): value is Fields =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+const isId = (value: unknown): value is string => typeof value === 'string' && value.length > 0;
+const isTime = (value: unknown): value is string =>
+  typeof value === 'string' && !Number.isNaN(Date.parse(value));
+/** Quantities and thresholds are whole numbers of at least 1 (`PROGRAM_LIMITS`, `earnedUnits`). */
+const isCount = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 1;
+const isOneOf = <T extends string>(list: readonly T[], value: unknown): value is T =>
+  typeof value === 'string' && (list as readonly string[]).includes(value);
+
+function isProgram(value: unknown): value is ClaimProgram {
   return (
-    typeof pendingToken === 'string' &&
-    PENDING_TOKEN.test(pendingToken) &&
-    typeof claim?.expiresAt === 'string' &&
-    !Number.isNaN(Date.parse(claim.expiresAt))
+    isFields(value) &&
+    isId(value.programId) &&
+    typeof value.name === 'string' &&
+    isCount(value.quantity) &&
+    (value.threshold === null || isCount(value.threshold))
+  );
+}
+
+/** A sharing set holds one program or more; an exclusive option exactly one (`selectPrograms`). */
+function isOption(value: unknown): value is ClaimOption {
+  if (!isFields(value) || !Array.isArray(value.programs) || !value.programs.every(isProgram)) return false;
+  if (value.kind === 'sharing_set') return value.programs.length >= 1;
+  return value.kind === 'exclusive' && value.programs.length === 1;
+}
+
+function isOffer(value: unknown): value is PendingView['offer'] {
+  return (
+    value === null ||
+    (isFields(value) &&
+      typeof value.title === 'string' &&
+      Number.isSafeInteger(value.valueMinor) &&
+      (value.valueMinor as number) >= 0 &&
+      isOneOf(SPEND_CURRENCIES, value.currency) &&
+      typeof value.earnsLoyalty === 'boolean')
+  );
+}
+
+/**
+ * Whether an answer describes a purchase this page can show and claim, completely (owner decision 48,
+ * P04-22): every field the page reads, of the right kind. No options is a purchase that earns nothing;
+ * a null offer or threshold is valid. Anything else is unusable, and is never stored or shown.
+ */
+export function isPendingView(value: unknown): value is PendingView {
+  if (!isFields(value) || !isFields(value.shop) || !isFields(value.selection)) return false;
+  const { shop, selection } = value;
+  return (
+    isId(value.transactionId) &&
+    isId(value.reference) &&
+    typeof shop.name === 'string' &&
+    typeof shop.brand === 'string' &&
+    isTime(value.purchasedAt) &&
+    isTime(value.expiresAt) &&
+    isOneOf(['open', 'completed', 'expired'], value.status) &&
+    isOneOf(SALE_STATUSES, value.saleStatus) &&
+    typeof selection.automatic === 'boolean' &&
+    Array.isArray(selection.options) &&
+    selection.options.every(isOption) &&
+    isOffer(value.offer)
+  );
+}
+
+/**
+ * Whether a scan's answer can be kept: its private token and a complete, usable purchase. Only such an
+ * answer may replace what this browser stores (owner decisions 47 and 48, P04-21 and P04-22).
+ */
+export function isScanAnswer(value: unknown): value is { pendingToken: string; claim: PendingView } {
+  return (
+    isFields(value) &&
+    typeof value.pendingToken === 'string' &&
+    PENDING_TOKEN.test(value.pendingToken) &&
+    isPendingView(value.claim)
   );
 }
 

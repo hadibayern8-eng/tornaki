@@ -132,6 +132,15 @@ export const after =
     await until;
     await route.fulfill({ response }).catch(() => undefined);
   };
+/** The server does it, and its successful answer arrives changed: cut, incomplete or malformed (P04-22). */
+export const altered =
+  (change: (body: Record<string, unknown>) => unknown): Fate =>
+  async (route) => {
+    const response = await route.fetch({ headers: withClient(route) });
+    const body = (await response.json()) as Record<string, unknown>;
+    const text = change(body);
+    await route.fulfill({ response, body: typeof text === 'string' ? text : JSON.stringify(text) });
+  };
 /** An answer the API itself could give, without the request reaching it. */
 export const answered =
   (page: Page, status: number, body: object): Fate =>

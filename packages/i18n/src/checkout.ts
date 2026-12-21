@@ -248,6 +248,8 @@ export const checkoutEn = {
   'error.qr_expired': 'This purchase code expired before it was scanned. Ask the cashier for a new one.',
   'error.qr_invalidated': 'This purchase code was replaced. Scan the code the cashier shows now.',
   'error.already_processed': 'This purchase was already scanned or claimed.',
+  'error.scan_unreadable':
+    'We could not read the answer about this purchase code, so it may already have been used. Nothing was saved in this browser.',
   'error.claim_expired': 'The time to claim this purchase has ended.',
   'error.claim_not_found': 'We cannot find this claim on this phone.',
   'error.sale_voided': 'The cashier cancelled this purchase.',
@@ -540,6 +542,8 @@ export const checkoutAr: Record<CheckoutKey, string> = {
   'error.qr_expired': 'انتهت صلاحية رمز الشراء قبل مسحه. اطلب رمزًا جديدًا من أمين الصندوق.',
   'error.qr_invalidated': 'استُبدل رمز الشراء هذا. امسح الرمز الذي يعرضه أمين الصندوق الآن.',
   'error.already_processed': 'تم مسح عملية الشراء هذه أو المطالبة بها مسبقًا.',
+  'error.scan_unreadable':
+    'تعذّرت قراءة الرد على رمز الشراء هذا، لذا ربما استُخدم الرمز مسبقًا. لم يُحفظ شيء في هذا المتصفح.',
   'error.claim_expired': 'انتهت مهلة المطالبة بعملية الشراء هذه.',
   'error.claim_not_found': 'لا نجد هذه المطالبة على هذا الهاتف.',
   'error.sale_voided': 'ألغى أمين الصندوق عملية الشراء هذه.',

@@ -9,11 +9,13 @@ import {
   TERMINAL_CODES,
   heldByOther,
   isClaimReceipt,
+  isPendingView,
   isScanAnswer,
   mustWarn,
   newWebKey,
   qrTokenFromHash,
   type PendingClaim,
+  type PendingView,
 } from '../../lib/claim-model';
 import { browserClaimStore } from '../../lib/claim-store';
 import { operationOutcome } from '../../lib/pending-operation';
@@ -36,19 +38,6 @@ import { ReplaceWarning } from './replace-warning';
  * outcome is unknown, a new code waits in memory only, unused, until the shopper chooses
  * (`ReplaceWarning`; owner decision 47, P04-21).
  */
-type Program = { programId: string; name: string; quantity: number; threshold: number | null };
-type Option = { kind: 'sharing_set' | 'exclusive'; programs: Program[] };
-interface PendingView {
-  transactionId: string;
-  reference: string;
-  shop: { name: string; brand: string };
-  purchasedAt: string;
-  expiresAt: string;
-  status: 'open' | 'completed' | 'expired';
-  saleStatus: string;
-  selection: { automatic: boolean; options: Option[] };
-  offer: { title: string; valueMinor: number; currency: SpendCurrency; earnsLoyalty: boolean } | null;
-}
 interface Receipt {
   transactionId: string;
   reference: string;
@@ -263,12 +252,13 @@ function ClaimFlow({
       try {
         if (qrToken) {
           const scannedAt = Date.now();
-          const scanned = await publicPost<{ pendingToken: string; claim: PendingView }>('/v1/claims/scan', {
+          const scanned = await publicPost<unknown>('/v1/claims/scan', {
             qrToken,
             ...(stored ? { pendingToken: stored.pendingToken } : {}),
           });
-          // Only a complete answer replaces anything.
-          if (!isScanAnswer(scanned)) throw {};
+          // Only a complete, usable answer replaces anything (P04-22). Any other one does not say whether
+          // the code was used, so nothing is stored or shown, and nothing is sent again by itself.
+          if (!isScanAnswer(scanned)) throw { code: 'scan_unreadable' } satisfies ApiFailure;
           const held = await store.remember(stored, {
             pendingToken: scanned.pendingToken,
             expiresAt: scanned.claim.expiresAt,
@@ -281,9 +271,11 @@ function ClaimFlow({
           return;
         }
         if (stored) {
-          const read = await publicPost<{ claim: PendingView }>('/v1/claims/pending', {
+          const read = await publicPost<{ claim?: unknown } | null>('/v1/claims/pending', {
             pendingToken: stored.pendingToken,
           });
+          // Never shown in part; the stored claim stays as it is.
+          if (!isPendingView(read?.claim)) throw {};
           await show(stored, read.claim);
           return;
         }

@@ -3,6 +3,7 @@ import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import {
   API,
   after,
+  altered,
   answered,
   committedThenLost,
   fates,
@@ -47,6 +48,7 @@ const words = {
     confirm: 'Claim my purchase',
     retry: 'Try again',
     unknown: /could not confirm whether your claim was recorded/,
+    unreadable: /could not read the answer about this purchase code, so it may already have been used/,
   },
   ar: {
     path: '/ar/claim/',
@@ -61,6 +63,7 @@ const words = {
     confirm: 'المطالبة بعملية الشراء',
     retry: 'أعد المحاولة',
     unknown: /لم نتمكن من التأكد من تسجيل مطالبتك/,
+    unreadable: /تعذّرت قراءة الرد على رمز الشراء هذا/,
   },
 };
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
@@ -309,6 +312,125 @@ test('a new code whose answer is lost after it was used replaces nothing, and is
   await expect(page.getByTestId('claim-receipt')).toContainText('Harbor points');
   expect(claims).toHaveLength(2);
   expect(await effects(first)).toMatchObject({ claims: 1, credits: 1 });
+});
+
+/** The scan's answer as the API gave it, with its purchase changed. */
+const claimChanged = (change: (claim: Record<string, unknown>) => unknown) =>
+  altered((body) => ({ ...body, claim: change(body.claim as Record<string, unknown>) }));
+/** Errors the page did not handle; none is ever expected. */
+function uncaught(page: Page) {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  return errors;
+}
+
+for (const locale of ['en', 'ar'] as const)
+  test(`${locale}: a used code whose answer has its token and deadline but no shop replaces nothing (P04-22)`, async ({
+    page,
+  }, info) => {
+    test.skip(
+      info.project.name !== (locale === 'en' ? 'desktop-chromium' : 'narrow-mobile-chromium'),
+      'English on desktop, Arabic on a narrow screen',
+    );
+    const say = words[locale];
+    const errors = uncaught(page);
+    const [first, second] = [await saleWithChoice(), await saleWithChoice()];
+    const { record, claims } = await leaveUnfinished(page, first, locale);
+    const before = await effects(first);
+    // The answer accepted on dcde093: a valid private token and deadline, the rest cut away.
+    const scans = await fates(page, 'POST', SCAN, [claimChanged(({ shop: _shop, ...rest }) => rest)]);
+    await openCode(page, second, locale);
+    await button(page, say.next).click();
+
+    await expect(page.getByText(say.unreadable)).toBeVisible();
+    await expect(page.getByText(say.kept)).toBeVisible();
+    await expect(page.locator('.signin')).toHaveAttribute('dir', locale === 'ar' ? 'rtl' : 'ltr');
+    // The API used the code; the browser stored nothing of it, and asks before anything is sent again.
+    expect(await effects(second)).toMatchObject(scannedOnce);
+    expect(await stored(page)).toEqual(record);
+    await page.waitForTimeout(1_000);
+    expect(scans).toHaveLength(1);
+    await expect(button(page, say.retry)).toBeVisible();
+
+    // The first purchase comes back exactly as it was, and its own claim is repeated, under its key.
+    await button(page, say.back).click();
+    await expect(page.getByText(say.unknown)).toBeVisible();
+    await expect(page.getByRole('radio').last()).toBeChecked();
+    expect(await stored(page)).toEqual(record);
+    await button(page, say.retry).click();
+    await expect(page.getByTestId('claim-receipt')).toBeVisible();
+    expect(claims).toHaveLength(2);
+    expect(claims[1]).toEqual(claims[0]);
+    expect(claims[1]?.key).toBe(record.unresolved?.key);
+    expect(before).toMatchObject({ claims: 0, credits: 0 });
+    expect(await effects(first)).toMatchObject({ claims: 1, credits: 1, scans: 1 });
+    expect(await stored(page)).toBeNull();
+    expect(errors).toEqual([]);
+  });
+
+test('no incomplete, malformed or cut-off answer to a used code replaces the unfinished purchase (P04-22)', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop-chromium', 'English on desktop');
+  test.slow();
+  const errors = uncaught(page);
+  const first = await saleWithChoice();
+  const { record } = await leaveUnfinished(page, first);
+  const answers: Record<string, ReturnType<typeof altered>> = {
+    'no selection': claimChanged(({ selection: _selection, ...rest }) => rest),
+    'options not a list': claimChanged((claim) => ({
+      ...claim,
+      selection: { automatic: false, options: 'x' },
+    })),
+    'a program without its name or quantity': claimChanged((claim) => ({
+      ...claim,
+      selection: { automatic: true, options: [{ kind: 'sharing_set', programs: [{ programId: 'p' }] }] },
+    })),
+    'no transaction': claimChanged(({ transactionId: _id, ...rest }) => rest),
+    'an unknown status': claimChanged((claim) => ({ ...claim, status: 'pending' })),
+    'a malformed offer': claimChanged((claim) => ({ ...claim, offer: { title: 'Coffee', valueMinor: '5' } })),
+    'an empty body': altered(() => ''),
+    'a cut-off body': altered((body) => JSON.stringify(body).slice(0, 60)),
+  };
+  for (const [name, answer] of Object.entries(answers)) {
+    const sale = await saleWithChoice();
+    const scans = await fates(page, 'POST', SCAN, [answer]);
+    await openCode(page, sale);
+    await button(page, words.en.next).click();
+    await expect(page.getByText(words.en.unreadable), name).toBeVisible();
+    await expect(page.getByText(words.en.kept), name).toBeVisible();
+    expect({ name, stored: await stored(page) }).toEqual({ name, stored: record });
+    expect({ name, scans: scans.length, sale: await effects(sale) }).toMatchObject({
+      name,
+      scans: 1,
+      sale: scannedOnce,
+    });
+    await page.unroute(SCAN);
+  }
+  // After all of them, the first purchase is still recoverable as it was.
+  await button(page, words.en.back).click();
+  await expect(page.getByText(words.en.unknown)).toBeVisible();
+  await expect(page.getByRole('radio').last()).toBeChecked();
+  expect(await stored(page)).toEqual(record);
+  expect(errors).toEqual([]);
+});
+
+test('a complete answer still replaces the unfinished purchase once the shopper agreed (P04-22)', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop-chromium', 'English on desktop');
+  const [first, second] = [await saleWithChoice(), await saleWithChoice()];
+  const { record } = await leaveUnfinished(page, first);
+  // Fields the page does not read may be absent.
+  await fates(page, 'POST', SCAN, [
+    claimChanged(({ serverTime: _time, offerRefusal: _refusal, ...rest }) => rest),
+  ]);
+  await openCode(page, second);
+  await button(page, words.en.next).click();
+  await expect(page.getByRole('radio')).toHaveCount(2);
+  const replaced = await stored(page);
+  expect(replaced?.pendingToken).not.toBe(record.pendingToken);
+  expect(replaced?.unresolved).toBeUndefined();
 });
 
 test('the same purchase opened again is warned about too, and continuing does not lose its claim (P04-21)', async ({
