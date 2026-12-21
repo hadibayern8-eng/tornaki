@@ -283,6 +283,7 @@ function statusText(
           new Date(iso),
         )
       : '';
+  if (sale.reconciledByOutage) return { key: text('checkout.status.reconciled'), tone: 'success' };
   switch (sale.status) {
     case 'issued':
       return { key: text('checkout.status.waiting'), tone: 'info' };
@@ -336,7 +337,8 @@ function SaleScreen({
   const now = useNow(sale.status === 'issued');
   const qrLive = sale.status === 'issued' && state.qr && Date.parse(state.qr.deadline) > now - state.skewMs;
   const busy = state.busy !== null;
-  const final = ['claimed', 'settled', 'voided', 'expired'].includes(sale.status);
+  const reconciled = sale.reconciledByOutage === true;
+  const final = reconciled || ['claimed', 'settled', 'voided', 'expired'].includes(sale.status);
   const settlementPending = state.uncertain?.command === 'confirm-paid';
   const banner = settlementPending
     ? { key: text('checkout.status.settlementPending'), tone: 'warning' as const }
@@ -436,13 +438,16 @@ function SaleScreen({
       {/* One primary action per state. */}
       {settlementPending && button('checkout.retry', () => void flow.retry(), 'primary')}
       {!settlementPending &&
+        !reconciled &&
         sale.status === 'issued' &&
         !qrLive &&
         button('checkout.qr.regenerate', () => void flow.regenerate(), 'primary')}
       {!settlementPending &&
+        !reconciled &&
         sale.status === 'qr_expired' &&
         button('checkout.qr.regenerate', () => void flow.regenerate(), 'primary')}
       {!settlementPending &&
+        !reconciled &&
         (sale.status === 'issued' || sale.status === 'qr_expired') &&
         button('checkout.qr.edit', () => void flow.edit())}
       {!settlementPending && sale.status === 'scanned' && sale.offerStatus === 'open' && (

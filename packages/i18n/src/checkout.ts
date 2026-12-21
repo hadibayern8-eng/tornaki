@@ -48,6 +48,7 @@ export const checkoutEn = {
   'checkout.status.claimed': 'Purchase credited to the customer.',
   'checkout.status.voided': 'Purchase cancelled.',
   'checkout.status.expired': 'This purchase expired without a claim.',
+  'checkout.status.reconciled': 'This purchase was already credited through an outage claim.',
   'checkout.status.settlementPending': 'Settlement pending',
   'checkout.status.settlementPendingHint':
     'The confirmation did not reach us. Checking the server before retrying. Do not take payment again.',
@@ -233,6 +234,8 @@ export const checkoutEn = {
   'error.sale_version_conflict': 'This sale changed meanwhile. Its current state is shown.',
   'error.sale_state_conflict': 'This sale can no longer do that.',
   'error.sale_final': 'This sale is already complete.',
+  'error.sale_reconciled_by_outage':
+    'This purchase was already credited through an outage claim. It cannot be changed.',
   'error.parking_unavailable':
     'Parking is not enabled for this shop. Wait for the customer, or finish without the offer.',
   'error.offer_not_open': 'There is no open offer on this sale.',
@@ -304,6 +307,7 @@ export const checkoutAr: Record<CheckoutKey, string> = {
   'checkout.status.claimed': 'أضيف رصيد الشراء إلى حساب الزبون.',
   'checkout.status.voided': 'أُلغيت عملية الشراء.',
   'checkout.status.expired': 'انتهت صلاحية عملية الشراء هذه دون مطالبة.',
+  'checkout.status.reconciled': 'أُضيف رصيد عملية الشراء هذه مسبقًا عبر مطالبة انقطاع.',
   'checkout.status.settlementPending': 'التسوية قيد الانتظار',
   'checkout.status.settlementPendingHint':
     'لم يصلنا التأكيد. نتحقق من الخادم قبل إعادة المحاولة. لا تستلم الدفع مرة أخرى.',
@@ -478,6 +482,7 @@ export const checkoutAr: Record<CheckoutKey, string> = {
   'error.sale_version_conflict': 'تغيّرت هذه العملية في الأثناء. تُعرض حالتها الحالية.',
   'error.sale_state_conflict': 'لم يعد بالإمكان القيام بذلك لهذه العملية.',
   'error.sale_final': 'اكتملت هذه العملية مسبقًا.',
+  'error.sale_reconciled_by_outage': 'أُضيف رصيد عملية الشراء هذه مسبقًا عبر مطالبة انقطاع، ولا يمكن تغييرها.',
   'error.parking_unavailable': 'التعليق غير مفعّل لهذا المتجر. انتظر الزبون أو أكمل بدون العرض.',
   'error.offer_not_open': 'لا يوجد عرض مفتوح في هذه العملية.',
   'error.shift_shop_required': 'ابدأ نوبتك في هذا المتجر أولًا.',

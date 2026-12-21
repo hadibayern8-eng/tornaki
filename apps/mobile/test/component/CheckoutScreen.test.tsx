@@ -363,6 +363,26 @@ describe('shift-close reconciliation (P04-04)', () => {
   });
 });
 
+describe('a purchase credited through an outage claim', () => {
+  it.each(['qr_expired', 'editing'] as const)(
+    'shows that it is credited and offers only Done (%s, English and Arabic)',
+    async (status) => {
+      const api = fakeApi(
+        sale({ status, version: 3, qrDeadline: null, reconciledByOutage: true, releasesCashier: true }),
+      );
+      const flow = flowWith(api.call);
+      await act(async () => flow.show('sale-1'));
+      const view = await render(<CheckoutScreen flow={flow} locale="en" tiles={[tile]} />);
+      expect(screen.getByText('This purchase was already credited through an outage claim.')).toBeTruthy();
+      expect(screen.getAllByRole('button')).toHaveLength(1);
+      await view.rerender(<CheckoutScreen flow={flow} locale="ar" tiles={[tile]} />);
+      expect(screen.getByText('أُضيف رصيد عملية الشراء هذه مسبقًا عبر مطالبة انقطاع.')).toBeTruthy();
+      expect(screen.getAllByRole('button')).toHaveLength(1);
+      await act(async () => flow.leave());
+    },
+  );
+});
+
 describe('sign-out', () => {
   it('closing the flow drops a late answer and renders nothing new', async () => {
     const api = fakeApi();

@@ -69,6 +69,8 @@ export interface SaleView {
   };
   credits: { programId: string; name: string; quantity: number; status: string }[];
   voidReason: string | null;
+  /** Credited through an outage claim instead: nothing more to do with it here. */
+  reconciledByOutage?: boolean;
   releasesCashier: boolean;
   serverTime: string;
 }
@@ -535,6 +537,9 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
           if (!live(gen)) return;
           const info = errorInfo(failure);
           if (!RETRYABLE(info.code)) pendingCreate = null;
+          // Closed by an outage approval meanwhile: show the sale, there is nothing left to correct.
+          const committed = (failure as { details?: { sale?: SaleView } }).details?.sale;
+          if (committed?.reconciledByOutage) return showSale(committed, null, gen);
           const after = store.get();
           if (after.kind === 'form') store.set({ ...after, busy: false, error: info });
         }

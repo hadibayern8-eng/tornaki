@@ -295,6 +295,32 @@ describe('Settlement pending after a lost Confirm paid', () => {
   });
 });
 
+describe('a purchase credited through an outage claim', () => {
+  it('while its form is open: the refused correction shows the closed sale', async () => {
+    const api = new FakeApi();
+    api.current = sale({ status: 'editing', version: 2, qrDeadline: null });
+    const original = api.call;
+    api.call = (async (method, path, headers, body) => {
+      if (method === 'POST' && path.endsWith('/edit')) return { sale: api.current };
+      if (method === 'POST' && path.endsWith('/qr'))
+        throw {
+          code: 'sale_version_conflict',
+          details: { sale: { ...api.current, version: 3, reconciledByOutage: true, releasesCashier: true } },
+        };
+      return original(method, path, headers, body);
+    }) as CheckoutCall;
+    const { flow } = setup(api);
+    await flow.show('sale-1');
+    await flow.edit();
+    flow.setField((fields) => ({ ...fields, programs: { p1: '2' }, receiptReference: '' }));
+    await flow.submit();
+    const state = flow.getState();
+    expect(state.kind === 'sale' && [state.sale.reconciledByOutage, state.sale.version]).toEqual([true, 3]);
+    flow.leave();
+    api.release();
+  });
+});
+
 describe('a refusal after a lost answer', () => {
   it('clears Settlement pending and shows the refusal; the next attempt is a new operation', async () => {
     const api = new FakeApi();
