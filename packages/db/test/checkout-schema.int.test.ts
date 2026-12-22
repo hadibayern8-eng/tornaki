@@ -92,6 +92,7 @@ describe('0009_checkout on a populated phase 03 database', () => {
       '0011_outage_reconciliation',
       '0012_related_purchases_index',
       '0013_returns_rewards_complaints',
+      '0014_phase05_corrections',
     ]);
     expect((await migrate(pool, MIGRATIONS_DIR)).applied).toEqual([]);
     const after = await q('SELECT count(*)::int AS n, max(idempotency_key) AS k FROM idempotency_records');
@@ -237,6 +238,7 @@ describe('0011_outage_reconciliation on a populated 0010 database', () => {
     expect((await migrate(pool, MIGRATIONS_DIR)).applied).toEqual([
       '0012_related_purchases_index',
       '0013_returns_rewards_complaints',
+      '0014_phase05_corrections',
     ]);
     expect((await migrate(pool, MIGRATIONS_DIR)).applied).toEqual([]);
     expect((await q(everything)).rows).toEqual(at0011);

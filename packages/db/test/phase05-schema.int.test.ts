@@ -123,9 +123,11 @@ describe('0013 on a populated 0012 database', () => {
              (SELECT json_agg(a ORDER BY a.id) FROM audit_events a) AS audit,
              (SELECT json_agg(s ORDER BY s.id) FROM platform_staff_assignments s) AS staff`;
     const before = (await q(facts)).rows;
-    expect((await migrate(pool, MIGRATIONS_DIR)).applied).toEqual(['0013_returns_rewards_complaints']);
+    // Up to 0013 only: 0014 has its own upgrade test (phase05-corrections-schema.int.test.ts).
+    const through0013 = await migrationsBefore('0014');
+    expect((await migrate(pool, through0013)).applied).toEqual(['0013_returns_rewards_complaints']);
     expect((await q(facts)).rows).toEqual(before);
-    expect((await migrate(pool, MIGRATIONS_DIR)).applied).toEqual([]);
+    expect((await migrate(pool, through0013)).applied).toEqual([]);
     // The previous release reads `earned` as an available reward, and still writes what it wrote.
     expect((await q('SELECT status FROM program_rewards WHERE id = $1', [rewardId])).rows[0].status).toBe(
       'earned',
@@ -341,5 +343,184 @@ describe('DB-01: phase 05 plans on seeded volume', () => {
         seqScanOnVolume: false,
       });
     }
+  });
+});
+
+describe('0014 on a populated 0013 database (owner decision 52)', () => {
+  it('ends stale reviews of paused rewards, keeps every other row, reruns as a no-op, and accepts the 0013 release writes', async () => {
+    await dropSchema(pool);
+    await migrate(pool, await migrationsBefore('0014'));
+    await seed(pool, SEEDS_DIR, 'test');
+    const program = await publishedProgram('Corrections card');
+    const other = SYNTHETIC_PERSONAS['synthetic-customer-2'].userId;
+    const paused = await earnedReward(program, CUSTOMER);
+    const open = await earnedReward(program, other);
+    // As the 0013 release could leave them: a handover review on a reward a return then paused, and one
+    // on an available reward.
+    const review = async (rewardId: string, key: string) => {
+      const attempt = await q(
+        `INSERT INTO reward_collection_attempts (retailer_id, reward_id, program_id, shop_id, cashier_id, status, verified_at,
+           active_until, operation_key)
+         VALUES ($1, $2, $3, $4, $5, 'handover_review', now(), now() + interval '30 days', $6) RETURNING id`,
+        [A.id, rewardId, program, SHOP1, CASHIER, key],
+      );
+      const opened = await q(
+        `INSERT INTO reward_cases (retailer_id, shop_id, reward_id, customer_id, kind, attempt_id, status, opened_at, opened_by)
+         SELECT $1, $2, r.id, r.customer_id, 'unconfirmed_handover', $3, 'open', now(), $4 FROM program_rewards r WHERE r.id = $5
+         RETURNING id`,
+        [A.id, SHOP1, attempt.rows[0].id, CASHIER, rewardId],
+      );
+      return { attemptId: attempt.rows[0].id as string, caseId: opened.rows[0].id as string };
+    };
+    const stale = await review(paused.rewardId, 'stale-review-key');
+    const live = await review(open.rewardId, 'live-review-key');
+    await q(
+      `UPDATE program_rewards SET status = 'paused', paused_at = now() - interval '1 hour' WHERE id = $1`,
+      [paused.rewardId],
+    );
+    // A POS refund recorded under 0013: its stored date is the recording date.
+    const sale = await q(
+      `INSERT INTO sales (retailer_id, shop_id, reference, issued_by, create_key, status, purchased_at, business_date, inputs,
+         selection, customer_id, claimed_at, closed_at, created_at, updated_at)
+       VALUES ($1, $2, 'UPGRDSAL', $3, 'upgrade-sale-key', 'claimed', now(), '2027-06-01', '{}', '{}', $4, now(), now(), now(), now())
+       RETURNING id`,
+      [A.id, SHOP1, CASHIER, CUSTOMER],
+    );
+    await q(
+      `INSERT INTO purchase_changes (retailer_id, shop_id, purchase_kind, sale_id, customer_id, kind, reason, requested_inputs,
+         request_digest, operation_key, recorded_by, recorded_at, pos_reference, pos_till_id, pos_business_date)
+       VALUES ($1, $2, 'sale', $3, $4, 'return', 'Recorded under 0013', '{}', repeat('c', 64), 'upgrade-change-1', $5, now(),
+         'RET-9', 'T1', '2027-06-03')`,
+      [A.id, SHOP1, sale.rows[0].id, CUSTOMER, OWNER],
+    );
+    const facts = `
+      SELECT (SELECT json_agg(e ORDER BY e.id) FROM ledger_entries e) AS entries,
+             (SELECT json_agg(g ORDER BY g.program_id) FROM program_progress g) AS progress,
+             (SELECT json_agg(r ORDER BY r.id) FROM program_rewards r) AS rewards,
+             (SELECT json_agg(to_jsonb(c) - 'pos_date_basis' ORDER BY c.id) FROM purchase_changes c) AS changes,
+             (SELECT json_agg(n ORDER BY n.id) FROM customer_notices n) AS notices,
+             (SELECT json_agg(a ORDER BY a.id) FROM reward_collection_attempts a WHERE a.id <> $1) AS attempts,
+             (SELECT json_agg(k ORDER BY k.id) FROM reward_cases k WHERE k.id <> $2) AS cases,
+             (SELECT json_agg(a ORDER BY a.id) FROM audit_events a) AS audit`;
+    const before = (await q(facts, [stale.attemptId, stale.caseId])).rows;
+    const pausedAt = (await q('SELECT paused_at FROM program_rewards WHERE id = $1', [paused.rewardId]))
+      .rows[0].paused_at as Date;
+    expect((await migrate(pool, MIGRATIONS_DIR)).applied).toEqual(['0014_phase05_corrections']);
+    expect((await migrate(pool, MIGRATIONS_DIR)).applied).toEqual([]);
+    // The stale review ended at the pause, with its reason; its report and case stay.
+    expect(
+      (
+        await q('SELECT status, end_reason, ended_at FROM reward_collection_attempts WHERE id = $1', [
+          stale.attemptId,
+        ])
+      ).rows[0],
+    ).toEqual({ status: 'review_closed', end_reason: 'reward_paused', ended_at: pausedAt });
+    expect(
+      (
+        await q('SELECT status, outcome, resolved_at, resolved_by FROM reward_cases WHERE id = $1', [
+          stale.caseId,
+        ])
+      ).rows[0],
+    ).toEqual({ status: 'resolved', outcome: 'reward_paused', resolved_at: pausedAt, resolved_by: null });
+    // Every other row is unchanged, the live review included; one audit event records the reconciliation.
+    const after = (await q(facts, [stale.attemptId, stale.caseId])).rows[0];
+    const { audit: auditAfter, ...restAfter } = after;
+    const { audit: auditStored, ...restBefore } = before[0];
+    const auditBefore = auditStored ?? [];
+    expect(restAfter).toEqual(restBefore);
+    expect(auditAfter.slice(0, auditBefore.length)).toEqual(auditBefore);
+    expect(
+      auditAfter.slice(auditBefore.length).map((event: { action: string; details: unknown }) => event.action),
+    ).toEqual(['reward.handover_review_ended']);
+    expect((await q('SELECT status FROM reward_cases WHERE id = $1', [live.caseId])).rows[0].status).toBe(
+      'open',
+    );
+    // The 0013 refund keeps its date and identity, marked as a recording date (basis NULL).
+    expect(
+      (
+        await q(
+          `SELECT pos_business_date::text AS d, pos_date_basis FROM purchase_changes WHERE operation_key = 'upgrade-change-1'`,
+        )
+      ).rows[0],
+    ).toEqual({ d: '2027-06-03', pos_date_basis: null });
+    expect(
+      await failure(
+        q(
+          `INSERT INTO purchase_changes (retailer_id, shop_id, purchase_kind, sale_id, customer_id, kind, reason, requested_inputs,
+             request_digest, operation_key, recorded_by, recorded_at, pos_reference, pos_till_id, pos_business_date, pos_date_basis)
+           VALUES ($1, $2, 'sale', $3, $4, 'return', 'Same refund', '{}', repeat('d', 64), 'upgrade-change-2', $5, now(),
+             'RET-9', 'T1', '2027-06-03', 'pos_refund')`,
+          [A.id, SHOP1, sale.rows[0].id, CUSTOMER, OWNER],
+        ),
+      ),
+    ).toBe('purchase_changes_pos_reference_idx');
+    // The 0013 release still writes what it wrote: a refund without a basis, and a collection confirmed
+    // by the customer.
+    await q(
+      `INSERT INTO purchase_changes (retailer_id, shop_id, purchase_kind, sale_id, customer_id, kind, reason, requested_inputs,
+         request_digest, operation_key, recorded_by, recorded_at, pos_reference, pos_business_date)
+       VALUES ($1, $2, 'sale', $3, $4, 'return', 'Old release', '{}', repeat('e', 64), 'upgrade-change-3', $5, now(), 'RET-10', '2027-06-04')`,
+      [A.id, SHOP1, sale.rows[0].id, CUSTOMER, OWNER],
+    );
+    await q(
+      `UPDATE reward_collection_attempts SET status = 'confirmed', confirmed_by = $2, confirmed_at = now(), ended_at = now(),
+         end_reason = 'customer_confirmed' WHERE id = $1`,
+      [live.attemptId, other],
+    );
+    await q(
+      `UPDATE program_rewards SET status = 'collected', collected_at = now(), collected_shop_id = $2, collected_attempt_id = $3
+        WHERE id = $1`,
+      [open.rewardId, SHOP1, live.attemptId],
+    );
+    // A basis without a reference, and a collection nobody confirmed, are refused.
+    expect(
+      await failure(
+        q(
+          `INSERT INTO purchase_changes (retailer_id, shop_id, purchase_kind, sale_id, customer_id, kind, reason, requested_inputs,
+             request_digest, operation_key, recorded_by, recorded_at, pos_date_basis)
+           VALUES ($1, $2, 'sale', $3, $4, 'return', 'No reference', '{}', repeat('f', 64), 'upgrade-change-4', $5, now(), 'pos_refund')`,
+          [A.id, SHOP1, sale.rows[0].id, CUSTOMER, OWNER],
+        ),
+      ),
+    ).toBe('purchase_changes_pos_date_basis_check');
+    const third = await earnedReward(await publishedProgram('Third card'), CUSTOMER);
+    const unconfirmed = await q(
+      `INSERT INTO reward_collection_attempts (retailer_id, reward_id, program_id, shop_id, cashier_id, status, verified_at,
+         active_until, operation_key)
+       SELECT r.retailer_id, r.id, r.program_id, $2, $3, 'qr_issued', now(), now() + interval '5 minutes', 'unconfirmed-key'
+         FROM program_rewards r WHERE r.id = $1 RETURNING id`,
+      [third.rewardId, SHOP1, CASHIER],
+    );
+    expect(
+      await failure(
+        q(
+          `UPDATE program_rewards SET status = 'collected', collected_at = now(), collected_shop_id = $2, collected_attempt_id = $3
+            WHERE id = $1`,
+          [third.rewardId, SHOP1, unconfirmed.rows[0].id],
+        ),
+      ),
+    ).toBe('program_rewards_customer_confirmation');
+    expect(
+      await failure(
+        q(
+          `UPDATE reward_collection_attempts SET status = 'confirmed', confirmed_by = $2, confirmed_at = now(), ended_at = now()
+            WHERE id = $1`,
+          [unconfirmed.rows[0].id, CASHIER],
+        ),
+      ),
+    ).toBe('reward_collection_customer_only');
+    // The new indexes exist.
+    const indexes = (
+      await q(`SELECT indexname FROM pg_indexes WHERE tablename IN ('reward_cases', 'reward_complaints')`)
+    ).rows.map((row: { indexname: string }) => row.indexname);
+    for (const name of [
+      'reward_cases_shop_resolved_idx',
+      'reward_complaints_shop_unresolved_idx',
+      'reward_complaints_shop_resolved_idx',
+      'reward_complaints_open_idx_filed',
+      'reward_complaints_support_resolved_idx',
+      'reward_complaints_reward_idx',
+    ])
+      expect(indexes).toContain(name);
   });
 });

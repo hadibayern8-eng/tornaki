@@ -1221,6 +1221,11 @@ export interface PurchaseChangesTable {
   pos_reference: OptNull<string>;
   pos_till_id: OptNull<string>;
   pos_business_date: ColumnType<Date | null, string | null | undefined, string | null>;
+  /**
+   * 0014 (owner decision 52, D5): 'pos_refund' when `pos_business_date` is the refund's own POS business
+   * date; null on rows recorded under 0013, whose date is the Tornaki recording date in the shop's zone.
+   */
+  pos_date_basis: OptNull<'pos_refund'>;
   redemption_id: OptNull<string>;
   requested_inputs: Json;
   request_digest: string;
@@ -1306,7 +1311,9 @@ export type RewardCaseOutcome =
   | 'customer_confirmed'
   | 'customer_denied'
   | 'manager_released'
-  | 'reward_ended';
+  | 'reward_ended'
+  // 0014 (owner decision 52, P05-05): a pause ended the exceptional handover review.
+  | 'reward_paused';
 
 export interface RewardCasesTable {
   id: Generated<string>;
