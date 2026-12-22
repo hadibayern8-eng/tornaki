@@ -1188,6 +1188,7 @@ Owner decision 52, from `fe834af`. Design: [0021](../decisions/0021-returns-rewa
 | Full integration (once, because 0014 adds triggers on tables the phase 03 and 04 code writes) | `pnpm build:server`, then `pnpm test:integration`: 46 files, **538 passed, 1 failed**. The failure was a 60 s hook timeout in `packages/billing/test/corrections.int.test.ts` while it reset the database, on a 65-minute run of a loaded machine (an emulator and Metro were running); billing is untouched by this pass, and that file alone passed 31 of 31. The CI run below is the authoritative full run |
 | Browser | `rewards.spec.ts` and `rewards-corrections.spec.ts` 7 passed (7 project skips); `refresh.spec.ts` 9 passed; the corrected two-tab journey 5 of 5 and the forced late-notification journey 3 of 3 |
 | Typecheck, lint, format | Clean |
+| CI | Commits `0571dd0` (migration 0014), `78c97af` (API and worker), `ce29a6e` (mobile), `6396ce0` (web), `6a476bb` (documents). [Run 51105624307](https://github.com/hadibayern8-eng/tornaki/actions/runs/51105624307) on `6a476bb`: **all five jobs green** on the first attempt: unit 1,543 (52 files), component 16, integration 539 (46 files), browser 125 passed with 77 documented project skips, build, local stack; production audit 2 moderate, 0 high, 0 critical; full-history secret scan 125 commits, no leaks |
 
 ### Performance
 

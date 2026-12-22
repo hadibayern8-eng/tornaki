@@ -39,6 +39,10 @@ This is the one current handover. Replace the **Current state** section at each 
 | Running services, credentials | Only the local Compose stack with synthetic secrets. |
 | Next concrete task | **Independent review of the decision 52 corrective pass and the owner's acceptance decision.** Start with `db/migrations/0014_phase05_corrections.sql`, `apps/api/src/rewards/collection.service.ts` (`answerHandover`, `issueCode`, `verify`), `apps/api/src/loyalty/reward-state.ts` (`endHandoverReview`), `apps/api/src/returns/returns.service.ts` (`refundBusinessDate`), then `apps/api/test/rewards-integrity.int.test.ts`, `phase05-races.int.test.ts`, `phase05-queues.int.test.ts`, `returns-pos-date.int.test.ts` and `apps/web/e2e/refresh.spec.ts` (P04-20). Phase 06 is not authorized. Earlier task: **Independent review of phase 05 and the owner's acceptance decision.** Inspect first: [0021](../decisions/0021-returns-rewards-complaints.md), `db/migrations/0013_returns_rewards_complaints.sql`, `packages/domain/src/rewards/returns.ts`, `apps/api/src/returns/returns.service.ts`, `apps/api/src/rewards/collection.service.ts`, `apps/api/src/complaints/complaints.service.ts`, `apps/worker/src/rewards.ts`, then the tests `apps/api/test/returns.int.test.ts` (LED-01) and `complaints.int.test.ts` (RWD-01). Phase 06 is not authorized |
 
+### Phase 05 first corrective pass commits (decision 52)
+
+`0571dd0`, `78c97af`, `ce29a6e`, `6396ce0`, `6a476bb`. CI [run 51105624307](https://github.com/hadibayern8-eng/tornaki/actions/runs/51105624307) on `6a476bb`: all five jobs green on the first attempt ([status](status.md#phase-05-first-corrective-pass--december-22-2026)). Then this CI record, checked by its own run, which is reported to the owner and not recorded here.
+
 ### Phase 05 commits
 
 `820fc69`, `ae7ab9e`, `33740a6`, `3ff3788`, `04a0c96`, `40836a2`, `01a0b19`. CI [run 51050730026](https://github.com/hadibayern8-eng/tornaki/actions/runs/51050730026) on `01a0b19`: all five jobs green ([status](status.md#phase-05-browser-and-ci)). Then this CI record, checked by its own run, which is reported to the owner and not recorded here.
