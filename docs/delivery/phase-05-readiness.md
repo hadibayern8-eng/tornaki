@@ -2,6 +2,8 @@
 
 Prepared December 22, 2026 under owner decision 50 (D5), at `0b8f549`, the accepted phase 04 baseline. It answers one question: **can phase 05 begin safely once the owner authorizes it, and what must the owner decide first?** It does not start phase 05 and adds no feature, code, migration, test or business rule (decision 50, D6). Production, paid launch, store and device qualification are separate milestones ([release readiness](release-readiness.md)).
 
+**Superseded where decision 51 differs.** Owner decision 51 (December 22, 2026) approved the register below with modifications: D7 (customer confirmation always records collection; no cashier attestation), D8 (the QR ends at the earlier of five minutes and the deadline) and D14 (the Expo app's customer screens are mandatory in phase 05, with the web functions). Decision 51 governs; this review stays as the record of the assessment ([status](status.md#owner-decisions--december-22-2026), [0021](../decisions/0021-returns-rewards-complaints.md)).
+
 The phase brief is [phases/05-rewards.md](phases/05-rewards.md); its scope and entry condition are unchanged. Everything marked *proposed* below needs the owner's approval. Decision identifiers here (P05-D1 and so on) are working labels, not owner decision numbers.
 
 ## 1. Executive summary

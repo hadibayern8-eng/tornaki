@@ -1,6 +1,8 @@
 # Phase 05 · Returns, rewards, complaints and wallet
 
-**Status.** Not started. **Implementation not authorized** (owner decision 50, D6). The [readiness review](../phase-05-readiness.md) (decision 50, D5) found the entry condition met and lists the owner decisions needed first.
+**Status.** **Implemented under owner decision 51** (December 22, 2026); open pending independent review and owner acceptance. Business rules: decision 51 (P05-D1 to P05-D16, interpretations I1 to I9), recorded as business-flow revision R23; design: [0021](../../decisions/0021-returns-rewards-complaints.md); evidence: [status](../status.md#phase-05-evidence). The [readiness review](../phase-05-readiness.md) (decision 50, D5) found the entry condition met; where its recommendations differ from decision 51 (D7, D8, D14), decision 51 governs.
+
+**Scope delivered.** Returns, corrections and compensating corrections by the purchasing shop's manager; reward pause and resume under the published return policy; post-collection review cases; short codes, reservation, single-use collection QRs bounded by the deadline, customer confirmation, handover review; complaints with the 24-hour first response, automatic escalation, customer escalation, takeover at actual expiry, a minimal platform support role; customer wallet, history and notices in the Expo app and on the web; deletion intake; staff-read audit and an append-only audit log. **Not in scope:** phase 06 (discovery, campaigns, reports), Support Supervisor and contested outage receipts, complaint uploads, deletion processing, in-app camera, native builds.
 
 **Entry condition.** A purchase can settle exactly once end to end.
 
