@@ -1154,7 +1154,7 @@ iOS simulator and physical devices (deferred); a phone camera scanning a collect
 
 ### Phase 05 browser and CI
 
-Recorded after the run and push; see the [handover](handover.md).
+Commits `820fc69` (decision 51, R23, ADR 0021), `ae7ab9e` (migration 0013), `33740a6` (domain, contracts, catalogs), `3ff3788` (API and worker), `04a0c96` (mobile), `40836a2` (web), `01a0b19` (documents). CI [run 51050730026](https://github.com/hadibayern8-eng/tornaki/actions/runs/51050730026) on `01a0b19`: **all five jobs green** on the first attempt: unit 51 files, integration 42 files, browser 120 passed with 72 documented skips, build, local stack; production audit 2 moderate, 0 high, 0 critical; full-history secret scan 119 commits, no leaks.
 ## Brand asset import · December 13, 2026
 
 A separate branding assignment, not a roadmap phase. Phase 03 stays closed and phase 04 is on hold. Starting commit: `f9e0854`. It covers [owner decision 17](#owner-decisions--december-13-2026).

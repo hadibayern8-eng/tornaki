@@ -41,7 +41,7 @@ This is the one current handover. Replace the **Current state** section at each 
 
 ### Phase 05 commits
 
-Recorded at push time; CI results are reported to the owner and in [status](status.md#phase-05-browser-and-ci).
+`820fc69`, `ae7ab9e`, `33740a6`, `3ff3788`, `04a0c96`, `40836a2`, `01a0b19`. CI [run 51050730026](https://github.com/hadibayern8-eng/tornaki/actions/runs/51050730026) on `01a0b19`: all five jobs green ([status](status.md#phase-05-browser-and-ci)). Then this CI record, checked by its own run, which is reported to the owner and not recorded here.
 
 ### Sixth corrective pass commits
 
