@@ -19,3 +19,13 @@ regexes = ['''Bearer fake-synthetic-(owner-a|cashier-a|customer-1)(["'`\s]|$)'''
 description = "Name of the localStorage entry for a pending claim (apps/web/lib/claim-model.ts PENDING_KEY), not a secret"
 regexTarget = "match"
 regexes = ['''PENDING_KEY = 'tornaki\.claim\.pending\.v1\'''']
+
+[[allowlists]]
+# Decision 49 (D3). The same storage-entry name held in a variable called key: the e2e test
+# (3e728ad, apps/web/e2e/replacement.spec.ts:371) and docs quoting it (e5a4489, handover.md:52,
+# status.md:997). Applies only to generic-api-key, and the anchored pattern must equal the whole
+# match, so any other value, longer value or other identifier assigned to key is still reported.
+description = "Pending-claim localStorage entry name assigned to key (Decision 49), not a secret"
+targetRules = ["generic-api-key"]
+regexTarget = "match"
+regexes = ['''^key = 'tornaki\.claim\.pending\.v1'$''']
