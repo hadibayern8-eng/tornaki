@@ -3,7 +3,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { direction, errorMessage, isolateLtr, t, type Locale, type MessageKey } from '@tornaki/i18n';
 import { BrandLogo } from '../ui/brand';
+import { PagedFooter } from '../ui/paged-footer';
 import type { SessionClient } from '../../lib/session-client';
+import { usePagedList } from '../../lib/paged-list';
 import { PendingOperation, operationOutcome } from '../../lib/pending-operation';
 import { useAccount, type Account } from '../../lib/use-account';
 import { AccountGate, AccountUnconfirmed } from '../session/account-gate';
@@ -11,7 +13,8 @@ import { newWebKey } from '../../lib/claim-model';
 
 const API = process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://localhost:3000';
 
-type Section = 'wallet' | 'history' | 'reports' | 'deletion';
+type Section = 'wallet' | 'history' | 'notices' | 'reports' | 'deletion';
+const SECTIONS: Section[] = ['wallet', 'history', 'notices', 'reports', 'deletion'];
 
 /** Where sign-in returns to: a plain path (the sign-in page accepts no query in `next`). */
 const home = (locale: Locale, section: Section) =>
@@ -19,28 +22,36 @@ const home = (locale: Locale, section: Section) =>
 
 interface Reward {
   id: string;
+  programId: string;
   programName: string;
   description: string;
   state: 'available' | 'paused' | 'collected' | 'expired';
   deadline: string;
+  /** Set only when an individual deadline really extends the program's end (decision 52, P05-10). */
+  extendedUntil: string | null;
   timeZone: string;
   handoverPending: boolean;
+  /** The review the customer answers (decision 52, P05-07). */
+  handover: { reviewId: string; reportedAt: string; shop: string | null } | null;
   complaint: { id: string; status: string; reference: string } | null;
 }
 
-interface Wallet {
-  programs: {
-    id: string;
-    name: string;
-    brand: string;
-    balance: number;
-    threshold: number;
-    status: string;
-    completed: boolean;
-    endsAt: string;
-    timeZone: string;
-  }[];
+interface Program {
+  id: string;
+  name: string;
+  brand: string;
+  balance: number;
+  threshold: number;
+  status: string;
+  completed: boolean;
+  endsAt: string;
+  timeZone: string;
+}
+
+interface WalletPage {
+  programs: Program[];
   rewards: Reward[];
+  nextCursor: string | null;
 }
 
 interface Report {
@@ -57,6 +68,26 @@ interface Report {
   actions: { kind: string; message: string | null; at: string }[];
 }
 
+interface Notice {
+  id: string;
+  kind: string;
+  deliveredAt: string;
+  program: string | null;
+  complaintReference: string | null;
+  /** A pickup notice: the reward's effective deadline now, in the program's zone (P05-10). */
+  pickupUntil: string | null;
+  timeZone: string | null;
+}
+
+interface HistoryItem {
+  kind: string;
+  id: string;
+  at: string;
+  shop: string | null;
+  program: string | null;
+  reference: string | null;
+}
+
 interface Deletion {
   request: { reference: string; receivedAt: string } | null;
   pending: { pendingRewards: number; openComplaints: number; pendingOutageClaims: number };
@@ -64,9 +95,10 @@ interface Deletion {
 }
 
 /**
- * The customer's loyalty records on the web (owner decision 51, D14 and D15): wallet with short codes,
- * reports and their escalation, history, and the account deletion request. Everything belongs to the
- * signed-in account (the content is keyed by it and every call names it). It holds no money (I9).
+ * The customer's loyalty records on the web (owner decision 51, D14 and D15; decision 52): wallet with
+ * short codes and handover answers, history, notices, reports and their escalation, and the account
+ * deletion request. Everything belongs to the signed-in account (the content is keyed by it and every
+ * call names it); every list is read page by page to its end. It holds no money (I9).
  */
 export function AccountPage({ locale, initial = 'wallet' }: { locale: Locale; initial?: Section }) {
   const view = useAccount(API);
@@ -75,7 +107,7 @@ export function AccountPage({ locale, initial = 'wallet' }: { locale: Locale; in
   const [section, setSection] = useState<Section>(initial);
   useEffect(() => {
     const wanted = new URLSearchParams(window.location.search).get('section');
-    if (wanted === 'deletion' || wanted === 'history' || wanted === 'reports') setSection(wanted);
+    if (wanted && (SECTIONS as string[]).includes(wanted)) setSection(wanted as Section);
   }, []);
   return (
     <div className="signin" dir={direction(locale)}>
@@ -120,6 +152,8 @@ export function AccountPage({ locale, initial = 'wallet' }: { locale: Locale; in
   );
 }
 
+const cursorParam = (cursor: string | null) => (cursor ? `&cursor=${encodeURIComponent(cursor)}` : '');
+
 function Records({
   locale,
   client,
@@ -143,62 +177,116 @@ function Records({
     [client, account.id],
   );
   const ltr = (value: string) => (locale === 'ar' ? isolateLtr(value) : value);
-  const when = (iso: string, timeZone?: string) =>
+  const when = (iso: string, timeZone?: string | null) =>
     new Intl.DateTimeFormat(locale === 'ar' ? 'ar-LB-u-nu-latn' : 'en-GB', {
       dateStyle: 'medium',
       timeStyle: 'short',
       ...(timeZone ? { timeZone } : {}),
     }).format(new Date(iso));
-  const [wallet, setWallet] = useState<Wallet | null>(null);
-  const [history, setHistory] = useState<{
-    items: {
-      kind: string;
-      id: string;
-      at: string;
-      shop: string | null;
-      program: string | null;
-      reference: string | null;
-    }[];
-    nextCursor: string | null;
-  } | null>(null);
-  const [reports, setReports] = useState<Report[] | null>(null);
+
+  // Every list belongs to this account (the component is keyed by it) and is read page by page.
+  const wallet = usePagedList<{ id: string; program: Program; reward: Reward | null }>(
+    section === 'wallet' ? 'wallet' : 'idle',
+    async (cursor) => {
+      if (section !== 'wallet') return { items: [], nextCursor: null };
+      const page = await call<WalletPage>('GET', `/v1/me/wallet?limit=20${cursorParam(cursor)}`);
+      const byProgram = new Map(page.rewards.map((reward) => [reward.programId, reward]));
+      return {
+        items: page.programs.map((program) => ({
+          id: program.id,
+          program,
+          reward: byProgram.get(program.id) ?? null,
+        })),
+        nextCursor: page.nextCursor,
+      };
+    },
+  );
+  const history = usePagedList<HistoryItem & { key: string }>(
+    section === 'history' ? 'history' : 'idle',
+    async (cursor) => {
+      if (section !== 'history') return { items: [], nextCursor: null };
+      const page = await call<{ items: HistoryItem[]; nextCursor: string | null }>(
+        'GET',
+        `/v1/me/history?limit=20${cursorParam(cursor)}`,
+      );
+      return {
+        items: page.items.map((item) => ({
+          ...item,
+          key: `${item.kind}-${item.id}`,
+          id: `${item.kind}-${item.id}`,
+        })),
+        nextCursor: page.nextCursor,
+      };
+    },
+  );
+  const notices = usePagedList<Notice>(section === 'notices' ? 'notices' : 'idle', async (cursor) => {
+    if (section !== 'notices') return { items: [], nextCursor: null };
+    const page = await call<{ notices: Notice[]; nextCursor: string | null }>(
+      'GET',
+      `/v1/me/notices?limit=20${cursorParam(cursor)}`,
+    );
+    return { items: page.notices, nextCursor: page.nextCursor };
+  });
+  const reports = usePagedList<Report>(section === 'reports' ? 'reports' : 'idle', async (cursor) => {
+    if (section !== 'reports') return { items: [], nextCursor: null };
+    const page = await call<{ complaints: Report[]; nextCursor: string | null }>(
+      'GET',
+      `/v1/me/complaints?limit=20${cursorParam(cursor)}`,
+    );
+    return { items: page.complaints, nextCursor: page.nextCursor };
+  });
   const [deletion, setDeletion] = useState<Deletion | null>(null);
-  const [codes, setCodes] = useState<Record<string, { code: string; expiresAt: string; skewMs: number }>>({});
+  const [deletionError, setDeletionError] = useState<unknown>(null);
+  const [codes, setCodes] = useState<
+    Record<string, { code: string; expiresAt: string; skewMs: number } | { recovered: true }>
+  >({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [, tick] = useState(0);
   const operations = useRef(new Map<string, PendingOperation<Record<string, unknown>>>());
+  /** The last command whose answer was lost: Try again resends exactly it, under its key. */
+  const uncertain = useRef<(() => Promise<void>) | null>(null);
 
   const describe = useCallback(
     (failure: unknown) => errorMessage(locale, (failure as { code?: string })?.code),
     [locale],
   );
 
-  const load = useCallback(async () => {
-    setError(null);
+  const loadDeletion = useCallback(async () => {
+    setDeletionError(null);
     try {
-      if (section === 'wallet') setWallet(await call<Wallet>('GET', '/v1/me/wallet'));
-      if (section === 'history') setHistory(await call('GET', '/v1/me/history?limit=20'));
-      if (section === 'reports')
-        setReports((await call<{ complaints: Report[] }>('GET', '/v1/me/complaints')).complaints);
-      if (section === 'deletion') setDeletion(await call<Deletion>('GET', '/v1/me/deletion-request'));
+      setDeletion(await call<Deletion>('GET', '/v1/me/deletion-request'));
     } catch (failure) {
-      setError(describe(failure));
+      setDeletionError(failure);
     }
-  }, [call, section, describe]);
+  }, [call]);
 
   useEffect(() => {
-    void load();
+    if (section === 'deletion') void loadDeletion();
     const timer = setInterval(() => tick((value) => value + 1), 1000);
     return () => clearInterval(timer);
-  }, [load]);
+  }, [section, loadDeletion]);
 
+  const reload = () => {
+    if (section === 'wallet') return wallet.reload();
+    if (section === 'history') return history.reload();
+    if (section === 'notices') return notices.reload();
+    if (section === 'reports') return reports.reload();
+    return loadDeletion();
+  };
+
+  /**
+   * Send one command with its operation key. The key stays with the exact request while its outcome is
+   * unknown, so Try again (or pressing the same button) sends that request again and nothing is
+   * recorded twice; a definite answer ends the operation, and the next press is a new one.
+   */
   async function send(id: string, path: string, body: unknown, after: (value: unknown) => void) {
     const operation = operations.current.get(id) ?? new PendingOperation<Record<string, unknown>>(newWebKey);
     operations.current.set(id, operation);
     const prepared = operation.prepare({ path, body: body as Record<string, unknown> });
     setBusy(true);
     setError(null);
+    uncertain.current = null;
     try {
       const value = await call('POST', prepared.request.path as string, prepared.request.body, {
         'idempotency-key': prepared.key,
@@ -208,34 +296,69 @@ function Records({
     } catch (failure) {
       const outcome = operationOutcome(failure);
       operation.failed(outcome);
+      if (outcome === 'unknown') uncertain.current = () => send(id, path, body, after);
       setError(outcome === 'unknown' ? text('collect.uncertain') : describe(failure));
     } finally {
       setBusy(false);
     }
   }
 
+  const retry = () => {
+    const again = uncertain.current;
+    if (again) return again();
+    setError(null);
+    return reload();
+  };
+
   const secondsOf = (code: { expiresAt: string; skewMs: number }) =>
     Math.max(0, Math.ceil((new Date(code.expiresAt).getTime() + code.skewMs - Date.now()) / 1000));
+
+  const issueCode = (reward: Reward) =>
+    send(`code:${reward.id}`, `/v1/me/rewards/${reward.id}/code`, undefined, (value) => {
+      const issued = value as { code: string | null; expiresAt: string; serverTime: string };
+      setCodes((current) => ({
+        ...current,
+        // A retry of a request whose code was already issued cannot show it again (only its digest is
+        // kept): the customer asks for a new code deliberately, which is a new operation.
+        [reward.id]:
+          issued.code === null
+            ? { recovered: true }
+            : {
+                code: issued.code,
+                expiresAt: issued.expiresAt,
+                skewMs: Date.now() - new Date(issued.serverTime).getTime(),
+              },
+      }));
+    });
+
+  const walletItems = wallet.items ?? [];
+  const rewards = walletItems.flatMap((item) => (item.reward ? [item.reward] : []));
 
   return (
     <div className="stack">
       <div className="tabs" role="tablist" aria-label={text('wallet.title')}>
-        {(['wallet', 'history', 'reports', 'deletion'] as const).map((id) => (
+        {SECTIONS.map((id) => (
           <button
             key={id}
             type="button"
             role="tab"
             aria-selected={section === id}
-            onClick={() => onSection(id)}
+            onClick={() => {
+              setError(null);
+              uncertain.current = null;
+              onSection(id);
+            }}
           >
             {text(
               id === 'wallet'
                 ? 'customer.tab.wallet'
                 : id === 'history'
                   ? 'customer.tab.history'
-                  : id === 'reports'
-                    ? 'complaint.list'
-                    : 'deletion.title',
+                  : id === 'notices'
+                    ? 'customer.tab.notices'
+                    : id === 'reports'
+                      ? 'complaint.list'
+                      : 'deletion.title',
             )}
           </button>
         ))}
@@ -245,17 +368,17 @@ function Records({
           <p className="alert alert-error" role="alert">
             {error}
           </p>
-          <button type="button" className="button button-secondary" onClick={() => void load()}>
+          <button type="button" className="button button-secondary" onClick={() => void retry()}>
             {text('common.retry')}
           </button>
         </>
       )}
-      {section === 'wallet' && wallet && (
+      {section === 'wallet' && (
         <section className="stack">
           <h1>{text('wallet.title')}</h1>
           <p className="small muted">{text('wallet.note')}</p>
-          {wallet.programs.length === 0 && <p>{text('wallet.empty')}</p>}
-          {wallet.programs.map((program) => (
+          {wallet.items?.length === 0 && <p>{text('wallet.empty')}</p>}
+          {walletItems.map(({ program }) => (
             <article key={program.id} className="case-card stack">
               <strong>
                 {program.name} · {program.brand}
@@ -270,15 +393,20 @@ function Records({
             </article>
           ))}
           {(['available', 'paused', 'collected', 'expired'] as const).map((state) => {
-            const rewards = wallet.rewards.filter((reward) => reward.state === state);
-            if (rewards.length === 0) return null;
+            const shown = rewards.filter((reward) => reward.state === state);
+            if (shown.length === 0) return null;
             return (
               <div key={state} className="stack">
                 <h2>{text(`wallet.rewards.${state}`)}</h2>
-                {rewards.map((reward) => {
+                {shown.map((reward) => {
                   const code = codes[reward.id];
                   return (
-                    <article key={reward.id} className="case-card stack">
+                    <article
+                      key={reward.id}
+                      className="case-card stack"
+                      data-testid="wallet-reward"
+                      data-reward-id={reward.id}
+                    >
                       <strong>{reward.description}</strong>
                       <p className="small muted">{reward.programName}</p>
                       {state === 'available' && (
@@ -286,7 +414,17 @@ function Records({
                           {text('reward.state.available', { date: when(reward.deadline, reward.timeZone) })}
                         </p>
                       )}
-                      {state === 'available' && code && secondsOf(code) > 0 && (
+                      {state === 'available' && reward.extendedUntil && (
+                        <p className="small">
+                          {text('reward.pickupExtended', {
+                            date: when(reward.extendedUntil, reward.timeZone),
+                          })}
+                        </p>
+                      )}
+                      {state === 'available' && code && 'recovered' in code && (
+                        <p className="alert alert-info">{text('reward.code.recovered')}</p>
+                      )}
+                      {state === 'available' && code && 'code' in code && secondsOf(code) > 0 && (
                         <>
                           <p
                             className="reward-code"
@@ -306,39 +444,24 @@ function Records({
                           <p className="small">{text('reward.code.next')}</p>
                         </>
                       )}
-                      {state === 'available' && !reward.handoverPending && (
+                      {state === 'available' && !reward.handover && (
                         <button
                           type="button"
                           className="button button-primary"
                           disabled={busy}
-                          onClick={() =>
-                            void send(
-                              `code:${reward.id}:${Date.now()}`,
-                              `/v1/me/rewards/${reward.id}/code`,
-                              undefined,
-                              (value) => {
-                                const issued = value as {
-                                  code: string;
-                                  expiresAt: string;
-                                  serverTime: string;
-                                };
-                                setCodes({
-                                  ...codes,
-                                  [reward.id]: {
-                                    code: issued.code,
-                                    expiresAt: issued.expiresAt,
-                                    skewMs: Date.now() - new Date(issued.serverTime).getTime(),
-                                  },
-                                });
-                              },
-                            )
-                          }
+                          onClick={() => void issueCode(reward)}
                         >
-                          {text(code ? 'reward.code.refresh' : 'reward.code.show')}
+                          {text(
+                            !code
+                              ? 'reward.code.show'
+                              : 'recovered' in code
+                                ? 'reward.code.new'
+                                : 'reward.code.refresh',
+                          )}
                         </button>
                       )}
-                      {reward.handoverPending && (
-                        <div className="stack">
+                      {reward.handover && (
+                        <div className="stack" data-testid="handover-review">
                           <p>{text('reward.handover.body')}</p>
                           <div className="row">
                             {(['received', 'not_received'] as const).map((answer) => (
@@ -351,10 +474,10 @@ function Records({
                                 disabled={busy}
                                 onClick={() =>
                                   void send(
-                                    `handover:${reward.id}:${answer}`,
+                                    `handover:${reward.handover?.reviewId}:${answer}`,
                                     `/v1/me/rewards/${reward.id}/handover`,
-                                    { answer },
-                                    () => void load(),
+                                    { reviewId: reward.handover?.reviewId, answer },
+                                    () => void wallet.reload(),
                                   )
                                 }
                               >
@@ -374,14 +497,15 @@ function Records({
               </div>
             );
           })}
+          <PagedFooter list={wallet} locale={locale} />
         </section>
       )}
-      {section === 'history' && history && (
+      {section === 'history' && (
         <section className="stack">
           <h1>{text('history.title')}</h1>
-          {history.items.length === 0 && <p>{text('history.empty')}</p>}
-          {history.items.map((item) => (
-            <p key={`${item.kind}-${item.id}`}>
+          {history.items?.length === 0 && <p>{text('history.empty')}</p>}
+          {history.items?.map((item) => (
+            <p key={item.key}>
               {text(`history.${item.kind as 'purchase'}`, {
                 shop: item.shop ?? '',
                 program: item.program ?? '',
@@ -390,28 +514,42 @@ function Records({
               · <span className="small muted">{when(item.at)}</span>
             </p>
           ))}
-          {history.nextCursor && (
-            <button
-              type="button"
-              className="button button-secondary"
-              onClick={async () => {
-                const page = await call<typeof history>(
-                  'GET',
-                  `/v1/me/history?limit=20&cursor=${encodeURIComponent(history.nextCursor as string)}`,
-                );
-                setHistory({ items: [...history.items, ...page.items], nextCursor: page.nextCursor });
-              }}
-            >
-              {text('history.more')}
-            </button>
-          )}
+          <PagedFooter list={history} locale={locale} />
         </section>
       )}
-      {section === 'reports' && reports && (
+      {section === 'notices' && (
+        <section className="stack" aria-labelledby="notices-title">
+          <h1 id="notices-title">{text('notices.title')}</h1>
+          {notices.items?.length === 0 && <p>{text('notices.empty')}</p>}
+          {notices.items?.map((notice) => (
+            <article key={notice.id} className="case-card stack" data-testid="notice">
+              <p>
+                {text(`notice.${notice.kind as 'reward_ready'}`, {
+                  date: notice.pickupUntil ? when(notice.pickupUntil, notice.timeZone) : '',
+                })}
+              </p>
+              {(notice.program || notice.complaintReference) && (
+                <p className="small">
+                  {notice.program}
+                  {notice.complaintReference && (
+                    <>
+                      {notice.program ? ' · ' : ''}
+                      {text('complaint.reference', { reference: ltr(notice.complaintReference) })}
+                    </>
+                  )}
+                </p>
+              )}
+              <p className="small muted">{when(notice.deliveredAt)}</p>
+            </article>
+          ))}
+          <PagedFooter list={notices} locale={locale} />
+        </section>
+      )}
+      {section === 'reports' && (
         <section className="stack">
           <h1>{text('complaint.list')}</h1>
-          {reports.length === 0 && <p>{text('complaint.none')}</p>}
-          {reports.map((report) => (
+          {reports.items?.length === 0 && <p>{text('complaint.none')}</p>}
+          {reports.items?.map((report) => (
             <article key={report.id} className="case-card stack">
               <strong>
                 {text('complaint.reference', { reference: ltr(report.reference) })} ·{' '}
@@ -449,7 +587,7 @@ function Records({
                         `escalate:${report.id}`,
                         `/v1/me/complaints/${report.id}/escalation`,
                         undefined,
-                        () => void load(),
+                        () => void reports.reload(),
                       )
                     }
                   >
@@ -459,7 +597,16 @@ function Records({
               )}
             </article>
           ))}
+          <PagedFooter list={reports} locale={locale} />
         </section>
+      )}
+      {section === 'deletion' && deletionError !== null && !deletion && (
+        <div className="stack" role="alert">
+          <p className="alert alert-error">{describe(deletionError)}</p>
+          <button type="button" className="button button-secondary" onClick={() => void loadDeletion()}>
+            {text('common.retry')}
+          </button>
+        </div>
       )}
       {section === 'deletion' && deletion && (
         <section className="stack">

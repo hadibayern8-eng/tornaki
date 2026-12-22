@@ -1,7 +1,9 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
+import { usePagedList } from '../../lib/paged-list';
 import { PendingOperation, operationOutcome } from '../../lib/pending-operation';
+import { PagedFooter } from '../ui/paged-footer';
 import { newIdempotencyKey, useDashboard } from './context';
 import { ErrorNote } from './shell';
 
@@ -27,6 +29,8 @@ interface Complaint {
   reference: string;
   status: 'open' | 'rejected' | 'upheld' | 'closed';
   handledBy: 'retailer' | 'support' | null;
+  appealEnded?: boolean;
+  escalationAllowedUntil?: string | null;
   escalation: { cause: string } | null;
   reward: { programName: string; description: string };
   filedAt: string;
@@ -41,18 +45,23 @@ interface MyAssignment {
   shop: { id: string; name: string } | null;
 }
 
+const COMPLAINT_VIEWS = ['actionable', 'support', 'rejected', 'appeal_ended', 'resolved'] as const;
+type ComplaintView = (typeof COMPLAINT_VIEWS)[number];
+
 /**
  * The shop manager's reward desk (owner decision 51, D6, D7, D10, D12): review cases (a return after
  * collection; a handover the customer never confirmed) and refusal complaints with their 24-hour first
  * response. The customer is never named. A decision whose answer was lost is sent again only as itself.
+ * Every case and complaint is reachable page by page, and each complaint is in one operational view
+ * (owner decision 52, P05-08): to answer, with support, rejected and open to escalation, rejected with
+ * the escalation period ended (nothing to do), resolved.
  */
 export function RewardsDesk() {
   const { text, errorText, call, locale } = useDashboard();
   const [shops, setShops] = useState<{ id: string; name: string }[] | null>(null);
   const [shopId, setShopId] = useState('');
   const [view, setView] = useState<'open' | 'resolved'>('open');
-  const [cases, setCases] = useState<RewardCase[] | null>(null);
-  const [complaints, setComplaints] = useState<Complaint[] | null>(null);
+  const [complaintView, setComplaintView] = useState<ComplaintView>('actionable');
   const [selected, setSelected] = useState<Complaint | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -84,27 +93,28 @@ export function RewardsDesk() {
     );
   }, [call, errorText]);
 
-  const load = useCallback(async () => {
-    if (!shopId) return;
-    setError(null);
-    try {
-      const [caseList, complaintList] = await Promise.all([
-        call<{ cases: RewardCase[] }>('GET', `/v1/shops/${shopId}/reward-cases?status=${view}`),
-        call<{ complaints: Complaint[] }>(
-          'GET',
-          `/v1/shops/${shopId}/complaints?view=${view === 'open' ? 'open' : 'closed'}`,
-        ),
-      ]);
-      setCases(caseList.cases);
-      setComplaints(complaintList.complaints);
-    } catch (failure) {
-      setError(errorText(failure));
-    }
-  }, [call, errorText, shopId, view]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const page = (cursor: string | null) => (cursor ? `&cursor=${encodeURIComponent(cursor)}` : '');
+  const caseList = usePagedList<RewardCase>(`${shopId}:${view}`, async (cursor) => {
+    if (!shopId) return { items: [], nextCursor: null };
+    const answer = await call<{ cases: RewardCase[]; nextCursor: string | null }>(
+      'GET',
+      `/v1/shops/${shopId}/reward-cases?status=${view}&limit=20${page(cursor)}`,
+    );
+    return { items: answer.cases, nextCursor: answer.nextCursor };
+  });
+  const complaintList = usePagedList<Complaint>(`${shopId}:${complaintView}`, async (cursor) => {
+    if (!shopId) return { items: [], nextCursor: null };
+    const answer = await call<{ complaints: Complaint[]; nextCursor: string | null }>(
+      'GET',
+      `/v1/shops/${shopId}/complaints?view=${complaintView}&limit=20${page(cursor)}`,
+    );
+    return { items: answer.complaints, nextCursor: answer.nextCursor };
+  });
+  const cases = caseList.items;
+  const complaints = complaintList.items;
+  const load = async () => {
+    await Promise.all([caseList.reload(), complaintList.reload()]);
+  };
 
   async function send(id: string, path: string, body: Record<string, unknown>, after: () => Promise<void>) {
     const operation = operationFor(id);
@@ -244,9 +254,23 @@ export function RewardsDesk() {
             </article>
           );
         })}
+        <PagedFooter list={caseList} locale={locale} />
       </section>
       <section className="stack">
-        <h2>{text(view === 'open' ? 'complaints.open' : 'complaints.closed')}</h2>
+        <h2>{text('complaints.title')}</h2>
+        <div className="tabs" role="tablist" aria-label={text('complaints.title')}>
+          {COMPLAINT_VIEWS.map((id) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={complaintView === id}
+              onClick={() => setComplaintView(id)}
+            >
+              {text(`complaints.view.${id}`)}
+            </button>
+          ))}
+        </div>
         {complaints?.length === 0 && <p className="muted">{text('complaints.none')}</p>}
         {complaints?.map((complaint) => (
           <article key={complaint.id} className="case-card stack">
@@ -260,10 +284,13 @@ export function RewardsDesk() {
                   : text('complaints.withSupport')
                 : complaint.status === 'open'
                   ? text('complaints.due', { date: when(complaint.firstResponseDueAt) })
-                  : text(`complaint.status.${complaint.status}`)}
+                  : complaint.appealEnded
+                    ? text('complaints.appealEnded')
+                    : text(`complaint.status.${complaint.status}`)}
             </p>
           </article>
         ))}
+        <PagedFooter list={complaintList} locale={locale} />
         {selected && (
           <article className="card stack" aria-live="polite">
             <h3>

@@ -7,7 +7,9 @@ import {
   parseMoneyInput,
   type SpendCurrency,
 } from '@tornaki/domain/programs';
+import { usePagedList } from '../../lib/paged-list';
 import { PendingOperation, operationOutcome } from '../../lib/pending-operation';
+import { PagedFooter } from '../ui/paged-footer';
 import { newIdempotencyKey, useDashboard } from './context';
 import { ErrorNote } from './shell';
 
@@ -39,6 +41,8 @@ interface Change {
   kind: 'return' | 'correction' | 'return_correction';
   reason: string;
   posReference: string | null;
+  posBusinessDate: string | null;
+  posDateBasis: 'pos_refund' | 'recording_date' | null;
   recordedAt: string;
   redemptionLinked: boolean;
   lines: {
@@ -52,7 +56,12 @@ interface Change {
 }
 
 interface PurchaseDetail {
-  purchase: PurchaseSummary & { posReferenceRequired: boolean; promotional: boolean };
+  purchase: PurchaseSummary & {
+    posReferenceRequired: boolean;
+    promotional: boolean;
+    /** The shop's business date now: the refund date's default and latest value (decision 52, D5). */
+    shopBusinessDate: string;
+  };
   programs: ProgramFigures[];
   changes: Change[];
 }
@@ -85,6 +94,7 @@ export function Returns() {
   const [reason, setReason] = useState('');
   const [posReference, setPosReference] = useState('');
   const [posTill, setPosTill] = useState('');
+  const [posDate, setPosDate] = useState('');
   const [full, setFull] = useState(false);
   const [operation] = useState(() => new PendingOperation<Record<string, unknown>>(newIdempotencyKey));
   const [uncertain, setUncertain] = useState(false);
@@ -134,9 +144,12 @@ export function Returns() {
     async (purchase: { kind: string; id: string }) => {
       setError(null);
       try {
-        setDetail(
-          await call<PurchaseDetail>('GET', `/v1/shops/${shopId}/purchases/${purchase.kind}/${purchase.id}`),
+        const fetched = await call<PurchaseDetail>(
+          'GET',
+          `/v1/shops/${shopId}/purchases/${purchase.kind}/${purchase.id}`,
         );
+        setDetail(fetched);
+        setPosDate(fetched.purchase.shopBusinessDate);
         setAmounts({});
         setReason('');
         setPosReference('');
@@ -199,7 +212,7 @@ export function Returns() {
             path: `${base}/returns`,
             body: {
               reason: reason.trim(),
-              ...(posReference.trim() ? { posReference: posReference.trim() } : {}),
+              ...(posReference.trim() ? { posReference: posReference.trim(), posBusinessDate: posDate } : {}),
               ...(posTill.trim() ? { posTillId: posTill.trim() } : {}),
               ...(full ? { full: true } : { returned: stated }),
             },
@@ -224,6 +237,7 @@ export function Returns() {
       operation.close();
       setUncertain(false);
       setDetail(answer.purchase);
+      setPosDate(answer.purchase.purchase.shopBusinessDate);
       setNotice(text('returns.recorded'));
       setAmounts({});
       setReason('');
@@ -424,6 +438,24 @@ export function Returns() {
                   <p className="small muted">{text('returns.posRequired')}</p>
                 )}
                 <label className="field">
+                  <span>{text('returns.posDate')}</span>
+                  <input
+                    type="date"
+                    dir="ltr"
+                    required={posReference.trim() !== ''}
+                    min={detail.purchase.businessDate}
+                    max={detail.purchase.shopBusinessDate}
+                    value={posDate}
+                    onChange={(e) => setPosDate(e.target.value)}
+                  />
+                </label>
+                <p className="small muted">
+                  {text('returns.posDateHint', {
+                    today: detail.purchase.shopBusinessDate,
+                    purchase: detail.purchase.businessDate,
+                  })}
+                </p>
+                <label className="field">
                   <span>{text('returns.posTill')}</span>
                   <input type="text" dir="ltr" value={posTill} onChange={(e) => setPosTill(e.target.value)} />
                 </label>
@@ -451,6 +483,18 @@ export function Returns() {
                       <>
                         {' '}
                         · <bdi dir="ltr">{change.posReference}</bdi>
+                        {change.posBusinessDate && (
+                          <>
+                            {' '}
+                            ·{' '}
+                            {text(
+                              change.posDateBasis === 'pos_refund'
+                                ? 'returns.posDateShown'
+                                : 'returns.posDateRecorded',
+                              { date: change.posBusinessDate },
+                            )}
+                          </>
+                        )}
                       </>
                     )}
                   </p>
@@ -483,6 +527,99 @@ export function Returns() {
           )}
         </section>
       )}
+      {shopId && !detail && <ShopHistory shopId={shopId} onOpen={(purchase) => void open(purchase)} />}
     </div>
+  );
+}
+
+interface HistoryItem {
+  kind: 'purchase' | 'outage_purchase' | 'return' | 'correction' | 'return_correction' | 'reward_collected';
+  id: string;
+  at: string;
+  reference: string | null;
+  detail: string | null;
+  changes: number | null;
+  purchase: { kind: 'sale' | 'outage_claim'; id: string } | null;
+}
+
+/**
+ * The shop's history for its manager (owner decision 51, D14; decision 52, P05-R02): final purchases,
+ * approved outage purchases, returns and corrections, and rewards collected here, newest first, page by
+ * page. Each purchase opens its returns screen. Customers are never named (D12); every page read is
+ * audited by the API.
+ */
+function ShopHistory({
+  shopId,
+  onOpen,
+}: {
+  shopId: string;
+  onOpen: (purchase: { kind: string; id: string }) => void;
+}) {
+  const { text, call, locale } = useDashboard();
+  const list = usePagedList<HistoryItem & { key: string }>(shopId, async (cursor) => {
+    const answer = await call<{ items: HistoryItem[]; nextCursor: string | null }>(
+      'GET',
+      `/v1/shops/${shopId}/history?limit=20${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
+    );
+    // A row is unique by its kind and ID (a purchase and its change are different rows).
+    return {
+      items: answer.items.map((item) => ({
+        ...item,
+        key: `${item.kind}:${item.id}`,
+        id: `${item.kind}:${item.id}`,
+      })),
+      nextCursor: answer.nextCursor,
+    };
+  });
+  const when = (iso: string) =>
+    new Intl.DateTimeFormat(locale === 'ar' ? 'ar-LB-u-nu-latn' : 'en-GB', {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+    }).format(new Date(iso));
+  const label = (item: HistoryItem) => {
+    if (item.kind === 'purchase') return text('shopHistory.purchase', { reference: item.reference ?? '' });
+    if (item.kind === 'outage_purchase')
+      return text('shopHistory.outage_purchase', { reference: item.detail ?? '' });
+    if (item.kind === 'reward_collected')
+      return text('shopHistory.reward_collected', { reward: item.detail ?? '' });
+    return text(`shopHistory.${item.kind}`);
+  };
+  return (
+    <section className="card stack" aria-labelledby="shop-history">
+      <h2 id="shop-history">{text('shopHistory.title')}</h2>
+      <p className="small muted">{text('shopHistory.intro')}</p>
+      {list.items?.length === 0 && <p className="muted">{text('shopHistory.empty')}</p>}
+      {list.items?.map((item) => (
+        <article key={item.key} className="case-card stack" data-testid="shop-history-item">
+          <p>
+            <strong>{label(item)}</strong> · <span className="small muted">{when(item.at)}</span>
+          </p>
+          {item.kind === 'purchase' && item.detail && (
+            <p className="small">
+              {text('shopHistory.receipt', { receipt: '' })}
+              <bdi dir="ltr">{item.detail}</bdi>
+            </p>
+          )}
+          {['return', 'correction', 'return_correction'].includes(item.kind) && (
+            <p className="small">
+              {item.reference && <bdi dir="ltr">{item.reference}</bdi>} {item.detail}
+            </p>
+          )}
+          {item.changes !== null && item.changes > 0 && (
+            <p className="small">{text('shopHistory.changes', { count: item.changes })}</p>
+          )}
+          {item.purchase && (
+            <button
+              type="button"
+              className="button button-secondary button-small"
+              onClick={() => onOpen(item.purchase as { kind: string; id: string })}
+            >
+              {text('shopHistory.open')}
+            </button>
+          )}
+        </article>
+      ))}
+      <PagedFooter list={list} locale={locale} />
+    </section>
   );
 }

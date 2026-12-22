@@ -150,7 +150,12 @@ test('customer (Arabic, phone): wallet, short code, collection confirmed once fr
   await expect(page.getByRole('heading', { name: 'محفظة الولاء الخاصة بك' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'جاهزة للاستلام' })).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
-  await page.getByRole('button', { name: 'إظهار رمز الاستلام' }).click();
+  // The Harbor coffee card reward (other journeys may leave this customer more rewards).
+  await page
+    .getByTestId('wallet-reward')
+    .filter({ hasText: 'Harbor coffee card' })
+    .getByRole('button', { name: 'إظهار رمز الاستلام' })
+    .click();
   const code = (await page.locator('.reward-code bdi').innerText()).trim();
   expect(code).toMatch(/^[A-HJ-NP-Z2-9]{6}$/);
   await capture(page, 'customer-code-ar');

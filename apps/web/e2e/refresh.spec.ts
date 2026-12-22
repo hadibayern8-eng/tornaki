@@ -1,9 +1,11 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { SYNTHETIC_PERSONAS } from '@tornaki/db';
-import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { expect, test, type BrowserContext, type Page, type Request } from '@playwright/test';
 import {
   API,
+  after,
+  gate,
   SHOP,
   apiAs,
   fates,
@@ -239,7 +241,60 @@ for (const locale of ['en', 'ar'] as const)
     expect(await session(MANAGER_ID)).toMatchObject({ reason: null, replays: 0 });
   });
 
-test('two tabs that need a refresh send one, give up together, and recover with one (P04-20)', async ({
+/**
+ * Every refresh request of the browser, in order: when it left, when it ended (answered or given up) and
+ * its status. Two of them must never be on their way at the same time: each tab sends one only under the
+ * shared Web Lock (docs/decisions/0005, section 5).
+ */
+function refreshTimeline(context: BrowserContext) {
+  const timeline: { url: string; start: number; end: number | null; status: number | null }[] = [];
+  const of = (request: { url: () => string; method: () => string }) =>
+    request.method() === 'POST' && request.url() === REFRESH;
+  context.on('request', (request) => {
+    if (of(request)) timeline.push({ url: request.url(), start: Date.now(), end: null, status: null });
+  });
+  const ended = async (request: Request) => {
+    const entry = timeline.find((item) => item.end === null);
+    if (!entry) return;
+    entry.end = Date.now();
+    const response = await request.response().catch(() => null);
+    entry.status = response?.status() ?? null;
+  };
+  context.on('requestfinished', (request) => (of(request) ? void ended(request) : undefined));
+  context.on('requestfailed', (request) => (of(request) ? void ended(request) : undefined));
+  return timeline;
+}
+
+/**
+ * After the unanswered refresh, the tabs recovered one refresh at a time: each recovery refresh was
+ * answered 200 and left only after the previous one ended, the session rotated once per refresh (so no
+ * used token was sent again), and it was neither replayed nor ended.
+ */
+async function expectRecoveredOneAtATime(
+  timeline: ReturnType<typeof refreshTimeline>,
+  before: { reason: string | null; refreshes: number; replays: number },
+  recoveries: number[],
+) {
+  await expect
+    .poll(() => timeline.every((entry) => entry.end !== null && entry.status !== undefined))
+    .toBe(true);
+  const recovery = timeline.slice(1);
+  expect(recoveries).toContain(recovery.length);
+  for (const entry of recovery) expect(entry.status).toBe(200);
+  for (let index = 1; index < timeline.length; index += 1)
+    expect(timeline[index]?.start).toBeGreaterThanOrEqual(timeline[index - 1]?.end as number);
+  expect(await session(MANAGER_ID)).toEqual({ ...before, refreshes: before.refreshes + recovery.length });
+}
+
+/**
+ * Both tabs press Try again at once. Usually one recovery refresh serves both: the tab waiting for the lock
+ * learns the other tab's result from its notification first. The notification and the lock are separate
+ * browser channels, so on a busy machine the lock can arrive first (CI run 51053525966, attempt 1, three
+ * requests); the tab then rotates the shared session once more with the new cookies, which the client's
+ * contract allows (never two refreshes for one token). Decision 52 (D7) corrected this journey to check that
+ * contract instead of the arrival order; the next journey forces the late notification.
+ */
+test('two tabs that need a refresh send one, give up together, and recover one refresh at a time (P04-20)', async ({
   page,
   context,
 }, info) => {
@@ -253,6 +308,7 @@ test('two tabs that need a refresh send one, give up together, and recover with 
   await expireAccess(MANAGER_ID);
   const list: Fate[] = [silent];
   const refreshes = await fates(context, 'POST', REFRESH, list);
+  const timeline = refreshTimeline(context);
   const before = await session(MANAGER_ID);
   for (const tab of [page, other]) {
     await setVisible(tab, 'hidden');
@@ -264,8 +320,65 @@ test('two tabs that need a refresh send one, give up together, and recover with 
   expect(refreshes).toHaveLength(1);
   await Promise.all([page, other].map((tab) => retry(tab).first().click()));
   for (const name of names) await expect(name).toBeVisible();
-  expect(refreshes).toHaveLength(2);
-  expect(await session(MANAGER_ID)).toEqual({ ...before, refreshes: before.refreshes + 1 });
+  await expectRecoveredOneAtATime(timeline, before, [1, 2]);
+  expect(refreshes).toHaveLength(timeline.length);
+});
+
+test('a tab that learns of the other tab’s refresh only after the lock rotates once more, never with the used token (P04-20)', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== 'desktop-chromium', 'Two tabs on desktop');
+  test.slow();
+  await openAs(page, MANAGER, REVIEW);
+  const other = await context.newPage();
+  // This tab hears every notification 1.5 s late, as on a busy machine.
+  await other.addInitScript(() => {
+    const Original = window.BroadcastChannel;
+    class Late extends Original {
+      addEventListener(
+        type: string,
+        listener: EventListenerOrEventListenerObject,
+        options?: boolean | AddEventListenerOptions,
+      ) {
+        if (type !== 'message') return super.addEventListener(type, listener, options);
+        const later = (event: Event) =>
+          setTimeout(
+            () => (typeof listener === 'function' ? listener(event) : listener.handleEvent(event)),
+            1500,
+          );
+        return super.addEventListener(type, later, options);
+      }
+    }
+    window.BroadcastChannel = Late;
+  });
+  await other.goto(REVIEW);
+  const names = [page, other].map((tab) => tab.locator('.workspace-top').getByText(MANAGER.name));
+  for (const name of names) await expect(name).toBeVisible();
+  await expireAccess(MANAGER_ID);
+  const list: Fate[] = [silent];
+  await fates(context, 'POST', REFRESH, list);
+  const timeline = refreshTimeline(context);
+  const before = await session(MANAGER_ID);
+  for (const tab of [page, other]) {
+    await setVisible(tab, 'hidden');
+    await setVisible(tab, 'visible');
+  }
+  for (const tab of [page, other]) await expect(unconfirmed(tab)).toBeVisible({ timeout: 25_000 });
+  await expect.poll(() => lockState(page)).toEqual({ held: 0, waiting: 0 });
+  // The order of CI run 51053525966, attempt 1: the first tab checks its session under the lock and is
+  // answered only once the late tab waits for the lock too, so both decide to refresh before either does.
+  // The first tab refreshes; the late tab gets the lock before the notification of that refresh and
+  // rotates once more, with the cookies the first refresh set.
+  const held = gate();
+  const probes = await fates(page, 'GET', `${API}/v1/session`, [after(held.until)]);
+  await retry(page).first().click();
+  await expect.poll(() => probes.length).toBe(1);
+  await retry(other).first().click();
+  await expect.poll(() => lockState(page)).toEqual({ held: 1, waiting: 1 });
+  held.open();
+  for (const name of names) await expect(name).toBeVisible();
+  await expectRecoveredOneAtATime(timeline, before, [2]);
 });
 
 test('a lock another tab never frees is waited for only so long (P04-20)', async ({

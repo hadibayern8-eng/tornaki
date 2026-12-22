@@ -1,7 +1,9 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
+import { usePagedList } from '../../lib/paged-list';
 import { PendingOperation, operationOutcome } from '../../lib/pending-operation';
+import { PagedFooter } from '../ui/paged-footer';
 import { newIdempotencyKey, useDashboard } from './context';
 import { ErrorNote } from './shell';
 
@@ -23,12 +25,12 @@ interface SupportComplaint {
 /**
  * Platform support for escalated reward complaints (owner decision 51, D13): the queue by the clock,
  * the case with a masked phone only (D12), internal notes, pickup coordination notes and the final
- * decision with a reason. Every read is audited by the API; MFA is required.
+ * decision with a reason. Every read is audited by the API; MFA is required. The whole queue is reachable
+ * page by page, oldest first (owner decision 52, P05-08).
  */
 export function SupportDesk() {
   const { text, errorText, call, locale } = useDashboard();
   const [view, setView] = useState<'open' | 'resolved'>('open');
-  const [queue, setQueue] = useState<SupportComplaint[] | null>(null);
   const [selected, setSelected] = useState<SupportComplaint | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -41,26 +43,15 @@ export function SupportDesk() {
       timeStyle: 'short',
     }).format(new Date(iso));
 
-  const load = useCallback(async () => {
-    setError(null);
-    try {
-      setQueue(
-        (
-          await call<{ complaints: SupportComplaint[] }>(
-            'GET',
-            `/v1/platform/support/complaints?view=${view}`,
-          )
-        ).complaints,
-      );
-    } catch (failure) {
-      setQueue(null);
-      setError(errorText(failure));
-    }
-  }, [call, errorText, view]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const list = usePagedList<SupportComplaint>(view, async (cursor) => {
+    const answer = await call<{ complaints: SupportComplaint[]; nextCursor: string | null }>(
+      'GET',
+      `/v1/platform/support/complaints?view=${view}&limit=20${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
+    );
+    return { items: answer.complaints, nextCursor: answer.nextCursor };
+  });
+  const queue = list.items;
+  const load = () => list.reload();
 
   const open = async (id: string) => {
     setError(null);
@@ -118,6 +109,7 @@ export function SupportDesk() {
           <p className="small muted">{when(complaint.filedAt)}</p>
         </article>
       ))}
+      <PagedFooter list={list} locale={locale} />
       {selected && (
         <article className="card stack" aria-live="polite">
           <h2>
