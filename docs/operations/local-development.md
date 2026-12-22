@@ -133,6 +133,10 @@ gh run download <run-id> -n ios-simulator-smoke -D .local/ios-simulator-smoke
 - check GitHub → Settings → Billing and licensing → Usage, or `gh api /users/<user>/settings/billing/usage`, which needs a token with the `user` scope
 - confirm that no payment method is on file, or that a $0 budget with "Stop usage" exists, so exhausting the allowance blocks the run instead of charging
 
+### Decision 52 emulator evidence (local tools)
+
+Two local tools, synthetic data only: `scripts/mobile/phase05-corrections-setup.mjs` prepares the state through the API on a disposable database, and `scripts/mobile/fault-proxy.mjs` sits between the app and the API to delay or fail chosen requests (rules re-read per request). For example: reset `tornaki_test` (`APP_ENV=test node packages/db/dist/cli.js reset`), start the built API on port 4200 in test mode with the fake providers (as `apps/web/playwright.config.ts` does), run the setup script against it, start the proxy on 4201, start Metro with `EXPO_PUBLIC_API_BASE_URL=http://10.0.2.2:4201`, then run `apps/mobile/e2e/phase05/customer-recovery-p52.yaml` (proxy rules in its header; `MAESTRO_ENV_DEADLINE` is the program's end as shown) and `customer-pause-review-p52-ar.yaml`.
+
 ### Limits of Expo Go and simulators
 
 - Expo Go only runs JavaScript and the Expo SDK modules it bundles. Custom native code, the app's own icon, splash, permissions text and URL scheme need a development build. `app.json` configures the Logo A launcher and adaptive icons (owner decision 34), so they take effect only in such a build; no native splash is configured. Push, background limits, geofencing and the camera scanner need physical devices.
@@ -346,10 +350,11 @@ Synthetic data only; every provider stays a fake. Prepare as for the [checkout d
 
 1. **Earn a reward:** complete purchases until a program's threshold is reached ([checkout demonstration](#checkout-demonstration-phase-04)). The customer's app opens the customer area (staff accounts open the cashier panel): **Wallet** shows the progress and the reward under **Ready to collect**.
 2. **Collect:** in the customer's reward, **Show my collection code**. On the cashier's tile, **Verify reward code**, type the code, check the reward, **Hand over and show QR**. Decode the QR screenshot (it holds `http://localhost:3001/r/#t=…`), open it in a browser on this machine signed in as the customer, and press **Yes, I received it**. The cashier's screen shows **Collected**.
+   - Decision 52: only the customer confirms. A return that pauses a reward (a pause-policy program) ends its handover question; the reward reads paused and asks nothing.
    - Let the QR run out (five minutes, or less near the deadline): **Show a fresh QR**. Or **Customer left without confirming**: the customer's reward then asks whether it was received; the manager sees the case under **Rewards**.
-3. **Return:** as the shop's manager, open `http://localhost:3001/en/dashboard/returns/`, find the purchase by its reference, enter the returned items with a reason (and the POS return reference when the purchase had a receipt) and **Record return**. Try **Record correction** and **Correct this return**. A return below the threshold after collection opens a case under **Rewards**.
+3. **Return:** as the shop's manager, open `http://localhost:3001/en/dashboard/returns/`, find the purchase by its reference, enter the returned items with a reason (and the POS return reference with its **Business date of the refund in the POS**, which starts at the shop's date, when the purchase had a receipt) and **Record return**; entering the same refund again is refused. **Shop history**, below the search, lists the shop's purchases, returns and collections page by page; **Open** shows a purchase. Try **Record correction** and **Correct this return**. A return below the threshold after collection opens a case under **Rewards**.
 4. **Complaint:** in the customer's reward, **Report a refused reward**. The manager responds, upholds or rejects under **Rewards**. To see the 24-hour escalation without waiting, the integration test `apps/api/test/complaints.int.test.ts` (RWD-01) runs it on a controlled clock; locally, support's queue is at `http://localhost:3001/en/admin/support/` (Synthetic Support Agent, MFA).
-5. **Customer web and deletion:** `http://localhost:3001/en/account/` (wallet, codes, reports, history, deletion request). The public page `/en/legal/account-deletion/` leads there. A request is recorded and acknowledged; nothing is deleted, disabled or signed out.
+5. **Customer web and deletion:** `http://localhost:3001/en/account/` (wallet, codes, history, notices, reports, deletion request; every list page by page). The public page `/en/legal/account-deletion/` leads there. A request is recorded and acknowledged; nothing is deleted, disabled or signed out.
 6. **Reset:** `pnpm local:reset`, as for checkout.
 ## Health endpoints
 

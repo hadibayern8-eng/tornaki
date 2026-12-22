@@ -45,7 +45,7 @@ Phase 01 implements these scopes as named capabilities in `packages/domain/src/p
 | Record returns and corrections, review outage claims, first dispute response | No | Yes: purchases of the shop where they were made only (owner decision 51, D2) | No |
 | Resolve reward review cases; respond to, uphold or reject refusal complaints while the shop owns them (phase 05) | No | Own shop | No |
 | Read the shop's purchase history, return lookups, cases and complaints (phase 05; every read audited, never the customer's name or phone, D12) | No | Own shop | No |
-| Verify a reward code, issue and reissue its collection QR, cancel, report an unconfirmed handover (phase 05; never record collection, D7) | Yes, at a participating shop of the program, also during a freeze | Yes | No |
+| Verify a reward code, issue and reissue its collection QR, cancel, report an unconfirmed handover (phase 05; never record collection, D7; owner decision 52, D4: no cashier, manager, retailer owner, support employee or administrator can mark a reward collected, and the database refuses it) | Yes, at a participating shop of the program, also during a freeze | Yes | No |
 | See the program tiles and the selection preview at the selected shop (phase 03) | Assigned shop | Own shop | No (not a cashier) |
 | Read the shift-close reconciliation list (phase 04) | No | Own shop | No |
 | Set whether the shop's POS can suspend a bill (owner decision 42) | No | No | Yes, with MFA |
@@ -75,4 +75,4 @@ Defined in `packages/domain/src/platform-permissions.ts` and [0009](../decisions
 
 ## Customers (phase 05)
 
-A signed-in customer reads only their own wallet, rewards, history, notices and complaints; shows their own reward's short code; confirms a collection only for their own reward (another account gets the same answer as an unknown code, and the cashier who handed it over cannot confirm it); answers a handover report; files, follows and escalates their own complaints; and requests account deletion when recently authenticated. Every rule is enforced by the API ([0021](../decisions/0021-returns-rewards-complaints.md)).
+A signed-in customer reads only their own wallet, rewards, history, notices and complaints; shows their own reward's short code; confirms a collection only for their own reward (another account gets the same answer as an unknown code, and the cashier who handed it over cannot confirm it); answers the handover report shown to them, naming that review (owner decision 52, P05-07); is the only person who can confirm receipt of their reward (D4); files, follows and escalates their own complaints; and requests account deletion when recently authenticated. Every rule is enforced by the API ([0021](../decisions/0021-returns-rewards-complaints.md)).

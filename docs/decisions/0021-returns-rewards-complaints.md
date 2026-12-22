@@ -1,6 +1,6 @@
 # 0021 · Returns, corrections, reward collection, complaints, wallet and deletion intake
 
-- **Status:** Accepted (phase 05, owner decision 51)
+- **Status:** Accepted (phase 05, owner decision 51); amended by owner decision 52 (first corrective pass: P05-05 to P05-13, P05-R01 to P05-R03; business-flow revision R24)
 - **Date:** December 22, 2026
 - **Decider:** Technical lead, within owner decision 51 (P05-D1 to P05-D16, interpretations I1 to I9, findings P05-01 to P05-04)
 - **Context:** [Phase 05 brief](../delivery/phases/05-rewards.md); business flow [Returns and reward eligibility](../product/business-flow.md#returns-and-reward-eligibility), [Completion, collection, and history](../product/business-flow.md#completion-collection-and-history), [Refused reward and support](../product/business-flow.md#refused-reward-and-support) and revision R23; [phase 05 readiness](../delivery/phase-05-readiness.md). Builds on [0014](0014-programs-and-loyalty-ledger.md), [0015](0015-historical-entitlement-and-ledger-integrity.md), [0017](0017-checkout-transactions.md) and [0006](0006-tenant-isolation.md).
@@ -35,6 +35,7 @@ Forward-only and additive. 0001 to 0012 are untouched.
 - **`customer_notices`**: new kinds; the subject (reward, complaint, change, case or deletion request) is named, and `reward_ready` stays unique per reward.
 - **`deletion_requests`**: section 9.
 - **`platform_staff_assignments.role`** gains `support_agent`.
+- **Migration `0014_phase05_corrections` (decision 52):** review-case outcome `reward_paused`, and reviews left open on paused rewards by the 0013 release ended at the pause (one audit event each); two guards for D4 (`reward_collection_customer_only`: an attempt is confirmed only by its reward's customer, never by its cashier; `program_rewards_customer_confirmation`: a reward becomes collected only from `earned`, through an attempt its customer confirmed at the collecting shop); `purchase_changes.pos_date_basis` (`pos_refund` from now on; NULL on 0013 rows, whose date is the recording date); partial indexes for the paged queues and `reward_complaints_reward_idx` for a reward's latest complaint.
 - **`audit_events`**: append-only (update, delete and truncate refused by the existing `append_only_guard`) and indexed by subject for staff-read queries.
 
 ## 3. Return and correction arithmetic (P05-01, D1, D3 to D5, I1, I8)
@@ -58,7 +59,7 @@ Worked example (spend target, 1 point per whole USD 1.00): original 12.99 earns 
 - **Promotional purchases (D4):** the offer slot and the once-per-number use stay consumed; the change records the redemption.
 - **Missing inputs:** an earn entry whose `earning_inputs` lacks the facts its template reads (only pre-0007 local data) is refused (`original_inputs_unavailable`); nothing is guessed.
 
-**Return policy (I2).** After a decrease in an open program, if the balance falls below the threshold and the reward is available: `honor_until_deadline` keeps it; `pause_until_requalified` pauses it and cancels any live collection attempt. Any later entry that brings the balance back to the threshold before the program ends resumes it, in that entry's transaction. One reward per customer and program remains (`completed_at` is set once). A paused reward at its deadline expires.
+**Return policy (I2).** After a decrease in an open program, if the balance falls below the threshold and the reward is available: `honor_until_deadline` keeps it; `pause_until_requalified` pauses it, cancels any live collection attempt and ends an open unconfirmed-handover review (`review_closed`, `reward_paused`; the case resolved `reward_paused`, a `review_resolved` notice, a `reward.handover_review_ended` audit event; report and history kept). Requalification makes the reward available again but never revives that review or its QR: a new collection starts with a new code (decision 52, P05-05). Any later entry that brings the balance back to the threshold before the program ends resumes it, in that entry's transaction. One reward per customer and program remains (`completed_at` is set once). A paused reward at its deadline expires.
 
 **After collection (D6).** If the reward was collected and a decrease takes the balance below the threshold, one `post_collection_return` case opens, linked to the change and the reward. The manager records `kept_by_customer`, `settled_at_till` or `other`, with a reason; the customer sees it. Nothing else follows: no negative balance, penalty or block.
 
@@ -74,6 +75,8 @@ actor's assignments FOR SHARE (or platform staff rows) → operation claim (idem
 → per program, by program_id: program FOR SHARE → progress FOR UPDATE → reward FOR UPDATE
 → collection attempts and QRs of that reward FOR UPDATE → review case insert
 ```
+
+**Time after the locks (decision 52, P05-06).** Every command reads the injected clock only after it holds every lock that decides it (for returns and corrections: the purchase, its credits, and each program and progress row in `program_id` order), and decides expiry, deadlines and ownership with that instant. A wait for a lock therefore never lets a late confirmation, verification, QR, report, answer, filing, response, decision or escalation through, nor dates a notice earlier than its delivery. A committed operation is recognized before any deadline check, so it replays after expiry.
 
 Collection, complaint and case commands start at the reward (or at the complaint, then its reward). Nothing that holds a later row waits for an earlier one: collection never locks progress (the reward's status already carries the pause), and the earning path (progress, then reward) follows the same order. The purchase lock serializes every mutation of one purchase, so cumulative totals are read and written under it; programs are always taken in `program_id` order.
 
@@ -97,6 +100,8 @@ Eligibility is the reward's: status `earned` (available), not expired (`now < de
 - **Reservation:** verifying the code holds the reward for 10 minutes for that cashier and shop; the cashier sees the exact reward.
 - **QR:** 32 random bytes, `tc_` prefix, SHA-256 digest only, link `/r/#t=<token>` (the fragment never reaches a server). Valid until the earlier of five minutes after issue and the collection deadline (D8); none is issued at or after the deadline; the screen shows the server's `expiresAt` against the server's clock. Reissue invalidates the previous QR. An expired, unscanned QR releases the reservation; the cashier may reissue on the same attempt while the reward is still available and before the deadline, if no other attempt holds it.
 - **Confirmation:** by the reward's own customer, signed in, with an Idempotency-Key, under the reward lock, valid strictly before `expiresAt` by the transaction's clock. It records the collection once (unique attempt per reward in `collected`, the reward's `collected_*` columns, the guard trigger). A retry by the same customer returns the committed result; anyone else gets the same answer as an unknown code. The cashier cannot mark a reward collected.
+- **Customer-only confirmation (decision 52, D4):** only the reward's customer confirms, through the QR or the answer to a handover review; no cashier, manager, owner, support agent or administrator command records a collection, and the database refuses any other path (migration 0014). A paused or expired reward is never collected, whatever path.
+- **The answer names its review (P05-07):** `POST /v1/me/rewards/{id}/handover` carries `reviewId`, the review the reward record showed (`handover.reviewId`). The answer locks the reward, then that review's attempt, then the case, and resolves that review only. The same answer to a review already resolved returns the committed result (`replayed: true`), under its key or another; a different answer, or an answer to a review a manager, a pause or the deadline closed, is `handover_review_closed` with the outcome; a review of another reward or customer is `handover_review_not_found`. A newer review is never touched by an older request.
 - **Unconfirmed handover:** the cashier may report "handed over, not confirmed" on an attempt with a live or just-expired QR. That opens an `unconfirmed_handover` case and keeps the attempt in `handover_review`, which blocks other attempts (no double handover). It never marks the reward collected. It ends when the customer confirms receipt in the app (collected), says it was not received (released; the denial is recorded and the customer keeps every complaint right), the manager releases it with a reason, or the reward pauses or expires. **No manager power to record collection exists**: that needs an owner decision (handover, outstanding decisions). The hold never outlives the reward's deadline and the customer can always end it, so the case cannot remove an entitlement indefinitely.
 - **Races:** two verifications (one active attempt; the second gets `reward_reserved`); reissue against confirmation (both lock the reward; whichever commits first wins, the other sees it); confirmation against expiry (the commit instant decides); return or correction against collection (return first: pause applies or the reward stays available under honor; collection first: the return opens a review case); complaint against collection (a complaint on a collected reward is refused); handover report against confirmation (confirmation wins if first; a report on a confirmed attempt is refused); a lost confirmation answer is recovered by the same key.
 
@@ -122,29 +127,37 @@ filed (owner: shop manager, first response due filed + 24 h)
 
 ## 7. Idempotency and replay
 
-Every mutating route takes an Idempotency-Key and uses the claim-first `claimOperation` (0017). Returns and corrections also keep a **permanent** key per actor in `purchase_changes`, so a retry after the replay record is gone never records a second change. A **POS return reference** is unique per retailer, shop, return business date and till (the receipt identity scope of 0017): the same refund under another key is refused (`pos_return_already_recorded`); two genuinely separate equal returns carry different references or, without a receipt, different keys. Confirmations, complaints, escalations and decisions replay their committed result; a changed body under the same key is `idempotency_key_reused`.
+Every mutating route takes an Idempotency-Key and uses the claim-first `claimOperation` (0017). Returns and corrections also keep a **permanent** key per actor in `purchase_changes`, so a retry after the replay record is gone never records a second change. **Short codes (decision 52, P05-11):** `POST /v1/me/rewards/{id}/code` takes an Idempotency-Key, one per deliberate request. A new key replaces the live code; the same key (a retry after a lost answer) changes nothing and, since only the keyed digest is stored, answers `code: null, recovered: true` with whether that code is still live; the customer then asks for a new code deliberately. A delayed or repeated request never invalidates a newer code. Verification reads the code again under the reward lock (`FOR UPDATE`) and spends it once, so a code replaced or verified meanwhile is refused. The operation record holds the code's ID only.
+
+A **POS return reference** is unique per retailer, shop, **the refund's own POS business date** (decision 52, D5; entered with the reference, default the shop's business date, never before the purchase or after today) and till (the receipt identity scope of 0017): the same refund under another key is refused (`pos_return_already_recorded`); two genuinely separate equal returns carry different references or, without a receipt, different keys. Confirmations, complaints, escalations and decisions replay their committed result; a changed body under the same key is `idempotency_key_reused`.
 
 ## 8. Deadlines
 
-Server time is authoritative and windows are half-open. A reward's deadline is the later of its program's end and its individual deadline. Calendar days are counted in the program's published zone (`addLocalDays`, the same wall-clock time, seconds carried). Elapsed hours are exact milliseconds.
+Server time is authoritative and windows are half-open, evaluated at the protected transition after the locks (section 4). A reward's deadline is the later of its program's end and its individual deadline. Calendar days are counted in the program's published zone (`addLocalDays`, the same wall-clock time, seconds carried). Elapsed hours are exact milliseconds.
 
 ## 9. Privacy, audit and deletion intake
 
 - **Minimal disclosure (D12):** retailer staff get case, purchase and reward references, times, shop and operational facts; never a customer name, phone or other account data. The cashier sees only the reward. Support sees a masked phone (`+961 ••• •• 34`) on the case.
-- **Staff-read audit (AUD-01):** every staff read of a customer-linked record (return lookup and detail, shop history, case, complaint, support queue and case) writes one `staff_read.*` event with the actor, shop or retailer, record ID and kind; never content, codes or tokens.
+- **Staff-read audit (AUD-01):** every staff read of a customer-linked record (return lookup and detail, shop history, case, complaint, support queue and case) writes one `staff_read.*` event with the actor, shop or retailer, record ID and kind; never content, codes or tokens. A page of a list writes one event naming the records it showed (`recordIds`), never one row per record (decision 52, P05-08).
 - **Audit integrity (AUD-02):** update, delete and truncate on `audit_events` are refused by trigger.
 - **Short codes and tokens:** never logged, audited or stored in clear; verification attempts are rate-limited per cashier and per shop; a wrong code, a foreign retailer's code and an expired code get one answer.
 - **Deletion intake (D15):** signed in, recently authenticated (the linking rule), shown pending rewards and open complaints, explicit confirmation, one open request per user, an acknowledgement and status. Nothing is deleted, anonymized, disabled or signed out; processing waits for legal retention rules (D16).
 
 ## 10. Notices and worker recovery
 
-Notices are transactional and in-app (I7): reward ready, return recorded, complaint response, escalation, resolution, pickup available, handover reported, review resolved, deletion received. Each comes from an outbox event and is unique per event. The worker's sweeps are repeatable by any number of workers (`FOR UPDATE SKIP LOCKED`, conditional updates): escalation, takeover, attempt tidying, notice delivery. A stopped worker delays notices only; it never delays escalation (derived ownership), extends a collection window or removes a right.
+Notices are transactional and in-app (I7): reward ready, return recorded, complaint response, escalation, resolution, pickup available, handover reported, review resolved, deletion received. Each comes from an outbox event and is unique per event. The worker's sweeps are repeatable by any number of workers (`FOR UPDATE SKIP LOCKED`, conditional updates): escalation, takeover, attempt tidying, notice delivery. Each sweep transaction reads the clock after its row locks: a notice is dated when its delivery commits, and the pickup and escalation windows run from that instant (decision 52, P05-06). A stopped worker delays notices only; it never delays escalation (derived ownership), extends a collection window or removes a right.
 
 ## 11. Migration compatibility and deployment
 
 - Run 0013 before the new API and worker. `REQUIRED_SCHEMA_VERSION` becomes `0013_returns_rewards_complaints`.
 - The 0012 release runs on 0013: new columns are nullable or defaulted; `earned` still means available; it writes no new table. It does not know `paused` or `collected` rewards and would offer neither, so **roll forward, not back**, once any return or collection is recorded.
 - The audit guard refuses the application's own updates of `audit_events`; none exist (checked by search).
+
+- **0014 (decision 52):** run before the corrected API and worker (`REQUIRED_SCHEMA_VERSION` = `0014_phase05_corrections`). The 0013 release runs on 0014: no column it writes became required; its POS refunds get a NULL basis (recording-date semantics, as before); its collections are confirmed by the customer, so the new guards accept them. The corrected clients need the corrected API (`reviewId`, the code key, paged lists); an earlier client meets `400 invalid_request` for a handover answer without `reviewId` rather than resolving another review. Roll forward.
+
+## 12. Complete lists (decision 52, P05-08, P05-12)
+
+Every phase 05 list is a keyset page (`limit` 1 to 50, default 20) with the phase 04 cursor: the ID of the last record shown, checked within the list's own scope (shop, customer, platform), so a foreign or unknown cursor is `400 invalid_request`; ordered by an immutable time and the ID. Manager complaints have five views derived from the clock as the commands derive ownership (`actionable` oldest first, `support`, `rejected` while escalation remains, `appeal_ended`, `resolved`); an expired appeal leaves the actionable work without anyone closing it. Support: `open` (owned by support by the clock, across retailers, oldest first) and `resolved`. Cases: `open`, `resolved`. Customer: wallet (programs newest first, each with its reward, open review and latest complaint), complaints, notices, history. Each page is one query (plus the cursor check and, for staff lists, the retailer coverage and one audit event), whatever its size: no per-record reads.
 
 ## Alternatives considered
 
@@ -155,7 +168,7 @@ Notices are transactional and in-app (I7): reward ready, return recorded, compla
 
 ## Evidence
 
-Phase 05 tests: `packages/domain/test/rewards-*.test.ts`, `apps/api/test/returns*.int.test.ts`, `rewards-collection*.int.test.ts`, `complaints*.int.test.ts`, `wallet.int.test.ts`, `deletion.int.test.ts`, `phase05-schema.int.test.ts`, `apps/worker/test/rewards-worker.int.test.ts`; results in [status](../delivery/status.md#phase-05-evidence).
+Phase 05 tests: `packages/domain/test/rewards-*.test.ts`, `apps/api/test/returns*.int.test.ts`, `rewards-collection*.int.test.ts`, `complaints*.int.test.ts`, `wallet.int.test.ts`, `deletion.int.test.ts`, decision 52: `rewards-integrity.int.test.ts`, `phase05-races.int.test.ts`, `phase05-queues.int.test.ts`, `returns-pos-date.int.test.ts`, `phase05-schema.int.test.ts`, `apps/worker/test/rewards-worker.int.test.ts`; results in [status](../delivery/status.md#phase-05-evidence).
 
 ## Consequences
 
