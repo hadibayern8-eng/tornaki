@@ -1211,6 +1211,10 @@ Pixel 7 emulator, Expo Go, Maestro 2.13.0, the built API on a disposable `tornak
 - `customer-pause-review-p52-ar.yaml` (Arabic) passed: the paused muffin reward shows paused and asks nothing; Customer 2 answered review B with "received". Database afterwards: the paused review `resolved/reward_paused`, nothing collected; review A `customer_denied` unchanged; review B `customer_confirmed`, the reward collected through B.
 - Not run on the emulator: the cashier screens (unchanged), complaint filing, escalation and deletion (unchanged flows), iOS, devices, cameras. Runner notes: the adb server hung and the emulator needed a cold boot before Maestro could attach; the shared sign-out scroll needed a longer timeout on the longer wallet.
 
+### P04-20: a second observation, reported for the owner (D7)
+
+CI [run 51109045511](https://github.com/hadibayern8-eng/tornaki/actions/runs/51109045511) on `98929e2` (a documents-only commit after the green run) failed in the new late-notification journey, in its setup, not its recovery: that version delayed the second tab's notifications from the start, so while the first tab's refresh went unanswered, the second tab took the lock before it heard that the refresh was given up, and sent a refresh of its own, which succeeded (the given-up request had never reached the server in the test). In production, if a given-up refresh did reach the server, such a second use of the same token would be detected as a replay and end the session (fail-closed: the person signs in again; no access is gained). Not reproduced locally in 3 attempts with a refresh the server made but never answered. This is session code outside decision 52, so it is **not changed**; the journey now delays notifications only during the recovery it tests (6 of 6 locally with its sibling). Owner question in the [handover](handover.md#questions-for-the-owner).
+
 ### Not verified
 
 iOS simulator and physical devices (deferred); a phone camera; real providers; production. Remaining limitation: the customer and shop histories keep their millisecond time cursor (unchanged).

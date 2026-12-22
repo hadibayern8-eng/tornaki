@@ -332,7 +332,9 @@ test('a tab that learns of the other tab’s refresh only after the lock rotates
   test.slow();
   await openAs(page, MANAGER, REVIEW);
   const other = await context.newPage();
-  // This tab hears every notification 1.5 s late, as on a busy machine.
+  // Once switched on (for the recovery only), this tab hears every notification 1.5 s late, as on a busy
+  // machine. The give-up before it runs with prompt notifications: a late one there is another timing
+  // (recorded in status for the owner, decision 52).
   await other.addInitScript(() => {
     const Original = window.BroadcastChannel;
     class Late extends Original {
@@ -342,11 +344,12 @@ test('a tab that learns of the other tab’s refresh only after the lock rotates
         options?: boolean | AddEventListenerOptions,
       ) {
         if (type !== 'message') return super.addEventListener(type, listener, options);
-        const later = (event: Event) =>
-          setTimeout(
-            () => (typeof listener === 'function' ? listener(event) : listener.handleEvent(event)),
-            1500,
-          );
+        const later = (event: Event) => {
+          const deliver = () =>
+            typeof listener === 'function' ? listener(event) : listener.handleEvent(event);
+          if (!(window as unknown as { tornakiLate?: boolean }).tornakiLate) return deliver();
+          setTimeout(deliver, 1500);
+        };
         return super.addEventListener(type, later, options);
       }
     }
@@ -366,6 +369,9 @@ test('a tab that learns of the other tab’s refresh only after the lock rotates
   }
   for (const tab of [page, other]) await expect(unconfirmed(tab)).toBeVisible({ timeout: 25_000 });
   await expect.poll(() => lockState(page)).toEqual({ held: 0, waiting: 0 });
+  await other.evaluate(() => {
+    (window as unknown as { tornakiLate?: boolean }).tornakiLate = true;
+  });
   // The order of CI run 51053525966, attempt 1: the first tab checks its session under the lock and is
   // answered only once the late tab waits for the lock too, so both decide to refresh before either does.
   // The first tab refreshes; the late tab gets the lock before the notification of that refresh and
