@@ -13,6 +13,12 @@
 // Owner decision 53 (P05-15, P05-16) adds two rules that forward the request, so the API commits it:
 //   "loseOnce":  the answer is dropped and the connection reset (a lost answer);
 //   "breakOnce": the answer is replaced by a 200 whose JSON is cut off (an unusable successful answer).
+// Owner decision 54 (P05-20, P05-21) adds two more, also forwarding the request:
+//   "alterOnce": the JSON answer arrives with a field removed ({"drop": "actions"}) or replaced
+//                ({"set": {"actions": null}}): a successful answer that is incomplete;
+//   "thenOnce":  once the API has answered, another request ({"request": {method, path, headers, body}})
+//                is sent to the API before the answer is passed on (with any "delay"), so that something
+//                newer happens on the server while the app's answer is still on its way.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createServer, request as forward } from 'node:http';
 
@@ -48,13 +54,15 @@ createServer((incoming, outgoing) => {
   }
   const once = (name) => {
     const index = (rules[name] ?? []).findIndex((rule) => matches(rule, incoming.method, path));
-    if (index < 0) return false;
-    rules[name].splice(index, 1);
+    if (index < 0) return null;
+    const [rule] = rules[name].splice(index, 1);
     writeFileSync(rulesFile, JSON.stringify(rules));
-    return true;
+    return rule;
   };
   const lose = once('loseOnce');
   const broken = !lose && once('breakOnce');
+  const alter = !lose && !broken ? once('alterOnce') : null;
+  const then = !lose && !broken ? once('thenOnce') : null;
   const delay = (rules.delay ?? []).find((rule) => matches(rule, incoming.method, path))?.ms ?? 0;
   const proxied = forward(
     {
@@ -74,6 +82,35 @@ createServer((incoming, outgoing) => {
           );
           if (lose) outgoing.socket?.destroy();
           else outgoing.writeHead(200, { 'content-type': 'application/json' }).end('{"code":"ABC');
+        });
+        return;
+      }
+      if (alter || then) {
+        const chunks = [];
+        answer.on('data', (chunk) => chunks.push(chunk));
+        answer.on('end', async () => {
+          let body = Buffer.concat(chunks).toString('utf8');
+          if (then) {
+            const next = await fetch(new URL(then.request.path, target), {
+              method: then.request.method,
+              headers: then.request.headers,
+              body: then.request.body === undefined ? undefined : JSON.stringify(then.request.body),
+            });
+            console.log(`then ${then.request.method} ${then.request.path} (${next.status})`);
+          }
+          if (alter) {
+            const value = JSON.parse(body);
+            if (alter.drop) delete value[alter.drop];
+            Object.assign(value, alter.set ?? {});
+            body = JSON.stringify(value);
+            console.log(`altered the answer to ${incoming.method} ${path} (${answer.statusCode})`);
+          }
+          setTimeout(() => {
+            if (delay) console.log(`delayed ${incoming.method} ${path} by ${delay} ms`);
+            const headers = { ...answer.headers, 'content-length': String(Buffer.byteLength(body)) };
+            delete headers['transfer-encoding'];
+            outgoing.writeHead(answer.statusCode ?? 502, headers).end(body);
+          }, delay);
         });
         return;
       }

@@ -1,0 +1,58 @@
+# Decision 54 evidence (P05-20 A) in Arabic on the Android emulator, with the state and proxy rules of
+# scripts/mobile/phase05-p54-setup.mjs: complaint C's escalation is committed by the API and its successful
+# answer arrives with `actions: null`. The screen renders, the escalation is held through a background and
+# foreground transition, and Try again resolves it. REF_C is the reference the setup prints.
+appId: ${APP_ID}
+name: Decision 54 incomplete escalation answer (Arabic)
+---
+- launchApp:
+    stopApp: true
+- openLink: ${APP_URL}
+- extendedWaitUntil:
+    visible: Sign in to Tornaki|You are signed in
+    timeout: 480000
+# A restored session: let the wallet finish loading, so the shared sign-out taps a settled screen.
+- extendedWaitUntil:
+    visible: Your loyalty wallet|Sign in to Tornaki
+    timeout: 60000
+- waitForAnimationToEnd
+- runFlow:
+    file: signin.yaml
+    env:
+      PERSONA: Synthetic Customer 1
+      PROVIDER: Google
+- extendedWaitUntil:
+    visible: Your loyalty wallet
+    timeout: 60000
+- tapOn: العربية
+- extendedWaitUntil:
+    visible: محفظة الولاء الخاصة بك
+    timeout: 30000
+- tapOn: الحساب
+- extendedWaitUntil:
+    visible: بلاغاتك
+    timeout: 30000
+- scrollUntilVisible:
+    element: .*${REF_C}.*
+- tapOn: .*${REF_C}.*
+- extendedWaitUntil:
+    visible: التصعيد إلى دعم Tornaki
+    timeout: 30000
+- tapOn: التصعيد إلى دعم Tornaki
+- extendedWaitUntil:
+    visible: .*تعذّر تأكيد الإجابة.*
+    timeout: 30000
+- assertVisible: .*${REF_C}.*
+- takeScreenshot: p54-escalation-incomplete-ar
+- pressKey: Home
+- openLink: ${APP_URL}
+- extendedWaitUntil:
+    visible: .*تعذّر تأكيد الإجابة.*
+    timeout: 60000
+- takeScreenshot: p54-escalation-held-after-background-ar
+- tapOn: حاول مجددًا
+- extendedWaitUntil:
+    visible: صعّدته إلى دعم Tornaki
+    timeout: 30000
+- assertNotVisible: .*تعذّر تأكيد الإجابة.*
+- takeScreenshot: p54-escalation-confirmed-ar

@@ -1,0 +1,99 @@
+# Decision 54 evidence (P05-20 A, P05-21) in English on the Android emulator. Needs the local API on a
+# disposable database prepared by scripts/mobile/phase05-p54-setup.mjs, which also writes the rules for
+# scripts/mobile/fault-proxy.mjs (the app points at the proxy):
+# - complaint A's escalation is committed by the API, and its successful answer arrives without `actions`
+#   (the answer that made the complaint screen throw at 6c39ad2);
+# - complaint B's escalation is committed, support then rejects B on the server, and the escalation's
+#   answer reaches the app 8 s later, after the customer left and reopened B.
+# REF_A and REF_B are the references the setup prints. Outcomes are checked in the database afterwards.
+appId: ${APP_ID}
+name: Decision 54 complaint answers and a late escalation (English)
+---
+- launchApp:
+    stopApp: true
+- openLink: ${APP_URL}
+- extendedWaitUntil:
+    visible: Sign in to Tornaki|You are signed in
+    timeout: 480000
+- extendedWaitUntil:
+    visible: Your loyalty wallet|Sign in to Tornaki
+    timeout: 60000
+- waitForAnimationToEnd
+- runFlow:
+    file: signin.yaml
+    env:
+      PERSONA: Synthetic Customer 1
+      PROVIDER: Google
+- extendedWaitUntil:
+    visible: Your loyalty wallet
+    timeout: 60000
+# P05-20 A: an incomplete successful answer is no answer; the screen renders and the operation is held.
+- tapOn: Account
+- extendedWaitUntil:
+    visible: Your reports
+    timeout: 30000
+- scrollUntilVisible:
+    element: .*${REF_A}.*
+- tapOn: .*${REF_A}.*
+- extendedWaitUntil:
+    visible: Escalate to Tornaki support
+    timeout: 30000
+- tapOn: Escalate to Tornaki support
+- extendedWaitUntil:
+    visible: .*We could not confirm the answer.*
+    timeout: 30000
+- assertVisible: .*${REF_A}.*
+- assertNotVisible: You escalated it to Tornaki support
+- takeScreenshot: p54-escalation-incomplete-en
+# Background and foreground: the complaint is read again, the escalation stays held.
+- pressKey: Home
+- openLink: ${APP_URL}
+- extendedWaitUntil:
+    visible: .*We could not confirm the answer.*
+    timeout: 60000
+- takeScreenshot: p54-escalation-held-after-background-en
+- tapOn: Try again
+- extendedWaitUntil:
+    visible: You escalated it to Tornaki support
+    timeout: 30000
+- assertNotVisible: .*We could not confirm the answer.*
+- takeScreenshot: p54-escalation-confirmed-en
+# P05-21: escalate B, leave at once, support rejects B, reopen B; then the old answer arrives.
+- tapOn: Back
+- extendedWaitUntil:
+    visible: Your reports
+    timeout: 30000
+- scrollUntilVisible:
+    element: .*${REF_B}.*
+- tapOn: .*${REF_B}.*
+- extendedWaitUntil:
+    visible: Escalate to Tornaki support
+    timeout: 30000
+- tapOn: Escalate to Tornaki support
+- tapOn: Back
+- extendedWaitUntil:
+    visible: Your reports
+    timeout: 30000
+- scrollUntilVisible:
+    element: .*${REF_B}.*
+- tapOn: .*${REF_B}.*
+- extendedWaitUntil:
+    visible: Rejected by Tornaki support.
+    timeout: 30000
+- takeScreenshot: p54-late-escalation-reopened-en
+# Wait past the late answer's delivery (8 s after the API answered); nothing here appears.
+- extendedWaitUntil:
+    visible: Never shown on this screen
+    timeout: 12000
+    optional: true
+- assertVisible: Rejected by Tornaki support.
+- assertNotVisible: With Tornaki support.
+- assertNotVisible: Escalate to Tornaki support
+- assertNotVisible: .*We could not confirm the answer.*
+- takeScreenshot: p54-late-escalation-after-answer-en
+- pressKey: Home
+- openLink: ${APP_URL}
+- extendedWaitUntil:
+    visible: Rejected by Tornaki support.
+    timeout: 60000
+- assertNotVisible: With Tornaki support.

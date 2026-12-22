@@ -575,7 +575,7 @@ describe('P05-08: complete review-case and customer lists', () => {
 });
 
 describe('P05-12: the wallet reads a page in a fixed number of queries', () => {
-  it('0, 1, 20, 100 and 500 rewards in mixed states: every program and reward reached, constant queries per page', async () => {
+  it('0, 1, 20, 100 and 500 programs (0, 1, 16, 80 and 400 rewards) in mixed states: every program and reward reached, constant queries per page', async () => {
     const customer = await sessionFor(CUSTOMER_1);
     const now = h.clock.now();
     const results: string[] = [];
@@ -583,7 +583,9 @@ describe('P05-12: the wallet reads a page in a fixed number of queries', () => {
     for (const target of [0, 1, 20, 100, 500]) {
       if (target > made) {
         await db.transaction().execute(async (trx) => {
-          // `target - made` programs of two brands, each completed by this customer; mixed reward states.
+          // `target - made` programs of two brands. Four in five are completed by this customer, so they hold
+          // a reward (400 at 500 programs: expired, paused, collected, and available with an open handover
+          // review, 100 each); every fifth is one stamp short and holds none (owner decision 54, P05-R04).
           await sql`
           WITH created AS (
             INSERT INTO programs (retailer_id, brand_id, name, emblem, mechanic, threshold, stamps_per_item, qualifying_item,
@@ -702,7 +704,7 @@ describe('P05-12: the wallet reads a page in a fixed number of queries', () => {
       expect(firstPageQueries).toBeLessThanOrEqual(1);
     }
     console.log(`wallet:\n${results.join('\n')}`);
-    // The page query's plan at 500 rewards, among 6,000 other customers' rewards, complaints and reviews.
+    // The page query's plan at 500 programs (400 rewards), among 6,000 other customers' rewards, complaints and reviews.
     const background = await seedProgram(db, {
       retailerId: A.id,
       brandId: CEDAR,
