@@ -41,7 +41,7 @@ This is the one current handover. Replace the **Current state** section at each 
 
 ### Phase 05 third corrective pass commits (decision 54)
 
-`0c854d5` (domain, web and app corrections with unit and component tests), `9b707b8` (browser journeys, emulator tooling and flows, the wallet test's wording), then the documents. The final CI run is reported to the owner ([status](status.md#phase-05-third-corrective-pass--december-23-2026)).
+`0c854d5` (domain, web and app corrections with unit and component tests), `9b707b8` (browser journeys, emulator tooling and flows, the wallet test's wording), `34e8093` (documents), then the emulator tool's lint correction after CI run 51193284677. The final CI run is reported to the owner ([status](status.md#phase-05-third-corrective-pass--december-23-2026)).
 
 ### Phase 05 second corrective pass commits (decision 53)
 

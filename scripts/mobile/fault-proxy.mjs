@@ -99,10 +99,8 @@ createServer((incoming, outgoing) => {
             console.log(`then ${then.request.method} ${then.request.path} (${next.status})`);
           }
           if (alter) {
-            const value = JSON.parse(body);
-            if (alter.drop) delete value[alter.drop];
-            Object.assign(value, alter.set ?? {});
-            body = JSON.stringify(value);
+            const kept = Object.entries(JSON.parse(body)).filter(([name]) => name !== alter.drop);
+            body = JSON.stringify({ ...Object.fromEntries(kept), ...(alter.set ?? {}) });
             console.log(`altered the answer to ${incoming.method} ${path} (${answer.statusCode})`);
           }
           setTimeout(() => {
