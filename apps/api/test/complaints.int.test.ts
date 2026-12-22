@@ -59,8 +59,8 @@ describe('RWD-01', () => {
     h.clock.set(local('2027-07-15', '12:00'));
     let customer = await sessionFor(CUSTOMER_1);
     const cashier = await sessionFor(CASHIER_A);
-    const shown = await r.collection.issueCode(customer, rewardId);
-    const attempt = await r.collection.verify(cashier, CEDAR1, key(), { code: shown.code });
+    const shown = await r.collection.issueCode(customer, rewardId, key());
+    const attempt = await r.collection.verify(cashier, CEDAR1, key(), { code: shown.code as string });
     const first = await r.collection.issueQr(cashier, attempt.attemptId, key());
     h.clock.advance(5 * 60_000);
     expect(await code(r.collection.confirm(customer, key(), tokenOf(first.qr?.url as string)))).toBe(
@@ -114,7 +114,9 @@ describe('RWD-01', () => {
       escalated_at: local('2027-07-17', '18:07'),
     });
     const agent = await support();
-    expect((await r.complaints.supportQueue(agent, 'open')).complaints.map((c) => c.id)).toEqual([filed.id]);
+    expect(
+      (await r.complaints.supportQueue(agent, 'open', { limit: 50 })).complaints.map((c) => c.id),
+    ).toEqual([filed.id]);
 
     // The program ends Sunday 22:00: the reward reads expired for collection meanwhile.
     h.clock.set(local('2027-07-19', '09:00'));
@@ -140,7 +142,7 @@ describe('RWD-01', () => {
       .executeTakeFirstOrThrow();
     const until = new Date(local('2027-07-26', '09:30').getTime() + 15_000);
     expect(reward.individual_collect_until).toEqual(until);
-    const notices = await r.wallet.notices(customer);
+    const notices = await r.wallet.notices(customer, { limit: 50 });
     expect(notices.notices.find((n) => n.kind === 'pickup_available')).toMatchObject({
       pickupUntil: until.toISOString(),
     });
@@ -149,8 +151,8 @@ describe('RWD-01', () => {
     h.clock.set(new Date(until.getTime() - 60_000));
     customer = await sessionFor(CUSTOMER_1);
     const other = await sessionFor(CASHIER_A2);
-    const code2 = await r.collection.issueCode(customer, rewardId);
-    const attempt2 = await r.collection.verify(other, CEDAR2, key(), { code: code2.code });
+    const code2 = await r.collection.issueCode(customer, rewardId, key());
+    const attempt2 = await r.collection.verify(other, CEDAR2, key(), { code: code2.code as string });
     const qr = await r.collection.issueQr(other, attempt2.attemptId, key());
     expect(qr.qrExpiresAt).toBe(until.toISOString());
     h.clock.set(until);
@@ -299,12 +301,12 @@ describe('support authorization and minimal disclosure (D12, D13, AUD-01, AUD-03
     expect(await code(r.complaints.forShop(await sessionFor(MANAGER_A2), CEDAR2, complaint.id))).toBe(
       'complaint_not_found',
     );
-    expect(await code(r.complaints.supportQueue(await sessionFor(SUPPORT, false), 'open'))).toBe(
-      'mfa_required',
-    );
-    expect(await code(r.complaints.supportQueue(await sessionFor(MANAGER_A, true), 'open'))).toBe(
-      'forbidden',
-    );
+    expect(
+      await code(r.complaints.supportQueue(await sessionFor(SUPPORT, false), 'open', { limit: 50 })),
+    ).toBe('mfa_required');
+    expect(
+      await code(r.complaints.supportQueue(await sessionFor(MANAGER_A, true), 'open', { limit: 50 })),
+    ).toBe('forbidden');
     h.clock.advance(24 * 3_600_000);
     const agent = await support();
     const supportView = await r.complaints.supportCase(agent, complaint.id);

@@ -1,11 +1,13 @@
 import { HttpStatus } from '@nestjs/common';
-import type { Kysely } from 'kysely';
+import { sql, type Kysely } from 'kysely';
 import { insertAuditEvent, type Database } from '@tornaki/db';
+import type { PageQuery } from '@tornaki/contracts';
 import type { Clock } from '@tornaki/platform';
 import type { Principal, SessionService } from '../auth/session.service.js';
 import type { AuthorizationService } from '../authorization/authorization.service.js';
-import { claimOperation } from '../checkout/operations.js';
-import { ApiError, unauthenticated } from '../errors.js';
+import { claimOperation, completeOperation } from '../checkout/operations.js';
+import { ApiError, invalidRequest, unauthenticated } from '../errors.js';
+import { pageOf } from '../pagination.js';
 import { auditStaffRead } from '../privacy/staff-read.js';
 import { readReward, rewardView } from './reward-model.js';
 
@@ -15,6 +17,8 @@ const POST_COLLECTION_OUTCOMES = ['kept_by_customer', 'settled_at_till', 'other'
  * Manager review cases (owner decision 51, D6 and D7; docs/decisions/0021, sections 3 and 5): a return
  * after collection, and a handover the customer never confirmed. Same-shop managers only
  * (`dispute.respond`); the case shows references, times and the reward, never who the customer is.
+ * A manager never records a collection (owner decision 52, D4): for a handover review the only outcome
+ * is releasing the hold, with a reason.
  */
 export class RewardCasesService {
   constructor(
@@ -24,10 +28,17 @@ export class RewardCasesService {
     private readonly sessions: SessionService,
   ) {}
 
-  async list(principal: Principal, shopId: string, status: 'open' | 'resolved') {
+  /**
+   * One page of the shop's open or resolved cases, newest first (owner decision 52, P05-08): keyset by
+   * (opened_at, id), both immutable, so every case is reached once; one query for the page whatever its
+   * size, and one staff-read event for it.
+   */
+  async list(principal: Principal, shopId: string, status: 'open' | 'resolved', page: PageQuery) {
     const access = await this.authz.requireShop(principal, shopId, 'dispute.respond');
-    const rows = await this.db
-      .selectFrom('reward_cases as c')
+    const scoped = this.db.selectFrom('reward_cases as c').where('c.shop_id', '=', shopId);
+    if (page.cursor && !(await scoped.select('c.id').where('c.id', '=', page.cursor).executeTakeFirst()))
+      throw invalidRequest('Unknown cursor');
+    const rows = await scoped
       .innerJoin('program_rewards as r', 'r.id', 'c.reward_id')
       .innerJoin('programs as p', 'p.id', 'r.program_id')
       .leftJoin('purchase_changes as ch', 'ch.id', 'c.change_id')
@@ -52,21 +63,26 @@ export class RewardCasesService {
         'ch.outage_claim_id',
         's.reference as sale_reference',
       ])
-      .where('c.shop_id', '=', shopId)
       .where('c.status', '=', status)
+      .$if(page.cursor !== undefined, (qb) =>
+        qb.where(
+          sql<boolean>`(c.opened_at, c.id) < (select k.opened_at, k.id from reward_cases k where k.id = ${page.cursor})`,
+        ),
+      )
       .orderBy('c.opened_at', 'desc')
       .orderBy('c.id', 'desc')
-      .limit(100)
+      .limit(page.limit + 1)
       .execute();
+    const { rows: shown, nextCursor } = pageOf(rows, page);
     await auditStaffRead(this.db, this.clock, {
       actorUserId: principal.userId,
       kind: 'case_list',
       retailerId: access.retailer.id,
       shopId,
-      count: rows.length,
+      count: shown.length,
     });
     return {
-      cases: rows.map((row) => ({
+      cases: shown.map((row) => ({
         id: row.id,
         kind: row.kind,
         status: row.status,
@@ -86,13 +102,14 @@ export class RewardCasesService {
             }
           : null,
       })),
+      nextCursor,
     };
   }
 
   /**
    * Record a case's resolution, with a reason. A return after collection: kept by the customer,
    * settled at the till, or other (D6; no penalty, balance or block follows). An unconfirmed handover:
-   * the manager may only release the hold (no power to record collection exists; ADR 0021, section 5).
+   * the manager may only release the hold (decision 52, D4: no staff path to collection exists).
    */
   async resolve(
     principal: Principal,
@@ -101,16 +118,15 @@ export class RewardCasesService {
     key: string,
     body: { outcome: 'kept_by_customer' | 'settled_at_till' | 'other' | 'manager_released'; reason: string },
   ) {
-    const now = this.clock.now();
     return this.db.transaction().execute(async (trx) => {
       const access = await this.authz.requireShop(principal, shopId, 'dispute.respond', trx);
-      await claimOperation(trx, {
+      const claimed = await claimOperation(trx, {
         actorUserId: principal.userId,
         command: 'rewards.case_resolve',
         key,
         request: { caseId, ...body },
-        record: { caseId },
-        now,
+        record: {},
+        now: this.clock.now(),
       });
       if (!(await this.sessions.lockActive(trx, principal.sessionId))) throw unauthenticated();
       const head = await trx
@@ -128,10 +144,17 @@ export class RewardCasesService {
         .where('id', '=', caseId)
         .forUpdate()
         .executeTakeFirstOrThrow();
+      const now = this.clock.now();
       if (reviewCase.status === 'resolved') {
-        if (reviewCase.outcome === body.outcome && reviewCase.resolved_by === principal.userId)
-          return this.#view(reviewCase.id);
-        throw new ApiError(HttpStatus.CONFLICT, 'case_resolved', 'This case was already resolved');
+        // A replay, or the same manager's repeated decision: the committed case, unchanged.
+        if (
+          claimed.kind === 'replay' ||
+          (reviewCase.outcome === body.outcome && reviewCase.resolved_by === principal.userId)
+        )
+          return this.#view(reviewCase.id, trx);
+        throw new ApiError(HttpStatus.CONFLICT, 'case_resolved', 'This case was already resolved', {
+          details: { outcome: reviewCase.outcome },
+        });
       }
       const allowed =
         reviewCase.kind === 'post_collection_return'
@@ -181,6 +204,12 @@ export class RewardCasesService {
         retailerId: access.retailer.id,
         shopId,
         details: { caseId, kind: reviewCase.kind, outcome: body.outcome, rewardId: reward?.id ?? null },
+      });
+      await completeOperation(trx, {
+        actorUserId: principal.userId,
+        command: 'rewards.case_resolve',
+        key,
+        record: { caseId },
       });
       return this.#view(caseId, trx);
     });

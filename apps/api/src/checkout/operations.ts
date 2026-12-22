@@ -40,6 +40,8 @@ export type CheckoutCommand =
   | 'returns.correction'
   | 'returns.return_correction'
   | 'rewards.case_resolve'
+  // Decision 52 (P05-11): a customer's short-code issuance.
+  | 'rewards.code'
   | 'rewards.verify'
   | 'rewards.qr'
   | 'rewards.cancel'

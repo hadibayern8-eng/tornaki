@@ -660,6 +660,11 @@ export const returnRequest = z
     reason: changeReason,
     posReference: identifierText(80).optional(),
     posTillId: identifierText(40).optional(),
+    /**
+     * The refund's own business date in the POS (owner decision 52, D5): required with `posReference`,
+     * from the purchase's business date to the shop's business date today. Part of the refund's identity.
+     */
+    posBusinessDate: localDate.optional(),
     full: z.boolean().default(false),
     returned: changeInputs.optional(),
   })
@@ -695,8 +700,25 @@ export const collectionTokenRequest = z.strictObject({ token: z.string().regex(c
 /** POST /v1/reward-collections/{attemptId}/handover-report (cashier): handed over, not confirmed. */
 export const handoverReportRequest = z.strictObject({ note: z.string().trim().min(1).max(500).optional() });
 
-/** POST /v1/me/rewards/{rewardId}/handover (customer): answer a cashier's handover report. */
-export const handoverAnswerRequest = z.strictObject({ answer: z.enum(['received', 'not_received']) });
+/**
+ * POST /v1/me/rewards/{rewardId}/handover (customer; Idempotency-Key): answer one cashier's handover
+ * report. `reviewId` is the review the customer was shown (`handover.reviewId` of the reward); the
+ * answer resolves that review only (owner decision 52, P05-07).
+ */
+export const handoverAnswerRequest = z.strictObject({
+  reviewId: z.uuid(),
+  answer: z.enum(['received', 'not_received']),
+});
+
+/** GET /v1/shops/{shopId}/complaints?view=: the manager's complaint views (owner decision 52, P05-08). */
+export const shopComplaintView = z.enum(['actionable', 'support', 'rejected', 'appeal_ended', 'resolved']);
+export const shopComplaintsQuery = pageQuery.extend({ view: shopComplaintView.default('actionable') });
+
+/** GET /v1/shops/{shopId}/reward-cases?status=: open or resolved review cases, one page. */
+export const rewardCasesQuery = pageQuery.extend({ status: z.enum(['open', 'resolved']).default('open') });
+
+/** GET /v1/platform/support/complaints?view=: support's queue or its resolved complaints, one page. */
+export const supportQueueQuery = pageQuery.extend({ view: z.enum(['open', 'resolved']).default('open') });
 
 /** POST /v1/me/rewards/{rewardId}/complaints (customer; Idempotency-Key): text only (D11). */
 export const complaintRequest = z.strictObject({ shopId: z.uuid(), description: text(1000) });

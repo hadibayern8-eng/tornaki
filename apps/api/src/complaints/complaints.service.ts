@@ -1,6 +1,7 @@
 import { HttpStatus } from '@nestjs/common';
-import type { Kysely, Transaction } from 'kysely';
+import { sql, type Kysely, type Selectable, type Transaction } from 'kysely';
 import { insertAuditEvent, type Database, type RewardComplaintsTable } from '@tornaki/db';
+import type { PageQuery } from '@tornaki/contracts';
 import {
   complaintOwner,
   coverageEndedAt,
@@ -9,13 +10,13 @@ import {
   type ComplaintCause,
   type SubscriptionStatus,
 } from '@tornaki/domain';
-import type { Selectable } from 'kysely';
 import type { Clock } from '@tornaki/platform';
 import type { Principal, SessionService } from '../auth/session.service.js';
 import type { AuthorizationService } from '../authorization/authorization.service.js';
 import { claimOperation, type CheckoutCommand } from '../checkout/operations.js';
 import { newSaleReference } from '../checkout/secrets.js';
-import { ApiError, rateLimited, unauthenticated } from '../errors.js';
+import { ApiError, invalidRequest, rateLimited, unauthenticated } from '../errors.js';
+import { pageOf } from '../pagination.js';
 import type { PlatformAuthorizationService } from '../platform/platform-authorization.service.js';
 import { auditStaffRead } from '../privacy/staff-read.js';
 import { LIMITS, type PostgresRateLimiter } from '../rate-limit.js';
@@ -28,6 +29,22 @@ type Complaint = Selectable<RewardComplaintsTable>;
 const notFound = () => new ApiError(HttpStatus.NOT_FOUND, 'complaint_not_found', 'No such complaint');
 const conflict = (code: string, message: string) => new ApiError(HttpStatus.CONFLICT, code, message);
 
+/**
+ * The manager's complaint views (owner decision 52, P05-08), each an operational state derived from the
+ * clock as the commands derive it: `actionable` (open and the shop's to answer), `support` (open and
+ * Tornaki support's), `rejected` (rejected by the manager, the customer may still escalate), `appeal_ended`
+ * (rejected, the escalation window has ended: nothing to do and nothing to close) and `resolved` (upheld or
+ * closed). Every complaint of the shop is in exactly one view at any instant.
+ */
+export const SHOP_COMPLAINT_VIEWS = [
+  'actionable',
+  'support',
+  'rejected',
+  'appeal_ended',
+  'resolved',
+] as const;
+export type ShopComplaintView = (typeof SHOP_COMPLAINT_VIEWS)[number];
+
 /** When the retailer's coverage actually ended, read from the clock (I3; never a stale status alone). */
 export async function retailerCoverageEnd(db: Db, retailerId: string, now: Date): Promise<Date | null> {
   const sub = await db
@@ -35,6 +52,13 @@ export async function retailerCoverageEnd(db: Db, retailerId: string, now: Date)
     .select(['status', 'paid_through', 'cancel_at_period_end'])
     .where('retailer_id', '=', retailerId)
     .executeTakeFirst();
+  return coverageOf(sub, now);
+}
+
+function coverageOf(
+  sub: { status: string; paid_through: Date | null; cancel_at_period_end: boolean } | null | undefined,
+  now: Date,
+): Date | null {
   if (!sub) return null;
   return coverageEndedAt({
     status: sub.status as SubscriptionStatus,
@@ -43,6 +67,17 @@ export async function retailerCoverageEnd(db: Db, retailerId: string, now: Date)
     now,
   });
 }
+
+/**
+ * `coverageEndedAt` as SQL over a joined `subscriptions` row `s` (for queues across retailers): ended,
+ * or a cancellation whose paid term has passed (a stale active, a frozen account). Kept beside the domain
+ * rule it mirrors; `complaints-queues.int.test.ts` checks both agree for every subscription state.
+ */
+export const coverageEndedSql = (now: Date) => sql<boolean>`(
+  s.status = 'ended'
+  OR (s.status IN ('active', 'renewal_pending_confirmation') AND s.cancel_at_period_end
+      AND (s.paid_through IS NULL OR s.paid_through <= ${now}))
+  OR (s.status = 'frozen' AND s.cancel_at_period_end AND s.paid_through <= ${now}))`;
 
 /** Who handles this complaint now (ADR 0021, section 6). */
 export function ownerOf(complaint: Complaint, coverageEnd: Date | null, now: Date) {
@@ -114,10 +149,118 @@ export async function recordDerivedEscalation(
   return updated;
 }
 
+/** A complaint read with its reward, program, shop and subscription: one row per complaint. */
+interface ListedComplaint extends Complaint {
+  shop_name: string;
+  sub_status: string | null;
+  sub_paid_through: Date | null;
+  sub_cancel_at_period_end: boolean | null;
+  r_status: RewardRow['status'];
+  r_earned_at: Date;
+  r_individual_collect_until: Date | null;
+  r_collected_at: Date | null;
+  r_collected_shop_id: string | null;
+  r_collected_attempt_id: string | null;
+  p_name: string;
+  p_emblem: string;
+  p_ends_at: Date;
+  p_time_zone: string;
+  p_reward_kind: RewardRow['reward_kind'];
+  p_reward_description: string;
+  p_reward_percent: number | null;
+  p_reward_amount_minor: string | null;
+  p_reward_currency: RewardRow['reward_currency'];
+  p_threshold: number;
+  p_return_policy: RewardRow['return_policy'];
+}
+
+function rewardOfListed(row: ListedComplaint): RewardRow {
+  return {
+    id: row.reward_id,
+    retailer_id: row.retailer_id,
+    program_id: row.program_id,
+    customer_id: row.customer_id,
+    status: row.r_status,
+    earned_at: row.r_earned_at,
+    individual_collect_until: row.r_individual_collect_until,
+    collected_at: row.r_collected_at,
+    collected_shop_id: row.r_collected_shop_id,
+    collected_attempt_id: row.r_collected_attempt_id,
+    program_name: row.p_name,
+    emblem: row.p_emblem,
+    ends_at: row.p_ends_at,
+    time_zone: row.p_time_zone,
+    reward_kind: row.p_reward_kind,
+    reward_description: row.p_reward_description,
+    reward_percent: row.p_reward_percent,
+    reward_amount_minor: row.p_reward_amount_minor,
+    reward_currency: row.p_reward_currency,
+    threshold: row.p_threshold,
+    return_policy: row.p_return_policy,
+  };
+}
+
+function actionView(row: { kind: string; actor_role: string; message: string | null; created_at: Date }) {
+  return { kind: row.kind, by: row.actor_role, message: row.message, at: row.created_at.toISOString() };
+}
+
+type ActionView = ReturnType<typeof actionView>;
+
+function outcomeOf(complaint: Complaint) {
+  if (complaint.status === 'upheld') return 'upheld';
+  if (complaint.status === 'rejected') return 'rejected';
+  if (complaint.status === 'closed')
+    return complaint.decided_by_role === 'system' ? 'collected' : 'rejected_final';
+  return null;
+}
+
+function baseView(
+  complaint: Complaint,
+  reward: RewardRow,
+  shopName: string,
+  coverage: Date | null,
+  now: Date,
+) {
+  const owner = ownerOf(complaint, coverage, now);
+  return {
+    id: complaint.id,
+    reference: complaint.reference,
+    status: complaint.status,
+    outcome: outcomeOf(complaint),
+    handledBy: owner.owner === 'none' ? null : owner.owner,
+    escalation:
+      owner.owner === 'support'
+        ? { cause: owner.cause, dueAt: owner.dueAt.toISOString(), recorded: owner.recorded }
+        : null,
+    shop: { id: complaint.shop_id, name: shopName },
+    reward: {
+      id: reward.id,
+      ...rewardView(reward),
+      state: stateOf(reward, now),
+      deadline: deadlineOf(reward).toISOString(),
+      timeZone: reward.time_zone,
+    },
+    filedAt: complaint.filed_at.toISOString(),
+    firstResponseDueAt: complaint.first_response_due_at.toISOString(),
+    firstRespondedAt: complaint.first_responded_at?.toISOString() ?? null,
+    decidedAt: complaint.decided_at?.toISOString() ?? null,
+    decisionReason: complaint.decision_reason,
+    // Rejected, and the customer may no longer escalate: nothing is left to do (P05-08).
+    appealEnded:
+      complaint.status === 'rejected' &&
+      complaint.escalation_allowed_until !== null &&
+      now.getTime() >= complaint.escalation_allowed_until.getTime(),
+    serverTime: now.toISOString(),
+  };
+}
+
+type BaseView = ReturnType<typeof baseView>;
+
 /**
  * Reward complaints (business flow: Refused reward and support; owner decision 51, D9 to D13;
  * docs/decisions/0021, section 6). Text only. Every command locks the reward first, then the complaint
- * (the collection's order), and derives ownership from the clock inside its transaction.
+ * (the collection's order), and reads the clock after those locks to derive ownership and deadlines
+ * (owner decision 52, P05-06). Lists are keyset pages read in a fixed number of queries (P05-08).
  */
 export class ComplaintsService {
   constructor(
@@ -130,21 +273,14 @@ export class ComplaintsService {
   ) {}
 
   /** Claim-first operation; a replay of the same command answers with the complaint as it is now. */
-  async #claim(
-    trx: Trx,
-    principal: Principal,
-    command: CheckoutCommand,
-    key: string,
-    request: unknown,
-    now: Date,
-  ) {
+  async #claim(trx: Trx, principal: Principal, command: CheckoutCommand, key: string, request: unknown) {
     const claimed = await claimOperation(trx, {
       actorUserId: principal.userId,
       command,
       key,
       request,
       record: {},
-      now,
+      now: this.clock.now(),
     });
     if (!(await this.sessions.lockActive(trx, principal.sessionId))) throw unauthenticated();
     return claimed.kind === 'replay';
@@ -205,6 +341,87 @@ export class ComplaintsService {
       .execute();
   }
 
+  // ---- Batched reads (P05-08) ----------------------------------------------------------------
+
+  /** Complaints with their reward, program, shop and retailer subscription, in one query. */
+  #listed(db: Db) {
+    return db
+      .selectFrom('reward_complaints as c')
+      .innerJoin('program_rewards as r', 'r.id', 'c.reward_id')
+      .innerJoin('programs as p', 'p.id', 'r.program_id')
+      .innerJoin('shops as sh', 'sh.id', 'c.shop_id')
+      .leftJoin('subscriptions as s', 's.retailer_id', 'c.retailer_id')
+      .selectAll('c')
+      .select([
+        'sh.name as shop_name',
+        's.status as sub_status',
+        's.paid_through as sub_paid_through',
+        's.cancel_at_period_end as sub_cancel_at_period_end',
+        'r.status as r_status',
+        'r.earned_at as r_earned_at',
+        'r.individual_collect_until as r_individual_collect_until',
+        'r.collected_at as r_collected_at',
+        'r.collected_shop_id as r_collected_shop_id',
+        'r.collected_attempt_id as r_collected_attempt_id',
+        'p.name as p_name',
+        'p.emblem as p_emblem',
+        'p.ends_at as p_ends_at',
+        'p.time_zone as p_time_zone',
+        'p.reward_kind as p_reward_kind',
+        'p.reward_description as p_reward_description',
+        'p.reward_percent as p_reward_percent',
+        'p.reward_amount_minor as p_reward_amount_minor',
+        'p.reward_currency as p_reward_currency',
+        'p.threshold as p_threshold',
+        'p.return_policy as p_return_policy',
+      ]);
+  }
+
+  #baseOfListed(row: ListedComplaint, now: Date) {
+    const coverage =
+      row.sub_status === null
+        ? null
+        : coverageOf(
+            {
+              status: row.sub_status,
+              paid_through: row.sub_paid_through,
+              cancel_at_period_end: row.sub_cancel_at_period_end ?? false,
+            },
+            now,
+          );
+    return baseView(row, rewardOfListed(row), row.shop_name, coverage, now);
+  }
+
+  /** Every action of these complaints, in one query, grouped by complaint. */
+  async #actionsOf(db: Db, complaintIds: string[], audience: 'customer' | 'manager' | 'support') {
+    const byComplaint = new Map<string, ActionView[]>();
+    if (complaintIds.length === 0) return byComplaint;
+    const rows = await db
+      .selectFrom('complaint_actions')
+      .select(['id', 'complaint_id', 'kind', 'actor_role', 'visible_to_customer', 'message', 'created_at'])
+      .where('complaint_id', 'in', complaintIds)
+      .orderBy('created_at')
+      .orderBy('id')
+      .execute();
+    for (const row of rows) {
+      const shown =
+        audience === 'support'
+          ? true
+          : audience === 'customer'
+            ? row.visible_to_customer
+            : row.actor_role !== 'support' || row.visible_to_customer;
+      if (!shown) continue;
+      const list = byComplaint.get(row.complaint_id) ?? [];
+      list.push(actionView(row));
+      byComplaint.set(row.complaint_id, list);
+    }
+    return byComplaint;
+  }
+
+  async #actions(db: Db, complaintId: string, audience: 'customer' | 'manager' | 'support') {
+    return (await this.#actionsOf(db, [complaintId], audience)).get(complaintId) ?? [];
+  }
+
   // ---- Customer -------------------------------------------------------------------------------
 
   /** Report a refused reward from its record (D11: text only). One unresolved complaint per reward. */
@@ -216,12 +433,13 @@ export class ComplaintsService {
   ) {
     const decision = await this.limiter.consume(LIMITS.complaintFile(principal.userId));
     if (!decision.allowed) throw rateLimited(decision.retryAfterSeconds);
-    const now = this.clock.now();
     return this.db.transaction().execute(async (trx) => {
-      const replay = await this.#claim(trx, principal, 'complaints.file', key, { rewardId, ...body }, now);
+      const replay = await this.#claim(trx, principal, 'complaints.file', key, { rewardId, ...body });
       const reward = await readReward(trx, rewardId, true);
       if (!reward || reward.customer_id !== principal.userId)
         throw new ApiError(HttpStatus.NOT_FOUND, 'reward_not_found', 'No such reward');
+      // The reward lock is held: the deadline and the collection state are decided now (P05-06).
+      const now = this.clock.now();
       const prior = await trx
         .selectFrom('reward_complaints')
         .selectAll()
@@ -300,19 +518,35 @@ export class ComplaintsService {
     });
   }
 
-  async mine(principal: Principal) {
+  /** One page of the customer's own complaints, newest first, with their visible actions. */
+  async mine(principal: Principal, page: PageQuery) {
     const now = this.clock.now();
-    const rows = await this.db
-      .selectFrom('reward_complaints')
-      .selectAll()
-      .where('customer_id', '=', principal.userId)
-      .orderBy('filed_at', 'desc')
-      .orderBy('id', 'desc')
-      .limit(50)
-      .execute();
-    const complaints = [];
-    for (const row of rows) complaints.push(await this.#customerView(this.db, row, now));
-    return { complaints };
+    const own = this.db.selectFrom('reward_complaints as c').where('c.customer_id', '=', principal.userId);
+    if (page.cursor && !(await own.select('c.id').where('c.id', '=', page.cursor).executeTakeFirst()))
+      throw invalidRequest('Unknown cursor');
+    const rows = (await this.#listed(this.db)
+      .where('c.customer_id', '=', principal.userId)
+      .$if(page.cursor !== undefined, (qb) =>
+        qb.where(
+          sql<boolean>`(c.filed_at, c.id) < (select k.filed_at, k.id from reward_complaints k where k.id = ${page.cursor})`,
+        ),
+      )
+      .orderBy('c.filed_at', 'desc')
+      .orderBy('c.id', 'desc')
+      .limit(page.limit + 1)
+      .execute()) as ListedComplaint[];
+    const { rows: shown, nextCursor } = pageOf(rows, page);
+    const actions = await this.#actionsOf(
+      this.db,
+      shown.map((row) => row.id),
+      'customer',
+    );
+    return {
+      complaints: shown.map((row) =>
+        this.#customerShape(row, this.#baseOfListed(row, now), actions.get(row.id) ?? [], now),
+      ),
+      nextCursor,
+    };
   }
 
   async one(principal: Principal, complaintId: string) {
@@ -327,11 +561,11 @@ export class ComplaintsService {
 
   /** The customer escalates an unresolved complaint to Tornaki support (D10). */
   async escalate(principal: Principal, complaintId: string, key: string) {
-    const now = this.clock.now();
     return this.db.transaction().execute(async (trx) => {
-      await this.#claim(trx, principal, 'complaints.escalate', key, { complaintId }, now);
+      await this.#claim(trx, principal, 'complaints.escalate', key, { complaintId });
       const { complaint } = await this.#lock(trx, complaintId);
       if (complaint.customer_id !== principal.userId) throw notFound();
+      const now = this.clock.now();
       if (complaint.status === 'open' && complaint.escalated_at)
         return this.#customerView(trx, complaint, now);
       const coverage = await retailerCoverageEnd(trx, complaint.retailer_id, now);
@@ -399,75 +633,18 @@ export class ComplaintsService {
     });
   }
 
-  async #actions(db: Db, complaintId: string, audience: 'customer' | 'manager' | 'support') {
-    const rows = await db
-      .selectFrom('complaint_actions')
-      .select(['id', 'kind', 'actor_role', 'visible_to_customer', 'message', 'created_at'])
-      .where('complaint_id', '=', complaintId)
-      .orderBy('created_at')
-      .orderBy('id')
-      .execute();
-    return rows
-      .filter((row) =>
-        audience === 'support'
-          ? true
-          : audience === 'customer'
-            ? row.visible_to_customer
-            : row.actor_role !== 'support' || row.visible_to_customer,
-      )
-      .map((row) => ({
-        kind: row.kind,
-        by: row.actor_role,
-        message: row.message,
-        at: row.created_at.toISOString(),
-      }));
-  }
-
-  #outcome(complaint: Complaint) {
-    if (complaint.status === 'upheld') return 'upheld';
-    if (complaint.status === 'rejected') return 'rejected';
-    if (complaint.status === 'closed')
-      return complaint.decided_by_role === 'system' ? 'collected' : 'rejected_final';
-    return null;
-  }
-
   async #base(db: Db, complaint: Complaint, now: Date) {
     const coverage = await retailerCoverageEnd(db, complaint.retailer_id, now);
-    const owner = ownerOf(complaint, coverage, now);
     const reward = (await readReward(db, complaint.reward_id)) as RewardRow;
     const shop = await db
       .selectFrom('shops')
       .select('name')
       .where('id', '=', complaint.shop_id)
       .executeTakeFirstOrThrow();
-    return {
-      id: complaint.id,
-      reference: complaint.reference,
-      status: complaint.status,
-      outcome: this.#outcome(complaint),
-      handledBy: owner.owner === 'none' ? null : owner.owner,
-      escalation:
-        owner.owner === 'support'
-          ? { cause: owner.cause, dueAt: owner.dueAt.toISOString(), recorded: owner.recorded }
-          : null,
-      shop: { id: complaint.shop_id, name: shop.name },
-      reward: {
-        id: reward.id,
-        ...rewardView(reward),
-        state: stateOf(reward, now),
-        deadline: deadlineOf(reward).toISOString(),
-      },
-      filedAt: complaint.filed_at.toISOString(),
-      firstResponseDueAt: complaint.first_response_due_at.toISOString(),
-      firstRespondedAt: complaint.first_responded_at?.toISOString() ?? null,
-      decidedAt: complaint.decided_at?.toISOString() ?? null,
-      decisionReason: complaint.decision_reason,
-      serverTime: now.toISOString(),
-    };
+    return baseView(complaint, reward, shop.name, coverage, now);
   }
 
-  async #customerView(db: Db, complaint: Complaint, now: Date) {
-    const base = await this.#base(db, complaint, now);
+  #customerShape(complaint: Complaint, base: BaseView, actions: ActionView[], now: Date) {
     const canEscalate =
       (complaint.status === 'open' && base.handledBy === 'retailer') ||
       (complaint.status === 'rejected' &&
@@ -478,34 +655,89 @@ export class ComplaintsService {
       description: complaint.description,
       canEscalate,
       escalationAllowedUntil: complaint.escalation_allowed_until?.toISOString() ?? null,
-      actions: await this.#actions(db, complaint.id, 'customer'),
+      actions,
     };
+  }
+
+  async #customerView(db: Db, complaint: Complaint, now: Date) {
+    return this.#customerShape(
+      complaint,
+      await this.#base(db, complaint, now),
+      await this.#actions(db, complaint.id, 'customer'),
+      now,
+    );
   }
 
   // ---- Shop manager ----------------------------------------------------------------------------
 
-  async listForShop(principal: Principal, shopId: string, view: 'open' | 'closed') {
+  /**
+   * One page of one view of the shop's complaints (P05-08). The actionable view lists the oldest first
+   * (the earliest first-response deadline first); the others the newest first. One query for the page,
+   * one for the retailer's coverage, one staff-read event naming the records shown.
+   */
+  async listForShop(principal: Principal, shopId: string, view: ShopComplaintView, page: PageQuery) {
     const access = await this.authz.requireShop(principal, shopId, 'dispute.respond');
     const now = this.clock.now();
-    const rows = await this.db
-      .selectFrom('reward_complaints')
-      .selectAll()
-      .where('shop_id', '=', shopId)
-      .where('status', view === 'open' ? 'in' : 'not in', ['open', 'rejected'])
-      .orderBy('filed_at', 'desc')
-      .orderBy('id', 'desc')
-      .limit(100)
-      .execute();
-    const complaints = [];
-    for (const row of rows) complaints.push(await this.#base(this.db, row, now));
+    const scoped = this.db.selectFrom('reward_complaints as c').where('c.shop_id', '=', shopId);
+    if (page.cursor && !(await scoped.select('c.id').where('c.id', '=', page.cursor).executeTakeFirst()))
+      throw invalidRequest('Unknown cursor');
+    const coverageEnded = (await retailerCoverageEnd(this.db, access.retailer.id, now)) !== null;
+    const oldestFirst = view === 'actionable';
+    const rows = (await this.#listed(this.db)
+      .where('c.shop_id', '=', shopId)
+      .where((eb) => {
+        switch (view) {
+          case 'actionable':
+            // Open and the shop's: not escalated, the first response not overdue, coverage not ended.
+            return eb.and([
+              eb('c.status', '=', 'open'),
+              eb('c.escalated_at', 'is', null),
+              eb.or([eb('c.first_responded_at', 'is not', null), eb('c.first_response_due_at', '>', now)]),
+              eb.lit(!coverageEnded),
+            ]);
+          case 'support':
+            return eb.and([
+              eb('c.status', '=', 'open'),
+              eb.or([
+                eb('c.escalated_at', 'is not', null),
+                eb.and([eb('c.first_responded_at', 'is', null), eb('c.first_response_due_at', '<=', now)]),
+                eb.lit(coverageEnded),
+              ]),
+            ]);
+          case 'rejected':
+            return eb.and([
+              eb('c.status', '=', 'rejected'),
+              eb.or([
+                eb('c.escalation_allowed_until', 'is', null),
+                eb('c.escalation_allowed_until', '>', now),
+              ]),
+            ]);
+          case 'appeal_ended':
+            return eb.and([eb('c.status', '=', 'rejected'), eb('c.escalation_allowed_until', '<=', now)]);
+          case 'resolved':
+            return eb('c.status', 'in', ['upheld', 'closed']);
+        }
+      })
+      .$if(page.cursor !== undefined, (qb) =>
+        qb.where(
+          sql<boolean>`(c.filed_at, c.id) ${sql.raw(oldestFirst ? '>' : '<')}
+            (select k.filed_at, k.id from reward_complaints k where k.id = ${page.cursor})`,
+        ),
+      )
+      .orderBy('c.filed_at', oldestFirst ? 'asc' : 'desc')
+      .orderBy('c.id', oldestFirst ? 'asc' : 'desc')
+      .limit(page.limit + 1)
+      .execute()) as ListedComplaint[];
+    const { rows: shown, nextCursor } = pageOf(rows, page);
     await auditStaffRead(this.db, this.clock, {
       actorUserId: principal.userId,
       kind: 'complaint_list',
       retailerId: access.retailer.id,
       shopId,
-      count: complaints.length,
+      count: shown.length,
+      recordIds: shown.map((row) => row.id),
     });
-    return { complaints };
+    return { complaints: shown.map((row) => this.#baseOfListed(row, now)), nextCursor };
   }
 
   /** One complaint for the shop's manager: no customer name, phone or other account data (D12). */
@@ -541,19 +773,13 @@ export class ComplaintsService {
     key: string,
     body: { message: string },
   ) {
-    const now = this.clock.now();
     return this.db.transaction().execute(async (trx) => {
       await this.authz.requireShop(principal, shopId, 'dispute.respond', trx);
-      const replay = await this.#claim(
-        trx,
-        principal,
-        'complaints.respond',
-        key,
-        { complaintId, ...body },
-        now,
-      );
+      const replay = await this.#claim(trx, principal, 'complaints.respond', key, { complaintId, ...body });
       const { complaint } = await this.#lock(trx, complaintId);
       if (complaint.shop_id !== shopId) throw notFound();
+      // After the locks: a response that waited past the due instant is refused (P05-06).
+      const now = this.clock.now();
       if (replay) return this.forShopView(trx, complaint, now);
       await this.#requireRetailerOwner(trx, complaint, now);
       const updated = await trx
@@ -606,19 +832,12 @@ export class ComplaintsService {
     key: string,
     body: { outcome: 'upheld' | 'rejected'; reason: string },
   ) {
-    const now = this.clock.now();
     return this.db.transaction().execute(async (trx) => {
       await this.authz.requireShop(principal, shopId, 'dispute.respond', trx);
-      const replay = await this.#claim(
-        trx,
-        principal,
-        'complaints.decide',
-        key,
-        { complaintId, ...body },
-        now,
-      );
+      const replay = await this.#claim(trx, principal, 'complaints.decide', key, { complaintId, ...body });
       const { complaint, reward } = await this.#lock(trx, complaintId);
       if (complaint.shop_id !== shopId) throw notFound();
+      const now = this.clock.now();
       if (replay) return this.forShopView(trx, complaint, now);
       await this.#requireRetailerOwner(trx, complaint, now);
       const updated = await this.#decide(trx, now, {
@@ -697,50 +916,57 @@ export class ComplaintsService {
 
   // ---- Platform support (D13) -----------------------------------------------------------------
 
-  /** Escalated and taken-over complaints, by the clock (a late worker never hides one). */
-  async supportQueue(principal: Principal, view: 'open' | 'resolved') {
+  /**
+   * One page of support's queue (P05-08). `open`: open complaints support owns by the clock (escalated,
+   * first response overdue, or the retailer's coverage ended), oldest first, so a late worker never hides
+   * one. `resolved`: complaints support saw that are upheld or closed, newest first. One query for the
+   * page and one staff-read event naming the records shown.
+   */
+  async supportQueue(principal: Principal, view: 'open' | 'resolved', page: PageQuery) {
     await this.platform.require(principal, 'support.complaints.read');
     const now = this.clock.now();
-    const rows =
-      view === 'open'
-        ? await this.db
-            .selectFrom('reward_complaints as c')
-            .leftJoin('subscriptions as s', 's.retailer_id', 'c.retailer_id')
-            .selectAll('c')
-            .where('c.status', '=', 'open')
-            .where((eb) =>
+    if (
+      page.cursor &&
+      !(await this.db
+        .selectFrom('reward_complaints')
+        .select('id')
+        .where('id', '=', page.cursor)
+        .executeTakeFirst())
+    )
+      throw invalidRequest('Unknown cursor');
+    const oldestFirst = view === 'open';
+    const rows = (await this.#listed(this.db)
+      .where((eb) =>
+        view === 'open'
+          ? eb.and([
+              eb('c.status', '=', 'open'),
               eb.or([
                 eb('c.escalated_at', 'is not', null),
                 eb.and([eb('c.first_responded_at', 'is', null), eb('c.first_response_due_at', '<=', now)]),
-                eb('s.status', '=', 'ended'),
-                eb.and([eb('s.cancel_at_period_end', '=', true), eb('s.paid_through', '<=', now)]),
+                coverageEndedSql(now),
               ]),
-            )
-            .orderBy('c.filed_at')
-            .orderBy('c.id')
-            .limit(100)
-            .execute()
-        : await this.db
-            .selectFrom('reward_complaints')
-            .selectAll()
-            .where('escalated_at', 'is not', null)
-            .where('status', '<>', 'open')
-            .orderBy('decided_at', 'desc')
-            .limit(100)
-            .execute();
-    const complaints = [];
-    for (const row of rows) {
-      const base = await this.#base(this.db, row, now);
-      if (view === 'open' && base.handledBy !== 'support') continue;
-      complaints.push(base);
-    }
+            ])
+          : eb.and([eb('c.escalated_at', 'is not', null), eb('c.status', 'in', ['upheld', 'closed'])]),
+      )
+      .$if(page.cursor !== undefined, (qb) =>
+        qb.where(
+          sql<boolean>`(c.filed_at, c.id) ${sql.raw(oldestFirst ? '>' : '<')}
+            (select k.filed_at, k.id from reward_complaints k where k.id = ${page.cursor})`,
+        ),
+      )
+      .orderBy('c.filed_at', oldestFirst ? 'asc' : 'desc')
+      .orderBy('c.id', oldestFirst ? 'asc' : 'desc')
+      .limit(page.limit + 1)
+      .execute()) as ListedComplaint[];
+    const { rows: shown, nextCursor } = pageOf(rows, page);
     await auditStaffRead(this.db, this.clock, {
       actorUserId: principal.userId,
       kind: 'support_queue',
-      count: complaints.length,
+      count: shown.length,
+      recordIds: shown.map((row) => row.id),
       platform: true,
     });
-    return { complaints };
+    return { complaints: shown.map((row) => this.#baseOfListed(row, now)), nextCursor };
   }
 
   /** The case for support: masked phone only (D12), every action including internal notes. */
@@ -786,10 +1012,12 @@ export class ComplaintsService {
     };
   }
 
-  async #supportLock(principal: Principal, trx: Trx, complaintId: string, now: Date) {
+  async #supportLock(principal: Principal, trx: Trx, complaintId: string) {
     await this.platform.require(principal, 'support.complaints.decide', trx);
     const locked = await this.#lock(trx, complaintId);
     await this.platform.assertIndependent(trx, principal.userId, locked.complaint.retailer_id);
+    // After the locks: ownership by the clock at the protected transition (P05-06).
+    const now = this.clock.now();
     if (locked.complaint.status !== 'open')
       throw conflict('complaint_resolved', 'This complaint is not open');
     const owner = ownerOf(
@@ -803,7 +1031,7 @@ export class ComplaintsService {
     const complaint = owner.recorded
       ? locked.complaint
       : await recordDerivedEscalation(trx, now, locked.complaint, owner.cause, owner.dueAt);
-    return { ...locked, complaint };
+    return { ...locked, complaint, now };
   }
 
   /** Investigation notes (internal) and pickup coordination notes (shown to the customer). */
@@ -813,22 +1041,17 @@ export class ComplaintsService {
     key: string,
     body: { kind: 'note' | 'pickup_note'; message: string },
   ) {
-    const now = this.clock.now();
     return this.db.transaction().execute(async (trx) => {
-      const replay = await this.#claim(
-        trx,
-        principal,
-        'complaints.support_note',
-        key,
-        { complaintId, ...body },
-        now,
-      );
+      const replay = await this.#claim(trx, principal, 'complaints.support_note', key, {
+        complaintId,
+        ...body,
+      });
       if (replay) {
         await this.platform.require(principal, 'support.complaints.decide', trx);
         const { complaint } = await this.#lock(trx, complaintId);
-        return this.#supportView(trx, complaint, now, null);
+        return this.#supportView(trx, complaint, this.clock.now(), null);
       }
-      const { complaint } = await this.#supportLock(principal, trx, complaintId, now);
+      const { complaint, now } = await this.#supportLock(principal, trx, complaintId);
       await this.#action(trx, complaint, now, {
         kind: body.kind,
         role: 'support',
@@ -854,22 +1077,17 @@ export class ComplaintsService {
     key: string,
     body: { outcome: 'upheld' | 'rejected'; reason: string },
   ) {
-    const now = this.clock.now();
     return this.db.transaction().execute(async (trx) => {
-      const replay = await this.#claim(
-        trx,
-        principal,
-        'complaints.support_decide',
-        key,
-        { complaintId, ...body },
-        now,
-      );
+      const replay = await this.#claim(trx, principal, 'complaints.support_decide', key, {
+        complaintId,
+        ...body,
+      });
       if (replay) {
         await this.platform.require(principal, 'support.complaints.decide', trx);
         const { complaint } = await this.#lock(trx, complaintId);
-        return this.#supportView(trx, complaint, now, null);
+        return this.#supportView(trx, complaint, this.clock.now(), null);
       }
-      const { complaint, reward } = await this.#supportLock(principal, trx, complaintId, now);
+      const { complaint, reward, now } = await this.#supportLock(principal, trx, complaintId);
       const updated = await this.#decide(trx, now, {
         complaint,
         reward,

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { HttpStatus } from '@nestjs/common';
 import { sql, type Kysely, type Transaction } from 'kysely';
-import { insertAuditEvent, safeInteger, type Database } from '@tornaki/db';
+import { insertAuditEvent, localDateText, safeInteger, type Database } from '@tornaki/db';
 import {
   applyCorrection,
   applyFullReturn,
@@ -214,12 +214,21 @@ export class ReturnsService {
           .execute()
       : [];
     const names = new Map(programs.map((program) => [program.programId, program.name]));
+    const shop = await db
+      .selectFrom('shops')
+      .select('time_zone')
+      .where('id', '=', purchase.shopId)
+      .executeTakeFirstOrThrow();
     return {
       purchase: {
         ...(await this.#summary(purchase)),
         // D3: a POS return reference is required when the purchase has a receipt reference.
         posReferenceRequired: purchase.receiptReference !== null,
         promotional: purchase.redemptionId !== null,
+        // Decision 52, D5: the refund date defaults to the shop's business date now, and may be any
+        // date from the purchase's business date to it.
+        shopBusinessDate: localDateOf(now, shop.time_zone),
+        shopTimeZone: shop.time_zone,
       },
       programs: programs.map((program) => {
         const row = byProgram.get(program.programId);
@@ -255,6 +264,13 @@ export class ReturnsService {
         reason: change.reason,
         posReference: change.pos_reference,
         posTillId: change.pos_till_id,
+        posBusinessDate: change.pos_business_date ? localDateText(change.pos_business_date) : null,
+        // Rows recorded before decision 52 hold the recording date, not the refund's own date.
+        posDateBasis: change.pos_reference
+          ? change.pos_date_basis === 'pos_refund'
+            ? 'pos_refund'
+            : 'recording_date'
+          : null,
         recordedAt: change.recorded_at.toISOString(),
         redemptionLinked: change.redemption_id !== null,
         lines: lines
@@ -344,6 +360,7 @@ export class ReturnsService {
       reason: string;
       posReference?: string;
       posTillId?: string;
+      posBusinessDate?: string;
       full: boolean;
       returned?: ChangeInputs;
     },
@@ -474,6 +491,7 @@ export class ReturnsService {
       reason: string;
       posReference?: string;
       posTillId?: string;
+      posBusinessDate?: string;
       full?: boolean;
       returned?: ChangeInputs;
       actual?: ChangeInputs;
@@ -488,7 +506,6 @@ export class ReturnsService {
       | { credit: LockedCredit; result: ChangeResult | { ok: false; reason: string } }[]
       | Promise<{ credit: LockedCredit; result: ChangeResult | { ok: false; reason: string } }[]>,
   ) {
-    const now = this.clock.now();
     const request = { kind, purchaseId, changeKind, body };
     const requestDigest = digestOf(request);
     const capability = changeKind === 'correction' ? 'sale.correct' : 'sale.return';
@@ -501,10 +518,15 @@ export class ReturnsService {
           key,
           request,
           record: {},
-          now,
+          now: this.clock.now(),
         });
         if (!(await this.sessions.lockActive(trx, principal.sessionId))) throw unauthenticated();
         const purchase = await lockPurchase(trx, shopId, kind, purchaseId);
+        // Every program and progress row this change can move is locked before the clock is read, so a
+        // wait for a lock never moves the decision (an ended program, a deadline) to an earlier instant
+        // than the change itself (owner decision 52, P05-06). Order: purchase, credits, then per program
+        // in program_id order the program (share) and the progress row, as the ledger takes them.
+        let now = this.clock.now();
         // A committed change is recognized by its permanent key, whatever happened to the replay record.
         const existing = await trx
           .selectFrom('purchase_changes')
@@ -518,9 +540,36 @@ export class ReturnsService {
         }
         if (claimed.kind === 'replay') throw keyReused();
 
-        // Evidence (D3): a POS return reference whenever the purchase carries a receipt reference.
+        const credits = await this.#lockCredits(trx, purchase, now);
+        // `creditedPrograms` returns the programs in program_id order (the database's uuid order).
+        for (const credit of credits) {
+          await trx
+            .selectFrom('programs')
+            .select('id')
+            .where('id', '=', credit.program.programId)
+            .forShare()
+            .execute();
+          await trx
+            .selectFrom('program_progress')
+            .select('balance')
+            .where('program_id', '=', credit.program.programId)
+            .where('customer_id', '=', purchase.customerId)
+            .forUpdate()
+            .execute();
+        }
+        now = this.clock.now();
+        const shop = await trx
+          .selectFrom('shops')
+          .select('time_zone')
+          .where('id', '=', shopId)
+          .executeTakeFirstOrThrow();
+
+        // Evidence (D3): a POS return reference whenever the purchase carries a receipt reference, with
+        // the refund's own POS business date (owner decision 52, D5), so one refund entered on two days
+        // or under two keys is still one refund.
         let posReference: string | null = null;
         let posTillId: string | null = null;
+        let posBusinessDate: string | null = null;
         if (changeKind === 'return') {
           if (body.posReference !== undefined) {
             const parsed = normalizeReceiptReference(body.posReference);
@@ -534,11 +583,18 @@ export class ReturnsService {
           }
           if (posTillId !== null && posReference === null)
             throw unprocessable('pos_reference_required', 'A till needs its POS return reference');
+          if (body.posBusinessDate !== undefined && posReference === null)
+            throw unprocessable('pos_reference_required', 'A refund date needs its POS return reference');
           if (purchase.receiptReference !== null && posReference === null)
             throw unprocessable('pos_reference_required', 'Enter the POS return or refund reference');
+          if (posReference !== null) {
+            posBusinessDate = refundBusinessDate(body.posBusinessDate, {
+              purchaseDate: purchase.businessDate,
+              today: localDateOf(now, shop.time_zone),
+            });
+          }
         }
 
-        const credits = await this.#lockCredits(trx, purchase, now);
         const plans = await plan(purchase, credits, now, trx);
         const refused = plans.find((entry) => !entry.result.ok);
         if (refused && !refused.result.ok) {
@@ -550,11 +606,6 @@ export class ReturnsService {
             },
           );
         }
-        const shop = await trx
-          .selectFrom('shops')
-          .select('time_zone')
-          .where('id', '=', shopId)
-          .executeTakeFirstOrThrow();
         const change = await trx
           .insertInto('purchase_changes')
           .values({
@@ -570,7 +621,8 @@ export class ReturnsService {
             reason: body.reason,
             pos_reference: posReference,
             pos_till_id: posTillId,
-            pos_business_date: posReference ? localDateOf(now, shop.time_zone) : null,
+            pos_business_date: posBusinessDate,
+            pos_date_basis: posBusinessDate ? 'pos_refund' : null,
             // D4: a capped-offer purchase keeps its redemption; the return is linked to it for reporting.
             redemption_id: purchase.redemptionId,
             requested_inputs: JSON.stringify(
@@ -639,7 +691,7 @@ export class ReturnsService {
         throw new ApiError(
           HttpStatus.CONFLICT,
           'pos_return_already_recorded',
-          'This POS return reference was already recorded at this shop today',
+          'This POS refund was already recorded at this shop for that business date and till',
         );
       }
       if (error instanceof LedgerRefusal) {
@@ -752,6 +804,27 @@ export class ReturnsService {
       .execute();
     return effect;
   }
+}
+
+/**
+ * The POS refund's business date (owner decision 52, D5): required with a POS reference; never before
+ * the original purchase's business date and never after the shop's business date now. No maximum return
+ * period is imposed. ISO dates compare as text.
+ */
+function refundBusinessDate(entered: string | undefined, bounds: { purchaseDate: string; today: string }) {
+  if (entered === undefined)
+    throw unprocessable('pos_business_date_required', 'Enter the business date of the refund in the POS');
+  if (entered > bounds.today)
+    throw unprocessable('pos_business_date_invalid', 'The refund date cannot be after today', {
+      reason: 'future',
+      today: bounds.today,
+    });
+  if (entered < bounds.purchaseDate)
+    throw unprocessable('pos_business_date_invalid', 'The refund date cannot be before the purchase', {
+      reason: 'before_purchase',
+      purchaseDate: bounds.purchaseDate,
+    });
+  return entered;
 }
 
 const keyReused = () =>

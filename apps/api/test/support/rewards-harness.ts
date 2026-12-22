@@ -1,4 +1,5 @@
 import { SYNTHETIC_PERSONAS } from '@tornaki/db';
+import { localDateOf } from '@tornaki/domain';
 import type { Principal } from '../../src/auth/session.service.js';
 import { ComplaintsService } from '../../src/complaints/complaints.service.js';
 import { VerificationCodeKeyring } from '../../src/identity/code-keys.js';
@@ -119,14 +120,31 @@ export function createRewardsHarness(poolSize = 16) {
     cashier: Principal;
     shopId?: string;
   }) {
-    const shown = await r.collection.issueCode(input.customer, input.rewardId);
+    const shown = await r.collection.issueCode(input.customer, input.rewardId, key());
     const attempt = await r.collection.verify(input.cashier, input.shopId ?? CEDAR1, key(), {
-      code: shown.code,
+      code: shown.code as string,
     });
     const issued = await r.collection.issueQr(input.cashier, attempt.attemptId, key());
     const token = tokenOf(issued.qr?.url as string);
     const confirmed = await r.collection.confirm(input.customer, key(), token);
     return { attempt, issued, token, confirmed };
+  }
+
+  /** A shop's business date now (the synthetic shops keep Beirut time): the default POS refund date. */
+  async function businessDate(shopId: string = CEDAR1): Promise<string> {
+    const shop = await db
+      .selectFrom('shops')
+      .select('time_zone')
+      .where('id', '=', shopId)
+      .executeTakeFirstOrThrow();
+    return localDateOf(h.clock.now(), shop.time_zone);
+  }
+
+  /** The handover review the customer is shown on the reward record (owner decision 52, P05-07). */
+  async function reviewOf(customer: Principal, rewardId: string): Promise<string> {
+    const shown = await r.wallet.reward(customer, rewardId);
+    if (!shown.handover) throw new Error('no handover review is shown');
+    return shown.handover.reviewId;
   }
 
   /**
@@ -156,7 +174,7 @@ export function createRewardsHarness(poolSize = 16) {
       .execute();
   }
 
-  return { ...base, r, reset, buy, rewardOf, balanceOf, collect, subscription };
+  return { ...base, r, reset, buy, rewardOf, balanceOf, collect, subscription, reviewOf, businessDate };
 }
 
 /** The bearer token in a collection link's fragment (`/r/#t=…`). */

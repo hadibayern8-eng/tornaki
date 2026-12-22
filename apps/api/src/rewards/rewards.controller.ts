@@ -11,12 +11,16 @@ import {
   handoverAnswerRequest,
   handoverReportRequest,
   historyQuery,
+  pageQuery,
   purchaseKind,
   purchaseLookupQuery,
   returnCorrectionRequest,
   returnRequest,
+  rewardCasesQuery,
   rewardCodeRequest,
+  shopComplaintsQuery,
   supportNoteRequest,
+  supportQueueQuery,
 } from '@tornaki/contracts';
 import { CurrentPrincipal } from '../auth/guard.js';
 import type { Principal } from '../auth/session.service.js';
@@ -157,10 +161,10 @@ export class RewardsController {
   rewardCases(
     @CurrentPrincipal() principal: Principal,
     @Param('shopId') shopId: string,
-    @Query('status') status: string | undefined,
+    @Query() query: unknown,
   ) {
-    if (status !== undefined && status !== 'open' && status !== 'resolved') throw invalidRequest();
-    return this.cases.list(principal, requireUuid(shopId), status ?? 'open');
+    const { status, ...page } = parseBody(rewardCasesQuery, query);
+    return this.cases.list(principal, requireUuid(shopId), status, page);
   }
 
   @Post('shops/:shopId/reward-cases/:caseId/resolution')
@@ -185,10 +189,10 @@ export class RewardsController {
   shopComplaints(
     @CurrentPrincipal() principal: Principal,
     @Param('shopId') shopId: string,
-    @Query('view') view: string | undefined,
+    @Query() query: unknown,
   ) {
-    if (view !== undefined && view !== 'open' && view !== 'closed') throw invalidRequest();
-    return this.complaints.listForShop(principal, requireUuid(shopId), view ?? 'open');
+    const { view, ...page } = parseBody(shopComplaintsQuery, query);
+    return this.complaints.listForShop(principal, requireUuid(shopId), view, page);
   }
 
   @Get('shops/:shopId/complaints/:complaintId')
@@ -320,8 +324,8 @@ export class RewardsController {
   // ---- Customer: wallet, rewards, history, notices, complaints, deletion ----------------------
 
   @Get('me/wallet')
-  myWallet(@CurrentPrincipal() principal: Principal) {
-    return this.wallet.wallet(principal);
+  myWallet(@CurrentPrincipal() principal: Principal, @Query() query: unknown) {
+    return this.wallet.wallet(principal, parseBody(pageQuery, query));
   }
 
   @Get('me/rewards/:rewardId')
@@ -331,8 +335,12 @@ export class RewardsController {
 
   @Post('me/rewards/:rewardId/code')
   @HttpCode(HttpStatus.OK)
-  rewardCode(@CurrentPrincipal() principal: Principal, @Param('rewardId') rewardId: string) {
-    return this.collection.issueCode(principal, requireUuid(rewardId));
+  rewardCode(
+    @CurrentPrincipal() principal: Principal,
+    @Param('rewardId') rewardId: string,
+    @Req() request: HttpRequest,
+  ) {
+    return this.collection.issueCode(principal, requireUuid(rewardId), operationKey(request));
   }
 
   @Post('me/rewards/:rewardId/handover')
@@ -347,7 +355,7 @@ export class RewardsController {
       principal,
       requireUuid(rewardId),
       operationKey(request),
-      parseBody(handoverAnswerRequest, body).answer,
+      parseBody(handoverAnswerRequest, body),
     );
   }
 
@@ -373,13 +381,13 @@ export class RewardsController {
   }
 
   @Get('me/notices')
-  myNotices(@CurrentPrincipal() principal: Principal) {
-    return this.wallet.notices(principal);
+  myNotices(@CurrentPrincipal() principal: Principal, @Query() query: unknown) {
+    return this.wallet.notices(principal, parseBody(pageQuery, query));
   }
 
   @Get('me/complaints')
-  myComplaints(@CurrentPrincipal() principal: Principal) {
-    return this.complaints.mine(principal);
+  myComplaints(@CurrentPrincipal() principal: Principal, @Query() query: unknown) {
+    return this.complaints.mine(principal, parseBody(pageQuery, query));
   }
 
   @Get('me/complaints/:complaintId')
@@ -415,9 +423,9 @@ export class RewardsController {
   // ---- Platform support (MFA) ----------------------------------------------------------------
 
   @Get('platform/support/complaints')
-  supportQueue(@CurrentPrincipal() principal: Principal, @Query('view') view: string | undefined) {
-    if (view !== undefined && view !== 'open' && view !== 'resolved') throw invalidRequest();
-    return this.complaints.supportQueue(principal, view ?? 'open');
+  supportQueue(@CurrentPrincipal() principal: Principal, @Query() query: unknown) {
+    const { view, ...page } = parseBody(supportQueueQuery, query);
+    return this.complaints.supportQueue(principal, view, page);
   }
 
   @Get('platform/support/complaints/:complaintId')

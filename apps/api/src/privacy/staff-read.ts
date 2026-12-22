@@ -32,6 +32,11 @@ export async function auditStaffRead(
     recordId?: string | null;
     /** How many records a list showed. */
     count?: number;
+    /**
+     * The records one page of a list showed (owner decision 52, P05-08): every record read is named in
+     * the one event of its page, so a bounded page costs one audit row, never one per record.
+     */
+    recordIds?: string[];
     /** The read went through the platform console (support). */
     platform?: boolean;
   },
@@ -45,6 +50,8 @@ export async function auditStaffRead(
     details: {
       recordId: read.recordId ?? null,
       ...(read.count === undefined ? {} : { count: read.count }),
+      // Identifiers only, comma-separated (audit details hold flat values).
+      ...(read.recordIds === undefined ? {} : { recordIds: read.recordIds.join(',') }),
       ...(read.platform ? { platform: true } : {}),
     },
   });

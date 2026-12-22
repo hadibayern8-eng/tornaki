@@ -362,6 +362,7 @@ describe('D3: return evidence and duplicate POS refunds', () => {
       ...body,
       posReference: 'ret-77',
       posTillId: 'T1',
+      posBusinessDate: await t.businessDate(),
     });
     expect(
       await code(
@@ -369,6 +370,7 @@ describe('D3: return evidence and duplicate POS refunds', () => {
           ...body,
           posReference: 'RET-77',
           posTillId: 'T1',
+          posBusinessDate: await t.businessDate(),
         }),
       ),
     ).toBe('pos_return_already_recorded');
@@ -377,6 +379,7 @@ describe('D3: return evidence and duplicate POS refunds', () => {
       ...body,
       posReference: 'RET-77',
       posTillId: 'T2',
+      posBusinessDate: await t.businessDate(),
     });
     expect(await balanceOf(royal.id, CUSTOMER_1)).toBe(2);
     const stored = await db.selectFrom('purchase_changes').select(['pos_reference', 'pos_till_id']).execute();
@@ -409,6 +412,7 @@ describe('D4: a returned promotional purchase keeps its offer consumed', () => {
       reason: 'Everything returned',
       full: true,
       posReference: 'RET-2002',
+      posBusinessDate: await t.businessDate(),
     });
     expect(done.purchase.purchase.promotional).toBe(true);
     expect(done.purchase.changes[0]?.redemptionLinked).toBe(true);
@@ -439,8 +443,8 @@ describe('Return policies and returns after collection (I2, D6)', () => {
     const cashier = await sessionFor(CASHIER_A);
     // A live collection hold on the pause card.
     const reward = await rewardOf(pause.id, CUSTOMER_1);
-    const shown = await r.collection.issueCode(customer, reward?.id as string);
-    const attempt = await r.collection.verify(cashier, CEDAR1, key(), { code: shown.code });
+    const shown = await r.collection.issueCode(customer, reward?.id as string, key());
+    const attempt = await r.collection.verify(cashier, CEDAR1, key(), { code: shown.code as string });
     const one = (programId: string) => ({
       reason: 'One returned',
       full: false,
@@ -453,7 +457,7 @@ describe('Return policies and returns after collection (I2, D6)', () => {
     expect(paused.purchase.changes[0]?.lines[0]?.rewardEffect).toBe('paused');
     expect((await rewardOf(pause.id, CUSTOMER_1))?.status).toBe('paused');
     expect((await r.collection.status(cashier, attempt.attemptId)).status).toBe('cancelled');
-    expect(await code(r.collection.issueCode(customer, reward?.id as string))).toBe('reward_paused');
+    expect(await code(r.collection.issueCode(customer, reward?.id as string, key()))).toBe('reward_paused');
     // One more qualifying cup before the end: collectable again, still one reward.
     await buy({ customer, programs: [{ programId: pause.id, itemCount: 1 }] });
     expect((await rewardOf(pause.id, CUSTOMER_1))?.status).toBe('earned');
@@ -477,7 +481,7 @@ describe('Return policies and returns after collection (I2, D6)', () => {
     expect(done.purchase.changes[0]?.lines[0]?.rewardEffect).toBe('review_opened');
     expect(await balanceOf(royal.id, CUSTOMER_1)).toBe(8);
     expect((await rewardOf(royal.id, CUSTOMER_1))?.status).toBe('collected');
-    const open = await r.cases.list(manager, CEDAR1, 'open');
+    const open = await r.cases.list(manager, CEDAR1, 'open', { limit: 50 });
     expect(open.cases).toHaveLength(1);
     expect(open.cases[0]).toMatchObject({
       kind: 'post_collection_return',

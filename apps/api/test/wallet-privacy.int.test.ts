@@ -50,7 +50,7 @@ describe('customer wallet and history; the manager sees the same facts in their 
     h.clock.advance(60_000);
     const rewardId = (await rewardOf(royal.id, CUSTOMER_1))?.id as string;
     await collect({ customer, rewardId, cashier: await sessionFor(CASHIER_A) });
-    const wallet = await r.wallet.wallet(customer);
+    const wallet = await r.wallet.wallet(customer, { limit: 50 });
     expect(wallet.programs[0]).toMatchObject({
       name: 'Christmas Royal',
       balance: 10,
@@ -129,6 +129,7 @@ describe('a return of an outage-approved purchase (P05-01)', () => {
     const done = await r.returns.recordReturn(manager, CEDAR1, 'outage_claim', submitted.claim.id, key(), {
       ...body,
       posReference: 'RET-OUT-1',
+      posBusinessDate: await t.businessDate(),
     });
     expect(done.purchase.programs[0]).toMatchObject({ original: 3, remaining: 2, creditedQuantity: 2 });
     expect(
@@ -187,10 +188,12 @@ describe('deletion intake (D15, D16)', () => {
         .status,
     ).toBe('active');
     expect((await r.wallet.reward(fresh, rewardId)).state).toBe('available');
-    const code1 = await r.collection.issueCode(fresh, rewardId);
+    const code1 = await r.collection.issueCode(fresh, rewardId, key());
     expect(code1.code).toMatch(/^[A-Z2-9]{6}$/);
     await deliverPhase05Notices(db, h.clock);
-    expect((await r.wallet.notices(fresh)).notices.map((n) => n.kind)).toContain('deletion_received');
+    expect((await r.wallet.notices(fresh, { limit: 50 })).notices.map((n) => n.kind)).toContain(
+      'deletion_received',
+    );
   });
 });
 
@@ -220,8 +223,8 @@ describe('audit integrity and privileged reads (AUD-01, AUD-02)', () => {
     await r.returns.lookup(manager, CEDAR1, { reference: sale.reference });
     await r.returns.detail(manager, CEDAR1, 'sale', sale.saleId);
     await r.wallet.shopHistory(manager, CEDAR1, { limit: 5 });
-    await r.cases.list(manager, CEDAR1, 'open');
-    await r.complaints.listForShop(manager, CEDAR1, 'open');
+    await r.cases.list(manager, CEDAR1, 'open', { limit: 50 });
+    await r.complaints.listForShop(manager, CEDAR1, 'actionable', { limit: 50 });
     const events = await db
       .selectFrom('audit_events')
       .select(['action', 'actor_user_id', 'shop_id', 'subject_user_id', 'details'])
@@ -249,8 +252,8 @@ describe('account separation and worker repeatability', () => {
     await buy({ customer, programs: [{ programId: royal.id, itemCount: 10 }] });
     const rewardId = (await rewardOf(royal.id, CUSTOMER_1))?.id as string;
     const cashier = await sessionFor(CASHIER_A);
-    const shown = await r.collection.issueCode(customer, rewardId);
-    const attempt = await r.collection.verify(cashier, CEDAR1, key(), { code: shown.code });
+    const shown = await r.collection.issueCode(customer, rewardId, key());
+    const attempt = await r.collection.verify(cashier, CEDAR1, key(), { code: shown.code as string });
     const issued = await r.collection.issueQr(cashier, attempt.attemptId, key());
     const token = tokenOf(issued.qr?.url as string);
     // The phone's browser is signed in as someone else: nothing is shown or confirmed for them.
@@ -265,9 +268,9 @@ describe('account separation and worker repeatability', () => {
     const customer = await sessionFor(CUSTOMER_1);
     const sale = await buy({ customer, programs: [{ programId: royal.id, itemCount: 10 }] });
     const rewardId = (await rewardOf(royal.id, CUSTOMER_1))?.id as string;
-    const shown = await r.collection.issueCode(customer, rewardId);
+    const shown = await r.collection.issueCode(customer, rewardId, key());
     const cashier = await sessionFor(CASHIER_A);
-    const attempt = await r.collection.verify(cashier, CEDAR1, key(), { code: shown.code });
+    const attempt = await r.collection.verify(cashier, CEDAR1, key(), { code: shown.code as string });
     await r.returns.recordReturn(await sessionFor(MANAGER_A), CEDAR1, 'sale', sale.saleId, key(), {
       reason: 'One returned',
       full: false,
@@ -276,7 +279,7 @@ describe('account separation and worker repeatability', () => {
     // The worker was down for a day; two of them start at once.
     h.clock.advance(24 * 3_600_000);
     await Promise.all([deliverPhase05Notices(db, h.clock), deliverPhase05Notices(db, h.clock)]);
-    const kinds = (await r.wallet.notices(customer)).notices.map((n) => n.kind).sort();
+    const kinds = (await r.wallet.notices(customer, { limit: 50 })).notices.map((n) => n.kind).sort();
     expect(kinds).toEqual(['return_recorded', 'reward_paused']);
     // The hold was already cancelled by the pause; nothing more for the tidy sweep.
     expect(await tidyCollectionAttempts(db, h.clock)).toBe(0);

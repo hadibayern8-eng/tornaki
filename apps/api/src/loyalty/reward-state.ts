@@ -26,7 +26,7 @@ export async function lockReward(trx: Trx, programId: string, customerId: string
 
 /**
  * End every attempt that holds this reward for an ordinary handover (a reservation or a live QR) and
- * invalidate its QR. An unconfirmed-handover review stays: it is resolved by its own rules.
+ * invalidate its QR. An unconfirmed-handover review is ended by `endHandoverReview`, which records it.
  */
 export async function releaseOrdinaryAttempts(
   trx: Trx,
@@ -55,6 +55,60 @@ export async function releaseOrdinaryAttempts(
       .execute();
   }
   return ended.length;
+}
+
+/**
+ * End the exceptional handover review holding this reward, because the reward paused (owner decision 52,
+ * P05-05; ADR 0021, section 5). The attempt, the cashier's report, the case and the audit history stay;
+ * the hold ends with its reason, the case records the outcome and the customer is told. Nothing is
+ * collected. A later requalification makes the reward available again, but never this review: a new
+ * collection starts with a new code. The customer keeps every complaint right.
+ */
+export async function endHandoverReview(
+  trx: Trx,
+  now: Date,
+  rewardId: string,
+  reason: 'reward_paused',
+): Promise<string | null> {
+  const ended = await trx
+    .updateTable('reward_collection_attempts')
+    .set({ status: 'review_closed', ended_at: now, end_reason: reason })
+    .where('reward_id', '=', rewardId)
+    .where('status', '=', 'handover_review')
+    .returning(['id', 'retailer_id', 'shop_id'])
+    .executeTakeFirst();
+  if (!ended) return null;
+  await trx
+    .updateTable('reward_collection_qrs')
+    .set({ invalidated_at: now })
+    .where('attempt_id', '=', ended.id)
+    .where('consumed_at', 'is', null)
+    .where('invalidated_at', 'is', null)
+    .execute();
+  const resolved = await trx
+    .updateTable('reward_cases')
+    .set({ status: 'resolved', outcome: reason, resolved_at: now })
+    .where('attempt_id', '=', ended.id)
+    .where('status', '=', 'open')
+    .returning(['id', 'customer_id'])
+    .executeTakeFirst();
+  if (resolved) {
+    await trx
+      .insertInto('outbox')
+      .values({
+        topic: 'loyalty.review_resolved',
+        payload: JSON.stringify({ caseId: resolved.id, customerId: resolved.customer_id, rewardId }),
+      })
+      .execute();
+  }
+  await insertAuditEvent(trx, now, {
+    action: 'reward.handover_review_ended',
+    subjectUserId: resolved?.customer_id ?? null,
+    retailerId: ended.retailer_id,
+    shopId: ended.shop_id,
+    details: { rewardId, attemptId: ended.id, caseId: resolved?.id ?? null, reason },
+  });
+  return ended.id;
 }
 
 /** Resume a paused reward once the balance is back at the threshold (any later credit). */
@@ -112,6 +166,7 @@ export async function applyReturnPolicy(
     .where('id', '=', input.reward.id)
     .execute();
   await releaseOrdinaryAttempts(trx, now, input.reward.id, 'reward_paused');
+  await endHandoverReview(trx, now, input.reward.id, 'reward_paused');
   await trx
     .insertInto('outbox')
     .values({

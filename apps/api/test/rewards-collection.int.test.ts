@@ -49,12 +49,14 @@ describe('the full collection and its integrity', () => {
   it('code, reservation, QR, confirmation: one collection, recorded only by the customer', async () => {
     const { customer, rewardId } = await earned();
     const cashier = await sessionFor(CASHIER_A);
-    const shown = await r.collection.issueCode(customer, rewardId);
+    const shown = await r.collection.issueCode(customer, rewardId, key());
     expect(shown.code).toMatch(/^[A-HJ-NP-Z2-9]{6}$/);
     // Only the digest is stored.
     const stored = await db.selectFrom('reward_codes').selectAll().execute();
     expect(JSON.stringify(stored)).not.toContain(shown.code);
-    const attempt = await r.collection.verify(cashier, CEDAR1, key(), { code: shown.code.toLowerCase() });
+    const attempt = await r.collection.verify(cashier, CEDAR1, key(), {
+      code: (shown.code as string).toLowerCase(),
+    });
     expect(attempt).toMatchObject({
       status: 'reserved',
       reward: { description: 'Free coffee', programName: 'Christmas Royal' },
@@ -62,7 +64,7 @@ describe('the full collection and its integrity', () => {
     expect(JSON.stringify(attempt)).not.toMatch(/Synthetic Customer|customer/i);
     // The code is single-use: a second cashier cannot reuse it, and gets no hint why.
     const other = await sessionFor(CASHIER_A2);
-    expect(await code(r.collection.verify(other, CEDAR2, key(), { code: shown.code }))).toBe(
+    expect(await code(r.collection.verify(other, CEDAR2, key(), { code: shown.code as string }))).toBe(
       'reward_code_invalid',
     );
     const issued = await r.collection.issueQr(cashier, attempt.attemptId, key());
@@ -98,7 +100,7 @@ describe('the full collection and its integrity', () => {
       collected_shop_id: CEDAR1,
       collected_attempt_id: attempt.attemptId,
     });
-    expect(await code(r.collection.issueCode(customer, rewardId))).toBe('reward_already_collected');
+    expect(await code(r.collection.issueCode(customer, rewardId, key()))).toBe('reward_already_collected');
     // A collected reward is final in the database too.
     await expect(
       db.updateTable('program_rewards').set({ status: 'earned' }).where('id', '=', rewardId).execute(),
@@ -109,17 +111,17 @@ describe('the full collection and its integrity', () => {
     const { customer, rewardId } = await earned();
     const first = await sessionFor(CASHIER_A);
     const second = await sessionFor(CASHIER_A2);
-    const shown = await r.collection.issueCode(customer, rewardId);
+    const shown = await r.collection.issueCode(customer, rewardId, key());
     const release = await t.hold('SELECT id FROM program_rewards WHERE id = $1 FOR UPDATE', [rewardId]);
-    const a = r.collection.verify(first, CEDAR1, key(), { code: shown.code });
-    const b = r.collection.verify(second, CEDAR2, key(), { code: shown.code });
+    const a = r.collection.verify(first, CEDAR1, key(), { code: shown.code as string });
+    const b = r.collection.verify(second, CEDAR2, key(), { code: shown.code as string });
     await t.blocked(2);
     await release();
     const results = await Promise.allSettled([a, b]);
     expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
     // A fresh code for the other cashier is refused while the first one holds the reward.
-    const again = await r.collection.issueCode(customer, rewardId);
-    expect(await code(r.collection.verify(second, CEDAR2, key(), { code: again.code }))).toMatch(
+    const again = await r.collection.issueCode(customer, rewardId, key());
+    expect(await code(r.collection.verify(second, CEDAR2, key(), { code: again.code as string }))).toMatch(
       /reward_reserved|reward_code_invalid/,
     );
     expect(
@@ -133,7 +135,7 @@ describe('the full collection and its integrity', () => {
 
   it('participating shops only (I6): another brand or retailer answers like a wrong code; freeze keeps collection', async () => {
     const { customer, rewardId } = await earned();
-    const shown = await r.collection.issueCode(customer, rewardId);
+    const shown = await r.collection.issueCode(customer, rewardId, key());
     await db
       .insertInto('role_assignments')
       .values({
@@ -145,17 +147,21 @@ describe('the full collection and its integrity', () => {
       })
       .execute();
     expect(
-      await code(r.collection.verify(await sessionFor(CASHIER_A2), OLIVE1, key(), { code: shown.code })),
+      await code(
+        r.collection.verify(await sessionFor(CASHIER_A2), OLIVE1, key(), { code: shown.code as string }),
+      ),
     ).toBe('reward_code_invalid');
     const harbor = await sessionFor(SYNTHETIC_PERSONAS['synthetic-cashier-b'].userId);
-    expect(await code(r.collection.verify(harbor, HARBOR1, key(), { code: shown.code }))).toBe(
+    expect(await code(r.collection.verify(harbor, HARBOR1, key(), { code: shown.code as string }))).toBe(
       'reward_code_invalid',
     );
-    expect(await code(r.collection.verify(harbor, CEDAR1, key(), { code: shown.code }))).toBe('forbidden');
+    expect(await code(r.collection.verify(harbor, CEDAR1, key(), { code: shown.code as string }))).toBe(
+      'forbidden',
+    );
     // A frozen subscription keeps collection-only access.
     await t.subscription({ kind: 'frozen' });
     const cashier = await sessionFor(CASHIER_A);
-    const attempt = await r.collection.verify(cashier, CEDAR1, key(), { code: shown.code });
+    const attempt = await r.collection.verify(cashier, CEDAR1, key(), { code: shown.code as string });
     const issued = await r.collection.issueQr(cashier, attempt.attemptId, key());
     expect((await r.collection.confirm(customer, key(), tokenOf(issued.qr?.url as string))).state).toBe(
       'confirmed',
@@ -165,9 +171,9 @@ describe('the full collection and its integrity', () => {
   it('a wrong or expired code is refused; verification attempts are rate limited', async () => {
     const { customer, rewardId } = await earned();
     const cashier = await sessionFor(CASHIER_A);
-    const shown = await r.collection.issueCode(customer, rewardId);
+    const shown = await r.collection.issueCode(customer, rewardId, key());
     h.clock.advance(10 * 60_000);
-    expect(await code(r.collection.verify(cashier, CEDAR1, key(), { code: shown.code }))).toBe(
+    expect(await code(r.collection.verify(cashier, CEDAR1, key(), { code: shown.code as string }))).toBe(
       'reward_code_invalid',
     );
     let limited = '';
@@ -188,9 +194,9 @@ describe('D8: the QR deadline and reissue (RWD-01, first part)', () => {
     h.clock.set(local('2027-07-15', '23:40'));
     const customer = await sessionFor(CUSTOMER_1);
     const cashier = await sessionFor(CASHIER_A);
-    const shown = await r.collection.issueCode(customer, rewardId);
+    const shown = await r.collection.issueCode(customer, rewardId, key());
     const attempt = await r.collection.verify(await sessionFor(CASHIER_A), CEDAR1, key(), {
-      code: shown.code,
+      code: shown.code as string,
     });
     const early = await r.collection.issueQr(cashier, attempt.attemptId, key());
     expect(early.qrExpiresAt).toBe(local('2027-07-15', '23:45').toISOString());
@@ -220,8 +226,8 @@ describe('D8: the QR deadline and reissue (RWD-01, first part)', () => {
     h.clock.set(local('2027-07-15', '23:57'));
     const customer = await sessionFor(CUSTOMER_1);
     const cashier = await sessionFor(CASHIER_A);
-    const shown = await r.collection.issueCode(customer, rewardId);
-    const attempt = await r.collection.verify(cashier, CEDAR1, key(), { code: shown.code });
+    const shown = await r.collection.issueCode(customer, rewardId, key());
+    const attempt = await r.collection.verify(cashier, CEDAR1, key(), { code: shown.code as string });
     const issued = await r.collection.issueQr(cashier, attempt.attemptId, key());
     h.clock.set(local('2027-07-15', '23:59'));
     expect(await code(r.collection.confirm(customer, key(), tokenOf(issued.qr?.url as string)))).toMatch(
@@ -241,8 +247,8 @@ describe('D8: the QR deadline and reissue (RWD-01, first part)', () => {
   it('a reissue racing the confirmation of the old QR: exactly one outcome commits', async () => {
     const { customer, rewardId } = await earned();
     const cashier = await sessionFor(CASHIER_A);
-    const shown = await r.collection.issueCode(customer, rewardId);
-    const attempt = await r.collection.verify(cashier, CEDAR1, key(), { code: shown.code });
+    const shown = await r.collection.issueCode(customer, rewardId, key());
+    const attempt = await r.collection.verify(cashier, CEDAR1, key(), { code: shown.code as string });
     const issued = await r.collection.issueQr(cashier, attempt.attemptId, key());
     const release = await t.hold('SELECT id FROM program_rewards WHERE id = $1 FOR UPDATE', [rewardId]);
     const confirm = r.collection.confirm(customer, key(), tokenOf(issued.qr?.url as string));
@@ -279,8 +285,8 @@ describe('D7: a handover the customer never confirmed', () => {
   it('opens a review, blocks other attempts, never collects by itself; the customer decides', async () => {
     const { customer, rewardId } = await earned();
     const cashier = await sessionFor(CASHIER_A);
-    const shown = await r.collection.issueCode(customer, rewardId);
-    const attempt = await r.collection.verify(cashier, CEDAR1, key(), { code: shown.code });
+    const shown = await r.collection.issueCode(customer, rewardId, key());
+    const attempt = await r.collection.verify(cashier, CEDAR1, key(), { code: shown.code as string });
     await r.collection.issueQr(cashier, attempt.attemptId, key());
     h.clock.advance(6 * 60_000); // the customer left; the QR lapsed
     const reported = await r.collection.reportHandover(cashier, attempt.attemptId, key(), {
@@ -297,21 +303,28 @@ describe('D7: a handover the customer never confirmed', () => {
       ).status,
     ).toBe('earned');
     // Another cashier cannot start a second handover meanwhile.
-    const again = await r.collection.issueCode(customer, rewardId);
+    const again = await r.collection.issueCode(customer, rewardId, key());
     expect(
-      await code(r.collection.verify(await sessionFor(CASHIER_A2), CEDAR2, key(), { code: again.code })),
+      await code(
+        r.collection.verify(await sessionFor(CASHIER_A2), CEDAR2, key(), { code: again.code as string }),
+      ),
     ).toBe('reward_under_review');
     expect((await r.wallet.reward(customer, rewardId)).handoverPending).toBe(true);
     // The customer answers "not received": the hold ends, the reward stays, the case says so.
-    const released = await r.collection.answerHandover(customer, rewardId, key(), 'not_received');
+    const released = await r.collection.answerHandover(customer, rewardId, key(), {
+      reviewId: await t.reviewOf(customer, rewardId),
+      answer: 'not_received',
+    });
     expect(released.state).toBe('released');
     const manager = await sessionFor(MANAGER_A);
-    expect((await r.cases.list(manager, CEDAR1, 'resolved')).cases[0]).toMatchObject({
+    expect((await r.cases.list(manager, CEDAR1, 'resolved', { limit: 50 })).cases[0]).toMatchObject({
       kind: 'unconfirmed_handover',
       outcome: 'customer_denied',
     });
-    const fresh = await r.collection.issueCode(customer, rewardId);
-    const next = await r.collection.verify(await sessionFor(CASHIER_A2), CEDAR2, key(), { code: fresh.code });
+    const fresh = await r.collection.issueCode(customer, rewardId, key());
+    const next = await r.collection.verify(await sessionFor(CASHIER_A2), CEDAR2, key(), {
+      code: fresh.code as string,
+    });
     expect(next.status).toBe('reserved');
   });
 
@@ -319,14 +332,14 @@ describe('D7: a handover the customer never confirmed', () => {
     const { customer, rewardId } = await earned();
     const cashier = await sessionFor(CASHIER_A);
     const report = async () => {
-      const shown = await r.collection.issueCode(customer, rewardId);
-      const attempt = await r.collection.verify(cashier, CEDAR1, key(), { code: shown.code });
+      const shown = await r.collection.issueCode(customer, rewardId, key());
+      const attempt = await r.collection.verify(cashier, CEDAR1, key(), { code: shown.code as string });
       await r.collection.issueQr(cashier, attempt.attemptId, key());
       return r.collection.reportHandover(cashier, attempt.attemptId, key(), {});
     };
     await report();
     const manager = await sessionFor(MANAGER_A);
-    const open = await r.cases.list(manager, CEDAR1, 'open');
+    const open = await r.cases.list(manager, CEDAR1, 'open', { limit: 50 });
     expect(
       await code(
         r.cases.resolve(manager, CEDAR1, open.cases[0]?.id as string, key(), {
@@ -340,7 +353,10 @@ describe('D7: a handover the customer never confirmed', () => {
       reason: 'CCTV shows the gift was not handed over',
     });
     await report();
-    const collected = await r.collection.answerHandover(customer, rewardId, key(), 'received');
+    const collected = await r.collection.answerHandover(customer, rewardId, key(), {
+      reviewId: await t.reviewOf(customer, rewardId),
+      answer: 'received',
+    });
     expect(collected).toMatchObject({ state: 'confirmed' });
     const reward = await db
       .selectFrom('program_rewards')
@@ -357,8 +373,8 @@ describe('races with returns and complaints', () => {
       returnPolicy: 'pause_until_requalified',
     });
     const cashier = await sessionFor(CASHIER_A);
-    const shown = await r.collection.issueCode(customer, rewardId);
-    const attempt = await r.collection.verify(cashier, CEDAR1, key(), { code: shown.code });
+    const shown = await r.collection.issueCode(customer, rewardId, key());
+    const attempt = await r.collection.verify(cashier, CEDAR1, key(), { code: shown.code as string });
     const issued = await r.collection.issueQr(cashier, attempt.attemptId, key());
     const sale = await db
       .selectFrom('sales')

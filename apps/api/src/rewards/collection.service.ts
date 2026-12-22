@@ -69,8 +69,15 @@ export class CollectionService {
 
   // ---- Customer: the short code --------------------------------------------------------------
 
-  /** A fresh short code for one's own available reward (the previous one stops working). */
-  async issueCode(principal: Principal, rewardId: string) {
+  /**
+   * A short code for one's own available reward (owner decision 52, P05-11; ADR 0021, section 7). Each
+   * deliberate request carries a new Idempotency-Key and replaces the live code; a retry of a request
+   * whose answer was lost carries the same key and changes nothing. Only the code's keyed digest is
+   * stored, so a retry cannot show the code again: it answers `code: null` with `recovered: true`, and
+   * the customer asks for a new code deliberately (a new key). A delayed or repeated request therefore
+   * never invalidates a newer code.
+   */
+  async issueCode(principal: Principal, rewardId: string, key: string) {
     if (!this.keyring) {
       throw new ApiError(
         HttpStatus.SERVICE_UNAVAILABLE,
@@ -80,12 +87,43 @@ export class CollectionService {
     }
     const keyring = this.keyring;
     await this.#limit(LIMITS.rewardCodeIssue(principal.userId));
-    const now = this.clock.now();
     return this.db.transaction().execute(async (trx) => {
+      const claimed = await claimOperation(trx, {
+        actorUserId: principal.userId,
+        command: 'rewards.code',
+        key,
+        request: { rewardId },
+        record: {},
+        now: this.clock.now(),
+      });
       if (!(await this.sessions.lockActive(trx, principal.sessionId))) throw unauthenticated();
       const reward = await readReward(trx, rewardId, true);
       if (!reward || reward.customer_id !== principal.userId)
         throw new ApiError(HttpStatus.NOT_FOUND, 'reward_not_found', 'No such reward');
+      // Decided by the clock after the reward lock is held (P05-06).
+      const now = this.clock.now();
+      if (claimed.kind === 'replay') {
+        const codeId = typeof claimed.body.codeId === 'string' ? claimed.body.codeId : null;
+        const issued = codeId
+          ? await trx
+              .selectFrom('reward_codes')
+              .select(['expires_at', 'superseded_at'])
+              .where('id', '=', codeId)
+              .where('reward_id', '=', reward.id)
+              .executeTakeFirst()
+          : undefined;
+        return {
+          code: null,
+          recovered: true,
+          active:
+            issued !== undefined &&
+            issued.superseded_at === null &&
+            now.getTime() < issued.expires_at.getTime() &&
+            stateOf(reward, now) === 'available',
+          expiresAt: issued?.expires_at.toISOString() ?? null,
+          serverTime: now.toISOString(),
+        };
+      }
       this.#requireCollectable(reward, now);
       await trx
         .updateTable('reward_codes')
@@ -114,7 +152,22 @@ export class CollectionService {
           )
           .returning('id')
           .executeTakeFirst();
-        if (row) return { code, expiresAt: expiresAt.toISOString(), serverTime: now.toISOString() };
+        if (row) {
+          // Identifiers only: the code itself is never stored, logged or audited.
+          await completeOperation(trx, {
+            actorUserId: principal.userId,
+            command: 'rewards.code',
+            key,
+            record: { codeId: row.id },
+          });
+          return {
+            code,
+            recovered: false,
+            active: true,
+            expiresAt: expiresAt.toISOString(),
+            serverTime: now.toISOString(),
+          };
+        }
       }
       throw new Error('Could not allocate a unique reward code');
     });
@@ -138,7 +191,6 @@ export class CollectionService {
   async verify(principal: Principal, shopId: string, key: string, body: { code: string }) {
     await this.#limit(LIMITS.rewardVerify({ userId: principal.userId, shopId }));
     const code = normalizeShortCode(body.code);
-    const now = this.clock.now();
     return this.db.transaction().execute(async (trx) => {
       const access = await this.authz.requireShop(principal, shopId, 'reward.verify_code', trx);
       const digests =
@@ -150,7 +202,7 @@ export class CollectionService {
         // Bound by the keyed digest, never the code itself (a six-character code is guessable from a plain hash).
         request: { shopId, code: digests[0]?.digest ?? 'invalid' },
         record: {},
-        now,
+        now: this.clock.now(),
       });
       if (!(await this.sessions.lockActive(trx, principal.sessionId))) throw unauthenticated();
       const prior = await trx
@@ -159,12 +211,12 @@ export class CollectionService {
         .where('cashier_id', '=', principal.userId)
         .where('operation_key', '=', key)
         .executeTakeFirst();
-      if (prior) return this.#attemptView(trx, prior.id, now);
+      if (prior) return this.#attemptView(trx, prior.id, this.clock.now());
       if (claimed.kind === 'replay') throw keyReused();
       if (digests.length === 0) throw codeInvalid();
-      const found = await trx
+      const candidate = await trx
         .selectFrom('reward_codes')
-        .select(['id', 'reward_id', 'expires_at'])
+        .select(['id', 'reward_id'])
         .where('retailer_id', '=', access.retailer.id)
         .where(
           'code_digest',
@@ -173,9 +225,20 @@ export class CollectionService {
         )
         .where('superseded_at', 'is', null)
         .executeTakeFirst();
-      if (!found || found.expires_at.getTime() <= now.getTime()) throw codeInvalid();
-      const reward = await readReward(trx, found.reward_id, true);
+      if (!candidate) throw codeInvalid();
+      const reward = await readReward(trx, candidate.reward_id, true);
       if (!reward) throw codeInvalid();
+      // Under the reward lock, read the code again (P05-11): a replacement or another verification that
+      // committed while this one waited has superseded it, and a stale read must not be accepted. The
+      // clock is read only now, so a wait for the lock never extends the code's life (P05-06).
+      const now = this.clock.now();
+      const found = await trx
+        .selectFrom('reward_codes')
+        .select(['id', 'expires_at', 'superseded_at'])
+        .where('id', '=', candidate.id)
+        .forUpdate()
+        .executeTakeFirstOrThrow();
+      if (found.superseded_at !== null || found.expires_at.getTime() <= now.getTime()) throw codeInvalid();
       const participating = await trx
         .selectFrom('program_shops')
         .select('shop_id')
@@ -191,8 +254,14 @@ export class CollectionService {
           throw conflict('reward_under_review', 'A handover of this reward is being reviewed');
         throw conflict('reward_reserved', 'Another collection of this reward is in progress');
       }
-      // The code is single-use: once verified it is spent, whatever happens next.
-      await trx.updateTable('reward_codes').set({ superseded_at: now }).where('id', '=', found.id).execute();
+      // The code is single-use: once verified it is spent, whatever happens next (consumed once: the row
+      // is locked and was live).
+      await trx
+        .updateTable('reward_codes')
+        .set({ superseded_at: now })
+        .where('id', '=', found.id)
+        .where('superseded_at', 'is', null)
+        .execute();
       const attempt = await trx
         .insertInto('reward_collection_attempts')
         .values({
@@ -286,7 +355,6 @@ export class CollectionService {
 
   /** Issue the collection QR, or a fresh one after it expired unscanned (D8: never past the deadline). */
   async issueQr(principal: Principal, attemptId: string, key: string) {
-    const now = this.clock.now();
     return this.db.transaction().execute(async (trx) => {
       const head = await this.#ownAttempt(principal, attemptId, 'qr.collection.issue', trx);
       const claimed = await claimOperation(trx, {
@@ -295,7 +363,7 @@ export class CollectionService {
         key,
         request: { attemptId },
         record: { attemptId },
-        now,
+        now: this.clock.now(),
       });
       if (!(await this.sessions.lockActive(trx, principal.sessionId))) throw unauthenticated();
       const reward = (await readReward(trx, head.reward_id, true)) as RewardRow;
@@ -305,6 +373,7 @@ export class CollectionService {
         .where('id', '=', attemptId)
         .forUpdate()
         .executeTakeFirstOrThrow();
+      const now = this.clock.now();
       // A lost answer cannot show the same QR again (only its digest exists): the view says so, and a
       // new key issues a fresh one, which invalidates it.
       if (claimed.kind === 'replay') return { ...(await this.#attemptView(trx, attemptId, now)), qr: null };
@@ -375,7 +444,6 @@ export class CollectionService {
 
   /** Cancel a reservation or a live QR; the reward stays available. */
   async cancel(principal: Principal, attemptId: string, key: string) {
-    const now = this.clock.now();
     return this.db.transaction().execute(async (trx) => {
       const head = await this.#ownAttempt(principal, attemptId, 'qr.collection.issue', trx);
       await claimOperation(trx, {
@@ -384,7 +452,7 @@ export class CollectionService {
         key,
         request: { attemptId },
         record: { attemptId },
-        now,
+        now: this.clock.now(),
       });
       if (!(await this.sessions.lockActive(trx, principal.sessionId))) throw unauthenticated();
       await readReward(trx, head.reward_id, true);
@@ -394,6 +462,7 @@ export class CollectionService {
         .where('id', '=', attemptId)
         .forUpdate()
         .executeTakeFirstOrThrow();
+      const now = this.clock.now();
       if (attempt.status === 'reserved' || attempt.status === 'qr_issued') {
         await trx
           .updateTable('reward_collection_attempts')
@@ -419,7 +488,6 @@ export class CollectionService {
    * only the customer's confirmation does.
    */
   async reportHandover(principal: Principal, attemptId: string, key: string, body: { note?: string }) {
-    const now = this.clock.now();
     return this.db.transaction().execute(async (trx) => {
       const head = await this.#ownAttempt(principal, attemptId, 'qr.collection.issue', trx);
       const claimed = await claimOperation(trx, {
@@ -428,7 +496,7 @@ export class CollectionService {
         key,
         request: { attemptId, note: body.note ?? null },
         record: { attemptId },
-        now,
+        now: this.clock.now(),
       });
       if (!(await this.sessions.lockActive(trx, principal.sessionId))) throw unauthenticated();
       const reward = (await readReward(trx, head.reward_id, true)) as RewardRow;
@@ -438,6 +506,7 @@ export class CollectionService {
         .where('id', '=', attemptId)
         .forUpdate()
         .executeTakeFirstOrThrow();
+      const now = this.clock.now();
       if (attempt.status === 'handover_review' || claimed.kind === 'replay')
         return this.#attemptView(trx, attemptId, now);
       if (attempt.status === 'confirmed')
@@ -597,7 +666,6 @@ export class CollectionService {
    */
   async confirm(principal: Principal, key: string, token: string) {
     await this.#limit(LIMITS.collectionConfirm(principal.userId));
-    const now = this.clock.now();
     const digest = tokenDigest(token);
     return this.db.transaction().execute(async (trx) => {
       const claimed = await claimOperation(trx, {
@@ -606,7 +674,7 @@ export class CollectionService {
         key,
         request: { token: digest },
         record: {},
-        now,
+        now: this.clock.now(),
       });
       if (!(await this.sessions.lockActive(trx, principal.sessionId))) throw unauthenticated();
       const head = await this.#qrFor(trx, token);
@@ -630,6 +698,10 @@ export class CollectionService {
         .where('id', '=', head.id)
         .forUpdate()
         .executeTakeFirstOrThrow();
+      // The QR's life is decided at the protected transition, after every lock it needs is held: a
+      // confirmation that waited for the reward lock past `expiresAt` is refused (P05-06). A confirmation
+      // that already committed is recognized above, before this check, so it replays after expiry.
+      const now = this.clock.now();
       if (attempt.cashier_id === principal.userId)
         throw forbidden('The cashier who handed over a reward cannot confirm it');
       if (
@@ -764,48 +836,81 @@ export class CollectionService {
   }
 
   /**
-   * The customer answers a cashier's handover report from the reward record: "received" records the
-   * collection now; "not received" ends the hold and keeps the reward (and every complaint right).
+   * The customer answers one cashier's handover report from the reward record (owner decision 52, D4 and
+   * P05-07). The answer names the review the customer was shown (`reviewId`, the review case), and only
+   * that review: "received" records the collection now, if the reward is still available; "not received"
+   * ends the hold and keeps the reward and every complaint right. A retry of a committed answer, under
+   * its key or another one, returns what was committed and never touches a newer review; a different
+   * answer to a review already closed, or an answer to a review that a manager, a pause or the deadline
+   * ended, is refused with the reason (`handover_review_closed`).
    */
   async answerHandover(
     principal: Principal,
     rewardId: string,
     key: string,
-    answer: 'received' | 'not_received',
+    body: { reviewId: string; answer: 'received' | 'not_received' },
   ) {
-    const now = this.clock.now();
+    const { reviewId, answer } = body;
     return this.db.transaction().execute(async (trx) => {
-      await claimOperation(trx, {
+      const claimed = await claimOperation(trx, {
         actorUserId: principal.userId,
         command: 'rewards.handover_answer',
         key,
-        request: { rewardId, answer },
-        record: { rewardId },
-        now,
+        request: { rewardId, reviewId, answer },
+        record: {},
+        now: this.clock.now(),
       });
       if (!(await this.sessions.lockActive(trx, principal.sessionId))) throw unauthenticated();
       const reward = await readReward(trx, rewardId, true);
       if (!reward || reward.customer_id !== principal.userId)
         throw new ApiError(HttpStatus.NOT_FOUND, 'reward_not_found', 'No such reward');
-      if (reward.status === 'collected') return this.#collectedView(trx, reward, true);
+      // Lock order (ADR 0021, section 4): the reward, then the attempt, then the case.
+      const head = await trx
+        .selectFrom('reward_cases')
+        .select(['attempt_id'])
+        .where('id', '=', reviewId)
+        .where('reward_id', '=', rewardId)
+        .where('customer_id', '=', principal.userId)
+        .where('kind', '=', 'unconfirmed_handover')
+        .executeTakeFirst();
+      if (!head?.attempt_id) throw reviewNotFound();
       const attempt = await trx
         .selectFrom('reward_collection_attempts')
         .selectAll()
-        .where('reward_id', '=', rewardId)
-        .where('status', '=', 'handover_review')
+        .where('id', '=', head.attempt_id)
         .forUpdate()
-        .executeTakeFirst();
-      if (!attempt) throw conflict('no_handover_review', 'No handover is waiting for an answer');
-      const reviewCase = await trx
+        .executeTakeFirstOrThrow();
+      const review = await trx
         .selectFrom('reward_cases')
-        .select(['id'])
-        .where('attempt_id', '=', attempt.id)
-        .where('status', '=', 'open')
+        .selectAll()
+        .where('id', '=', reviewId)
         .forUpdate()
-        .executeTakeFirst();
+        .executeTakeFirstOrThrow();
+      const now = this.clock.now();
+      const committed = answer === 'received' ? 'customer_confirmed' : 'customer_denied';
+      if (review.status === 'resolved') {
+        // The same answer already committed (a lost response, a double press): its result, unchanged.
+        if (review.outcome === committed)
+          return this.#answerView(
+            trx,
+            (await readReward(trx, rewardId)) as RewardRow,
+            reviewId,
+            answer,
+            true,
+          );
+        throw new ApiError(HttpStatus.CONFLICT, 'handover_review_closed', 'This handover review is closed', {
+          details: { outcome: review.outcome },
+        });
+      }
+      // A replay always finds its review resolved; reaching here under a replayed key is impossible.
+      if (claimed.kind === 'replay') throw keyReused();
+      if (attempt.status !== 'handover_review')
+        throw new ApiError(HttpStatus.CONFLICT, 'handover_review_closed', 'This handover review is closed', {
+          details: { outcome: attempt.end_reason },
+        });
       if (answer === 'received') {
-        if (stateOf(reward, now) === 'expired')
-          throw gone('reward_expired', 'This reward can no longer be collected');
+        // Only an available reward is collected: never a paused or expired one (P05-05), whatever path.
+        this.#requireCollectable(reward, now);
         await this.#collect(trx, now, {
           reward,
           attemptId: attempt.id,
@@ -819,29 +924,46 @@ export class CollectionService {
           .where('id', '=', attempt.id)
           .execute();
       }
-      if (reviewCase) {
-        await trx
-          .updateTable('reward_cases')
-          .set({
-            status: 'resolved',
-            outcome: answer === 'received' ? 'customer_confirmed' : 'customer_denied',
-            resolved_at: now,
-          })
-          .where('id', '=', reviewCase.id)
-          .execute();
-      }
+      await trx
+        .updateTable('reward_cases')
+        .set({ status: 'resolved', outcome: committed, resolved_at: now })
+        .where('id', '=', reviewId)
+        .execute();
       await insertAuditEvent(trx, now, {
         action: 'reward.handover_answered',
         actorUserId: principal.userId,
         subjectUserId: principal.userId,
         retailerId: reward.retailer_id,
         shopId: attempt.shop_id,
-        details: { rewardId, attemptId: attempt.id, answer },
+        details: { rewardId, attemptId: attempt.id, caseId: reviewId, answer },
       });
-      const fresh = (await readReward(trx, rewardId)) as RewardRow;
-      return answer === 'received'
-        ? this.#collectedView(trx, fresh, false)
-        : { state: 'released' as const, rewardId, reward: rewardView(fresh), replayed: false };
+      await completeOperation(trx, {
+        actorUserId: principal.userId,
+        command: 'rewards.handover_answer',
+        key,
+        record: { rewardId, reviewId, answer },
+      });
+      return this.#answerView(trx, (await readReward(trx, rewardId)) as RewardRow, reviewId, answer, false);
     });
   }
+
+  async #answerView(
+    db: Kysely<Database> | Trx,
+    reward: RewardRow,
+    reviewId: string,
+    answer: 'received' | 'not_received',
+    replayed: boolean,
+  ) {
+    if (answer === 'received') return { ...(await this.#collectedView(db, reward, replayed)), reviewId };
+    return {
+      state: 'released' as const,
+      rewardId: reward.id,
+      reviewId,
+      reward: rewardView(reward),
+      replayed,
+    };
+  }
 }
+
+const reviewNotFound = () =>
+  new ApiError(HttpStatus.NOT_FOUND, 'handover_review_not_found', 'No such handover review');

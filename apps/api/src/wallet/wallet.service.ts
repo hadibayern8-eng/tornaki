@@ -1,12 +1,111 @@
 import { HttpStatus } from '@nestjs/common';
 import { sql, type Kysely } from 'kysely';
 import { safeInteger, type Database } from '@tornaki/db';
+import type { PageQuery } from '@tornaki/contracts';
+import { rewardDeadline } from '@tornaki/domain';
 import type { Clock } from '@tornaki/platform';
 import type { Principal } from '../auth/session.service.js';
 import type { AuthorizationService } from '../authorization/authorization.service.js';
-import { ApiError } from '../errors.js';
+import { ApiError, invalidRequest } from '../errors.js';
+import { pageOf } from '../pagination.js';
 import { auditStaffRead } from '../privacy/staff-read.js';
-import { deadlineOf, readReward, rewardView, stateOf, type RewardRow } from '../rewards/reward-model.js';
+import { deadlineOf, rewardView, stateOf, type RewardRow } from '../rewards/reward-model.js';
+
+/** One wallet row: a program's progress, and its reward with its open review and latest complaint. */
+interface WalletRow {
+  program_id: string;
+  program_name: string;
+  emblem: string;
+  threshold: number;
+  ends_at: Date;
+  time_zone: string;
+  return_policy: RewardRow['return_policy'];
+  reward_kind: RewardRow['reward_kind'];
+  reward_description: string;
+  reward_percent: number | null;
+  reward_amount_minor: string | null;
+  reward_currency: RewardRow['reward_currency'];
+  reward_id: string | null;
+  retailer_id: string | null;
+  customer_id: string | null;
+  reward_status: RewardRow['status'] | null;
+  earned_at: Date | null;
+  individual_collect_until: Date | null;
+  collected_at: Date | null;
+  collected_shop_id: string | null;
+  collected_attempt_id: string | null;
+  review_id: string | null;
+  review_opened_at: Date | null;
+  review_shop: string | null;
+  complaint_id: string | null;
+  complaint_status: string | null;
+  complaint_reference: string | null;
+}
+
+function rewardRowOf(row: WalletRow): RewardRow {
+  return {
+    id: row.reward_id as string,
+    retailer_id: row.retailer_id as string,
+    program_id: row.program_id,
+    customer_id: row.customer_id as string,
+    status: row.reward_status as RewardRow['status'],
+    earned_at: row.earned_at as Date,
+    individual_collect_until: row.individual_collect_until,
+    collected_at: row.collected_at,
+    collected_shop_id: row.collected_shop_id,
+    collected_attempt_id: row.collected_attempt_id,
+    program_name: row.program_name,
+    emblem: row.emblem,
+    ends_at: row.ends_at,
+    time_zone: row.time_zone,
+    reward_kind: row.reward_kind,
+    reward_description: row.reward_description,
+    reward_percent: row.reward_percent,
+    reward_amount_minor: row.reward_amount_minor,
+    reward_currency: row.reward_currency,
+    threshold: row.threshold,
+    return_policy: row.return_policy,
+  };
+}
+
+/**
+ * A reward as the wallet, the reward record and the clients read it. `deadline` is the effective
+ * deadline; `extendedUntil` is set only when an individual deadline really extends it beyond the
+ * program's end (P05-10). `handover` names the exceptional review waiting for the customer's answer, so
+ * the answer is bound to it (P05-07).
+ */
+function summaryOf(row: WalletRow, now: Date) {
+  const reward = rewardRowOf(row);
+  const deadline = deadlineOf(reward);
+  return {
+    id: reward.id,
+    programId: reward.program_id,
+    ...rewardView(reward),
+    state: stateOf(reward, now),
+    earnedAt: reward.earned_at.toISOString(),
+    deadline: deadline.toISOString(),
+    individualDeadline: reward.individual_collect_until?.toISOString() ?? null,
+    extendedUntil: deadline.getTime() > reward.ends_at.getTime() ? deadline.toISOString() : null,
+    timeZone: reward.time_zone,
+    collectedAt: reward.collected_at?.toISOString() ?? null,
+    handoverPending: row.review_id !== null,
+    handover:
+      row.review_id !== null
+        ? {
+            reviewId: row.review_id,
+            reportedAt: (row.review_opened_at as Date).toISOString(),
+            shop: row.review_shop,
+          }
+        : null,
+    complaint: row.complaint_id
+      ? {
+          id: row.complaint_id,
+          status: row.complaint_status as string,
+          reference: row.complaint_reference as string,
+        }
+      : null,
+  };
+}
 
 /**
  * Read models for the customer's loyalty records and the manager's shop history (owner decision 51,
@@ -20,44 +119,42 @@ export class WalletService {
     private readonly authz: AuthorizationService,
   ) {}
 
-  /** Programs with progress, and rewards by state, grouped for the wallet screen. */
-  async wallet(principal: Principal) {
+  /**
+   * The customer's programs with progress, each with its reward if one was earned, one page at a time
+   * (owner decision 52, P05-12): newest program first by (created_at, id), both immutable, so every
+   * program and reward is reached by following `nextCursor`. A page is one query whatever its size: the
+   * reward, its open handover review and its latest complaint are joined, never read per reward.
+   */
+  async wallet(principal: Principal, page: PageQuery) {
     const now = this.clock.now();
-    const programs = await this.db
-      .selectFrom('program_progress as g')
-      .innerJoin('programs as p', 'p.id', 'g.program_id')
-      .innerJoin('brands as b', 'b.id', 'p.brand_id')
-      .select([
-        'p.id',
-        'p.name',
-        'p.emblem',
-        'p.mechanic',
-        'p.threshold',
-        'p.ends_at',
-        'p.time_zone',
-        'p.return_policy',
-        'p.reward_description',
-        'b.name as brand',
-        'g.balance',
-        'g.completed_at',
-      ])
-      .where('g.customer_id', '=', principal.userId)
-      .orderBy('p.ends_at', 'desc')
-      .orderBy('p.id')
+    if (
+      page.cursor &&
+      !(await this.db
+        .selectFrom('program_progress')
+        .select('program_id')
+        .where('customer_id', '=', principal.userId)
+        .where('program_id', '=', page.cursor)
+        .executeTakeFirst())
+    )
+      throw invalidRequest('Unknown cursor');
+    const rows = await this.#walletRows(principal.userId)
+      .$if(page.cursor !== undefined, (qb) =>
+        qb.where(
+          sql<boolean>`(p.created_at, p.id) < (select k.created_at, k.id from programs k where k.id = ${page.cursor})`,
+        ),
+      )
+      .orderBy('p.created_at', 'desc')
+      .orderBy('p.id', 'desc')
+      .limit(page.limit + 1)
       .execute();
-    const rewards = await this.db
-      .selectFrom('program_rewards')
-      .select('id')
-      .where('customer_id', '=', principal.userId)
-      .orderBy('earned_at', 'desc')
-      .execute();
-    const rewardViews = [];
-    for (const row of rewards)
-      rewardViews.push(await this.#rewardSummary((await readReward(this.db, row.id)) as RewardRow, now));
+    const { rows: shown, nextCursor } = pageOf(
+      rows.map((row) => ({ ...row, id: row.program_id })),
+      page,
+    );
     return {
-      programs: programs.map((program) => ({
-        id: program.id,
-        name: program.name,
+      programs: shown.map((program) => ({
+        id: program.program_id,
+        name: program.program_name,
         brand: program.brand,
         emblem: program.emblem,
         mechanic: program.mechanic,
@@ -72,46 +169,86 @@ export class WalletService {
         returnPolicy: program.return_policy,
         reward: program.reward_description,
       })),
-      rewards: rewardViews,
+      rewards: shown.flatMap((row) => (row.reward_id ? [summaryOf(row, now)] : [])),
+      nextCursor,
       serverTime: now.toISOString(),
     };
   }
 
-  async #rewardSummary(reward: RewardRow, now: Date) {
-    const holder = await this.db
-      .selectFrom('reward_collection_attempts')
-      .select(['status'])
-      .where('reward_id', '=', reward.id)
-      .where('status', '=', 'handover_review')
-      .executeTakeFirst();
-    const complaint = await this.db
-      .selectFrom('reward_complaints')
-      .select(['id', 'status', 'reference'])
-      .where('reward_id', '=', reward.id)
-      .orderBy('filed_at', 'desc')
-      .executeTakeFirst();
-    return {
-      id: reward.id,
-      programId: reward.program_id,
-      ...rewardView(reward),
-      state: stateOf(reward, now),
-      earnedAt: reward.earned_at.toISOString(),
-      deadline: deadlineOf(reward).toISOString(),
-      individualDeadline: reward.individual_collect_until?.toISOString() ?? null,
-      timeZone: reward.time_zone,
-      collectedAt: reward.collected_at?.toISOString() ?? null,
-      handoverPending: holder !== undefined,
-      complaint: complaint
-        ? { id: complaint.id, status: complaint.status, reference: complaint.reference }
-        : null,
-    };
+  /** The wallet's read model: progress, program, brand, reward, open handover review, latest complaint. */
+  #walletRows(customerId: string) {
+    return this.db
+      .selectFrom('program_progress as g')
+      .innerJoin('programs as p', 'p.id', 'g.program_id')
+      .innerJoin('brands as b', 'b.id', 'p.brand_id')
+      .leftJoin('program_rewards as r', (join) =>
+        join.onRef('r.program_id', '=', 'g.program_id').onRef('r.customer_id', '=', 'g.customer_id'),
+      )
+      .leftJoin('reward_collection_attempts as a', (join) =>
+        join.onRef('a.reward_id', '=', 'r.id').on('a.status', '=', 'handover_review'),
+      )
+      .leftJoin('reward_cases as hc', (join) =>
+        join.onRef('hc.attempt_id', '=', 'a.id').on('hc.status', '=', 'open'),
+      )
+      .leftJoin('shops as hs', 'hs.id', 'a.shop_id')
+      .leftJoinLateral(
+        (eb) =>
+          eb
+            .selectFrom('reward_complaints as c')
+            .select([
+              'c.id as complaint_id',
+              'c.status as complaint_status',
+              'c.reference as complaint_reference',
+            ])
+            .whereRef('c.reward_id', '=', 'r.id')
+            .orderBy('c.filed_at', 'desc')
+            .orderBy('c.id', 'desc')
+            .limit(1)
+            .as('lc'),
+        (join) => join.onTrue(),
+      )
+      .select([
+        'g.program_id',
+        'g.balance',
+        'g.completed_at',
+        'p.name as program_name',
+        'p.emblem',
+        'p.mechanic',
+        'p.threshold',
+        'p.ends_at',
+        'p.time_zone',
+        'p.return_policy',
+        'p.reward_kind',
+        'p.reward_description',
+        'p.reward_percent',
+        'p.reward_amount_minor',
+        'p.reward_currency',
+        'b.name as brand',
+        'r.id as reward_id',
+        'r.retailer_id',
+        'r.customer_id',
+        'r.status as reward_status',
+        'r.earned_at',
+        'r.individual_collect_until',
+        'r.collected_at',
+        'r.collected_shop_id',
+        'r.collected_attempt_id',
+        'hc.id as review_id',
+        'hc.opened_at as review_opened_at',
+        'hs.name as review_shop',
+        'lc.complaint_id',
+        'lc.complaint_status',
+        'lc.complaint_reference',
+      ])
+      .where('g.customer_id', '=', customerId);
   }
 
   /** One reward's record: state, deadline, where it can be collected, and its review outcomes. */
   async reward(principal: Principal, rewardId: string) {
     const now = this.clock.now();
-    const reward = await readReward(this.db, rewardId);
-    if (!reward || reward.customer_id !== principal.userId)
+    const row = await this.#walletRows(principal.userId).where('r.id', '=', rewardId).executeTakeFirst();
+    const reward = row?.reward_id ? rewardRowOf(row) : null;
+    if (!row || !reward || reward.customer_id !== principal.userId)
       throw new ApiError(HttpStatus.NOT_FOUND, 'reward_not_found', 'No such reward');
     const shops = await this.db
       .selectFrom('program_shops as ps')
@@ -134,7 +271,7 @@ export class WalletService {
           .executeTakeFirst()
       : undefined;
     return {
-      ...(await this.#rewardSummary(reward, now)),
+      ...summaryOf(row, now),
       collectedShop: collectedShop?.name ?? null,
       shops,
       // Customers see review outcomes (D6) and handover reports (D7), never staff identities.
@@ -225,10 +362,18 @@ export class WalletService {
     };
   }
 
-  /** The customer's transactional notices, newest first (I7). */
-  async notices(principal: Principal) {
-    const rows = await this.db
-      .selectFrom('customer_notices as n')
+  /**
+   * One page of the customer's transactional notices, newest first (I7; owner decision 52, P05-08 and
+   * P05-10). A pickup notice shows the reward's effective deadline now (the later of the program's end
+   * and its individual deadline, the same as the reward, wallet and complaint views), never the seven-day
+   * window alone, with the program's zone for display. `extended` says whether that deadline is an
+   * individual extension beyond the program's end.
+   */
+  async notices(principal: Principal, page: PageQuery) {
+    const own = this.db.selectFrom('customer_notices as n').where('n.customer_id', '=', principal.userId);
+    if (page.cursor && !(await own.select('n.id').where('n.id', '=', page.cursor).executeTakeFirst()))
+      throw invalidRequest('Unknown cursor');
+    const rows = await own
       .leftJoin('program_rewards as r', 'r.id', 'n.reward_id')
       .leftJoin('programs as p', 'p.id', 'r.program_id')
       .leftJoin('reward_complaints as c', 'c.id', 'n.complaint_id')
@@ -241,26 +386,39 @@ export class WalletService {
         'n.change_id',
         'n.case_id',
         'p.name as program_name',
+        'p.ends_at',
+        'p.time_zone',
         'c.reference as complaint_reference',
         'r.individual_collect_until',
       ])
-      .where('n.customer_id', '=', principal.userId)
+      .$if(page.cursor !== undefined, (qb) =>
+        qb.where(
+          sql<boolean>`(n.delivered_at, n.id) < (select k.delivered_at, k.id from customer_notices k where k.id = ${page.cursor})`,
+        ),
+      )
       .orderBy('n.delivered_at', 'desc')
       .orderBy('n.id', 'desc')
-      .limit(50)
+      .limit(page.limit + 1)
       .execute();
+    const { rows: shown, nextCursor } = pageOf(rows, page);
     return {
-      notices: rows.map((row) => ({
-        id: row.id,
-        kind: row.kind,
-        deliveredAt: row.delivered_at.toISOString(),
-        rewardId: row.reward_id,
-        complaintId: row.complaint_id,
-        program: row.program_name,
-        complaintReference: row.complaint_reference,
-        pickupUntil:
-          row.kind === 'pickup_available' ? (row.individual_collect_until?.toISOString() ?? null) : null,
-      })),
+      notices: shown.map((row) => {
+        const deadline = row.ends_at ? rewardDeadline(row.ends_at, row.individual_collect_until) : null;
+        const pickup = row.kind === 'pickup_available' && deadline !== null;
+        return {
+          id: row.id,
+          kind: row.kind,
+          deliveredAt: row.delivered_at.toISOString(),
+          rewardId: row.reward_id,
+          complaintId: row.complaint_id,
+          program: row.program_name,
+          complaintReference: row.complaint_reference,
+          pickupUntil: pickup ? deadline.toISOString() : null,
+          extended: pickup && row.ends_at !== null && deadline.getTime() > row.ends_at.getTime(),
+          timeZone: row.time_zone,
+        };
+      }),
+      nextCursor,
     };
   }
 
@@ -283,26 +441,31 @@ export class WalletService {
       reference: string | null;
       detail: string | null;
       changes: string | null;
+      purchase_kind: 'sale' | 'outage_claim' | null;
+      purchase_id: string | null;
     }>`
       SELECT * FROM (
         (SELECT 'purchase' AS kind, s.id, s.closed_at AS at, s.reference, s.receipt_reference AS detail,
-                (SELECT count(*) FROM purchase_changes pc WHERE pc.sale_id = s.id)::text AS changes
+                (SELECT count(*) FROM purchase_changes pc WHERE pc.sale_id = s.id)::text AS changes,
+                'sale' AS purchase_kind, s.id AS purchase_id
            FROM sales s
           WHERE s.shop_id = ${shopId} AND s.status IN ('claimed', 'settled') ${keyset(sql.ref('s.closed_at'), sql.ref('s.id'))}
           ORDER BY s.closed_at DESC, s.id DESC LIMIT ${limit})
         UNION ALL
         (SELECT 'outage_purchase', o.id, o.decided_at, NULL, o.receipt_reference,
-                (SELECT count(*) FROM purchase_changes pc WHERE pc.outage_claim_id = o.id)::text
+                (SELECT count(*) FROM purchase_changes pc WHERE pc.outage_claim_id = o.id)::text,
+                'outage_claim', o.id
            FROM outage_claims o
           WHERE o.shop_id = ${shopId} AND o.status = 'approved' ${keyset(sql.ref('o.decided_at'), sql.ref('o.id'))}
           ORDER BY o.decided_at DESC, o.id DESC LIMIT ${limit})
         UNION ALL
-        (SELECT pc.kind, pc.id, pc.recorded_at, s.reference, pc.reason, NULL
+        (SELECT pc.kind, pc.id, pc.recorded_at, s.reference, pc.reason, NULL,
+                pc.purchase_kind, coalesce(pc.sale_id, pc.outage_claim_id)
            FROM purchase_changes pc LEFT JOIN sales s ON s.id = pc.sale_id
           WHERE pc.shop_id = ${shopId} ${keyset(sql.ref('pc.recorded_at'), sql.ref('pc.id'))}
           ORDER BY pc.recorded_at DESC, pc.id DESC LIMIT ${limit})
         UNION ALL
-        (SELECT 'reward_collected', a.id, a.confirmed_at, NULL, p.reward_description, NULL
+        (SELECT 'reward_collected', a.id, a.confirmed_at, NULL, p.reward_description, NULL, NULL, NULL
            FROM reward_collection_attempts a JOIN programs p ON p.id = a.program_id
           WHERE a.shop_id = ${shopId} AND a.status = 'confirmed' ${keyset(sql.ref('a.confirmed_at'), sql.ref('a.id'))}
           ORDER BY a.confirmed_at DESC, a.id DESC LIMIT ${limit})
@@ -317,6 +480,7 @@ export class WalletService {
       retailerId: access.retailer.id,
       shopId,
       count: items.length,
+      recordIds: items.map((row) => row.id),
     });
     return {
       items: items.map((row) => ({
@@ -326,6 +490,9 @@ export class WalletService {
         reference: row.reference,
         detail: row.detail,
         changes: row.changes === null ? null : Number(row.changes),
+        // The purchase a row belongs to, for its returns screen (decision 52, P05-R02).
+        purchase:
+          row.purchase_kind && row.purchase_id ? { kind: row.purchase_kind, id: row.purchase_id } : null,
       })),
       nextCursor:
         rows.length > limit && last ? `${last.at.getTime().toString().padStart(13, '0')}:${last.id}` : null,

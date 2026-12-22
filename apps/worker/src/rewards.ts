@@ -105,19 +105,21 @@ export async function escalateOverdueComplaints(
         .executeTakeFirst();
       if (!complaint || complaint.status !== 'open' || complaint.escalated_at || complaint.first_responded_at)
         return false;
+      // The complaint is locked: decide by the clock now, never by the time this sweep began (P05-06).
+      const at = clock.now();
       const owner = complaintOwner({
         escalatedAt: null,
         escalationCause: null,
         escalationDueAt: null,
         firstRespondedAt: complaint.first_responded_at,
         firstResponseDueAt: complaint.first_response_due_at,
-        coverageEndedAt: await coverageEnd(trx, complaint.retailer_id, now),
-        now,
+        coverageEndedAt: await coverageEnd(trx, complaint.retailer_id, at),
+        now: at,
       });
       if (owner.owner !== 'support') return false;
       return escalate(
         trx,
-        now,
+        at,
         complaint,
         owner.cause === 'customer' ? 'first_response_missed' : owner.cause,
         owner.dueAt,
@@ -170,19 +172,20 @@ export async function takeOverExpiredRetailers(
         .skipLocked()
         .executeTakeFirst();
       if (!complaint || complaint.status !== 'open' || complaint.escalated_at) return false;
+      const at = clock.now();
       const owner = complaintOwner({
         escalatedAt: null,
         escalationCause: null,
         escalationDueAt: null,
         firstRespondedAt: complaint.first_responded_at,
         firstResponseDueAt: complaint.first_response_due_at,
-        coverageEndedAt: await coverageEnd(trx, complaint.retailer_id, now),
-        now,
+        coverageEndedAt: await coverageEnd(trx, complaint.retailer_id, at),
+        now: at,
       });
       if (owner.owner !== 'support') return false;
       return escalate(
         trx,
-        now,
+        at,
         complaint,
         owner.cause === 'customer' ? 'subscription_expired' : owner.cause,
         owner.dueAt,
@@ -238,6 +241,7 @@ export async function tidyCollectionAttempts(
         .where('id', '=', row.id)
         .forUpdate()
         .executeTakeFirstOrThrow();
+      const now = clock.now();
       if ((attempt.status === 'reserved' || attempt.status === 'qr_issued') && attempt.active_until <= now) {
         await trx
           .updateTable('reward_collection_attempts')
@@ -331,10 +335,10 @@ export async function deliverPhase05Notices(db: Kysely<Database>, clock: Clock, 
   let count = 0;
   for (const event of claimed) {
     await db.transaction().execute(async (trx) => {
-      await deliverOne(trx, now, event);
+      const deliveredAt = await deliverOne(trx, clock, event);
       await trx
         .updateTable('outbox')
-        .set({ published_at: now, last_error: null })
+        .set({ published_at: deliveredAt, last_error: null })
         .where('id', '=', event.id)
         .execute();
     });
@@ -343,14 +347,19 @@ export async function deliverPhase05Notices(db: Kysely<Database>, clock: Clock, 
   return count;
 }
 
+/**
+ * Deliver one event as its notice. The notice's commit is the confirmed delivery, so its time is read
+ * after the reward and complaint locks are held (P05-06): a delivery that waited for a lock is dated
+ * when it actually happened. Returns that time.
+ */
 async function deliverOne(
   trx: Trx,
-  now: Date,
+  clock: Clock,
   event: { event_id: string; topic: string; payload: NoticePayload },
-) {
+): Promise<Date> {
   const kind = NOTICE_TOPICS[event.topic];
   const payload = event.payload;
-  if (!kind || !payload.customerId) return;
+  if (!kind || !payload.customerId) return clock.now();
   let rewardId = payload.rewardId ?? null;
   let retailerId: string | null = null;
   let complaint: Awaited<ReturnType<typeof lockComplaint>> = null;
@@ -360,7 +369,7 @@ async function deliverOne(
       .select(['reward_id', 'retailer_id'])
       .where('id', '=', payload.complaintId)
       .executeTakeFirst();
-    if (!head) return;
+    if (!head) return clock.now();
     rewardId = head.reward_id;
     retailerId = head.retailer_id;
   }
@@ -382,6 +391,7 @@ async function deliverOne(
         .executeTakeFirst()
     : undefined;
   if (payload.complaintId) complaint = await lockComplaint(trx, payload.complaintId);
+  const now = clock.now();
   if (!retailerId) {
     retailerId = reward?.retailer_id ?? null;
     if (!retailerId && payload.changeId) {
@@ -393,7 +403,7 @@ async function deliverOne(
       retailerId = change?.retailer_id ?? null;
     }
   }
-  if (kind !== 'deletion_received' && !retailerId) return;
+  if (kind !== 'deletion_received' && !retailerId) return now;
   const notice = await trx
     .insertInto('customer_notices')
     .values({
@@ -411,7 +421,7 @@ async function deliverOne(
     .onConflict((conflict) => conflict.column('outbox_event_id').doNothing())
     .returning('delivered_at')
     .executeTakeFirst();
-  if (!notice || !reward) return;
+  if (!notice || !reward) return now;
   if (
     kind === 'pickup_available' &&
     complaint &&
@@ -464,6 +474,7 @@ async function deliverOne(
       .where('id', '=', complaint.id)
       .execute();
   }
+  return now;
 }
 
 async function lockComplaint(trx: Trx, complaintId: string) {
