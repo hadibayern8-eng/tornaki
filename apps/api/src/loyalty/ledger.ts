@@ -10,6 +10,7 @@ import {
   type EarningRefusalReason,
 } from '@tornaki/domain';
 import { resolveProgramVersionAt } from './program-versions.js';
+import { resumeReward } from './reward-state.js';
 
 /**
  * The loyalty ledger (business flow: "Maintain a ledger of earning, redemption, reversal and
@@ -270,6 +271,10 @@ async function applyToProgress(
   if (!row) throw new LedgerRefusal('balance_negative', 'Progress can never go below zero');
   const balance = safeInteger(row.balance);
   let rewardId: string | null = null;
+  // A reward paused by a return resumes when the balance is back at the threshold (pause policy, I2),
+  // in this entry's transaction (lock order: progress, then reward).
+  if (entry.quantity > 0 && balance >= threshold)
+    await resumeReward(trx, now, entry.programId, entry.customerId);
   if (balance >= threshold) {
     const completed = await trx
       .updateTable('program_progress')
@@ -720,6 +725,131 @@ export async function adjustProgress(
     details: { entryId: inserted.id, programId: program.id, quantity: input.quantity },
   });
   return result;
+}
+
+/**
+ * Move a purchase's credit in one program by `delta` (phase 05 returns and corrections; ADR 0021,
+ * section 3). The caller holds the purchase lock and computed `delta` from the purchase's inputs; this
+ * only writes it: a decrease is a reversal linked to the purchase's earn entry, an increase an
+ * adjustment, both under the earn entry's own published version and shop, recorded once per source.
+ * The program must still be open (D1: an ended program is never recalculated). Returns the entry's
+ * result with the program's threshold, so the caller can apply the return policy to the reward.
+ */
+export async function applyPurchaseDelta(
+  trx: Trx,
+  now: Date,
+  input: {
+    earnEntryId: string;
+    delta: number;
+    sourceKind: 'return' | 'manager_correction';
+    sourceRef: string;
+    reason: string;
+    actorUserId: string;
+  },
+): Promise<LedgerResult & { threshold: number }> {
+  if (!Number.isSafeInteger(input.delta) || input.delta === 0 || Math.abs(input.delta) > LEDGER_MAX)
+    throw new LedgerRefusal('inputs_invalid', 'Move a purchase by a nonzero whole quantity');
+  const original = await trx
+    .selectFrom('ledger_entries')
+    .selectAll()
+    .where('id', '=', input.earnEntryId)
+    .executeTakeFirst();
+  if (!original) throw new LedgerRefusal('entry_not_found', 'No such ledger entry');
+  if (original.entry_kind !== 'earn')
+    throw new LedgerRefusal('entry_not_reversible', 'Only earning entries move');
+  const kind = input.delta < 0 ? 'reversal' : 'adjustment';
+  const requestDigest = digest(['purchase', original.id, input.sourceKind, input.sourceRef, input.delta]);
+  const findRepeat = () =>
+    kind === 'reversal'
+      ? trx
+          .selectFrom('ledger_entries')
+          .select(['id', 'customer_id'])
+          .where('reverses_entry_id', '=', original.id)
+          .where('source_kind', '=', input.sourceKind)
+          .where('source_ref', '=', input.sourceRef)
+          .where('entry_kind', '=', 'reversal')
+          .executeTakeFirst()
+      : trx
+          .selectFrom('ledger_entries')
+          .select(['id', 'customer_id'])
+          .where('program_id', '=', original.program_id)
+          .where('customer_id', '=', original.customer_id)
+          .where('source_kind', '=', input.sourceKind)
+          .where('source_ref', '=', input.sourceRef)
+          .where('entry_kind', '=', 'adjustment')
+          .executeTakeFirst();
+  // Lock order everywhere: program (share), then the customer's progress row.
+  const program = await lockProgram(trx, original.program_id);
+  if (now.getTime() >= program.ends_at.getTime())
+    throw new LedgerRefusal('program_not_active', 'The program has ended; it is not recalculated');
+  await trx
+    .selectFrom('program_progress')
+    .select('balance')
+    .where('program_id', '=', original.program_id)
+    .where('customer_id', '=', original.customer_id)
+    .forUpdate()
+    .executeTakeFirstOrThrow();
+  const prior = await findRepeat();
+  if (prior)
+    return {
+      ...(await replay(trx, prior, original.customer_id, requestDigest)),
+      threshold: program.threshold,
+    };
+  let inserted: { id: string };
+  try {
+    inserted = await trx
+      .insertInto('ledger_entries')
+      .values({
+        retailer_id: original.retailer_id,
+        program_id: original.program_id,
+        program_version: original.program_version,
+        customer_id: original.customer_id,
+        shop_id: original.shop_id,
+        entry_kind: kind,
+        quantity: input.delta,
+        source_kind: input.sourceKind,
+        source_ref: input.sourceRef,
+        reverses_entry_id: kind === 'reversal' ? original.id : null,
+        reason: input.reason,
+        actor_user_id: input.actorUserId,
+        occurred_at: now,
+        recorded_at: now,
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+  } catch (error) {
+    throw numericRefusal(error) ?? error;
+  }
+  const result = await applyToProgress(
+    trx,
+    now,
+    {
+      id: inserted.id,
+      kind,
+      retailerId: original.retailer_id,
+      programId: original.program_id,
+      programVersion: original.program_version,
+      customerId: original.customer_id,
+      shopId: original.shop_id,
+      quantity: input.delta,
+      requestDigest,
+    },
+    program.threshold,
+  );
+  await insertAuditEvent(trx, now, {
+    action: kind === 'reversal' ? 'ledger.reversed' : 'ledger.adjusted',
+    actorUserId: input.actorUserId,
+    subjectUserId: original.customer_id,
+    retailerId: original.retailer_id,
+    shopId: original.shop_id,
+    details: {
+      entryId: inserted.id,
+      purchaseEntry: original.id,
+      quantity: input.delta,
+      source: input.sourceKind,
+    },
+  });
+  return { ...result, threshold: program.threshold };
 }
 
 /** The customer's current progress in a program, distinct from any operation's original result. */

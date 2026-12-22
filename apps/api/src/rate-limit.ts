@@ -80,6 +80,27 @@ export const LIMITS = {
   outageRecovery: (userId: string): RateRule[] => [
     { bucket: `outage-recovery:user:${userId}:10m`, limit: 30, windowSeconds: 10 * MINUTE },
   ],
+  /**
+   * Phase 05 (ADR 0008, phase 05 rows; ADR 0021, section 9). A short code has about 10^9 values and
+   * lives ten minutes: verification is limited per cashier and per shop, so guessing is slow even for a
+   * shop's whole staff, and a wrong code says nothing about why.
+   */
+  rewardCodeIssue: (userId: string): RateRule[] => [
+    { bucket: `reward-code:user:${userId}:10m`, limit: 30, windowSeconds: 10 * MINUTE },
+  ],
+  rewardVerify: (input: { userId: string; shopId: string }): RateRule[] => [
+    { bucket: `reward-verify:user:${input.userId}:10m`, limit: 20, windowSeconds: 10 * MINUTE },
+    { bucket: `reward-verify:shop:${input.shopId}:10m`, limit: 120, windowSeconds: 10 * MINUTE },
+  ],
+  collectionConfirm: (userId: string): RateRule[] => [
+    { bucket: `collect:user:${userId}:10m`, limit: 30, windowSeconds: 10 * MINUTE },
+  ],
+  complaintFile: (userId: string): RateRule[] => [
+    { bucket: `complaint:user:${userId}:1d`, limit: 10, windowSeconds: DAY },
+  ],
+  deletionRequest: (userId: string): RateRule[] => [
+    { bucket: `deletion:user:${userId}:1d`, limit: 10, windowSeconds: DAY },
+  ],
 } as const;
 
 /** Per-challenge code attempts, enforced on the challenge row itself. */

@@ -13,6 +13,7 @@ import { DisabledEmailSender, LocalFileMailbox, SystemClock, type Clock } from '
 import type { BillingDeps, OutboxSinks } from '@tornaki/billing';
 import { billingDeps, billingPass, outboxSinks } from './billing.js';
 import { runCheckoutSweeps } from './checkout.js';
+import { runRewardSweeps } from './rewards.js';
 import type { WorkerConfig } from './config.js';
 import { Heartbeat } from './heartbeat.js';
 import { runHousekeeping } from './housekeeping.js';
@@ -172,6 +173,11 @@ export class CheckoutSweepService implements OnApplicationBootstrap, OnApplicati
       const report = await runCheckoutSweeps(this.db, this.clock);
       if (Object.values(report).some((count) => count > 0)) {
         this.#logger.log(JSON.stringify({ event: 'checkout_sweep', ...report }));
+      }
+      // Phase 05: complaint escalation and takeover, collection holds, transactional notices.
+      const rewards = await runRewardSweeps(this.db, this.clock);
+      if (Object.values(rewards).some((count) => count > 0)) {
+        this.#logger.log(JSON.stringify({ event: 'reward_sweep', ...rewards }));
       }
     } catch (error) {
       this.#logger.error(JSON.stringify({ event: 'checkout_sweep_failed', error: (error as Error).message }));

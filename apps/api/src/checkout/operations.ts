@@ -34,7 +34,25 @@ export type CheckoutCommand =
   | 'checkout.finish_without_offer'
   | 'checkout.claim'
   | 'checkout.outage_submit'
-  | 'checkout.outage_decide';
+  | 'checkout.outage_decide'
+  // Phase 05 (docs/decisions/0021, section 7): the same claim-first records.
+  | 'returns.return'
+  | 'returns.correction'
+  | 'returns.return_correction'
+  | 'rewards.case_resolve'
+  | 'rewards.verify'
+  | 'rewards.qr'
+  | 'rewards.cancel'
+  | 'rewards.handover_report'
+  | 'rewards.confirm'
+  | 'rewards.handover_answer'
+  | 'complaints.file'
+  | 'complaints.respond'
+  | 'complaints.decide'
+  | 'complaints.escalate'
+  | 'complaints.support_note'
+  | 'complaints.support_decide'
+  | 'privacy.deletion_request';
 
 export const operationKeyReused = () =>
   new ApiError(

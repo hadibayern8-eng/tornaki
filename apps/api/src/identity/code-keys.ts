@@ -104,6 +104,14 @@ export class VerificationCodeKeyring {
   }
 
   /**
+   * The digests of one code under every configured key, for codes that are looked up by their digest
+   * (reward short codes, phase 05): a code signed by a retiring key is still found.
+   */
+  digestsFor(challengeId: string, code: string, context: string): { keyId: string; digest: string }[] {
+    return this.keyIds.map((keyId) => ({ keyId, digest: this.#digest(keyId, challengeId, code, context) }));
+  }
+
+  /**
    * Whether the key that signed a challenge is still configured. A challenge signed by a
    * retired key, or written before keyed digests (null), can never be confirmed.
    */

@@ -77,6 +77,13 @@ import { IdentityService } from './identity/identity.service.js';
 import { MeController } from './identity/me.controller.js';
 import { PhoneVerificationService } from './identity/phone.service.js';
 import { PostgresRateLimiter } from './rate-limit.js';
+import { ComplaintsService } from './complaints/complaints.service.js';
+import { DeletionService } from './privacy/deletion.service.js';
+import { ReturnsService } from './returns/returns.service.js';
+import { RewardCasesService } from './rewards/cases.service.js';
+import { CollectionService } from './rewards/collection.service.js';
+import { RewardsController } from './rewards/rewards.controller.js';
+import { WalletService } from './wallet/wallet.service.js';
 import {
   API_CONFIG,
   AUTHORIZATION_SERVICE,
@@ -111,6 +118,12 @@ import {
   SESSION_SERVICE,
   SETTLEMENT_SERVICE,
   STAFF_SERVICE,
+  RETURNS_SERVICE,
+  COLLECTION_SERVICE,
+  REWARD_CASES_SERVICE,
+  COMPLAINTS_SERVICE,
+  WALLET_SERVICE,
+  DELETION_SERVICE,
 } from './tokens.js';
 
 @Injectable()
@@ -164,6 +177,7 @@ export class AppModule {
         PlatformController,
         ProgramsController,
         CheckoutController,
+        RewardsController,
       ],
       providers: [
         { provide: API_CONFIG, useValue: config },
@@ -429,6 +443,63 @@ export class AppModule {
           useFactory: (sales: SalesService, listener: SaleStatusListener, sessions: SessionService) =>
             new SaleStatusService(sales, listener, sessions),
           inject: [SALES_SERVICE, SALE_STATUS_LISTENER, SESSION_SERVICE],
+        },
+        // Phase 05: returns, collection, review cases, complaints, wallet and deletion intake.
+        {
+          provide: RETURNS_SERVICE,
+          useFactory: (db: AnyDb, clock: Clock, authz: AuthorizationService, sessions: SessionService) =>
+            new ReturnsService(db, clock, authz, sessions),
+          inject: [DB, CLOCK, AUTHORIZATION_SERVICE, SESSION_SERVICE],
+        },
+        {
+          provide: COLLECTION_SERVICE,
+          useFactory: (
+            db: AnyDb,
+            clock: Clock,
+            authz: AuthorizationService,
+            sessions: SessionService,
+            limiter: PostgresRateLimiter,
+          ) =>
+            new CollectionService(
+              db,
+              clock,
+              authz,
+              sessions,
+              limiter,
+              config.VERIFICATION_CODE_KEYS ?? null,
+              config.PUBLIC_WEB_BASE_URL,
+            ),
+          inject: [DB, CLOCK, AUTHORIZATION_SERVICE, SESSION_SERVICE, RATE_LIMITER],
+        },
+        {
+          provide: REWARD_CASES_SERVICE,
+          useFactory: (db: AnyDb, clock: Clock, authz: AuthorizationService, sessions: SessionService) =>
+            new RewardCasesService(db, clock, authz, sessions),
+          inject: [DB, CLOCK, AUTHORIZATION_SERVICE, SESSION_SERVICE],
+        },
+        {
+          provide: COMPLAINTS_SERVICE,
+          useFactory: (
+            db: AnyDb,
+            clock: Clock,
+            authz: AuthorizationService,
+            platform: PlatformAuthorizationService,
+            sessions: SessionService,
+            limiter: PostgresRateLimiter,
+          ) => new ComplaintsService(db, clock, authz, platform, sessions, limiter),
+          inject: [DB, CLOCK, AUTHORIZATION_SERVICE, PLATFORM_AUTHZ, SESSION_SERVICE, RATE_LIMITER],
+        },
+        {
+          provide: WALLET_SERVICE,
+          useFactory: (db: AnyDb, clock: Clock, authz: AuthorizationService) =>
+            new WalletService(db, clock, authz),
+          inject: [DB, CLOCK, AUTHORIZATION_SERVICE],
+        },
+        {
+          provide: DELETION_SERVICE,
+          useFactory: (db: AnyDb, clock: Clock, sessions: SessionService, limiter: PostgresRateLimiter) =>
+            new DeletionService(db, clock, sessions, limiter),
+          inject: [DB, CLOCK, SESSION_SERVICE, RATE_LIMITER],
         },
         SaleStatusListenerLifecycle,
         { provide: APP_FILTER, useClass: BillingErrorFilter },
