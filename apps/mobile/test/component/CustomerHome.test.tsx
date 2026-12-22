@@ -1,0 +1,125 @@
+import { describe, expect, it } from '@jest/globals';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { CustomerHome } from '../../src/CustomerHome';
+import type { CheckoutCall } from '../../src/checkout-flow';
+
+/**
+ * The customer area as rendered (React Native Testing Library; owner decision 52): the notices' Try
+ * again reads the notices again (P05-09), older notices are reached with Show more (P05-08), a pickup
+ * notice shows the reward's effective deadline in the program's zone (P05-10), and a reward shows an
+ * extension only when one exists. Synthetic data only.
+ */
+const notice = (n: number) => ({
+  id: `n${n}`,
+  kind: 'pickup_available',
+  deliveredAt: '2027-12-01T08:00:00.000Z',
+  // December 31, 22:00 in Beirut: the program's end, later than the 7-day window.
+  pickupUntil: '2027-12-31T20:00:00.000Z',
+  timeZone: 'Asia/Beirut',
+  complaintReference: null,
+});
+
+function api() {
+  const sent: string[] = [];
+  let noticesFail = true;
+  const call: CheckoutCall = async <T,>(method: string, path: string) => {
+    sent.push(`${method} ${path}`);
+    if (path.startsWith('/v1/me/wallet'))
+      return {
+        programs: [],
+        rewards: [
+          {
+            id: 'r1',
+            programId: 'p1',
+            programName: 'Christmas Royal',
+            description: 'Free coffee',
+            kind: 'item',
+            percent: null,
+            amountMinor: null,
+            currency: null,
+            state: 'available',
+            earnedAt: '2027-11-15T08:00:00.000Z',
+            deadline: '2027-12-31T20:00:00.000Z',
+            individualDeadline: '2027-12-08T08:00:00.000Z',
+            extendedUntil: null,
+            timeZone: 'Asia/Beirut',
+            collectedAt: null,
+            handoverPending: false,
+            handover: null,
+            complaint: null,
+          },
+        ],
+        nextCursor: null,
+        serverTime: '2027-12-01T08:00:00.000Z',
+      } as T;
+    if (path.startsWith('/v1/me/notices')) {
+      if (noticesFail) {
+        noticesFail = false;
+        throw { code: 'network' };
+      }
+      const later = path.includes('cursor=');
+      return {
+        notices: later ? [notice(21)] : Array.from({ length: 20 }, (_, i) => notice(i + 1)),
+        nextCursor: later ? null : 'n20',
+      } as T;
+    }
+    if (path === '/v1/me/rewards/r1')
+      return {
+        id: 'r1',
+        programId: 'p1',
+        programName: 'Christmas Royal',
+        description: 'Free coffee',
+        kind: 'item',
+        percent: null,
+        amountMinor: null,
+        currency: null,
+        state: 'available',
+        earnedAt: '2027-11-15T08:00:00.000Z',
+        deadline: '2027-12-31T20:00:00.000Z',
+        individualDeadline: '2027-12-08T08:00:00.000Z',
+        extendedUntil: null,
+        timeZone: 'Asia/Beirut',
+        collectedAt: null,
+        handoverPending: false,
+        handover: null,
+        complaint: null,
+        shops: [{ id: 's1', name: 'Cedar Cup · Shop 1' }],
+        cases: [],
+        collectedShop: null,
+        serverTime: '2027-12-01T08:00:00.000Z',
+      } as T;
+    return {} as T;
+  };
+  return { sent, call };
+}
+
+describe('CustomerHome (decision 52)', () => {
+  it('notices: Try again reads them again; Show more reaches older ones; the pickup date is the effective deadline', async () => {
+    const { sent, call } = api();
+    await render(<CustomerHome locale="en" call={call} />);
+    fireEvent.press(await screen.findByText('Notices'));
+    fireEvent.press(await screen.findByText('Try again'));
+    const shown = await screen.findAllByText(
+      /Your reward is available for pickup until 31 Dec 2027, 22:00\./,
+    );
+    expect(shown).toHaveLength(20);
+    fireEvent.press(screen.getByText('Show more'));
+    await waitFor(() =>
+      expect(screen.getAllByText(/available for pickup until 31 Dec 2027/)).toHaveLength(21),
+    );
+    expect(await screen.findByText('That is everything.')).toBeTruthy();
+    expect(sent.filter((entry) => entry.startsWith('GET /v1/me/notices'))).toEqual([
+      'GET /v1/me/notices?limit=20',
+      'GET /v1/me/notices?limit=20',
+      'GET /v1/me/notices?limit=20&cursor=n20',
+    ]);
+  });
+
+  it('a reward whose individual window ends before the program shows the program deadline and no extension', async () => {
+    const { call } = api();
+    await render(<CustomerHome locale="en" call={call} />);
+    fireEvent.press(await screen.findByText('Free coffee'));
+    expect(await screen.findByText('Ready to collect until 31 Dec 2027, 22:00')).toBeTruthy();
+    expect(screen.queryByText(/pickup window was extended/)).toBeNull();
+  });
+});

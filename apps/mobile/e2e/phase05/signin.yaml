@@ -8,6 +8,8 @@ appId: ${APP_ID}
     commands:
       - scrollUntilVisible:
           element: Sign out
+          timeout: 60000
+          speed: 60
       - tapOn: Sign out
 - extendedWaitUntil:
     visible: Continue with Google

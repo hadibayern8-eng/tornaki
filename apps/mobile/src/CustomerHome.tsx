@@ -10,6 +10,7 @@ import {
   type ComplaintView,
   type CustomerFlow,
   type CustomerState,
+  type Paged,
   type RewardSummary,
   type Tab,
 } from './customer-flow';
@@ -83,7 +84,9 @@ export function CustomerHome({ locale, call }: { locale: Locale; call: CheckoutC
       {state.screen.kind === 'tabs' && state.tab === 'history' && (
         <History flow={flow} state={state} ui={ui} />
       )}
-      {state.screen.kind === 'tabs' && state.tab === 'notices' && <Notices state={state} ui={ui} />}
+      {state.screen.kind === 'tabs' && state.tab === 'notices' && (
+        <Notices flow={flow} state={state} ui={ui} />
+      )}
       {state.screen.kind === 'tabs' && state.tab === 'account' && (
         <Account flow={flow} state={state} ui={ui} />
       )}
@@ -124,6 +127,33 @@ function Failed({ ui, error, onRetry }: { ui: Ui; error: { code?: string }; onRe
   );
 }
 
+/**
+ * The end of a paged list (owner decision 52, P05-08): loading, a failed page with a Try again that reads
+ * it again, "Show more" while pages remain, and a note once everything is shown.
+ */
+function ListFooter({
+  ui,
+  list,
+  onMore,
+  onRetry,
+}: {
+  ui: Ui;
+  list: Paged<unknown>;
+  onMore: () => void;
+  onRetry: () => void;
+}) {
+  if (list.error) return <Failed ui={ui} error={list.error} onRetry={onRetry} />;
+  if (list.loading) return <ActivityIndicator color={roles['action.primary.background']} />;
+  if (list.nextCursor)
+    return (
+      <Pressable accessibilityRole="button" onPress={onMore} style={styles.secondary}>
+        <Text style={styles.secondaryText}>{ui.text('list.more')}</Text>
+      </Pressable>
+    );
+  if (list.items.length > 0) return <Text style={[styles.muted, ui.align]}>{ui.text('list.end')}</Text>;
+  return null;
+}
+
 function rewardLine(
   reward: Pick<RewardSummary, 'kind' | 'description' | 'percent' | 'amountMinor' | 'currency'>,
   ui: Ui,
@@ -134,10 +164,10 @@ function rewardLine(
 }
 
 function Wallet({ flow, state, ui }: { flow: CustomerFlow; state: CustomerState; ui: Ui }) {
-  if (state.wallet.status === 'loading') return <Loading ui={ui} label="wallet.loading" />;
-  if (state.wallet.status === 'error')
-    return <Failed ui={ui} error={state.wallet.error} onRetry={() => void flow.refresh()} />;
-  const wallet = state.wallet.value;
+  if (!state.wallet.loaded && state.wallet.loading) return <Loading ui={ui} label="wallet.loading" />;
+  if (!state.wallet.loaded && state.wallet.error)
+    return <Failed ui={ui} error={state.wallet.error} onRetry={() => void flow.retryList('wallet')} />;
+  const wallet = { programs: state.wallet.items, rewards: state.wallet.rewards };
   const groups: RewardSummary['state'][] = ['available', 'paused', 'collected', 'expired'];
   return (
     <View style={styles.panel}>
@@ -207,6 +237,12 @@ function Wallet({ flow, state, ui }: { flow: CustomerFlow; state: CustomerState;
           </View>
         );
       })}
+      <ListFooter
+        ui={ui}
+        list={state.wallet}
+        onMore={() => void flow.moreWallet()}
+        onRetry={() => void flow.retryList('wallet')}
+      />
       <Pressable accessibilityRole="button" onPress={() => void flow.refresh()} style={styles.secondary}>
         <Text style={styles.secondaryText}>{ui.text('wallet.refresh')}</Text>
       </Pressable>
@@ -220,7 +256,9 @@ function Reward({ flow, state, ui }: { flow: CustomerFlow; state: CustomerState;
     return <Failed ui={ui} error={state.reward.error} onRetry={() => void flow.refresh()} />;
   const reward = state.reward.value;
   const zone = reward.timeZone;
-  const codeSeconds = state.code ? secondsLeft(state.code.expiresAt, state.code.skewMs) : 0;
+  const shown = state.code && 'code' in state.code ? state.code : null;
+  const recovered = state.code !== null && 'recovered' in state.code;
+  const codeSeconds = shown ? secondsLeft(shown.expiresAt, shown.skewMs) : 0;
   const review = reward.cases.find((item) => item.kind === 'post_collection_return');
   return (
     <View style={styles.panel}>
@@ -243,12 +281,12 @@ function Reward({ flow, state, ui }: { flow: CustomerFlow; state: CustomerState;
                 })
               : ui.text('reward.state.expired', { date: ui.date(reward.deadline, zone) })}
       </Text>
-      {reward.individualDeadline && reward.state === 'available' && (
+      {reward.extendedUntil && reward.state === 'available' && (
         <Text style={[styles.alert, styles.info, ui.align]}>
-          {ui.text('reward.pickupExtended', { date: ui.date(reward.individualDeadline, zone) })}
+          {ui.text('reward.pickupExtended', { date: ui.date(reward.extendedUntil, zone) })}
         </Text>
       )}
-      {reward.handoverPending && (
+      {reward.handover && (
         <View style={styles.card}>
           <Text accessibilityRole="header" style={[styles.subtitle, ui.align]}>
             {ui.text('reward.handover.title')}
@@ -275,12 +313,15 @@ function Reward({ flow, state, ui }: { flow: CustomerFlow; state: CustomerState;
       {state.done === 'handover' && reward.state === 'available' && (
         <Text style={[styles.alert, styles.success, ui.align]}>{ui.text('reward.handover.released')}</Text>
       )}
-      {reward.state === 'available' && !reward.handoverPending && (
+      {reward.state === 'available' && !reward.handover && (
         <View style={styles.card}>
           <Text style={[styles.body, ui.align]}>
             {ui.text('reward.shops', { shops: reward.shops.map((s) => s.name).join(', ') })}
           </Text>
-          {state.code && codeSeconds > 0 ? (
+          {recovered && (
+            <Text style={[styles.alert, styles.info, ui.align]}>{ui.text('reward.code.recovered')}</Text>
+          )}
+          {shown && codeSeconds > 0 ? (
             <>
               <Text accessibilityRole="header" style={[styles.subtitle, ui.align]}>
                 {ui.text('reward.code.title')}
@@ -288,11 +329,11 @@ function Reward({ flow, state, ui }: { flow: CustomerFlow; state: CustomerState;
               <Text
                 accessible
                 accessibilityLabel={ui.text('reward.code.accessible', {
-                  code: state.code.code.split('').join(' '),
+                  code: shown.code.split('').join(' '),
                 })}
                 style={styles.code}
               >
-                {state.code.code}
+                {shown.code}
               </Text>
               <Text style={[styles.muted, styles.center]}>
                 {ui.text('reward.code.validFor', { time: ui.ltr(clock(codeSeconds)) })}
@@ -300,7 +341,7 @@ function Reward({ flow, state, ui }: { flow: CustomerFlow; state: CustomerState;
               <Text style={[styles.body, ui.align]}>{ui.text('reward.code.next')}</Text>
             </>
           ) : (
-            state.code && (
+            shown && (
               <Text style={[styles.alert, styles.warning, ui.align]}>{ui.text('reward.code.expired')}</Text>
             )
           )}
@@ -311,7 +352,7 @@ function Reward({ flow, state, ui }: { flow: CustomerFlow; state: CustomerState;
             style={[styles.primary, state.busy === 'code' && styles.disabled]}
           >
             <Text style={styles.primaryText}>
-              {ui.text(state.code ? 'reward.code.refresh' : 'reward.code.show')}
+              {ui.text(recovered ? 'reward.code.new' : shown ? 'reward.code.refresh' : 'reward.code.show')}
             </Text>
           </Pressable>
         </View>
@@ -487,43 +528,45 @@ function History({ flow, state, ui }: { flow: CustomerFlow; state: CustomerState
           )}
         </View>
       ))}
-      {history.loading && <ActivityIndicator color={roles['action.primary.background']} />}
-      {history.error && <Failed ui={ui} error={history.error} onRetry={() => void flow.moreHistory()} />}
-      {history.nextCursor && !history.loading && (
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => void flow.moreHistory()}
-          style={styles.secondary}
-        >
-          <Text style={styles.secondaryText}>{ui.text('history.more')}</Text>
-        </Pressable>
-      )}
+      <ListFooter
+        ui={ui}
+        list={history}
+        onMore={() => void flow.moreHistory()}
+        onRetry={() => void flow.retryList('history')}
+      />
     </View>
   );
 }
 
-function Notices({ state, ui }: { state: CustomerState; ui: Ui }) {
-  if (state.notices.status === 'loading') return <Loading ui={ui} label="wallet.loading" />;
-  if (state.notices.status === 'error')
-    return <Failed ui={ui} error={state.notices.error} onRetry={() => undefined} />;
+function Notices({ flow, state, ui }: { flow: CustomerFlow; state: CustomerState; ui: Ui }) {
+  const notices = state.notices;
+  if (!notices.loaded && notices.loading) return <Loading ui={ui} label="wallet.loading" />;
+  // P05-09: Try again reads the notices again (it did nothing before).
+  if (!notices.loaded && notices.error)
+    return <Failed ui={ui} error={notices.error} onRetry={() => void flow.retryList('notices')} />;
   return (
     <View style={styles.panel}>
       <Text accessibilityRole="header" style={[styles.title, ui.align]}>
         {ui.text('notices.title')}
       </Text>
-      {state.notices.value.length === 0 && (
-        <Text style={[styles.body, ui.align]}>{ui.text('notices.empty')}</Text>
-      )}
-      {state.notices.value.map((notice) => (
+      {notices.items.length === 0 && <Text style={[styles.body, ui.align]}>{ui.text('notices.empty')}</Text>}
+      {notices.items.map((notice) => (
         <View key={notice.id} style={styles.card}>
           <Text style={[styles.body, ui.align]}>
             {ui.text(`notice.${notice.kind as 'reward_ready'}`, {
-              date: notice.pickupUntil ? ui.date(notice.pickupUntil) : '',
+              // The reward's effective deadline, in the program's zone (P05-10).
+              date: notice.pickupUntil ? ui.date(notice.pickupUntil, notice.timeZone ?? undefined) : '',
             })}
           </Text>
           <Text style={[styles.muted, ui.align]}>{ui.date(notice.deliveredAt)}</Text>
         </View>
       ))}
+      <ListFooter
+        ui={ui}
+        list={notices}
+        onMore={() => void flow.moreNotices()}
+        onRetry={() => void flow.retryList('notices')}
+      />
     </View>
   );
 }
@@ -534,23 +577,28 @@ function Account({ flow, state, ui }: { flow: CustomerFlow; state: CustomerState
       <Text accessibilityRole="header" style={[styles.title, ui.align]}>
         {ui.text('complaint.list')}
       </Text>
-      {state.complaints.status === 'ready' && state.complaints.value.length === 0 && (
+      {state.complaints.loaded && state.complaints.items.length === 0 && (
         <Text style={[styles.body, ui.align]}>{ui.text('complaint.none')}</Text>
       )}
-      {state.complaints.status === 'ready' &&
-        state.complaints.value.map((complaint) => (
-          <Pressable
-            key={complaint.id}
-            accessibilityRole="button"
-            onPress={() => void flow.openComplaint(complaint.id)}
-            style={styles.card}
-          >
-            <Text style={[styles.cardTitle, ui.align]}>
-              {ui.text('complaint.reference', { reference: ui.ltr(complaint.reference) })}
-            </Text>
-            <Text style={[styles.muted, ui.align]}>{complaintStatus(complaint, ui)}</Text>
-          </Pressable>
-        ))}
+      {state.complaints.items.map((complaint) => (
+        <Pressable
+          key={complaint.id}
+          accessibilityRole="button"
+          onPress={() => void flow.openComplaint(complaint.id)}
+          style={styles.card}
+        >
+          <Text style={[styles.cardTitle, ui.align]}>
+            {ui.text('complaint.reference', { reference: ui.ltr(complaint.reference) })}
+          </Text>
+          <Text style={[styles.muted, ui.align]}>{complaintStatus(complaint, ui)}</Text>
+        </Pressable>
+      ))}
+      <ListFooter
+        ui={ui}
+        list={state.complaints}
+        onMore={() => void flow.moreComplaints()}
+        onRetry={() => void flow.retryList('complaints')}
+      />
       <Text accessibilityRole="header" style={[styles.title, ui.align]}>
         {ui.text('deletion.title')}
       </Text>

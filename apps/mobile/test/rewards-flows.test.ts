@@ -148,7 +148,8 @@ describe('customer flow', () => {
     const reports = new Map<string, string>();
     let lose = true;
     const { call, sent } = fakeCall((method, path, headers) => {
-      if (path === '/v1/me/wallet') return { programs: [], rewards: [], serverTime: '2027-07-01T10:00:00Z' };
+      if (path.startsWith('/v1/me/wallet'))
+        return { programs: [], rewards: [], nextCursor: null, serverTime: '2027-07-01T10:00:00Z' };
       if (path === '/v1/me/rewards/r1')
         return {
           id: 'r1',
@@ -212,7 +213,7 @@ describe('customer flow', () => {
           processing: 'awaiting_retention_rules',
           recentlyAuthenticated: true,
         };
-      if (path === '/v1/me/complaints') return { complaints: [] };
+      if (path.startsWith('/v1/me/complaints')) return { complaints: [], nextCursor: null };
       return { programs: [], rewards: [] };
     });
     const flow = createCustomerFlow({ call, newId: ids() });
@@ -238,7 +239,7 @@ describe('customer flow', () => {
     flow.dispose();
     release();
     await loading;
-    expect(flow.getState().wallet).toEqual({ status: 'loading' });
+    expect(flow.getState().wallet).toMatchObject({ loading: true, loaded: false, items: [] });
   });
 });
 

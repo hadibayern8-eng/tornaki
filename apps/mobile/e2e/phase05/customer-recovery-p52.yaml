@@ -1,0 +1,97 @@
+# Decision 52 evidence (P05-09, P05-10, P05-08) in English on the Android emulator. Needs the local API on a
+# disposable database prepared by scripts/mobile/phase05-corrections-setup.mjs, and the app pointed at
+# scripts/mobile/fault-proxy.mjs with the rules
+#   {"delay":[{"method":"POST","pathEndsWith":"/code","ms":6000}],"failOnce":[{"method":"GET","pathStartsWith":"/v1/me/notices"}]}
+# so the short code answers 6 s late and the first notices read fails. MAESTRO_ENV_DEADLINE is the program's
+# end as the app shows it (for example "20 Feb 2027, 22:00").
+appId: ${APP_ID}
+name: Decision 52 customer recovery, deadline and notices (English)
+---
+- launchApp:
+    stopApp: true
+- openLink: ${APP_URL}
+- extendedWaitUntil:
+    visible: Sign in to Tornaki|You are signed in
+    timeout: 480000
+- runFlow:
+    file: signin.yaml
+    env:
+      PERSONA: Synthetic Customer 1
+      PROVIDER: Google
+- extendedWaitUntil:
+    visible: Your loyalty wallet
+    timeout: 60000
+# P05-10: the reward's deadline is the program's end; its earlier seven-day window is no "extension".
+- scrollUntilVisible:
+    element: Free coffee
+- tapOn: Free coffee
+- extendedWaitUntil:
+    visible: Ready to collect until ${DEADLINE}
+    timeout: 30000
+- assertNotVisible: .*pickup window was extended.*
+- takeScreenshot: p52-reward-deadline-en
+# P05-09: the code is on its way (6 s); Back at once; when it arrives nothing stays blocked.
+- tapOn: Show my collection code
+- tapOn: Back
+- extendedWaitUntil:
+    visible: Your loyalty wallet
+    timeout: 30000
+- extendedWaitUntil:
+    visible: A text that never appears
+    timeout: 8000
+    optional: true
+- scrollUntilVisible:
+    element: Free coffee
+- tapOn: Free coffee
+- extendedWaitUntil:
+    visible: Show my collection code
+    timeout: 30000
+- tapOn: Show my collection code
+- extendedWaitUntil:
+    visible: Show this code to the cashier
+    timeout: 30000
+- takeScreenshot: p52-code-after-back-en
+# Background and foreground while a new code is on its way; then another code still works.
+- tapOn: Show a new code
+- pressKey: Home
+- openLink: ${APP_URL}
+- extendedWaitUntil:
+    visible: Show this code to the cashier
+    timeout: 60000
+- extendedWaitUntil:
+    visible: A text that never appears
+    timeout: 8000
+    optional: true
+- takeScreenshot: p52-code-after-background-en
+- tapOn: Show a new code
+- extendedWaitUntil:
+    visible: Show this code to the cashier
+    timeout: 30000
+# P05-09: the first notices read fails; Try again reads them again. P05-10: the pickup notice shows the
+# effective deadline. P05-08: older notices page by page to the end.
+- tapOn: Back
+- tapOn: Notices
+- extendedWaitUntil:
+    visible: Try again
+    timeout: 30000
+- takeScreenshot: p52-notices-failed-en
+- tapOn: Try again
+- extendedWaitUntil:
+    visible: Your reward is available for pickup until ${DEADLINE}.
+    timeout: 30000
+- takeScreenshot: p52-notices-pickup-en
+- scrollUntilVisible:
+    element: Show more
+    timeout: 60000
+- takeScreenshot: p52-notices-more-en
+- tapOn: Show more
+- scrollUntilVisible:
+    element: That is everything.
+    timeout: 60000
+- takeScreenshot: p52-notices-end-en
+- scrollUntilVisible:
+    element: Sign out
+- tapOn: Sign out
+- extendedWaitUntil:
+    visible: Continue with Google
+    timeout: 60000

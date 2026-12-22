@@ -1,0 +1,78 @@
+# Decision 52 evidence (P05-05, P05-07, D4) in Arabic on the Android emulator, with the state of
+# scripts/mobile/phase05-corrections-setup.mjs. Synthetic Customer 1's muffin reward was reported handed over,
+# then a return paused it: the app shows it paused and asks nothing about the handover (the review ended).
+# Synthetic Customer 2's earlier review A was answered; the app shows review B, and "received" collects
+# through B only (checked in the database afterwards).
+appId: ${APP_ID}
+name: Decision 52 paused reward and the current review (Arabic)
+---
+- launchApp:
+    stopApp: true
+- openLink: ${APP_URL}
+- extendedWaitUntil:
+    visible: Sign in to Tornaki|You are signed in
+    timeout: 480000
+- runFlow:
+    file: signin.yaml
+    env:
+      PERSONA: Synthetic Customer 1
+      PROVIDER: Google
+- extendedWaitUntil:
+    visible: Your loyalty wallet
+    timeout: 60000
+- tapOn: العربية
+- extendedWaitUntil:
+    visible: محفظة الولاء الخاصة بك
+    timeout: 30000
+- scrollUntilVisible:
+    element: Free muffin
+- tapOn: Free muffin
+- extendedWaitUntil:
+    visible: .*معلّقة بعد إرجاع.*
+    timeout: 30000
+- assertNotVisible: هل استلمت هذه المكافأة؟
+- assertNotVisible: إظهار رمز الاستلام
+- takeScreenshot: p52-paused-no-review-ar
+- tapOn: رجوع
+- extendedWaitUntil:
+    visible: محفظة الولاء الخاصة بك
+    timeout: 30000
+- scrollUntilVisible:
+    element: English
+    direction: UP
+- tapOn: English
+- runFlow:
+    file: signin.yaml
+    env:
+      PERSONA: Synthetic Customer 2
+      PROVIDER: Apple
+- extendedWaitUntil:
+    visible: Your loyalty wallet
+    timeout: 60000
+- tapOn: العربية
+- extendedWaitUntil:
+    visible: محفظة الولاء الخاصة بك
+    timeout: 30000
+- scrollUntilVisible:
+    element: Free coffee
+- tapOn: Free coffee
+- extendedWaitUntil:
+    visible: هل استلمت هذه المكافأة؟
+    timeout: 30000
+- takeScreenshot: p52-current-review-ar
+- tapOn: نعم، استلمتها
+- extendedWaitUntil:
+    visible: .*استُلمت في.*
+    timeout: 30000
+- takeScreenshot: p52-collected-by-customer-ar
+- tapOn: رجوع
+- scrollUntilVisible:
+    element: English
+    direction: UP
+- tapOn: English
+- scrollUntilVisible:
+    element: Sign out
+- tapOn: Sign out
+- extendedWaitUntil:
+    visible: Continue with Google
+    timeout: 60000
