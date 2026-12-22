@@ -396,24 +396,38 @@ export class SessionClient {
       moved() && (next === null || this.#state?.user.id !== next.user.id)
         ? this.#state
         : this.#set(next, true);
+    // A request given up may still reach the server, whatever else happened meanwhile: other tabs are
+    // told before anything else, even when the session moved (owner decision 53, P04-21; CI run
+    // 51158662641: a late same-account message moved the session and the give-up went unannounced).
+    const quiet = () =>
+      this.#gaveUp ? new Promise((resolve) => setTimeout(resolve, QUIET_MS)) : Promise.resolve();
+    const failed = async () => {
+      await quiet();
+      return new NetworkError();
+    };
     const first = await this.#attempt();
     if (first.kind === 'ok') return settle(first.state);
     if (first.kind === 'rejected') return settle(null);
-    if (moved()) return this.#state;
     if (first.kind === 'unanswered') this.#giveUp();
-    const failed = async () => {
-      if (this.#gaveUp) await new Promise((resolve) => setTimeout(resolve, QUIET_MS));
-      return new NetworkError();
-    };
+    if (moved()) {
+      await quiet();
+      return this.#state;
+    }
 
     const probe = await this.#probe();
-    if (moved()) return this.#state;
+    if (moved()) {
+      await quiet();
+      return this.#state;
+    }
     if (probe.kind === 'usable' && first.kind === 'ambiguous') {
       const second = await this.#attempt();
       if (second.kind === 'ok') return settle(second.state);
       if (second.kind === 'rejected') return settle(null);
-      if (moved()) return this.#state;
       if (second.kind === 'unanswered') this.#giveUp();
+      if (moved()) {
+        await quiet();
+        return this.#state;
+      }
       throw await failed();
     }
     if (probe.kind === 'unrecognized') {

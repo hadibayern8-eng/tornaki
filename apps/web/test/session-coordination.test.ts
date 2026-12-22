@@ -165,7 +165,7 @@ function browser(delays: (number | null)[], storage = new Storage()) {
         shared: storage,
       } as ConstructorParameters<typeof SessionClient>[0]),
   );
-  return { server, storage, tabs };
+  return { server, storage, tabs, channels: delays.map((_, index) => channel(index)) };
 }
 
 function outcome<T>(work: Promise<T>) {
@@ -252,6 +252,25 @@ describe('P04-21: a tab waiting for the lock learns of a given-up refresh withou
     expect(again.value).toBe('same');
     expect(b.server.presented).toEqual(['r1', 'r1']);
     expect(b.server.revoked).toEqual([]);
+  });
+
+  it('a same-account message that reaches the refreshing tab meanwhile does not hide its give-up (CI run 51158662641)', async () => {
+    // Tab 0 refreshes and gets no answer; meanwhile it hears its own account's state (a late echo from a
+    // tab whose notifications are slow). Tab 1 hears nothing and waits for the lock.
+    const b = browser([0, null]);
+    const signedIn = b.server.signIn('user-a');
+    for (const tab of b.tabs) tab.adopt(signedIn);
+    b.server.fates.push('silent');
+    const first = outcome((b.tabs[0] as SessionClient).refresh());
+    await elapse(2_000);
+    b.channels[1]?.postMessage({ type: 'session', state: signedIn });
+    await elapse(3_000);
+    const waiting = outcome((b.tabs[1] as SessionClient).refresh());
+    await elapse(30_000);
+    expect(first.done).toBe(true);
+    expect(waiting.error).toBeInstanceOf(NetworkError);
+    expect(b.server.presented).toEqual(['r1']);
+    expect(b.storage.items.size).toBe(1);
   });
 
   it('no lasting lock-out: a refresh asked for after the give-up is sent and succeeds', async () => {

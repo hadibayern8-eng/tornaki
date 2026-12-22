@@ -427,6 +427,10 @@ for (const delivery of ['late', 'never'] as const)
     await other.goto(REVIEW);
     const names = [page, other].map((tab) => tab.locator('.workspace-top').getByText(MANAGER.name));
     for (const name of names) await expect(name).toBeVisible();
+    // Both pages have read their lists, so the first tab's refresh is the one that goes unanswered (in CI
+    // run 51158662641 the second tab's list read came after the expiry and refreshed first; the client now
+    // handles that order too, see session-coordination.test.ts).
+    for (const tab of [page, other]) await tab.waitForLoadState('networkidle');
     await expireAccess(MANAGER_ID);
     const refreshes = await fates(context, 'POST', REFRESH, [silent]);
     const before = await session(MANAGER_ID);
