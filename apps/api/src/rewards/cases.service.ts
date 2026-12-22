@@ -7,7 +7,7 @@ import type { Principal, SessionService } from '../auth/session.service.js';
 import type { AuthorizationService } from '../authorization/authorization.service.js';
 import { claimOperation, completeOperation } from '../checkout/operations.js';
 import { ApiError, invalidRequest, unauthenticated } from '../errors.js';
-import { pageOf } from '../pagination.js';
+import { cursorAnchor, pageOf } from '../pagination.js';
 import { auditStaffRead } from '../privacy/staff-read.js';
 import { readReward, rewardView } from './reward-model.js';
 
@@ -36,7 +36,10 @@ export class RewardCasesService {
   async list(principal: Principal, shopId: string, status: 'open' | 'resolved', page: PageQuery) {
     const access = await this.authz.requireShop(principal, shopId, 'dispute.respond');
     const scoped = this.db.selectFrom('reward_cases as c').where('c.shop_id', '=', shopId);
-    if (page.cursor && !(await scoped.select('c.id').where('c.id', '=', page.cursor).executeTakeFirst()))
+    // Open and resolved are separate lists (owner decision 53, P05-18).
+    const list = `reward-cases-${status}`;
+    const anchor = cursorAnchor(page.cursor, list);
+    if (anchor && !(await scoped.select('c.id').where('c.id', '=', anchor).executeTakeFirst()))
       throw invalidRequest('Unknown cursor');
     const rows = await scoped
       .innerJoin('program_rewards as r', 'r.id', 'c.reward_id')
@@ -64,16 +67,16 @@ export class RewardCasesService {
         's.reference as sale_reference',
       ])
       .where('c.status', '=', status)
-      .$if(page.cursor !== undefined, (qb) =>
+      .$if(anchor !== undefined, (qb) =>
         qb.where(
-          sql<boolean>`(c.opened_at, c.id) < (select k.opened_at, k.id from reward_cases k where k.id = ${page.cursor})`,
+          sql<boolean>`(c.opened_at, c.id) < (select k.opened_at, k.id from reward_cases k where k.id = ${anchor})`,
         ),
       )
       .orderBy('c.opened_at', 'desc')
       .orderBy('c.id', 'desc')
       .limit(page.limit + 1)
       .execute();
-    const { rows: shown, nextCursor } = pageOf(rows, page);
+    const { rows: shown, nextCursor } = pageOf(rows, page, list);
     await auditStaffRead(this.db, this.clock, {
       actorUserId: principal.userId,
       kind: 'case_list',

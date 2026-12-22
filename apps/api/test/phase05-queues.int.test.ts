@@ -234,10 +234,15 @@ describe('P05-08: complete manager and support complaint queues', () => {
       .select('id')
       .where('shop_id', '=', CEDAR2)
       .executeTakeFirstOrThrow();
-    for (const cursor of [foreign.id, otherShop.id, '00000000-0000-4000-8000-000000000000'])
-      expect(await code(t.r.complaints.listForShop(manager, CEDAR1, 'resolved', { limit: 5, cursor }))).toBe(
-        'invalid_request',
-      );
+    for (const id of [foreign.id, otherShop.id, '00000000-0000-4000-8000-000000000000'])
+      expect(
+        await code(
+          t.r.complaints.listForShop(manager, CEDAR1, 'resolved', {
+            limit: 5,
+            cursor: `shop-complaints-resolved.${id}`,
+          }),
+        ),
+      ).toBe('invalid_request');
     expect(
       await code(t.r.complaints.listForShop(await sessionFor(MANAGER_B), CEDAR1, 'actionable', { limit: 5 })),
     ).toBe('forbidden');
@@ -504,10 +509,10 @@ describe('P05-08: complete review-case and customer lists', () => {
     // Another customer's cursor (a real ID) is refused for this one.
     const stranger = { ...customer, userId: other as string } as Principal;
     expect(
-      await code(t.r.wallet.notices(stranger, { limit: 5, cursor: notices.seen[3]?.id as string })),
+      await code(t.r.wallet.notices(stranger, { limit: 5, cursor: `notices.${notices.seen[3]?.id}` })),
     ).toBe('invalid_request');
     expect(
-      await code(t.r.complaints.mine(stranger, { limit: 5, cursor: complaints.seen[3]?.id as string })),
+      await code(t.r.complaints.mine(stranger, { limit: 5, cursor: `complaints.${complaints.seen[3]?.id}` })),
     ).toBe('invalid_request');
     const counts: Record<string, number> = {};
     for (const limit of [1, 20, 50]) {
@@ -755,9 +760,218 @@ describe('P05-12: the wallet reads a page in a fixed number of queries', () => {
         .where('customer_id', '=', CUSTOMER_1)
         .executeTakeFirstOrThrow()
     ).program_id;
-    expect(await code(t.r.wallet.wallet(other, { limit: 50, cursor: anyProgram }))).toBe('invalid_request');
+    expect(await code(t.r.wallet.wallet(other, { limit: 50, cursor: `wallet.${anyProgram}` }))).toBe(
+      'invalid_request',
+    );
   }, 600_000);
 });
 
 void COMPLAINT_STATES;
 void VIEW_OF;
+
+/**
+ * Owner decision 53, P05-18: a cursor belongs to one list, view and order, and to the reader's scope.
+ * Its anchor's immutable ordering values continue the list even after the anchor changed status.
+ */
+describe('P05-18: cursor scope and filter integrity', () => {
+  const firstCursor = async (read: (cursor?: string) => Promise<{ nextCursor: string | null }>) => {
+    const page = await read();
+    expect(page.nextCursor).not.toBeNull();
+    return page.nextCursor as string;
+  };
+
+  it('a cursor of another view, order or list type is refused; so are unknown and malformed ones', async () => {
+    const seeded = await seedComplaintQueues(80);
+    await seedCases(db, { programId: seeded.cedar, cashierId: CASHIER_A, now: h.clock.now() });
+    const manager = await sessionFor(MANAGER_A);
+    const agent = await sessionFor(SUPPORT, true);
+    const views = ['actionable', 'support', 'rejected', 'appeal_ended', 'resolved'] as const;
+    const shopCursor: Record<string, string> = {};
+    for (const view of views)
+      shopCursor[view] = await firstCursor(async (cursor) =>
+        t.r.complaints.listForShop(manager, CEDAR1, view, { limit: 2, ...(cursor ? { cursor } : {}) }),
+      );
+    // The reported case first: a resolved cursor (newest first) in the actionable view (oldest first).
+    expect(shopCursor.resolved?.startsWith('shop-complaints-resolved.')).toBe(true);
+    for (const from of views)
+      for (const to of views) {
+        if (from === to) continue;
+        expect(
+          await code(
+            t.r.complaints.listForShop(manager, CEDAR1, to, { limit: 5, cursor: shopCursor[from] as string }),
+          ),
+          `${from} cursor in ${to}`,
+        ).toBe('invalid_request');
+      }
+    const supportCursor = {
+      open: await firstCursor(() => t.r.complaints.supportQueue(agent, 'open', { limit: 2 })),
+      resolved: await firstCursor(() => t.r.complaints.supportQueue(agent, 'resolved', { limit: 2 })),
+    };
+    expect(
+      await code(t.r.complaints.supportQueue(agent, 'resolved', { limit: 5, cursor: supportCursor.open })),
+    ).toBe('invalid_request');
+    expect(
+      await code(t.r.complaints.supportQueue(agent, 'open', { limit: 5, cursor: supportCursor.resolved })),
+    ).toBe('invalid_request');
+    const caseCursor = {
+      open: await firstCursor(() => t.r.cases.list(manager, CEDAR1, 'open', { limit: 2 })),
+      resolved: await firstCursor(() => t.r.cases.list(manager, CEDAR1, 'resolved', { limit: 2 })),
+    };
+    expect(
+      await code(t.r.cases.list(manager, CEDAR1, 'resolved', { limit: 5, cursor: caseCursor.open })),
+    ).toBe('invalid_request');
+    expect(
+      await code(t.r.cases.list(manager, CEDAR1, 'open', { limit: 5, cursor: caseCursor.resolved })),
+    ).toBe('invalid_request');
+    // Another list type: a complaint cursor for the cases, a case cursor for the complaints, support's for
+    // the manager's and the manager's for support's.
+    expect(
+      await code(t.r.cases.list(manager, CEDAR1, 'open', { limit: 5, cursor: shopCursor.actionable })),
+    ).toBe('invalid_request');
+    expect(
+      await code(
+        t.r.complaints.listForShop(manager, CEDAR1, 'resolved', { limit: 5, cursor: caseCursor.resolved }),
+      ),
+    ).toBe('invalid_request');
+    expect(
+      await code(
+        t.r.complaints.listForShop(manager, CEDAR1, 'resolved', { limit: 5, cursor: supportCursor.resolved }),
+      ),
+    ).toBe('invalid_request');
+    expect(
+      await code(t.r.complaints.supportQueue(agent, 'resolved', { limit: 5, cursor: shopCursor.resolved })),
+    ).toBe('invalid_request');
+    // Unknown (the right list, an ID that names nothing in scope) and malformed.
+    const unknownId = '00000000-0000-4000-8000-000000000000';
+    for (const cursor of [
+      `shop-complaints-resolved.${unknownId}`,
+      'shop-complaints-resolved.',
+      'shop-complaints-resolved',
+      (shopCursor.resolved as string).split('.')[1] as string,
+      `shop-complaints-resolved.${'x'.repeat(36)}`,
+      `${shopCursor.resolved}.extra`,
+      'garbage',
+    ])
+      expect(await code(t.r.complaints.listForShop(manager, CEDAR1, 'resolved', { limit: 5, cursor }))).toBe(
+        'invalid_request',
+      );
+    expect(
+      await code(
+        t.r.cases.list(manager, CEDAR1, 'open', { limit: 5, cursor: `reward-cases-open.${unknownId}` }),
+      ),
+    ).toBe('invalid_request');
+    // Another shop of the same retailer, and another retailer, with this view's own list name.
+    for (const shopId of [CEDAR2, HARBOR1]) {
+      const anchor = await db
+        .selectFrom('reward_complaints')
+        .select('id')
+        .where('shop_id', '=', shopId)
+        .where('status', 'in', ['upheld', 'closed'])
+        .executeTakeFirstOrThrow();
+      expect(
+        await code(
+          t.r.complaints.listForShop(manager, CEDAR1, 'resolved', {
+            limit: 5,
+            cursor: `shop-complaints-resolved.${anchor.id}`,
+          }),
+        ),
+      ).toBe('invalid_request');
+    }
+    // The API's contract refuses a malformed cursor before any service runs.
+    const { listPageQuery } = await import('@tornaki/contracts');
+    expect(listPageQuery.safeParse({ cursor: 'garbage' }).success).toBe(false);
+    expect(listPageQuery.safeParse({ cursor: unknownId }).success).toBe(false);
+    expect(listPageQuery.safeParse({ cursor: shopCursor.resolved }).success).toBe(true);
+  });
+
+  it('an anchor that leaves its view after its page was shown still continues it; every record once', async () => {
+    const seeded = await seedComplaintQueues(200);
+    await seedCases(db, { programId: seeded.cedar, cashierId: CASHIER_A, now: h.clock.now() });
+    const manager = await sessionFor(MANAGER_A);
+    // Actionable (oldest first), pages of 4 over ties of 5: the anchor is decided before the next page.
+    const before = (await shopComplaints(CEDAR1, 'actionable')).map((row) => row.id);
+    const seen: string[] = [];
+    let cursor: string | undefined;
+    let changed = 0;
+    for (;;) {
+      const page = await t.r.complaints.listForShop(manager, CEDAR1, 'actionable', {
+        limit: 4,
+        ...(cursor ? { cursor } : {}),
+      });
+      seen.push(...page.complaints.map((row) => row.id));
+      if (!page.nextCursor) break;
+      cursor = page.nextCursor;
+      if (changed < 3) {
+        const anchor = page.complaints.at(-1)?.id as string;
+        await sql`UPDATE reward_complaints SET status = 'upheld', decided_at = now(), decided_by = ${MANAGER_A},
+                    decided_by_role = 'manager', decision_reason = 'Decided while paging', version = version + 1,
+                    first_responded_at = coalesce(first_responded_at, now())
+                  WHERE id = ${anchor}`.execute(db);
+        changed += 1;
+      }
+    }
+    expect(changed).toBe(3);
+    expect(new Set(seen).size).toBe(seen.length);
+    expect([...seen].sort()).toEqual([...before].sort());
+    // Open review cases (newest first): the anchor is resolved before the next page.
+    const open = (
+      await db
+        .selectFrom('reward_cases')
+        .select('id')
+        .where('shop_id', '=', CEDAR1)
+        .where('status', '=', 'open')
+        .execute()
+    ).map((row) => row.id);
+    const cases: string[] = [];
+    cursor = undefined;
+    for (let pages = 0; ; pages += 1) {
+      const page = await t.r.cases.list(manager, CEDAR1, 'open', { limit: 9, ...(cursor ? { cursor } : {}) });
+      cases.push(...page.cases.map((row) => row.id));
+      if (!page.nextCursor) break;
+      cursor = page.nextCursor;
+      if (pages === 0)
+        await sql`UPDATE reward_cases SET status = 'resolved', outcome = 'customer_denied', resolved_at = now()
+                  WHERE id = ${page.cases.at(-1)?.id as string}`.execute(db);
+    }
+    expect(new Set(cases).size).toBe(cases.length);
+    expect([...cases].sort()).toEqual([...open].sort());
+  });
+
+  it('a page costs the same queries at every position; the first and later pages are counted apart', async () => {
+    const seeded = await seedComplaintQueues(400);
+    await seedCases(db, { programId: seeded.cedar, cashierId: CASHIER_A, now: h.clock.now() });
+    const manager = await sessionFor(MANAGER_A);
+    const agent = await sessionFor(SUPPORT, true);
+    const lists: Record<
+      string,
+      (svc: ReturnType<typeof counted>, cursor?: string) => Promise<{ nextCursor: string | null }>
+    > = {
+      'manager complaints/resolved': (svc, cursor) =>
+        svc.complaints.listForShop(manager, CEDAR1, 'resolved', { limit: 5, ...(cursor ? { cursor } : {}) }),
+      'manager complaints/actionable': (svc, cursor) =>
+        svc.complaints.listForShop(manager, CEDAR1, 'actionable', {
+          limit: 20,
+          ...(cursor ? { cursor } : {}),
+        }),
+      'support/open': (svc, cursor) =>
+        svc.complaints.supportQueue(agent, 'open', { limit: 5, ...(cursor ? { cursor } : {}) }),
+      'manager cases/open': (svc, cursor) =>
+        svc.cases.list(manager, CEDAR1, 'open', { limit: 5, ...(cursor ? { cursor } : {}) }),
+    };
+    const report: string[] = [];
+    for (const [name, read] of Object.entries(lists)) {
+      const first = counted();
+      const page = await read(first);
+      expect(page.nextCursor, name).not.toBeNull();
+      const second = counted();
+      const next = await read(second, page.nextCursor as string);
+      expect(next.nextCursor, name).not.toBeNull();
+      const third = counted();
+      await read(third, next.nextCursor as string);
+      report.push(`${name}: first ${first.sent.length}, later ${second.sent.length}, ${third.sent.length}`);
+      // Every later page costs the same, wherever it is in the list.
+      expect(third.sent.length).toBe(second.sent.length);
+    }
+    console.log(`queries per page (P05-18): ${report.join('; ')}`);
+  });
+});

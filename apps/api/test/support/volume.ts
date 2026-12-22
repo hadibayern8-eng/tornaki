@@ -198,6 +198,150 @@ export async function seedCases(
       FROM base b JOIN program_rewards r ON r.id = b.reward_id`.execute(db);
 }
 
+/**
+ * History volume (owner decision 53, P05-14): `count` final purchases of one customer at one shop, as a
+ * claim leaves them (sale claimed and closed, its QR scanned, its pending claim completed, the claim).
+ * Purchase `i` is made `i` seconds before `at`, in groups of `sameTime` sharing one instant (identical
+ * timestamps; the ID breaks the tie). `tag` keeps separate calls apart. Returns the sale IDs.
+ */
+export async function seedPurchases(
+  db: Kysely<Database>,
+  input: {
+    tag: number;
+    retailerId: string;
+    shopId: string;
+    customerId: string;
+    cashierId: string;
+    count: number;
+    at: Date;
+    sameTime?: number;
+    /** Between instants (a PostgreSQL interval), one second by default. */
+    step?: string;
+  },
+): Promise<string[]> {
+  if (input.count === 0) return [];
+  const { rows } = await sql<{ id: string }>`
+    WITH n AS (
+      SELECT i, ${input.at}::timestamptz - ((i - 1) / ${input.sameTime ?? 1}) * ${input.step ?? '1 second'}::interval AS t,
+             substr(md5(${input.tag} || '-' || i), 1, 8) AS h
+        FROM generate_series(1, ${input.count}::int) AS i
+    ), s AS (
+      INSERT INTO sales (retailer_id, shop_id, reference, issued_by, create_key, status, purchased_at, business_date,
+        inputs, selection, customer_id, claimed_at, closed_at, created_at, updated_at)
+      SELECT ${input.retailerId}, ${input.shopId},
+             translate(upper(h), '01ABCDEF', 'QRSTUVWX'),
+             ${input.cashierId}, 'vol-sale-' || ${input.tag} || '-' || i, 'claimed', t, (t AT TIME ZONE 'Asia/Beirut')::date,
+             '{}'::jsonb, '{}'::jsonb, ${input.customerId}, t, t, t, t
+        FROM n
+      RETURNING id, retailer_id, created_at
+    ), q AS (
+      INSERT INTO qr_tokens (retailer_id, sale_id, token_digest, issued_at, first_scan_deadline, scanned_at)
+      SELECT retailer_id, id, encode(sha256(id::text::bytea), 'hex'), created_at, created_at + interval '5 minutes', created_at
+        FROM s
+      RETURNING id, retailer_id, sale_id, token_digest, issued_at
+    ), p AS (
+      INSERT INTO pending_claims (retailer_id, sale_id, qr_token_id, token_digest, status, created_at, expires_at,
+        completed_at, customer_id)
+      SELECT retailer_id, sale_id, id, token_digest, 'completed', issued_at, issued_at + interval '1 hour', issued_at,
+             ${input.customerId}
+        FROM q
+      RETURNING id, retailer_id, sale_id, qr_token_id, created_at
+    )
+    INSERT INTO claims (retailer_id, sale_id, pending_claim_id, qr_token_id, customer_id, kind, selection_kind, receipt,
+      created_at)
+    SELECT retailer_id, sale_id, id, qr_token_id, ${input.customerId}, 'ordinary', 'none', '{}'::jsonb, created_at FROM p
+    RETURNING sale_id AS id`.execute(db);
+  return rows.map((row) => row.id);
+}
+
+/** `count` approved outage purchases of one customer at one shop, decided like `seedPurchases`' times. */
+export async function seedOutagePurchases(
+  db: Kysely<Database>,
+  input: {
+    tag: number;
+    retailerId: string;
+    shopId: string;
+    customerId: string;
+    managerId: string;
+    count: number;
+    at: Date;
+    sameTime?: number;
+  },
+): Promise<string[]> {
+  if (input.count === 0) return [];
+  const { rows } = await sql<{ id: string }>`
+    WITH o AS (
+      INSERT INTO service_outages (started_at, restored_at, note, is_synthetic, created_at)
+      VALUES (${input.at}::timestamptz - interval '2 days', ${input.at}::timestamptz - interval '1 day',
+              'Synthetic history outage', true, ${input.at}::timestamptz - interval '1 day')
+      RETURNING id
+    ), n AS (
+      SELECT i, ${input.at}::timestamptz - (((i - 1) / ${input.sameTime ?? 1}) || ' seconds')::interval AS t
+        FROM generate_series(1, ${input.count}::int) AS i
+    )
+    INSERT INTO outage_claims (retailer_id, shop_id, customer_id, outage_id, submit_key, purchased_at, business_date,
+      receipt_reference, status, submitted_at, inputs, credited, decided_at, decided_by, closed_at)
+    SELECT ${input.retailerId}, ${input.shopId}, ${input.customerId}, o.id, 'vol-out-' || ${input.tag} || '-' || i,
+           t - interval '2 days', ((t - interval '2 days') AT TIME ZONE 'Asia/Beirut')::date,
+           'VOL' || ${input.tag} || '-' || i, 'approved', t - interval '1 day', '{}'::jsonb, '[]'::jsonb, t,
+           ${input.managerId}, t
+      FROM n, o
+    RETURNING id`.execute(db);
+  return rows.map((row) => row.id);
+}
+
+/** A return recorded on each of `saleIds`, `seconds` after `at` each, in groups sharing one instant. */
+export async function seedReturns(
+  db: Kysely<Database>,
+  input: { saleIds: string[]; managerId: string; at: Date; sameTime?: number },
+): Promise<string[]> {
+  if (input.saleIds.length === 0) return [];
+  const { rows } = await sql<{ id: string }>`
+    WITH n AS (
+      SELECT s.*, x.i FROM unnest(${input.saleIds}::uuid[]) WITH ORDINALITY AS x(id, i) JOIN sales s ON s.id = x.id
+    )
+    INSERT INTO purchase_changes (retailer_id, shop_id, purchase_kind, sale_id, customer_id, kind, reason,
+      requested_inputs, request_digest, operation_key, recorded_by, recorded_at)
+    SELECT retailer_id, shop_id, 'sale', id, customer_id, 'return', 'Volume return', '{}'::jsonb,
+           encode(sha256(('vol-chg-' || id)::bytea), 'hex'), 'vol-chg-' || id, ${input.managerId},
+           ${input.at}::timestamptz - (((i - 1) / ${input.sameTime ?? 1}) || ' seconds')::interval
+      FROM n
+    RETURNING id`.execute(db);
+  return rows.map((row) => row.id);
+}
+
+/**
+ * Each earned reward of `programId` collected at the shop where it was earned, through an attempt its
+ * customer confirmed (the 0014 guards hold). Confirmed in groups of `sameTime` sharing one instant,
+ * `seconds` before `at`. Returns the attempt IDs.
+ */
+export async function seedCollections(
+  db: Kysely<Database>,
+  input: { programId: string; cashierId: string; at: Date; sameTime?: number },
+): Promise<string[]> {
+  const { rows } = await sql<{ id: string }>`
+    WITH base AS (
+      SELECT r.*, row_number() OVER (ORDER BY r.id) AS n,
+             (SELECT shop_id FROM ledger_entries e WHERE e.id = r.earned_entry_id) AS shop
+        FROM program_rewards r WHERE r.program_id = ${input.programId} AND r.status = 'earned'
+    ), timed AS (
+      SELECT b.*, ${input.at}::timestamptz - (((b.n - 1) / ${input.sameTime ?? 1}) || ' seconds')::interval AS t FROM base b
+    )
+    INSERT INTO reward_collection_attempts (retailer_id, reward_id, program_id, shop_id, cashier_id, status, verified_at,
+      active_until, ended_at, end_reason, confirmed_by, confirmed_at, operation_key)
+    SELECT retailer_id, id, program_id, shop, ${input.cashierId}::uuid, 'confirmed', t - interval '1 minute', t,
+           t, 'customer_confirmed', customer_id, t, 'vol-col-' || id
+      FROM timed
+    RETURNING id`.execute(db);
+  await sql`
+    UPDATE program_rewards r
+       SET status = 'collected', collected_at = a.confirmed_at, collected_shop_id = a.shop_id, collected_attempt_id = a.id
+      FROM reward_collection_attempts a
+     WHERE a.reward_id = r.id AND a.status = 'confirmed' AND a.operation_key LIKE 'vol-col-%'
+       AND r.program_id = ${input.programId} AND r.status = 'earned'`.execute(db);
+  return rows.map((row) => row.id);
+}
+
 /** `count` transactional notices for one customer's reward, in groups sharing one delivery instant. */
 export async function seedNotices(
   db: Kysely<Database>,

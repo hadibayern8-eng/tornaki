@@ -618,6 +618,19 @@ export const pageQuery = z.object({
 export type PageQuery = z.infer<typeof pageQuery>;
 
 /**
+ * One page of a phase 05 list (owner decision 53, P05-18). `cursor` is the previous page's `nextCursor`:
+ * `<list>.<id>`, naming the list, view and order it continues and the last record shown. A cursor of
+ * another list, view, order, account or shop is refused (`invalid_request`).
+ */
+export const listPageQuery = z.object({
+  cursor: z
+    .string()
+    .regex(/^[a-z][a-z_-]{0,59}\.[0-9a-f-]{36}$/)
+    .optional(),
+  limit: z.coerce.number().int().min(1).max(PAGE_LIMIT_MAX).default(20),
+});
+
+/**
  * GET /v1/outage-claims/shops: one page of the active shops a customer can name, by name. `q` narrows
  * it to shops whose own name or brand contains the text; it is not a discovery search (phase 06).
  */
@@ -712,13 +725,15 @@ export const handoverAnswerRequest = z.strictObject({
 
 /** GET /v1/shops/{shopId}/complaints?view=: the manager's complaint views (owner decision 52, P05-08). */
 export const shopComplaintView = z.enum(['actionable', 'support', 'rejected', 'appeal_ended', 'resolved']);
-export const shopComplaintsQuery = pageQuery.extend({ view: shopComplaintView.default('actionable') });
+export const shopComplaintsQuery = listPageQuery.extend({ view: shopComplaintView.default('actionable') });
 
 /** GET /v1/shops/{shopId}/reward-cases?status=: open or resolved review cases, one page. */
-export const rewardCasesQuery = pageQuery.extend({ status: z.enum(['open', 'resolved']).default('open') });
+export const rewardCasesQuery = listPageQuery.extend({
+  status: z.enum(['open', 'resolved']).default('open'),
+});
 
 /** GET /v1/platform/support/complaints?view=: support's queue or its resolved complaints, one page. */
-export const supportQueueQuery = pageQuery.extend({ view: z.enum(['open', 'resolved']).default('open') });
+export const supportQueueQuery = listPageQuery.extend({ view: z.enum(['open', 'resolved']).default('open') });
 
 /** POST /v1/me/rewards/{rewardId}/complaints (customer; Idempotency-Key): text only (D11). */
 export const complaintRequest = z.strictObject({ shopId: z.uuid(), description: text(1000) });
@@ -744,11 +759,8 @@ export const deletionRequestBody = z.strictObject({
   channel: z.enum(['app', 'web']),
 });
 
-/** A keyset page ordered by time, newest first, for the customer history. */
-export const historyQuery = z.object({
-  cursor: z
-    .string()
-    .regex(/^[0-9]{13}:[0-9a-f-]{36}$/)
-    .optional(),
-  limit: z.coerce.number().int().min(1).max(PAGE_LIMIT_MAX).default(20),
-});
+/**
+ * A keyset page of the customer's or the shop's history, newest first (owner decision 53, P05-14 and
+ * P05-18): the cursor names the history and the kind and ID of the last record shown.
+ */
+export const historyQuery = listPageQuery;

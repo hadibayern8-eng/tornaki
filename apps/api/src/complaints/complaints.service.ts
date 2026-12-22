@@ -16,7 +16,7 @@ import type { AuthorizationService } from '../authorization/authorization.servic
 import { claimOperation, type CheckoutCommand } from '../checkout/operations.js';
 import { newSaleReference } from '../checkout/secrets.js';
 import { ApiError, invalidRequest, rateLimited, unauthenticated } from '../errors.js';
-import { pageOf } from '../pagination.js';
+import { cursorAnchor, pageOf } from '../pagination.js';
 import type { PlatformAuthorizationService } from '../platform/platform-authorization.service.js';
 import { auditStaffRead } from '../privacy/staff-read.js';
 import { LIMITS, type PostgresRateLimiter } from '../rate-limit.js';
@@ -522,20 +522,21 @@ export class ComplaintsService {
   async mine(principal: Principal, page: PageQuery) {
     const now = this.clock.now();
     const own = this.db.selectFrom('reward_complaints as c').where('c.customer_id', '=', principal.userId);
-    if (page.cursor && !(await own.select('c.id').where('c.id', '=', page.cursor).executeTakeFirst()))
+    const anchor = cursorAnchor(page.cursor, 'complaints');
+    if (anchor && !(await own.select('c.id').where('c.id', '=', anchor).executeTakeFirst()))
       throw invalidRequest('Unknown cursor');
     const rows = (await this.#listed(this.db)
       .where('c.customer_id', '=', principal.userId)
-      .$if(page.cursor !== undefined, (qb) =>
+      .$if(anchor !== undefined, (qb) =>
         qb.where(
-          sql<boolean>`(c.filed_at, c.id) < (select k.filed_at, k.id from reward_complaints k where k.id = ${page.cursor})`,
+          sql<boolean>`(c.filed_at, c.id) < (select k.filed_at, k.id from reward_complaints k where k.id = ${anchor})`,
         ),
       )
       .orderBy('c.filed_at', 'desc')
       .orderBy('c.id', 'desc')
       .limit(page.limit + 1)
       .execute()) as ListedComplaint[];
-    const { rows: shown, nextCursor } = pageOf(rows, page);
+    const { rows: shown, nextCursor } = pageOf(rows, page, 'complaints');
     const actions = await this.#actionsOf(
       this.db,
       shown.map((row) => row.id),
@@ -679,7 +680,10 @@ export class ComplaintsService {
     const access = await this.authz.requireShop(principal, shopId, 'dispute.respond');
     const now = this.clock.now();
     const scoped = this.db.selectFrom('reward_complaints as c').where('c.shop_id', '=', shopId);
-    if (page.cursor && !(await scoped.select('c.id').where('c.id', '=', page.cursor).executeTakeFirst()))
+    // The view is part of the cursor (owner decision 53, P05-18): the views differ in order and content.
+    const list = `shop-complaints-${view}`;
+    const anchor = cursorAnchor(page.cursor, list);
+    if (anchor && !(await scoped.select('c.id').where('c.id', '=', anchor).executeTakeFirst()))
       throw invalidRequest('Unknown cursor');
     const coverageEnded = (await retailerCoverageEnd(this.db, access.retailer.id, now)) !== null;
     const oldestFirst = view === 'actionable';
@@ -718,17 +722,17 @@ export class ComplaintsService {
             return eb('c.status', 'in', ['upheld', 'closed']);
         }
       })
-      .$if(page.cursor !== undefined, (qb) =>
+      .$if(anchor !== undefined, (qb) =>
         qb.where(
           sql<boolean>`(c.filed_at, c.id) ${sql.raw(oldestFirst ? '>' : '<')}
-            (select k.filed_at, k.id from reward_complaints k where k.id = ${page.cursor})`,
+            (select k.filed_at, k.id from reward_complaints k where k.id = ${anchor})`,
         ),
       )
       .orderBy('c.filed_at', oldestFirst ? 'asc' : 'desc')
       .orderBy('c.id', oldestFirst ? 'asc' : 'desc')
       .limit(page.limit + 1)
       .execute()) as ListedComplaint[];
-    const { rows: shown, nextCursor } = pageOf(rows, page);
+    const { rows: shown, nextCursor } = pageOf(rows, page, list);
     await auditStaffRead(this.db, this.clock, {
       actorUserId: principal.userId,
       kind: 'complaint_list',
@@ -925,12 +929,16 @@ export class ComplaintsService {
   async supportQueue(principal: Principal, view: 'open' | 'resolved', page: PageQuery) {
     await this.platform.require(principal, 'support.complaints.read');
     const now = this.clock.now();
+    const list = `support-complaints-${view}`;
+    const anchor = cursorAnchor(page.cursor, list);
+    // Support reads complaints platform-wide (D13), so any complaint may anchor its queue; the list in the
+    // cursor binds it to this view and order (owner decision 53, P05-18).
     if (
-      page.cursor &&
+      anchor &&
       !(await this.db
         .selectFrom('reward_complaints')
         .select('id')
-        .where('id', '=', page.cursor)
+        .where('id', '=', anchor)
         .executeTakeFirst())
     )
       throw invalidRequest('Unknown cursor');
@@ -948,17 +956,17 @@ export class ComplaintsService {
             ])
           : eb.and([eb('c.escalated_at', 'is not', null), eb('c.status', 'in', ['upheld', 'closed'])]),
       )
-      .$if(page.cursor !== undefined, (qb) =>
+      .$if(anchor !== undefined, (qb) =>
         qb.where(
           sql<boolean>`(c.filed_at, c.id) ${sql.raw(oldestFirst ? '>' : '<')}
-            (select k.filed_at, k.id from reward_complaints k where k.id = ${page.cursor})`,
+            (select k.filed_at, k.id from reward_complaints k where k.id = ${anchor})`,
         ),
       )
       .orderBy('c.filed_at', oldestFirst ? 'asc' : 'desc')
       .orderBy('c.id', oldestFirst ? 'asc' : 'desc')
       .limit(page.limit + 1)
       .execute()) as ListedComplaint[];
-    const { rows: shown, nextCursor } = pageOf(rows, page);
+    const { rows: shown, nextCursor } = pageOf(rows, page, list);
     await auditStaffRead(this.db, this.clock, {
       actorUserId: principal.userId,
       kind: 'support_queue',

@@ -688,3 +688,169 @@ describe('P05-R03: staged races in both lock orders', () => {
     ).toHaveLength(1);
   });
 });
+
+/**
+ * Owner decision 53, P05-17: a verification decides the code's expiry only after every lock it waits for,
+ * the code row included. Another transaction holds the live code's row; the test sees the verification
+ * wait for that row (pg_stat_activity names the query), moves the controlled clock, and releases it.
+ */
+describe('P05-17: short-code expiry is decided after the last lock', () => {
+  const CODE_LOCK = 'SELECT id FROM reward_codes WHERE id = $1 FOR UPDATE';
+  const liveCode = async (rewardId: string) =>
+    db
+      .selectFrom('reward_codes')
+      .select(['id', 'expires_at'])
+      .where('reward_id', '=', rewardId)
+      .where('superseded_at', 'is', null)
+      .executeTakeFirstOrThrow();
+  /** Wait until `count` sessions wait for a lock while running a query that contains `fragment`. */
+  const waitingIn = async (fragment: string, count = 1) => {
+    for (let i = 0; i < 400; i += 1) {
+      const { rows } = await t.pool.query<{ n: number }>(
+        `SELECT count(*)::int AS n FROM pg_stat_activity
+          WHERE datname = current_database() AND wait_event_type = 'Lock' AND query ILIKE $1`,
+        [`%${fragment}%`],
+      );
+      if ((rows[0]?.n ?? 0) >= count) return;
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    throw new Error(`no session waits in ${fragment}`);
+  };
+  const CODE_ROW_WAIT = 'from "reward_codes" where "id" = $1 for update';
+  const attempts = () => db.selectFrom('reward_collection_attempts').select(['status']).execute();
+
+  async function verifyWhileCodeRowHeld(moveClock: (expiresAt: Date) => void) {
+    const { customer, rewardId } = await earned();
+    const shown = await r.collection.issueCode(customer, rewardId, key());
+    const code = await liveCode(rewardId);
+    const cashier = await sessionFor(CASHIER_A);
+    const release = await t.hold(CODE_LOCK, [code.id]);
+    const verifying = r.collection.verify(cashier, CEDAR1, key(), { code: shown.code as string });
+    verifying.catch(() => undefined);
+    // The verification holds the reward and waits for the code row itself.
+    await waitingIn(CODE_ROW_WAIT);
+    moveClock(code.expires_at);
+    await release();
+    const [result] = await Promise.allSettled([verifying]);
+    return { result: result as PromiseSettledResult<unknown>, rewardId, codeId: code.id, customer, cashier };
+  }
+
+  it('waiting on the code row past the expiry: refused, no reservation, the code not spent', async () => {
+    const { result, codeId } = await verifyWhileCodeRowHeld((expiresAt) =>
+      h.clock.set(new Date(expiresAt.getTime() + 1)),
+    );
+    expect(outcome(result)).toBe('reward_code_invalid');
+    expect(await attempts()).toHaveLength(0);
+    expect(
+      (
+        await db
+          .selectFrom('reward_codes')
+          .select('superseded_at')
+          .where('id', '=', codeId)
+          .executeTakeFirstOrThrow()
+      ).superseded_at,
+    ).toBeNull();
+    expect(
+      await db.selectFrom('audit_events').select('id').where('action', '=', 'reward.verified').execute(),
+    ).toHaveLength(0);
+  });
+
+  it('exactly at the expiry is expired; one millisecond before is in time', async () => {
+    const atExpiry = await verifyWhileCodeRowHeld((expiresAt) => h.clock.set(expiresAt));
+    expect(outcome(atExpiry.result)).toBe('reward_code_invalid');
+    expect(await attempts()).toHaveLength(0);
+    await reset();
+    await paidRetailerA();
+    const inTime = await verifyWhileCodeRowHeld((expiresAt) =>
+      h.clock.set(new Date(expiresAt.getTime() - 1)),
+    );
+    expect(outcome(inTime.result)).toBe('committed');
+    expect(await attempts()).toEqual([{ status: 'reserved' }]);
+  });
+
+  it('waiting on the reward row past the expiry is refused too', async () => {
+    const { customer, rewardId } = await earned();
+    const shown = await r.collection.issueCode(customer, rewardId, key());
+    const code = await liveCode(rewardId);
+    const cashier = await sessionFor(CASHIER_A);
+    const [result] = await staged(
+      { sql: REWARD_LOCK, params: [rewardId] },
+      () => r.collection.verify(cashier, CEDAR1, key(), { code: shown.code as string }),
+      null,
+      () => h.clock.set(code.expires_at),
+    );
+    expect(outcome(result as PromiseSettledResult<unknown>)).toBe('reward_code_invalid');
+    expect(await attempts()).toHaveLength(0);
+  });
+
+  it('a replacement queued behind a verification waiting on the code row: the old code verifies once, then the new code is live', async () => {
+    const { customer, rewardId } = await earned();
+    const shown = await r.collection.issueCode(customer, rewardId, key());
+    const code = await liveCode(rewardId);
+    const cashier = await sessionFor(CASHIER_A);
+    const release = await t.hold(CODE_LOCK, [code.id]);
+    const verifying = r.collection.verify(cashier, CEDAR1, key(), { code: shown.code as string });
+    verifying.catch(() => undefined);
+    await waitingIn(CODE_ROW_WAIT);
+    // The replacement waits for the reward the verification holds.
+    const replacing = r.collection.issueCode(customer, rewardId, key());
+    replacing.catch(() => undefined);
+    await t.blocked(2);
+    await release();
+    const [verified, replaced] = await Promise.allSettled([verifying, replacing]);
+    expect(outcome(verified)).toBe('committed');
+    expect(outcome(replaced)).toBe('committed');
+    expect(await attempts()).toEqual([{ status: 'reserved' }]);
+    const live = await db
+      .selectFrom('reward_codes')
+      .select('id')
+      .where('reward_id', '=', rewardId)
+      .where('superseded_at', 'is', null)
+      .execute();
+    expect(live).toHaveLength(1);
+    expect(live[0]?.id).not.toBe(code.id);
+  });
+
+  it('a replacement that commits while a verification waits on the code row: the old code is refused', async () => {
+    const { customer, rewardId } = await earned();
+    const shown = await r.collection.issueCode(customer, rewardId, key());
+    const code = await liveCode(rewardId);
+    const cashier = await sessionFor(CASHIER_A);
+    // The replacement holds the reward and waits for the code row (to supersede it); the verification
+    // waits for the reward behind it.
+    const release = await t.hold(CODE_LOCK, [code.id]);
+    const replacing = r.collection.issueCode(customer, rewardId, key());
+    replacing.catch(() => undefined);
+    await waitingIn('update "reward_codes"');
+    const verifying = r.collection.verify(cashier, CEDAR1, key(), { code: shown.code as string });
+    verifying.catch(() => undefined);
+    await t.blocked(2);
+    await release();
+    const [replaced, verified] = await Promise.allSettled([replacing, verifying]);
+    expect(outcome(replaced)).toBe('committed');
+    expect(outcome(verified)).toBe('reward_code_invalid');
+    expect(await attempts()).toHaveLength(0);
+  });
+
+  it('a verification committed before the expiry replays after it, even while the code row is held', async () => {
+    const { customer, rewardId } = await earned();
+    const shown = await r.collection.issueCode(customer, rewardId, key());
+    const code = await liveCode(rewardId);
+    const cashier = await sessionFor(CASHIER_A);
+    const verifyKey = key();
+    const first = await r.collection.verify(cashier, CEDAR1, verifyKey, { code: shown.code as string });
+    h.clock.set(new Date(code.expires_at.getTime() + 60 * 60_000));
+    const release = await t.hold(CODE_LOCK, [code.id]);
+    try {
+      const again = await r.collection.verify(cashier, CEDAR1, verifyKey, { code: shown.code as string });
+      expect(again.attemptId).toBe(first.attemptId);
+    } finally {
+      await release();
+    }
+    expect(await attempts()).toHaveLength(1);
+    expect(
+      await db.selectFrom('audit_events').select('id').where('action', '=', 'reward.verified').execute(),
+    ).toHaveLength(1);
+    void customer;
+  });
+});

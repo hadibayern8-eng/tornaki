@@ -11,7 +11,7 @@ import {
   handoverAnswerRequest,
   handoverReportRequest,
   historyQuery,
-  pageQuery,
+  listPageQuery,
   purchaseKind,
   purchaseLookupQuery,
   returnCorrectionRequest,
@@ -325,7 +325,7 @@ export class RewardsController {
 
   @Get('me/wallet')
   myWallet(@CurrentPrincipal() principal: Principal, @Query() query: unknown) {
-    return this.wallet.wallet(principal, parseBody(pageQuery, query));
+    return this.wallet.wallet(principal, parseBody(listPageQuery, query));
   }
 
   @Get('me/rewards/:rewardId')
@@ -382,12 +382,12 @@ export class RewardsController {
 
   @Get('me/notices')
   myNotices(@CurrentPrincipal() principal: Principal, @Query() query: unknown) {
-    return this.wallet.notices(principal, parseBody(pageQuery, query));
+    return this.wallet.notices(principal, parseBody(listPageQuery, query));
   }
 
   @Get('me/complaints')
   myComplaints(@CurrentPrincipal() principal: Principal, @Query() query: unknown) {
-    return this.complaints.mine(principal, parseBody(pageQuery, query));
+    return this.complaints.mine(principal, parseBody(listPageQuery, query));
   }
 
   @Get('me/complaints/:complaintId')

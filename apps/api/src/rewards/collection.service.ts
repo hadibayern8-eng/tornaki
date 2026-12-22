@@ -1,5 +1,5 @@
 import { HttpStatus } from '@nestjs/common';
-import type { Kysely, Transaction } from 'kysely';
+import type { Kysely, Selectable, Transaction } from 'kysely';
 import { insertAuditEvent, type Database } from '@tornaki/db';
 import { REWARD_LIMITS, collectionQrExpiry, normalizeShortCode, reservationEnd } from '@tornaki/domain';
 import type { Clock } from '@tornaki/platform';
@@ -23,6 +23,7 @@ import {
 } from './reward-model.js';
 
 type Trx = Transaction<Database>;
+type Attempt = Selectable<Database['reward_collection_attempts']>;
 
 const conflict = (code: string, message: string) => new ApiError(HttpStatus.CONFLICT, code, message);
 const gone = (code: string, message: string) => new ApiError(HttpStatus.GONE, code, message);
@@ -229,15 +230,18 @@ export class CollectionService {
       const reward = await readReward(trx, candidate.reward_id, true);
       if (!reward) throw codeInvalid();
       // Under the reward lock, read the code again (P05-11): a replacement or another verification that
-      // committed while this one waited has superseded it, and a stale read must not be accepted. The
-      // clock is read only now, so a wait for the lock never extends the code's life (P05-06).
-      const now = this.clock.now();
+      // committed while this one waited has superseded it, and a stale read must not be accepted.
       const found = await trx
         .selectFrom('reward_codes')
         .select(['id', 'expires_at', 'superseded_at'])
         .where('id', '=', candidate.id)
         .forUpdate()
         .executeTakeFirstOrThrow();
+      // The reward's live attempts too, so that every lock this decision can wait for is held (in the
+      // order reward, code, attempts) before the clock is read: a wait for any of them, the code row
+      // included, never extends the code's life (P05-06; owner decision 53, P05-17).
+      const live = await this.#lockLive(trx, reward.id);
+      const now = this.clock.now();
       if (found.superseded_at !== null || found.expires_at.getTime() <= now.getTime()) throw codeInvalid();
       const participating = await trx
         .selectFrom('program_shops')
@@ -248,7 +252,7 @@ export class CollectionService {
       // Another brand's shop or a non-participating shop: the same answer as a wrong code (I6).
       if (!participating) throw codeInvalid();
       this.#requireCollectable(reward, now);
-      const holder = await this.#activeAttempt(trx, reward.id, now);
+      const holder = await this.#activeAttempt(trx, reward.id, now, live);
       if (holder) {
         if (holder.status === 'handover_review')
           throw conflict('reward_under_review', 'A handover of this reward is being reviewed');
@@ -298,14 +302,8 @@ export class CollectionService {
    * The attempt holding this reward now, after ending (under the reward lock) any whose reservation or
    * QR window has passed: expiry is decided by the clock, never by a worker having run.
    */
-  async #activeAttempt(trx: Trx, rewardId: string, now: Date) {
-    const rows = await trx
-      .selectFrom('reward_collection_attempts')
-      .selectAll()
-      .where('reward_id', '=', rewardId)
-      .where('status', 'in', [...ACTIVE])
-      .forUpdate()
-      .execute();
+  async #activeAttempt(trx: Trx, rewardId: string, now: Date, locked?: Attempt[]) {
+    const rows = locked ?? (await this.#lockLive(trx, rewardId));
     for (const row of rows) {
       if (row.status !== 'handover_review' && row.active_until.getTime() <= now.getTime()) {
         await this.#expire(trx, row, now);
@@ -314,6 +312,17 @@ export class CollectionService {
       return row;
     }
     return null;
+  }
+
+  /** Lock the reward's attempts that may still hold it (the reward is locked first). */
+  #lockLive(trx: Trx, rewardId: string) {
+    return trx
+      .selectFrom('reward_collection_attempts')
+      .selectAll()
+      .where('reward_id', '=', rewardId)
+      .where('status', 'in', [...ACTIVE])
+      .forUpdate()
+      .execute();
   }
 
   async #expire(trx: Trx, row: { id: string; status: string }, now: Date) {

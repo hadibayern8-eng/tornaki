@@ -7,7 +7,7 @@ import type { Clock } from '@tornaki/platform';
 import type { Principal } from '../auth/session.service.js';
 import type { AuthorizationService } from '../authorization/authorization.service.js';
 import { ApiError, invalidRequest } from '../errors.js';
-import { pageOf } from '../pagination.js';
+import { cursorAnchor, listCursor, pageOf } from '../pagination.js';
 import { auditStaffRead } from '../privacy/staff-read.js';
 import { deadlineOf, rewardView, stateOf, type RewardRow } from '../rewards/reward-model.js';
 
@@ -107,6 +107,33 @@ function summaryOf(row: WalletRow, now: Date) {
   };
 }
 
+/** The kinds of purchase change a history shows under their own name. */
+const CHANGE_KINDS = new Set(['return', 'correction', 'return_correction']);
+
+/** One merged history row: its kind, ID and time are the keyset (owner decision 53, P05-14). */
+interface HistoryRow {
+  kind: string;
+  id: string;
+  at: Date;
+  detail: string | null;
+  reference: string | null;
+}
+
+/**
+ * The keyset condition after `anchor` for one source: rows strictly older in (time, id), the anchor's
+ * time given back exactly as stored. On a first page, no condition.
+ */
+function keysetAfter(anchor: { at: string; id: string } | null) {
+  return (at: ReturnType<typeof sql.ref>, key: ReturnType<typeof sql.ref>) =>
+    anchor ? sql`AND (${at}, ${key}) < (${anchor.at}::timestamptz, ${anchor.id}::uuid)` : sql``;
+}
+
+/** `<list>-<kind>.<id>` of the last row shown, when another row follows. */
+function nextHistoryCursor(list: string, rows: HistoryRow[], limit: number): string | null {
+  const last = rows.length > limit ? rows[limit - 1] : undefined;
+  return last ? listCursor(`${list}-${last.kind}`, last.id) : null;
+}
+
 /**
  * Read models for the customer's loyalty records and the manager's shop history (owner decision 51,
  * D14; interpretation I9: no money, balance or stored value; docs/decisions/0021, section 1). Every
@@ -127,20 +154,21 @@ export class WalletService {
    */
   async wallet(principal: Principal, page: PageQuery) {
     const now = this.clock.now();
+    const anchor = cursorAnchor(page.cursor, 'wallet');
     if (
-      page.cursor &&
+      anchor &&
       !(await this.db
         .selectFrom('program_progress')
         .select('program_id')
         .where('customer_id', '=', principal.userId)
-        .where('program_id', '=', page.cursor)
+        .where('program_id', '=', anchor)
         .executeTakeFirst())
     )
       throw invalidRequest('Unknown cursor');
     const rows = await this.#walletRows(principal.userId)
-      .$if(page.cursor !== undefined, (qb) =>
+      .$if(anchor !== undefined, (qb) =>
         qb.where(
-          sql<boolean>`(p.created_at, p.id) < (select k.created_at, k.id from programs k where k.id = ${page.cursor})`,
+          sql<boolean>`(p.created_at, p.id) < (select k.created_at, k.id from programs k where k.id = ${anchor})`,
         ),
       )
       .orderBy('p.created_at', 'desc')
@@ -150,6 +178,7 @@ export class WalletService {
     const { rows: shown, nextCursor } = pageOf(
       rows.map((row) => ({ ...row, id: row.program_id })),
       page,
+      'wallet',
     );
     return {
       programs: shown.map((program) => ({
@@ -290,63 +319,74 @@ export class WalletService {
 
   /**
    * The customer's history, newest first: purchases, returns and corrections, rewards earned and
-   * collected, complaints. Keyset by (time, id); each branch uses a customer index.
+   * collected, complaints (owner decision 53, P05-14). Keyset by (time, id) over all sources: each source
+   * reads `limit + 1` rows in that same order, so the merged page always knows whether another follows,
+   * even when every record comes from one source. The cursor names the last record's kind and ID; its
+   * exact stored time is read again here (microseconds, never rounded by a client), within this
+   * customer's records only (P05-18). Each branch uses a customer index.
    */
-  async history(principal: Principal, page: { cursor?: string; limit: number }) {
-    const [atMs, afterId] = page.cursor ? page.cursor.split(':') : [null, null];
-    const before = atMs ? new Date(Number(atMs)) : null;
-    const id = afterId ?? 'ffffffff-ffff-ffff-ffff-ffffffffffff';
+  async history(principal: Principal, page: PageQuery) {
     const user = principal.userId;
-    const limit = page.limit;
-    const keyset = (at: ReturnType<typeof sql.ref>, key: ReturnType<typeof sql.ref>) =>
-      before ? sql`AND (${at}, ${key}) < (${before}, ${id}::uuid)` : sql``;
-    const { rows } = await sql<{
-      kind: string;
-      id: string;
-      at: Date;
-      shop: string | null;
-      label: string | null;
-      detail: string | null;
-      reference: string | null;
-      quantity: string | null;
-    }>`
+    const anchor = await this.#anchor('history', page.cursor, (kind, id) => {
+      switch (kind) {
+        case 'purchase':
+          return sql`SELECT created_at AS at FROM claims WHERE sale_id = ${id} AND customer_id = ${user}`;
+        case 'outage_purchase':
+          return sql`SELECT decided_at AS at FROM outage_claims
+                      WHERE id = ${id} AND customer_id = ${user} AND decided_at IS NOT NULL`;
+        case 'reward_earned':
+          return sql`SELECT earned_at AS at FROM program_rewards WHERE id = ${id} AND customer_id = ${user}`;
+        case 'reward_collected':
+          return sql`SELECT collected_at AS at FROM program_rewards
+                      WHERE collected_attempt_id = ${id} AND customer_id = ${user} AND collected_at IS NOT NULL`;
+        case 'complaint':
+          return sql`SELECT filed_at AS at FROM reward_complaints WHERE id = ${id} AND customer_id = ${user}`;
+        default:
+          return CHANGE_KINDS.has(kind)
+            ? sql`SELECT recorded_at AS at FROM purchase_changes
+                   WHERE id = ${id} AND customer_id = ${user} AND kind = ${kind}`
+            : null;
+      }
+    });
+    const after = keysetAfter(anchor);
+    const take = page.limit + 1;
+    const { rows } = await sql<HistoryRow & { shop: string | null; label: string | null }>`
       SELECT * FROM (
         (SELECT 'purchase' AS kind, c.sale_id AS id, c.created_at AS at, sh.name AS shop, NULL::text AS label,
                 c.kind AS detail, s.reference, NULL::text AS quantity
            FROM claims c JOIN sales s ON s.id = c.sale_id JOIN shops sh ON sh.id = s.shop_id
-          WHERE c.customer_id = ${user} ${keyset(sql.ref('c.created_at'), sql.ref('c.sale_id'))}
-          ORDER BY c.created_at DESC, c.sale_id DESC LIMIT ${limit})
+          WHERE c.customer_id = ${user} ${after(sql.ref('c.created_at'), sql.ref('c.sale_id'))}
+          ORDER BY c.created_at DESC, c.sale_id DESC LIMIT ${take})
         UNION ALL
         (SELECT 'outage_purchase', o.id, o.decided_at, sh.name, NULL, o.status, o.receipt_reference, NULL
            FROM outage_claims o JOIN shops sh ON sh.id = o.shop_id
-          WHERE o.customer_id = ${user} AND o.status = 'approved' ${keyset(sql.ref('o.decided_at'), sql.ref('o.id'))}
-          ORDER BY o.decided_at DESC, o.id DESC LIMIT ${limit})
+          WHERE o.customer_id = ${user} AND o.status = 'approved' ${after(sql.ref('o.decided_at'), sql.ref('o.id'))}
+          ORDER BY o.decided_at DESC, o.id DESC LIMIT ${take})
         UNION ALL
         (SELECT pc.kind, pc.id, pc.recorded_at, sh.name, NULL, pc.reason, s.reference, NULL
            FROM purchase_changes pc JOIN shops sh ON sh.id = pc.shop_id LEFT JOIN sales s ON s.id = pc.sale_id
-          WHERE pc.customer_id = ${user} ${keyset(sql.ref('pc.recorded_at'), sql.ref('pc.id'))}
-          ORDER BY pc.recorded_at DESC, pc.id DESC LIMIT ${limit})
+          WHERE pc.customer_id = ${user} ${after(sql.ref('pc.recorded_at'), sql.ref('pc.id'))}
+          ORDER BY pc.recorded_at DESC, pc.id DESC LIMIT ${take})
         UNION ALL
         (SELECT 'reward_earned', r.id, r.earned_at, NULL, p.name, p.reward_description, NULL, NULL
            FROM program_rewards r JOIN programs p ON p.id = r.program_id
-          WHERE r.customer_id = ${user} ${keyset(sql.ref('r.earned_at'), sql.ref('r.id'))}
-          ORDER BY r.earned_at DESC, r.id DESC LIMIT ${limit})
+          WHERE r.customer_id = ${user} ${after(sql.ref('r.earned_at'), sql.ref('r.id'))}
+          ORDER BY r.earned_at DESC, r.id DESC LIMIT ${take})
         UNION ALL
         (SELECT 'reward_collected', r.collected_attempt_id, r.collected_at, sh.name, p.name, p.reward_description, NULL, NULL
            FROM program_rewards r JOIN programs p ON p.id = r.program_id JOIN shops sh ON sh.id = r.collected_shop_id
           WHERE r.customer_id = ${user} AND r.status = 'collected'
-                ${keyset(sql.ref('r.collected_at'), sql.ref('r.collected_attempt_id'))}
-          ORDER BY r.collected_at DESC LIMIT ${limit})
+                ${after(sql.ref('r.collected_at'), sql.ref('r.collected_attempt_id'))}
+          ORDER BY r.collected_at DESC, r.collected_attempt_id DESC LIMIT ${take})
         UNION ALL
         (SELECT 'complaint', c.id, c.filed_at, sh.name, p.name, c.status, c.reference, NULL
            FROM reward_complaints c JOIN shops sh ON sh.id = c.shop_id JOIN programs p ON p.id = c.program_id
-          WHERE c.customer_id = ${user} ${keyset(sql.ref('c.filed_at'), sql.ref('c.id'))}
-          ORDER BY c.filed_at DESC, c.id DESC LIMIT ${limit})
+          WHERE c.customer_id = ${user} ${after(sql.ref('c.filed_at'), sql.ref('c.id'))}
+          ORDER BY c.filed_at DESC, c.id DESC LIMIT ${take})
       ) AS events
       ORDER BY at DESC, id DESC
-      LIMIT ${limit + 1}`.execute(this.db);
-    const items = rows.slice(0, limit);
-    const last = items.at(-1);
+      LIMIT ${take}`.execute(this.db);
+    const items = rows.slice(0, page.limit);
     return {
       items: items.map((row) => ({
         kind: row.kind,
@@ -357,9 +397,33 @@ export class WalletService {
         detail: row.detail,
         reference: row.reference,
       })),
-      nextCursor:
-        rows.length > limit && last ? `${last.at.getTime().toString().padStart(13, '0')}:${last.id}` : null,
+      nextCursor: nextHistoryCursor('history', rows, page.limit),
     };
+  }
+
+  /**
+   * The anchor of a history cursor (`<list>-<kind>.<id>`): the exact stored time of that record, looked up
+   * within the reader's own records by `lookup`. Unknown kinds, other lists and anchors outside the
+   * reader's scope are refused. Only the record's time is read, never its status (P05-18).
+   */
+  async #anchor(
+    list: string,
+    cursor: string | undefined,
+    lookup: (kind: string, id: string) => ReturnType<typeof sql> | null,
+  ): Promise<{ at: string; id: string } | null> {
+    if (cursor === undefined) return null;
+    const dot = cursor.lastIndexOf('.');
+    const head = dot < 0 ? '' : cursor.slice(0, dot);
+    const kind = head.startsWith(`${list}-`) ? head.slice(list.length + 1) : '';
+    const query = kind ? lookup(kind, cursorAnchor(cursor, head) as string) : null;
+    if (!query) throw invalidRequest('Unknown cursor');
+    // The time as PostgreSQL stores it, with its microseconds: a JavaScript date would round them.
+    const { rows } = await sql<{ at: string }>`SELECT at::text AS at FROM (${query}) AS anchor`.execute(
+      this.db,
+    );
+    const at = rows[0]?.at;
+    if (!at) throw invalidRequest('Unknown cursor');
+    return { at, id: cursorAnchor(cursor, head) as string };
   }
 
   /**
@@ -371,7 +435,8 @@ export class WalletService {
    */
   async notices(principal: Principal, page: PageQuery) {
     const own = this.db.selectFrom('customer_notices as n').where('n.customer_id', '=', principal.userId);
-    if (page.cursor && !(await own.select('n.id').where('n.id', '=', page.cursor).executeTakeFirst()))
+    const anchor = cursorAnchor(page.cursor, 'notices');
+    if (anchor && !(await own.select('n.id').where('n.id', '=', anchor).executeTakeFirst()))
       throw invalidRequest('Unknown cursor');
     const rows = await own
       .leftJoin('program_rewards as r', 'r.id', 'n.reward_id')
@@ -391,16 +456,16 @@ export class WalletService {
         'c.reference as complaint_reference',
         'r.individual_collect_until',
       ])
-      .$if(page.cursor !== undefined, (qb) =>
+      .$if(anchor !== undefined, (qb) =>
         qb.where(
-          sql<boolean>`(n.delivered_at, n.id) < (select k.delivered_at, k.id from customer_notices k where k.id = ${page.cursor})`,
+          sql<boolean>`(n.delivered_at, n.id) < (select k.delivered_at, k.id from customer_notices k where k.id = ${anchor})`,
         ),
       )
       .orderBy('n.delivered_at', 'desc')
       .orderBy('n.id', 'desc')
       .limit(page.limit + 1)
       .execute();
-    const { rows: shown, nextCursor } = pageOf(rows, page);
+    const { rows: shown, nextCursor } = pageOf(rows, page, 'notices');
     return {
       notices: shown.map((row) => {
         const deadline = row.ends_at ? rewardDeadline(row.ends_at, row.individual_collect_until) : null;
@@ -424,56 +489,65 @@ export class WalletService {
 
   /**
    * The manager's shop history: this shop's final purchases with their returns, corrections and the
-   * rewards collected here, newest first (audited; no customer identity, D12).
+   * rewards collected here, newest first (audited; no customer identity, D12). Complete and keyset like
+   * the customer's history (owner decision 53, P05-14 and P05-18); its cursor's anchor must be this shop's.
    */
-  async shopHistory(principal: Principal, shopId: string, page: { cursor?: string; limit: number }) {
+  async shopHistory(principal: Principal, shopId: string, page: PageQuery) {
     const access = await this.authz.requireShop(principal, shopId, 'sale.return');
-    const [atMs, afterId] = page.cursor ? page.cursor.split(':') : [null, null];
-    const before = atMs ? new Date(Number(atMs)) : null;
-    const id = afterId ?? 'ffffffff-ffff-ffff-ffff-ffffffffffff';
-    const keyset = (at: ReturnType<typeof sql.ref>, key: ReturnType<typeof sql.ref>) =>
-      before ? sql`AND (${at}, ${key}) < (${before}, ${id}::uuid)` : sql``;
-    const limit = page.limit;
-    const { rows } = await sql<{
-      kind: string;
-      id: string;
-      at: Date;
-      reference: string | null;
-      detail: string | null;
-      changes: string | null;
-      purchase_kind: 'sale' | 'outage_claim' | null;
-      purchase_id: string | null;
-    }>`
+    const anchor = await this.#anchor('shop-history', page.cursor, (kind, id) => {
+      switch (kind) {
+        case 'purchase':
+          return sql`SELECT closed_at AS at FROM sales WHERE id = ${id} AND shop_id = ${shopId} AND closed_at IS NOT NULL`;
+        case 'outage_purchase':
+          return sql`SELECT decided_at AS at FROM outage_claims
+                      WHERE id = ${id} AND shop_id = ${shopId} AND decided_at IS NOT NULL`;
+        case 'reward_collected':
+          return sql`SELECT confirmed_at AS at FROM reward_collection_attempts
+                      WHERE id = ${id} AND shop_id = ${shopId} AND confirmed_at IS NOT NULL`;
+        default:
+          return CHANGE_KINDS.has(kind)
+            ? sql`SELECT recorded_at AS at FROM purchase_changes WHERE id = ${id} AND shop_id = ${shopId} AND kind = ${kind}`
+            : null;
+      }
+    });
+    const after = keysetAfter(anchor);
+    const take = page.limit + 1;
+    const { rows } = await sql<
+      HistoryRow & {
+        changes: string | null;
+        purchase_kind: 'sale' | 'outage_claim' | null;
+        purchase_id: string | null;
+      }
+    >`
       SELECT * FROM (
         (SELECT 'purchase' AS kind, s.id, s.closed_at AS at, s.reference, s.receipt_reference AS detail,
                 (SELECT count(*) FROM purchase_changes pc WHERE pc.sale_id = s.id)::text AS changes,
                 'sale' AS purchase_kind, s.id AS purchase_id
            FROM sales s
-          WHERE s.shop_id = ${shopId} AND s.status IN ('claimed', 'settled') ${keyset(sql.ref('s.closed_at'), sql.ref('s.id'))}
-          ORDER BY s.closed_at DESC, s.id DESC LIMIT ${limit})
+          WHERE s.shop_id = ${shopId} AND s.status IN ('claimed', 'settled') ${after(sql.ref('s.closed_at'), sql.ref('s.id'))}
+          ORDER BY s.closed_at DESC, s.id DESC LIMIT ${take})
         UNION ALL
         (SELECT 'outage_purchase', o.id, o.decided_at, NULL, o.receipt_reference,
                 (SELECT count(*) FROM purchase_changes pc WHERE pc.outage_claim_id = o.id)::text,
                 'outage_claim', o.id
            FROM outage_claims o
-          WHERE o.shop_id = ${shopId} AND o.status = 'approved' ${keyset(sql.ref('o.decided_at'), sql.ref('o.id'))}
-          ORDER BY o.decided_at DESC, o.id DESC LIMIT ${limit})
+          WHERE o.shop_id = ${shopId} AND o.status = 'approved' ${after(sql.ref('o.decided_at'), sql.ref('o.id'))}
+          ORDER BY o.decided_at DESC, o.id DESC LIMIT ${take})
         UNION ALL
         (SELECT pc.kind, pc.id, pc.recorded_at, s.reference, pc.reason, NULL,
                 pc.purchase_kind, coalesce(pc.sale_id, pc.outage_claim_id)
            FROM purchase_changes pc LEFT JOIN sales s ON s.id = pc.sale_id
-          WHERE pc.shop_id = ${shopId} ${keyset(sql.ref('pc.recorded_at'), sql.ref('pc.id'))}
-          ORDER BY pc.recorded_at DESC, pc.id DESC LIMIT ${limit})
+          WHERE pc.shop_id = ${shopId} ${after(sql.ref('pc.recorded_at'), sql.ref('pc.id'))}
+          ORDER BY pc.recorded_at DESC, pc.id DESC LIMIT ${take})
         UNION ALL
         (SELECT 'reward_collected', a.id, a.confirmed_at, NULL, p.reward_description, NULL, NULL, NULL
            FROM reward_collection_attempts a JOIN programs p ON p.id = a.program_id
-          WHERE a.shop_id = ${shopId} AND a.status = 'confirmed' ${keyset(sql.ref('a.confirmed_at'), sql.ref('a.id'))}
-          ORDER BY a.confirmed_at DESC, a.id DESC LIMIT ${limit})
+          WHERE a.shop_id = ${shopId} AND a.status = 'confirmed' ${after(sql.ref('a.confirmed_at'), sql.ref('a.id'))}
+          ORDER BY a.confirmed_at DESC, a.id DESC LIMIT ${take})
       ) AS events
       ORDER BY at DESC, id DESC
-      LIMIT ${limit + 1}`.execute(this.db);
-    const items = rows.slice(0, limit);
-    const last = items.at(-1);
+      LIMIT ${take}`.execute(this.db);
+    const items = rows.slice(0, page.limit);
     await auditStaffRead(this.db, this.clock, {
       actorUserId: principal.userId,
       kind: 'shop_history',
@@ -494,8 +568,7 @@ export class WalletService {
         purchase:
           row.purchase_kind && row.purchase_id ? { kind: row.purchase_kind, id: row.purchase_id } : null,
       })),
-      nextCursor:
-        rows.length > limit && last ? `${last.at.getTime().toString().padStart(13, '0')}:${last.id}` : null,
+      nextCursor: nextHistoryCursor('shop-history', rows, page.limit),
     };
   }
 }
