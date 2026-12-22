@@ -249,6 +249,11 @@ export const rewardsEn = {
   'returns.promotional': 'The offer stays used: a return does not restore the slot or the customer’s use.',
   'returns.uncertain':
     'We could not confirm the result. Try again: the same request is sent and recorded once.',
+  'returns.held':
+    'A {kind} on this purchase has no confirmed result yet. Until it is confirmed, the form shows it as it was sent and cannot be changed, and other purchases, shops and tabs are unavailable, so that it is never recorded twice.',
+  'returns.heldKind.return': 'return',
+  'returns.heldKind.correction': 'correction',
+  'returns.heldKind.return_correction': 'return correction',
   // Manager: review cases and complaints
   'cases.nav': 'Rewards',
   'cases.title': 'Reward reviews and complaints',
@@ -580,6 +585,11 @@ export const rewardsAr: Record<keyof typeof rewardsEn, string> = {
   'returns.effect.resumed': 'أصبحت المكافأة قابلة للاستلام مجددًا.',
   'returns.promotional': 'يبقى العرض مستخدمًا: لا يعيد الإرجاع المكان في العرض ولا استخدام الزبون.',
   'returns.uncertain': 'تعذّر تأكيد النتيجة. حاول مجددًا: يُرسل الطلب نفسه ويُسجَّل مرة واحدة.',
+  'returns.held':
+    'لم تُؤكَّد بعد نتيجة {kind} على هذه العملية. إلى أن تُؤكَّد، يعرض النموذج الطلب كما أُرسل ولا يمكن تعديله، ولا تتوفر عمليات الشراء والمتاجر والتبويبات الأخرى، كي لا يُسجَّل مرتين.',
+  'returns.heldKind.return': 'الإرجاع',
+  'returns.heldKind.correction': 'التصحيح',
+  'returns.heldKind.return_correction': 'تصحيح الإرجاع',
   'cases.nav': 'المكافآت',
   'cases.title': 'مراجعات المكافآت والشكاوى',
   'cases.open': 'مراجعات مفتوحة',

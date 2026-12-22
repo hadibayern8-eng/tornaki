@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { clock, createCollectionFlow, secondsLeft, type AttemptView } from '../src/collection-flow';
 import { createCustomerFlow } from '../src/customer-flow';
 import { createHomeFlow } from '../src/home-flow';
+import { customerComplaintView } from './support/complaint-view';
 
 /**
  * Phase 05 mobile flows (owner decision 51, D7, D8, D14, D15; review finding P05-03), free of React
@@ -150,28 +151,15 @@ const R1 = '10000000-0000-4000-8000-000000000001';
 const S1 = '20000000-0000-4000-8000-000000000001';
 const C1 = '30000000-0000-4000-8000-000000000001';
 /** The complaint as the API answers its filing (owner decision 53, P05-16: a complete answer). */
-const filed = (id: string) => ({
-  id,
-  reference: 'ABCDEFGH',
-  status: 'open',
-  outcome: null,
-  handledBy: 'retailer',
-  shop: { id: S1, name: 'Shop 1' },
-  reward: {
-    id: R1,
-    programName: 'Christmas Royal',
-    description: 'Free coffee',
-    kind: 'item',
-    state: 'available',
-  },
-  filedAt: '2027-07-01T10:00:00.000Z',
-  firstResponseDueAt: '2027-07-02T10:00:00.000Z',
-  firstRespondedAt: null,
-  decidedAt: null,
-  serverTime: '2027-07-01T10:00:00.000Z',
-  description: 'The cashier refused my coffee',
-  canEscalate: false,
-});
+const filed = (id: string) =>
+  customerComplaintView({
+    id,
+    rewardId: R1,
+    shopId: S1,
+    shopName: 'Shop 1',
+    reference: 'ABCDEFGH',
+    description: 'The cashier refused my coffee',
+  });
 
 describe('customer flow', () => {
   it('a report whose answer was lost is resent with the same key and recorded once', async () => {
@@ -203,7 +191,7 @@ describe('customer flow', () => {
         }
         return filed(reports.get(key) as string);
       }
-      if (path === `/v1/me/complaints/${C1}`) return { ...filed(C1), actions: [] };
+      if (path === `/v1/me/complaints/${C1}`) return filed(C1);
       return {};
     });
     const flow = createCustomerFlow({ call, newId: ids() });

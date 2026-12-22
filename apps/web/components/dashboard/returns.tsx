@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   formatSpend,
   parseIntegerInput,
@@ -69,6 +69,21 @@ interface PurchaseDetail {
 
 type Mode = { kind: 'return' } | { kind: 'correction' } | { kind: 'return_correction'; changeId: string };
 
+/**
+ * One return, correction or return correction as it was first sent (owner decision 54, P05-19): the
+ * shop, the purchase, the command and its exact request. It is fixed when created and sent again as it
+ * is; nothing on the screen rebuilds it.
+ */
+export interface ChangeRequest {
+  shopId: string;
+  purchase: { kind: 'sale' | 'outage_claim'; id: string };
+  command: Mode['kind'];
+  /** The return a return correction corrects. */
+  corrects?: string;
+  path: string;
+  body: Record<string, unknown>;
+}
+
 interface MyAssignment {
   role: string;
   shop: { id: string; name: string } | null;
@@ -97,8 +112,32 @@ export function Returns() {
   const [posTill, setPosTill] = useState('');
   const [posDate, setPosDate] = useState('');
   const [full, setFull] = useState(false);
-  const [operation] = useState(() => new PendingOperation<Record<string, unknown>>(newIdempotencyKey));
+  const [operation] = useState(() => new PendingOperation<ChangeRequest>(newIdempotencyKey));
   const [uncertain, setUncertain] = useState(false);
+  /**
+   * The request on its way or without a confirmed result (owner decision 54, P05-19). While it is set,
+   * it is the only change this screen can send: the form shows it as it was sent and is locked, and
+   * nothing that would act on another purchase, command or shop is available, so the earlier request
+   * is never replaced, closed or recorded twice. Only a definite answer clears it.
+   */
+  const [held, setHeld] = useState<ChangeRequest | null>(null);
+  /** Synchronous guard: one request at a time, whatever the order of clicks and renders. */
+  const sending = useRef(false);
+  const shown = useRef<PurchaseDetail | null>(null);
+  shown.current = detail;
+  const locked = busy || held !== null;
+
+  // The operation lives in this page only (as for every dashboard command): leaving the page while a
+  // request has no confirmed result asks first, because a new page cannot know what it sent.
+  useEffect(() => {
+    if (!held) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [held]);
 
   useEffect(() => {
     call<{ assignments: MyAssignment[] }>('GET', '/v1/me/assignments').then(
@@ -120,6 +159,7 @@ export function Returns() {
 
   async function search(event: FormEvent) {
     event.preventDefault();
+    if (operation.unresolved) return;
     setError(null);
     setDetail(null);
     const params = query.reference.trim()
@@ -143,12 +183,16 @@ export function Returns() {
 
   const open = useCallback(
     async (purchase: { kind: string; id: string }) => {
+      // Another purchase waits until the change on its way or without a result is resolved (P05-19).
+      if (operation.unresolved) return;
       setError(null);
       try {
         const fetched = await call<PurchaseDetail>(
           'GET',
           `/v1/shops/${shopId}/purchases/${purchase.kind}/${purchase.id}`,
         );
+        // A change sent while this page was being read keeps the screen it was sent from.
+        if (operation.unresolved) return;
         setDetail(fetched);
         setPosDate(fetched.purchase.shopBusinessDate);
         setAmounts({});
@@ -157,8 +201,7 @@ export function Returns() {
         setPosTill('');
         setFull(false);
         setMode({ kind: 'return' });
-        operation.close();
-        setUncertain(false);
+        setNotice(null);
       } catch (failure) {
         setError(errorText(failure));
       }
@@ -198,59 +241,100 @@ export function Returns() {
     };
   }
 
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    if (!detail || busy) return;
+  /** The change the form describes now, for the purchase on screen: a new, deliberate request. */
+  function fromForm(): ChangeRequest | null {
+    if (!detail) return null;
     const stated = inputs();
     if (!stated && !(mode.kind === 'return' && full)) {
       setError(text('error.amount_invalid'));
-      return;
+      return null;
     }
-    const base = `/v1/shops/${shopId}/purchases/${detail.purchase.kind}/${detail.purchase.id}`;
-    const request: Record<string, unknown> =
-      mode.kind === 'return'
-        ? {
-            path: `${base}/returns`,
-            body: {
-              reason: reason.trim(),
-              ...(posReference.trim() ? { posReference: posReference.trim(), posBusinessDate: posDate } : {}),
-              ...(posTill.trim() ? { posTillId: posTill.trim() } : {}),
-              ...(full ? { full: true } : { returned: stated }),
-            },
-          }
-        : mode.kind === 'correction'
-          ? { path: `${base}/corrections`, body: { reason: reason.trim(), actual: stated } }
-          : {
-              path: `${base}/returns/${mode.changeId}/corrections`,
-              body: { reason: reason.trim(), returned: stated },
-            };
+    const purchase = { kind: detail.purchase.kind, id: detail.purchase.id };
+    const base = `/v1/shops/${shopId}/purchases/${purchase.kind}/${purchase.id}`;
+    if (mode.kind === 'return')
+      return {
+        shopId,
+        purchase,
+        command: 'return',
+        path: `${base}/returns`,
+        body: {
+          reason: reason.trim(),
+          ...(posReference.trim() ? { posReference: posReference.trim(), posBusinessDate: posDate } : {}),
+          ...(posTill.trim() ? { posTillId: posTill.trim() } : {}),
+          ...(full ? { full: true } : { returned: stated }),
+        },
+      };
+    if (mode.kind === 'correction')
+      return {
+        shopId,
+        purchase,
+        command: 'correction',
+        path: `${base}/corrections`,
+        body: { reason: reason.trim(), actual: stated },
+      };
+    return {
+      shopId,
+      purchase,
+      command: 'return_correction',
+      corrects: mode.changeId,
+      path: `${base}/returns/${mode.changeId}/corrections`,
+      body: { reason: reason.trim(), returned: stated },
+    };
+  }
+
+  /**
+   * Record, or Try again. While a request is on its way or has no confirmed result, that exact request is
+   * the only one sent, under its key, whatever the form or the screen shows (owner decision 54, P05-19);
+   * otherwise the form makes a new one, with a new key.
+   */
+  async function submit(event?: FormEvent) {
+    event?.preventDefault();
+    if (sending.current) return;
+    const request = operation.unresolved ?? fromForm();
+    if (!request) return;
     const prepared = operation.prepare(request);
+    const sent = prepared.request;
+    sending.current = true;
+    setHeld(sent);
     setBusy(true);
     setError(null);
     setNotice(null);
     try {
-      // Only the change recorded on this purchase ends the operation (owner decision 53, P05-16).
+      // Only this command's change, recorded on the purchase it was sent for, ends the operation, and only
+      // a whole answer (owner decisions 53 and 54, P05-16 and P05-20).
       const answer = checked<{ purchase: PurchaseDetail }>(
-        await call<unknown>('POST', prepared.request.path as string, prepared.request.body, {
-          'idempotency-key': prepared.key,
-        }),
-        (value) => isPurchaseChangeAnswer(value, { kind: detail.purchase.kind, id: detail.purchase.id }),
+        await call<unknown>('POST', sent.path, sent.body, { 'idempotency-key': prepared.key }),
+        (value) =>
+          isPurchaseChangeAnswer(value, {
+            ...sent.purchase,
+            command: sent.command,
+            ...(sent.corrects ? { corrects: sent.corrects } : {}),
+          }),
       );
       operation.close();
+      setHeld(null);
       setUncertain(false);
-      setDetail(answer.purchase);
-      setPosDate(answer.purchase.purchase.shopBusinessDate);
-      setNotice(text('returns.recorded'));
-      setAmounts({});
-      setReason('');
-      setPosReference('');
-      setFull(false);
+      // The answer describes the purchase it was sent for; it is shown only over that purchase.
+      const current = shown.current?.purchase;
+      if (current && current.kind === sent.purchase.kind && current.id === sent.purchase.id) {
+        setDetail(answer.purchase);
+        setPosDate(answer.purchase.purchase.shopBusinessDate);
+        setNotice(text('returns.recorded'));
+        setAmounts({});
+        setReason('');
+        setPosReference('');
+        setPosTill('');
+        setFull(false);
+      }
     } catch (failure) {
       const outcome = operationOutcome(failure);
       operation.failed(outcome);
-      setUncertain(outcome === 'unknown');
+      // A retry stopped before being judged leaves an earlier unknown outcome unknown.
+      setHeld(operation.unresolved);
+      setUncertain(operation.unknown);
       setError(outcome === 'unknown' ? text('returns.uncertain') : errorText(failure));
     } finally {
+      sending.current = false;
       setBusy(false);
     }
   }
@@ -267,7 +351,13 @@ export function Returns() {
       {shops && shops.length > 1 && (
         <label className="field">
           <span>{text('outage.shop')}</span>
-          <select value={shopId} onChange={(event) => setShopId(event.target.value)}>
+          <select
+            value={shopId}
+            disabled={locked}
+            onChange={(event) => {
+              if (!operation.unresolved) setShopId(event.target.value);
+            }}
+          >
             {shops.map((shop) => (
               <option key={shop.id} value={shop.id}>
                 {shop.name}
@@ -318,20 +408,26 @@ export function Returns() {
               />
             </label>
           </div>
-          <button type="submit" className="button button-primary">
+          <button type="submit" className="button button-primary" disabled={locked}>
             {text('returns.search')}
           </button>
         </form>
       )}
       <ErrorNote error={error} />
-      {uncertain && (
-        <button
-          type="button"
-          className="button button-secondary"
-          onClick={(event) => void submit(event as unknown as FormEvent)}
-        >
-          {text('common.retry')}
-        </button>
+      {uncertain && held && (
+        <>
+          <p className="alert alert-warning" role="status" data-testid="returns-held">
+            {text('returns.held', { kind: text(`returns.heldKind.${held.command}`) })}
+          </p>
+          <button
+            type="button"
+            className="button button-secondary"
+            disabled={busy}
+            onClick={() => void submit()}
+          >
+            {text('common.retry')}
+          </button>
+        </>
       )}
       {notice && (
         <p className="alert alert-success" role="status">
@@ -382,9 +478,11 @@ export function Returns() {
                 type="button"
                 role="tab"
                 aria-selected={mode.kind === kind}
+                disabled={locked}
                 onClick={() => {
+                  // A request without a confirmed result keeps its command; the same tab changes nothing.
+                  if (operation.unresolved || mode.kind === kind) return;
                   setMode({ kind });
-                  operation.close();
                 }}
               >
                 {text(kind === 'return' ? 'returns.record' : 'returns.correct')}
@@ -395,7 +493,12 @@ export function Returns() {
             {mode.kind === 'return_correction' && <p className="muted">{text('returns.correctReturn')}</p>}
             {mode.kind === 'return' && (
               <label className="row">
-                <input type="checkbox" checked={full} onChange={(e) => setFull(e.target.checked)} />
+                <input
+                  type="checkbox"
+                  checked={full}
+                  disabled={locked}
+                  onChange={(e) => setFull(e.target.checked)}
+                />
                 <span>{text('returns.full')}</span>
               </label>
             )}
@@ -409,6 +512,7 @@ export function Returns() {
                     type="text"
                     dir="ltr"
                     inputMode="decimal"
+                    disabled={locked}
                     value={amounts[program.programId] ?? ''}
                     onChange={(e) => setAmounts({ ...amounts, [program.programId]: e.target.value })}
                   />
@@ -420,6 +524,7 @@ export function Returns() {
                 type="text"
                 required
                 maxLength={300}
+                disabled={locked}
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
               />
@@ -432,6 +537,7 @@ export function Returns() {
                     type="text"
                     dir="ltr"
                     required={detail.purchase.posReferenceRequired}
+                    disabled={locked}
                     value={posReference}
                     onChange={(e) => setPosReference(e.target.value)}
                   />
@@ -447,6 +553,7 @@ export function Returns() {
                     required={posReference.trim() !== ''}
                     min={detail.purchase.businessDate}
                     max={detail.purchase.shopBusinessDate}
+                    disabled={locked}
                     value={posDate}
                     onChange={(e) => setPosDate(e.target.value)}
                   />
@@ -459,11 +566,17 @@ export function Returns() {
                 </p>
                 <label className="field">
                   <span>{text('returns.posTill')}</span>
-                  <input type="text" dir="ltr" value={posTill} onChange={(e) => setPosTill(e.target.value)} />
+                  <input
+                    type="text"
+                    dir="ltr"
+                    disabled={locked}
+                    value={posTill}
+                    onChange={(e) => setPosTill(e.target.value)}
+                  />
                 </label>
               </>
             )}
-            <button type="submit" className="button button-primary" disabled={busy || !reason.trim()}>
+            <button type="submit" className="button button-primary" disabled={locked || !reason.trim()}>
               {text(
                 mode.kind === 'correction'
                   ? 'returns.correct'
@@ -515,9 +628,10 @@ export function Returns() {
                     <button
                       type="button"
                       className="button button-secondary button-small"
+                      disabled={locked}
                       onClick={() => {
+                        if (operation.unresolved) return;
                         setMode({ kind: 'return_correction', changeId: change.id });
-                        operation.close();
                       }}
                     >
                       {text('returns.correctReturn')}

@@ -2,6 +2,7 @@ import { describe, expect, it, jest } from '@jest/globals';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { CustomerHome } from '../../src/CustomerHome';
 import type { CheckoutCall } from '../../src/checkout-flow';
+import { customerComplaintView } from '../support/complaint-view';
 
 /**
  * Owner decision 53, P05-15, as rendered: a command whose answer was lost is shown as it was sent and
@@ -48,24 +49,13 @@ function api(options: { handover?: boolean } = {}) {
     collectedShop: null,
     serverTime: NOW,
   };
-  const complaint = {
+  const complaint = customerComplaintView({
     id: COMPLAINT,
-    reference: 'KQ7MZP2A',
-    status: 'open',
-    outcome: null,
-    handledBy: 'retailer',
-    shop: { id: SHOP_A, name: 'Shop A' },
-    reward: { id: REWARD, ...facts, state: 'available', deadline: '2027-12-31T20:00:00.000Z' },
+    rewardId: REWARD,
+    shopId: SHOP_A,
     filedAt: NOW,
-    firstResponseDueAt: '2027-12-02T08:00:00.000Z',
-    firstRespondedAt: null,
-    decidedAt: null,
-    serverTime: NOW,
     description: 'Refused at Shop A',
-    canEscalate: true,
-    escalationAllowedUntil: null,
-    actions: [],
-  };
+  });
   const call: CheckoutCall = async <T,>(
     method: string,
     path: string,

@@ -28,6 +28,14 @@ import type { CheckoutCall } from './checkout-flow';
  * - A command never blocks the app: every request has a deadline; leaving its screen, or a re-read on
  *   return from the background, keeps its operation; its answer changes only its own slot, and shows
  *   on the screen and visit it belongs to, never over a newer command (P05-09, P05-15).
+ * - What is shown is never older than what was shown before it (owner decision 54, P05-21). Each record
+ *   on screen (a reward, a complaint, the deletion status) remembers when the request that produced it
+ *   was sent; an answer sent earlier than that is dropped. A command's answer replaces the record only
+ *   when no read of it started after the command was sent; otherwise the record is read again, so a
+ *   late answer never undoes what a newer read showed. A command's answer changes only the screen it
+ *   was sent from (a filed report opens its complaint, which is read afresh, only from its own form). A
+ *   delayed short code is still shown on its reward (it cannot be shown again later), but never for a
+ *   reward the screen shows as no longer available.
  * - Operations live in memory for this signed-in session only: nothing about them is stored on the
  *   device, and another account starts with none.
  * - Every list is read page by page to its end (P05-08); every visible Try again does what it says.
@@ -219,6 +227,8 @@ interface Operation {
   readonly held: Omit<HeldRequest, 'sending'>;
   /** The visit that sent it last: only that visit shows its notice or error. */
   visit: number;
+  /** When it was sent last: a read of its record started later is newer than its answer (P05-21). */
+  sentAt: number;
   sending: boolean;
   unknown: boolean;
 }
@@ -292,6 +302,26 @@ export function createCustomerFlow(input: {
   let screenGeneration = 0;
   /** Incremented by every navigation and re-read: a separate visit of the same screen is another visit. */
   let visit = 0;
+  /**
+   * Request order (owner decision 54, P05-21): every request takes the next tick when it is sent. For each
+   * record on screen (`reward:<id>`, `complaint:<id>`, `deletion`), `shownAt` is the tick of the request
+   * whose answer is shown and `readAt` the tick of the latest read started.
+   */
+  let tick = 0;
+  const shownAt = new Map<string, number>();
+  const readAt = new Map<string, number>();
+  /** A read of `record` starts now. */
+  const beginRead = (record: string) => {
+    tick += 1;
+    readAt.set(record, tick);
+    return tick;
+  };
+  /** Whether an answer to a request sent at `at` may replace `record` (it is not older than what is shown). */
+  const newer = (record: string, at: number) => {
+    if (at < (shownAt.get(record) ?? 0)) return false;
+    shownAt.set(record, at);
+    return true;
+  };
   /** The unresolved operation of each slot (P05-15). */
   const operations = new Map<string, Operation>();
   const state = () => store.get();
@@ -432,11 +462,34 @@ export function createCustomerFlow(input: {
     if (tab === 'notices') return noticesPage(true);
     const at = screenGeneration;
     patch({ deletion: { status: 'loading' } });
-    const [deletion] = await Promise.all([
-      load<DeletionStatus>('/v1/me/deletion-request'),
-      complaintsPage(true),
-    ]);
-    if (at === screenGeneration) patch({ deletion });
+    const [deletion] = await Promise.all([readDeletion(), complaintsPage(true)]);
+    if (at === screenGeneration && newer('deletion', deletion.sent)) patch({ deletion: deletion.value });
+  }
+
+  /** The deletion status, with when it was asked for. */
+  async function readDeletion() {
+    const sent = beginRead('deletion');
+    return { sent, value: await load<DeletionStatus>('/v1/me/deletion-request') };
+  }
+
+  /** Read the deletion status on screen again, without a new visit (after a command's late answer). */
+  async function rereadDeletion() {
+    const at = screenGeneration;
+    const deletion = await readDeletion();
+    if (at === screenGeneration && screenKey() === 'tabs:account' && newer('deletion', deletion.sent))
+      patch({ deletion: deletion.value });
+  }
+
+  /** Show a reward read: a short code goes with it only while the reward is available. */
+  const showReward = (reward: Loadable<RewardDetail>) =>
+    patch(
+      reward.status === 'ready' && reward.value.state !== 'available' ? { reward, code: null } : { reward },
+    );
+
+  /** A reward, with when it was asked for. */
+  async function readReward(rewardId: string) {
+    const sent = beginRead(`reward:${rewardId}`);
+    return { sent, value: await load<RewardDetail>(`/v1/me/rewards/${rewardId}`) };
   }
 
   async function openReward(rewardId: string) {
@@ -449,15 +502,26 @@ export function createCustomerFlow(input: {
       error: null,
       done: null,
     });
-    const reward = await load<RewardDetail>(`/v1/me/rewards/${rewardId}`);
-    if (at === screenGeneration) patch({ reward });
+    const reward = await readReward(rewardId);
+    if (at === screenGeneration && newer(`reward:${rewardId}`, reward.sent)) showReward(reward.value);
   }
 
   /** Read the reward on screen again, without a new visit (after an answer that changed it). */
   async function rereadReward(rewardId: string) {
     const at = screenGeneration;
-    const reward = await load<RewardDetail>(`/v1/me/rewards/${rewardId}`);
-    if (at === screenGeneration && screenKey() === `reward:${rewardId}`) patch({ reward });
+    const reward = await readReward(rewardId);
+    if (
+      at === screenGeneration &&
+      screenKey() === `reward:${rewardId}` &&
+      newer(`reward:${rewardId}`, reward.sent)
+    )
+      showReward(reward.value);
+  }
+
+  /** A complaint, with when it was asked for. */
+  async function readComplaint(complaintId: string) {
+    const sent = beginRead(`complaint:${complaintId}`);
+    return { sent, value: await load<ComplaintView>(`/v1/me/complaints/${complaintId}`) };
   }
 
   async function openComplaint(complaintId: string, done: CommandName | null = null) {
@@ -469,8 +533,21 @@ export function createCustomerFlow(input: {
       error: null,
       done,
     });
-    const complaint = await load<ComplaintView>(`/v1/me/complaints/${complaintId}`);
-    if (at === screenGeneration) patch({ complaint });
+    const complaint = await readComplaint(complaintId);
+    if (at === screenGeneration && newer(`complaint:${complaintId}`, complaint.sent))
+      patch({ complaint: complaint.value });
+  }
+
+  /** Read the complaint on screen again, without a new visit (after a command's late answer). */
+  async function rereadComplaint(complaintId: string) {
+    const at = screenGeneration;
+    const complaint = await readComplaint(complaintId);
+    if (
+      at === screenGeneration &&
+      screenKey() === `complaint:${complaintId}` &&
+      newer(`complaint:${complaintId}`, complaint.sent)
+    )
+      patch({ complaint: complaint.value });
   }
 
   /**
@@ -481,27 +558,31 @@ export function createCustomerFlow(input: {
    */
   async function send(
     slot: string,
-    create: (key: string) => Omit<Operation, 'key' | 'visit' | 'sending' | 'unknown' | 'slot'>,
+    create: (key: string) => Omit<Operation, 'key' | 'visit' | 'sentAt' | 'sending' | 'unknown' | 'slot'>,
     after: (value: unknown, operation: Operation) => void,
   ) {
     let operation = operations.get(slot);
     if (operation?.sending) return;
     if (!operation) {
       const key = newId();
-      operation = { ...create(key), slot, key, visit, sending: false, unknown: false };
+      operation = { ...create(key), slot, key, visit, sentAt: 0, sending: false, unknown: false };
       operations.set(slot, operation);
     }
     const sent = operation;
     sent.sending = true;
     sent.visit = visit;
+    tick += 1;
+    sent.sentAt = tick;
     patch({ error: null, done: null });
     try {
       const value = await call<unknown>(sent.method, sent.path, { 'idempotency-key': sent.key }, sent.body);
+      // Only a whole answer, about what the command was sent for, resolves it (P05-16, P05-20).
       if (!sent.accept(value)) throw { unreadable: true };
       operations.delete(slot);
       if (closed) return;
       const here = screenKey() === sent.screen;
       patch(sent.visit === visit ? { done: sent.name } : {});
+      // The answer is applied to its own screen only; `after` decides whether it is still the newest.
       if (here) after(value, sent);
     } catch (failure) {
       const outcome = operationOutcome(failure);
@@ -513,6 +594,18 @@ export function createCustomerFlow(input: {
       patch(sent.visit === visit ? { error: outcome === 'unknown' ? {} : errorInfo(failure) } : {});
     }
   }
+
+  /**
+   * Whether a command's answer may replace `record`: no read of it started after the command was last
+   * sent, so nothing shown is newer than the answer (P05-21). If so, it is marked as shown now: reads
+   * still on their way, sent before it, are older and are dropped.
+   */
+  const answerIsNewest = (record: string, operation: Operation) => {
+    if ((readAt.get(record) ?? 0) > operation.sentAt) return false;
+    tick += 1;
+    shownAt.set(record, tick);
+    return true;
+  };
 
   const rewardScreen = () => {
     const screen = state().screen;
@@ -591,9 +684,17 @@ export function createCustomerFlow(input: {
           accept: (value) => readIssuedCode(value) !== null,
           held: { name: 'code', rewardId },
         }),
-        (value) => {
+        (value, operation) => {
           const issued = readIssuedCode(value);
           if (!issued) return;
+          // A code can be shown only now (only its digest is kept), so a late one is still shown on its
+          // reward, unless a newer read shows that reward as no longer available; the reward is then read
+          // again, and a reward no longer available takes the code away (P05-21).
+          if ((readAt.get(`reward:${rewardId}`) ?? 0) > operation.sentAt) {
+            const shown = state().reward;
+            void rereadReward(rewardId);
+            if (shown?.status === 'ready' && shown.value.state !== 'available') return;
+          }
           patch({
             code:
               issued.kind === 'recovered'
@@ -671,9 +772,10 @@ export function createCustomerFlow(input: {
           method: 'POST',
           path: `/v1/me/rewards/${rewardId}/complaints`,
           body: { shopId, description },
-          accept: (value) => isComplaintAnswer(value, { rewardId, shopId }),
+          accept: (value) => isComplaintAnswer(value, { audience: 'customer', rewardId, shopId }),
           held: { name: 'complaint', rewardId, shopId, description },
         }),
+        // From its own form only (`send`): the complaint is then read afresh.
         (value) => void openComplaint((value as { id: string }).id, 'complaint'),
       );
     },
@@ -689,10 +791,16 @@ export function createCustomerFlow(input: {
           method: 'POST',
           path: `/v1/me/complaints/${complaintId}/escalation`,
           body: undefined,
-          accept: (value) => isComplaintAnswer(value, { complaintId }),
+          accept: (value) => isComplaintAnswer(value, { audience: 'customer', complaintId }),
           held: { name: 'escalate', complaintId },
         }),
-        (value) => patch({ complaint: { status: 'ready', value: value as ComplaintView } }),
+        (value, operation) => {
+          // A newer read of this complaint (for example after support resolved it) is never undone by a
+          // late answer: the complaint is read again instead (P05-21).
+          if (answerIsNewest(`complaint:${complaintId}`, operation))
+            patch({ complaint: { status: 'ready', value: value as ComplaintView } });
+          else void rereadComplaint(complaintId);
+        },
       );
     },
     requestDeletion() {
@@ -707,7 +815,11 @@ export function createCustomerFlow(input: {
           accept: isDeletionAnswer,
           held: { name: 'deletion' },
         }),
-        (value) => patch({ deletion: { status: 'ready', value: value as DeletionStatus } }),
+        (value, operation) => {
+          if (answerIsNewest('deletion', operation))
+            patch({ deletion: { status: 'ready', value: value as DeletionStatus } });
+          else void rereadDeletion();
+        },
       );
     },
     /**

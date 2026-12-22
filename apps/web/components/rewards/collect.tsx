@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { direction, errorMessage, isolateLtr, t, type Locale, type MessageKey } from '@tornaki/i18n';
 import { BrandLogo } from '../ui/brand';
 import type { SessionClient } from '../../lib/session-client';
-import { isCollectedAnswer } from '@tornaki/domain/rewards';
+import { isCollectedAnswer, isCollectionPreview } from '@tornaki/domain/rewards';
 import { PendingOperation, checked, operationOutcome } from '../../lib/pending-operation';
 import { useAccount, type Account } from '../../lib/use-account';
 import { AccountGate, AccountUnconfirmed } from '../session/account-gate';
@@ -21,6 +21,8 @@ const SLOT_MS = 10 * 60_000;
 
 interface Preview {
   state: 'ready' | 'expired' | 'already_collected' | 'unavailable' | 'confirmed';
+  /** The reward this link collects: only its confirmation completes the page (P05-20 C). */
+  rewardId: string;
   reward: { programName: string; description: string };
   shop: { name: string };
   expiresAt: string;
@@ -151,7 +153,12 @@ function ConfirmFlow({
   const [error, setError] = useState<string | null>(null);
   const [uncertain, setUncertain] = useState(false);
   const [, tick] = useState(0);
-  const operation = useRef(new PendingOperation<{ token: string }>(newWebKey));
+  /**
+   * The confirmation of this link, for the reward its preview named (owner decision 54, P05-20 C). While
+   * its outcome is unknown, the same token is sent again under the same key; only that reward's
+   * confirmation ends it.
+   */
+  const operation = useRef(new PendingOperation<{ token: string; rewardId: string }>(newWebKey));
   /** Every call is this account's: under any other the session client refuses to send it. */
   const call = useCallback(
     <T,>(method: string, path: string, body?: unknown, headers?: Record<string, string>) =>
@@ -166,9 +173,15 @@ function ConfirmFlow({
 
   useEffect(() => {
     let active = true;
-    call<Preview>('POST', '/v1/collections/preview', { token }).then(
-      (preview) => {
+    call<unknown>('POST', '/v1/collections/preview', { token }).then(
+      (value) => {
         if (!active) return;
+        // A preview that does not name its reward cannot be confirmed: nothing to check an answer against.
+        if (!isCollectionPreview(value)) {
+          setStep({ kind: 'failed', code: 'generic' });
+          return;
+        }
+        const preview = value as Preview;
         if (preview.state === 'confirmed') clearSlot();
         setStep({ kind: 'preview', preview, skewMs: Date.now() - new Date(preview.serverTime).getTime() });
       },
@@ -184,17 +197,21 @@ function ConfirmFlow({
   }, [call, token]);
 
   const confirm = async () => {
-    if (busy) return;
-    const prepared = operation.current.prepare({ token });
+    if (busy || step.kind !== 'preview') return;
+    const prepared = operation.current.prepare({ token, rewardId: step.preview.rewardId });
+    const expected = prepared.request.rewardId;
     setBusy(true);
     setError(null);
     try {
       // Only a confirmation the customer can read ends the operation (owner decision 53, P05-16).
       const confirmed = checked<Confirmed>(
-        await call<unknown>('POST', '/v1/collections/confirm', prepared.request, {
-          'idempotency-key': prepared.key,
-        }),
-        (value) => isCollectedAnswer(value),
+        await call<unknown>(
+          'POST',
+          '/v1/collections/confirm',
+          { token: prepared.request.token },
+          { 'idempotency-key': prepared.key },
+        ),
+        (value) => isCollectedAnswer(value, expected),
       );
       operation.current.close();
       clearSlot();

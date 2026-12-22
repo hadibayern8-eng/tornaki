@@ -76,7 +76,7 @@ export function SupportDesk() {
         await call('POST', prepared.request.path as string, prepared.request.body, {
           'idempotency-key': prepared.key,
         }),
-        (value) => isComplaintAnswer(value, { complaintId }),
+        (value) => isComplaintAnswer(value, { audience: 'support', complaintId }),
       );
       operation.close();
       if (selected) await open(selected.id);

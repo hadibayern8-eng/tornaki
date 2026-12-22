@@ -56,22 +56,34 @@ function fakeServer() {
     collectedShop: null,
     serverTime: NOW,
   });
+  // The customer's complaint view, whole (the API's `#customerView`).
   const complaint = (shopId: string) => ({
     id: COMPLAINT,
     reference: 'KQ7MZP2A',
     status: complaintStatus,
     outcome: null,
     handledBy: 'retailer',
+    escalation: null,
     shop: { id: shopId, name: shopId === SHOP_A ? 'Shop A' : 'Shop B' },
-    reward: { id: REWARD, ...facts, state: 'available', deadline: '2027-07-15T19:00:00.000Z' },
+    reward: {
+      id: REWARD,
+      ...facts,
+      emblem: 'cup',
+      state: 'available',
+      deadline: '2027-07-15T19:00:00.000Z',
+      timeZone: 'Asia/Beirut',
+    },
     filedAt: NOW,
     firstResponseDueAt: '2027-07-02T10:00:00.000Z',
     firstRespondedAt: null,
     decidedAt: null,
+    decisionReason: null,
+    appealEnded: false,
     serverTime: NOW,
     description: 'Refused',
     canEscalate: true,
-    actions: [],
+    escalationAllowedUntil: null,
+    actions: [{ kind: 'filed', by: 'customer', message: 'Refused', at: NOW }],
   });
   let codes = 0;
   /** The server's effect for one new key (recorded once). */

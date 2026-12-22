@@ -622,7 +622,7 @@ function Records({
                         `escalate:${report.id}`,
                         `/v1/me/complaints/${report.id}/escalation`,
                         undefined,
-                        (value) => isComplaintAnswer(value, { complaintId: report.id }),
+                        (value) => isComplaintAnswer(value, { audience: 'customer', complaintId: report.id }),
                         () => void reports.reload(),
                       )
                     }

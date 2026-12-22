@@ -331,7 +331,8 @@ export function RewardsDesk() {
                       `respond:${selected.id}`,
                       `/v1/shops/${shopId}/complaints/${selected.id}/responses`,
                       { message: message.trim() },
-                      (value) => isComplaintAnswer(value, { complaintId: selected.id, shopId }),
+                      (value) =>
+                        isComplaintAnswer(value, { audience: 'manager', complaintId: selected.id, shopId }),
                       async () => {
                         await openComplaint(selected.id);
                         await load();
@@ -363,7 +364,12 @@ export function RewardsDesk() {
                           `decide:${selected.id}`,
                           `/v1/shops/${shopId}/complaints/${selected.id}/decision`,
                           { outcome, reason: decision.reason.trim() },
-                          (value) => isComplaintAnswer(value, { complaintId: selected.id, shopId }),
+                          (value) =>
+                            isComplaintAnswer(value, {
+                              audience: 'manager',
+                              complaintId: selected.id,
+                              shopId,
+                            }),
                           async () => {
                             await openComplaint(selected.id);
                             await load();
