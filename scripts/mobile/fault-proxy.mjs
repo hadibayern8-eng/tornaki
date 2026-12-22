@@ -10,6 +10,9 @@
 //   { "delay": [{ "method": "POST", "pathEndsWith": "/code", "ms": 6000 }],
 //     "failOnce": [{ "method": "GET", "pathStartsWith": "/v1/me/notices" }] }
 // A failed request is answered 503 with no API error code (an unknown outcome for the app), once per rule.
+// Owner decision 53 (P05-15, P05-16) adds two rules that forward the request, so the API commits it:
+//   "loseOnce":  the answer is dropped and the connection reset (a lost answer);
+//   "breakOnce": the answer is replaced by a 200 whose JSON is cut off (an unusable successful answer).
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createServer, request as forward } from 'node:http';
 
@@ -43,6 +46,15 @@ createServer((incoming, outgoing) => {
     outgoing.writeHead(503, { 'content-type': 'application/json' }).end('{}');
     return;
   }
+  const once = (name) => {
+    const index = (rules[name] ?? []).findIndex((rule) => matches(rule, incoming.method, path));
+    if (index < 0) return false;
+    rules[name].splice(index, 1);
+    writeFileSync(rulesFile, JSON.stringify(rules));
+    return true;
+  };
+  const lose = once('loseOnce');
+  const broken = !lose && once('breakOnce');
   const delay = (rules.delay ?? []).find((rule) => matches(rule, incoming.method, path))?.ms ?? 0;
   const proxied = forward(
     {
@@ -53,6 +65,16 @@ createServer((incoming, outgoing) => {
       headers: { ...incoming.headers, host: target.host },
     },
     (answer) => {
+      if (lose || broken) {
+        // The API has answered, so it committed: the app gets nothing usable.
+        answer.resume();
+        answer.on('end', () => {
+          console.log(`${lose ? 'lost' : 'broke'} the answer to ${incoming.method} ${path} (${answer.statusCode})`);
+          if (lose) outgoing.socket?.destroy();
+          else outgoing.writeHead(200, { 'content-type': 'application/json' }).end('{"code":"ABC');
+        });
+        return;
+      }
       setTimeout(() => {
         if (delay) console.log(`delayed ${incoming.method} ${path} by ${delay} ms`);
         outgoing.writeHead(answer.statusCode ?? 502, answer.headers);

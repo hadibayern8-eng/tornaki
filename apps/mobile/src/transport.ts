@@ -4,7 +4,9 @@ import type { ApiCall, ApiError } from './sign-in-flow';
 /**
  * The app's two views of one HTTP API, free of React Native so the API integration test drives
  * exactly what the app sends: `http` (status and body, for the refresher) and `call` (the body,
- * or the API's error body thrown; `{ code: 'network' }` when nothing came back).
+ * or the API's error body thrown with its HTTP `status`; `{ code: 'network' }` when nothing came back).
+ * A refusal keeps its status so that a command can tell a judged refusal from a server error, whose
+ * outcome is unknown even when its body carries an error code (owner decision 53, P05-15).
  */
 export function createTransport(base: string): { http: Http; call: ApiCall } {
   const send = (
@@ -49,7 +51,10 @@ export function createTransport(base: string): { http: Http; call: ApiCall } {
       throw { code: 'network' } satisfies ApiError;
     }
     const payload = await read(response);
-    if (!response.ok) throw payload as ApiError;
+    if (!response.ok) {
+      const body = typeof payload === 'object' && payload !== null && !Array.isArray(payload) ? payload : {};
+      throw { ...body, status: response.status } as ApiError;
+    }
     return payload as T;
   };
 

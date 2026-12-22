@@ -52,6 +52,8 @@ export const rewardsEn = {
   'reward.handover.received': 'Yes, I received it',
   'reward.handover.notReceived': 'No, I did not receive it',
   'reward.handover.released': 'Thank you. Your reward is still available.',
+  'reward.handover.held':
+    'Your answer “{answer}” was sent for the handover shown when you answered. Tap Try again to confirm it; it cannot be changed meanwhile.',
   'reward.code.recovered':
     'Your earlier request issued a code, but it could not be shown here. Get a new code to show at the till.',
   'reward.code.new': 'Get a new code',
@@ -71,6 +73,8 @@ export const rewardsEn = {
   'complaint.description': 'What happened?',
   'complaint.textOnly': 'Text only. Do not include card numbers or passwords.',
   'complaint.submit': 'Send report',
+  'complaint.held':
+    'This report was sent as shown. It cannot be changed until it is confirmed: tap Try again.',
   'complaint.sent': 'Report {reference} sent. The shop must respond within 24 hours.',
   'complaint.list': 'Your reports',
   'complaint.none': 'No reports.',
@@ -394,6 +398,8 @@ export const rewardsAr: Record<keyof typeof rewardsEn, string> = {
   'reward.handover.received': 'نعم، استلمتها',
   'reward.handover.notReceived': 'لا، لم أستلمها',
   'reward.handover.released': 'شكرًا لك. ما زالت مكافأتك متاحة.',
+  'reward.handover.held':
+    'أُرسلت إجابتك «{answer}» على التسليم الذي كان معروضًا عندما أجبت. اضغط حاول مجددًا لتأكيدها؛ لا يمكن تغييرها في الأثناء.',
   'reward.code.recovered': 'أصدر طلبك السابق رمزًا، لكن تعذّر عرضه هنا. اطلب رمزًا جديدًا لتعرضه عند الصندوق.',
   'reward.code.new': 'اطلب رمزًا جديدًا',
   'list.more': 'عرض المزيد',
@@ -410,6 +416,7 @@ export const rewardsAr: Record<keyof typeof rewardsEn, string> = {
   'complaint.description': 'ماذا حدث؟',
   'complaint.textOnly': 'نص فقط. لا تُدرج أرقام بطاقات أو كلمات مرور.',
   'complaint.submit': 'إرسال البلاغ',
+  'complaint.held': 'أُرسل هذا البلاغ كما هو معروض. لا يمكن تعديله إلى أن يتأكّد إرساله: اضغط حاول مجددًا.',
   'complaint.sent': 'أُرسل البلاغ {reference}. يجب أن يردّ المتجر خلال 24 ساعة.',
   'complaint.list': 'بلاغاتك',
   'complaint.none': 'لا توجد بلاغات.',

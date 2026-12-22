@@ -70,10 +70,10 @@ export function CustomerHome({ locale, call }: { locale: Locale; call: CheckoutC
           ))}
         </View>
       )}
-      {state.error && (
+      {(state.error || state.uncertain) && (
         <View style={styles.stack}>
           <Text accessibilityRole="alert" style={[styles.alert, styles.error, align]}>
-            {state.uncertain ? text('collect.uncertain') : describeError(locale, state.error)}
+            {state.uncertain ? text('collect.uncertain') : describeError(locale, state.error ?? {})}
           </Text>
           <Pressable accessibilityRole="button" onPress={() => void flow.retry()} style={styles.secondary}>
             <Text style={styles.secondaryText}>{text('signIn.retry')}</Text>
@@ -260,6 +260,7 @@ function Reward({ flow, state, ui }: { flow: CustomerFlow; state: CustomerState;
   const recovered = state.code !== null && 'recovered' in state.code;
   const codeSeconds = shown ? secondsLeft(shown.expiresAt, shown.skewMs) : 0;
   const review = reward.cases.find((item) => item.kind === 'post_collection_return');
+  const heldAnswer = state.held.find((item) => item.name === 'handover');
   return (
     <View style={styles.panel}>
       <Pressable accessibilityRole="button" onPress={flow.back} style={styles.hit}>
@@ -286,29 +287,47 @@ function Reward({ flow, state, ui }: { flow: CustomerFlow; state: CustomerState;
           {ui.text('reward.pickupExtended', { date: ui.date(reward.extendedUntil, zone) })}
         </Text>
       )}
-      {reward.handover && (
+      {heldAnswer ? (
+        // An answer already sent stays bound to its review until it is confirmed (owner decision 53, P05-15).
         <View style={styles.card}>
           <Text accessibilityRole="header" style={[styles.subtitle, ui.align]}>
             {ui.text('reward.handover.title')}
           </Text>
-          <Text style={[styles.body, ui.align]}>{ui.text('reward.handover.body')}</Text>
-          <Pressable
-            accessibilityRole="button"
-            disabled={state.busy !== null}
-            onPress={() => void flow.answerHandover('received')}
-            style={styles.primary}
-          >
-            <Text style={styles.primaryText}>{ui.text('reward.handover.received')}</Text>
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            disabled={state.busy !== null}
-            onPress={() => void flow.answerHandover('not_received')}
-            style={styles.secondary}
-          >
-            <Text style={styles.secondaryText}>{ui.text('reward.handover.notReceived')}</Text>
-          </Pressable>
+          <Text style={[styles.alert, styles.info, ui.align]}>
+            {ui.text('reward.handover.held', {
+              answer: ui.text(
+                heldAnswer.answer === 'not_received'
+                  ? 'reward.handover.notReceived'
+                  : 'reward.handover.received',
+              ),
+            })}
+          </Text>
         </View>
+      ) : (
+        reward.handover && (
+          <View style={styles.card}>
+            <Text accessibilityRole="header" style={[styles.subtitle, ui.align]}>
+              {ui.text('reward.handover.title')}
+            </Text>
+            <Text style={[styles.body, ui.align]}>{ui.text('reward.handover.body')}</Text>
+            <Pressable
+              accessibilityRole="button"
+              disabled={state.busy === 'handover'}
+              onPress={() => void flow.answerHandover('received')}
+              style={styles.primary}
+            >
+              <Text style={styles.primaryText}>{ui.text('reward.handover.received')}</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              disabled={state.busy === 'handover'}
+              onPress={() => void flow.answerHandover('not_received')}
+              style={styles.secondary}
+            >
+              <Text style={styles.secondaryText}>{ui.text('reward.handover.notReceived')}</Text>
+            </Pressable>
+          </View>
+        )
       )}
       {state.done === 'handover' && reward.state === 'available' && (
         <Text style={[styles.alert, styles.success, ui.align]}>{ui.text('reward.handover.released')}</Text>
@@ -392,6 +411,9 @@ function Reward({ flow, state, ui }: { flow: CustomerFlow; state: CustomerState;
 
 function ComplaintForm({ flow, state, ui }: { flow: CustomerFlow; state: CustomerState; ui: Ui }) {
   const shops = state.reward?.status === 'ready' ? state.reward.value.shops : [];
+  // A report already sent is shown as it was sent and cannot be edited until it is confirmed (P05-15).
+  const held = state.held.some((item) => item.name === 'complaint');
+  const blocked = held || state.busy !== null || !state.form.shopId || !state.form.description.trim();
   return (
     <View style={styles.panel}>
       <Pressable accessibilityRole="button" onPress={flow.back} style={styles.hit}>
@@ -400,12 +422,14 @@ function ComplaintForm({ flow, state, ui }: { flow: CustomerFlow; state: Custome
       <Text accessibilityRole="header" style={[styles.title, ui.align]}>
         {ui.text('complaint.title')}
       </Text>
+      {held && <Text style={[styles.alert, styles.info, ui.align]}>{ui.text('complaint.held')}</Text>}
       <Text style={[styles.label, ui.align]}>{ui.text('complaint.shop')}</Text>
       {shops.map((shop) => (
         <Pressable
           key={shop.id}
           accessibilityRole="radio"
-          accessibilityState={{ checked: state.form.shopId === shop.id }}
+          accessibilityState={{ checked: state.form.shopId === shop.id, disabled: held }}
+          disabled={held}
           onPress={() => flow.setForm({ shopId: shop.id })}
           style={[styles.choice, state.form.shopId === shop.id && styles.choiceSelected]}
         >
@@ -416,21 +440,24 @@ function ComplaintForm({ flow, state, ui }: { flow: CustomerFlow; state: Custome
       <TextInput
         accessibilityLabel={ui.text('complaint.description')}
         value={state.form.description}
+        editable={!held}
         onChangeText={(description) => flow.setForm({ description: description.slice(0, 1000) })}
         multiline
         style={[styles.input, styles.multiline, ui.align]}
       />
       <Text style={[styles.muted, ui.align]}>{ui.text('complaint.textOnly')}</Text>
-      <Pressable
-        accessibilityRole="button"
-        disabled={state.busy !== null || !state.form.shopId || !state.form.description.trim()}
-        onPress={() => void flow.fileComplaint()}
-        style={[styles.primary, (state.busy !== null || !state.form.description.trim()) && styles.disabled]}
-      >
-        <Text style={styles.primaryText}>
-          {state.busy ? ui.text('signIn.loading') : ui.text('complaint.submit')}
-        </Text>
-      </Pressable>
+      {!held && (
+        <Pressable
+          accessibilityRole="button"
+          disabled={blocked}
+          onPress={() => void flow.fileComplaint()}
+          style={[styles.primary, blocked && styles.disabled]}
+        >
+          <Text style={styles.primaryText}>
+            {state.busy ? ui.text('signIn.loading') : ui.text('complaint.submit')}
+          </Text>
+        </Pressable>
+      )}
     </View>
   );
 }

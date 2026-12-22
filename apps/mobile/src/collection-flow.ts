@@ -1,4 +1,5 @@
-import { errorInfo, type ErrorInfo } from './error-info';
+import { isAttemptAnswer, readQrAnswer } from '@tornaki/domain/rewards';
+import { errorInfo, operationOutcome, type ErrorInfo } from './error-info';
 import { newOperationId } from './operation-id';
 import { createStore } from './store';
 import type { CheckoutCall } from './checkout-flow';
@@ -9,8 +10,10 @@ import type { CheckoutCall } from './checkout-flow';
  * exact reward, hand it over and show the single-use QR the customer scans with their phone camera.
  * The cashier can never record the collection: only the customer's confirmation does.
  *
- * - One operation ID per deliberate action, kept for Try again after a lost answer; a new action
- *   gets a new one. A lost verification is retried with the same key (the server replays it).
+ * - One operation per deliberate action: its key and exact request, kept for Try again while its outcome
+ *   is unknown (a lost answer, a 5xx, an answer that is not this command's), and resent as it was: a
+ *   code edited meanwhile is not sent under the earlier key (owner decision 53, P05-15 and P05-16). A
+ *   definite answer, checked with `@tornaki/domain/rewards`, ends it; a new action gets a new key.
  * - A QR whose answer was lost cannot be shown again (only its digest exists): the screen says so and
  *   offers a fresh one, which invalidates the old one.
  * - Countdowns use the server's expiry and clock (skew-corrected); the server decides expiry.
@@ -77,8 +80,9 @@ export function createCollectionFlow(input: {
   let closed = false;
   let foreground = true;
   let poll: unknown = null;
-  /** The pending action's key: reused by Try again while its outcome is unknown. */
-  let pending: { command: Command; key: string } | null = null;
+  /** The pending action, exactly as it was sent: resent by Try again while its outcome is unknown. */
+  let pending: { command: Command; key: string; path: string; body: unknown; attemptId?: string } | null =
+    null;
 
   const live = (at: number) => !closed && at === generation;
   const skewOf = (serverTime: string) => now() - new Date(serverTime).getTime();
@@ -135,32 +139,36 @@ export function createCollectionFlow(input: {
     else if (current.kind === 'attempt') store.set({ ...current, busy: null, error });
   }
 
-  /** A network failure leaves the outcome unknown: the key is kept for Try again. */
-  const uncertain = (failure: unknown) =>
-    errorInfo(failure).code === 'network' || errorInfo(failure).code === undefined;
+  /** A failure whose outcome is unknown keeps the pending action; a definite one ends it. */
+  const settle = (sent: typeof pending, failure: unknown) => {
+    if (operationOutcome(failure) !== 'unknown' && pending === sent) pending = null;
+  };
+  /** A successful status whose answer is not this command's: no answer, as if it were lost (P05-16). */
+  const UNUSABLE = { code: 'network' };
 
   async function verify() {
     const state = store.get();
     if (state.kind !== 'entry' || state.busy) return;
-    const key = pending?.command === 'verify' ? pending.key : newId();
-    pending = { command: 'verify', key };
+    // While a verification's outcome is unknown, only it is sent again, with the code it carried.
+    if (pending?.command !== 'verify')
+      pending = {
+        command: 'verify',
+        key: newId(),
+        path: `/v1/shops/${input.shopId}/reward-collections`,
+        body: { code: state.code },
+      };
+    const sent = pending;
     const at = ++generation;
     store.set({ ...state, busy: true, error: null });
     try {
-      const view = await call<AttemptView>(
-        'POST',
-        `/v1/shops/${input.shopId}/reward-collections`,
-        { 'idempotency-key': key },
-        {
-          code: state.code,
-        },
-      );
+      const view = await call<unknown>('POST', sent.path, { 'idempotency-key': sent.key }, sent.body);
+      if (!isAttemptAnswer(view)) throw UNUSABLE;
+      if (pending === sent) pending = null;
       if (!live(at)) return;
-      pending = null;
-      showAttempt(view, null);
+      showAttempt(view as AttemptView, null);
     } catch (failure) {
+      settle(sent, failure);
       if (!live(at)) return;
-      if (!uncertain(failure)) pending = null;
       fail(failure);
     }
   }
@@ -168,26 +176,30 @@ export function createCollectionFlow(input: {
   async function command(name: Exclude<Command, 'verify'>, path: string, body?: unknown) {
     const state = store.get();
     if (state.kind !== 'attempt' || state.busy) return;
-    const key = pending?.command === name ? pending.key : newId();
-    pending = { command: name, key };
+    const attemptId = state.attempt.attemptId;
+    if (pending?.command !== name || pending.attemptId !== attemptId)
+      pending = {
+        command: name,
+        key: newId(),
+        path: `/v1/reward-collections/${attemptId}/${path}`,
+        body,
+        attemptId,
+      };
+    const sent = pending;
     const at = ++generation;
     stopPolling();
     store.set({ ...state, busy: name, error: null });
     try {
-      const answer = await call<AttemptView & { qr?: { url: string; expiresAt: string } | null }>(
-        'POST',
-        `/v1/reward-collections/${state.attempt.attemptId}/${path}`,
-        { 'idempotency-key': key },
-        body,
-      );
+      const answer = await call<unknown>('POST', sent.path, { 'idempotency-key': sent.key }, sent.body);
+      // The attempt it was sent for; a QR answer with its link, or the note that it cannot be shown again.
+      const qr = name === 'qr' ? readQrAnswer(answer, attemptId) : null;
+      if (name === 'qr' ? !qr : !isAttemptAnswer(answer, { attemptId })) throw UNUSABLE;
+      if (pending === sent) pending = null;
       if (!live(at)) return;
-      pending = null;
-      // A replayed QR issue has no QR to show (`qr: null`): the cashier shows a fresh one.
-      const lost = name === 'qr' && !answer.qr && answer.status === 'qr_issued';
-      showAttempt(answer, answer.qr ?? null, lost);
+      showAttempt(answer as AttemptView, qr?.qr ?? null, qr?.lost ?? false);
     } catch (failure) {
+      settle(sent, failure);
       if (!live(at)) return;
-      if (!uncertain(failure)) pending = null;
       fail(failure);
       schedulePoll();
     }
@@ -205,6 +217,8 @@ export function createCollectionFlow(input: {
     },
     setCode(code: string) {
       const state = store.get();
+      // A verification whose outcome is unknown keeps the code it was sent with (P05-15).
+      if (pending?.command === 'verify') return;
       if (state.kind === 'entry')
         store.set({
           ...state,
@@ -230,10 +244,9 @@ export function createCollectionFlow(input: {
     retry() {
       const state = store.get();
       if (state.kind === 'entry') return verify();
-      if (state.kind !== 'attempt' || !pending) return Promise.resolve();
+      if (state.kind !== 'attempt' || !pending || pending.command === 'verify') return Promise.resolve();
       const map = { qr: 'qr', cancel: 'cancel', report: 'handover-report' } as const;
-      if (pending.command === 'verify') return Promise.resolve();
-      return command(pending.command, map[pending.command]);
+      return command(pending.command, map[pending.command], pending.body);
     },
     /** Back to the tiles (an attempt in progress stays on the server until it lapses or is cancelled). */
     close() {

@@ -1,0 +1,60 @@
+# Decision 53 evidence (P05-15) in Arabic on the Android emulator, with the state of
+# scripts/mobile/phase05-corrections-setup.mjs (Synthetic Customer 2: review A answered, review B waiting) and
+# the fault proxy rules {"loseOnce":[{"method":"POST","pathEndsWith":"/handover"}]}: the API records the answer
+# to review B, the app's connection is reset. The answer stays bound to review B through a background and
+# foreground transition, and Try again sends it again; the database is checked afterwards.
+appId: ${APP_ID}
+name: Decision 53 held handover answer (Arabic)
+---
+- launchApp:
+    stopApp: true
+- openLink: ${APP_URL}
+- extendedWaitUntil:
+    visible: Sign in to Tornaki|You are signed in
+    timeout: 480000
+- runFlow:
+    file: signin.yaml
+    env:
+      PERSONA: Synthetic Customer 2
+      PROVIDER: Apple
+- extendedWaitUntil:
+    visible: Your loyalty wallet
+    timeout: 60000
+- tapOn: العربية
+- extendedWaitUntil:
+    visible: محفظة الولاء الخاصة بك
+    timeout: 30000
+- scrollUntilVisible:
+    element: Free coffee
+- tapOn: Free coffee
+- extendedWaitUntil:
+    visible: هل استلمت هذه المكافأة؟
+    timeout: 30000
+- tapOn: لا، لم أستلمها
+- extendedWaitUntil:
+    visible: .*أُرسلت إجابتك.*
+    timeout: 30000
+- assertNotVisible: نعم، استلمتها
+- takeScreenshot: p53-handover-held-ar
+- pressKey: Home
+- openLink: ${APP_URL}
+- extendedWaitUntil:
+    visible: .*أُرسلت إجابتك.*
+    timeout: 60000
+- takeScreenshot: p53-handover-held-after-background-ar
+- tapOn: حاول مجددًا
+- extendedWaitUntil:
+    visible: شكرًا لك. ما زالت مكافأتك متاحة.
+    timeout: 30000
+- takeScreenshot: p53-handover-confirmed-ar
+- tapOn: رجوع
+- scrollUntilVisible:
+    element: English
+    direction: UP
+- tapOn: English
+- scrollUntilVisible:
+    element: Sign out
+- tapOn: Sign out
+- extendedWaitUntil:
+    visible: Continue with Google
+    timeout: 60000

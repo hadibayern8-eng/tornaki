@@ -35,7 +35,13 @@ type Issued = {
   refreshToken: string;
   user: { displayName: string | null };
 };
-export type ApiError = { code?: string; retryAfterSeconds?: number; attemptsRemaining?: number };
+export type ApiError = {
+  code?: string;
+  retryAfterSeconds?: number;
+  attemptsRemaining?: number;
+  /** The HTTP status of the API's answer; absent when no answer arrived. */
+  status?: number;
+};
 
 /**
  * One API call. Throws the API's error body, or `{ code: 'network' }` when nothing came back.

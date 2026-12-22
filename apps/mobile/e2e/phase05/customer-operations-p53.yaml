@@ -1,0 +1,104 @@
+# Decision 53 evidence (P05-14, P05-15, P05-16) in English on the Android emulator. Needs the local API on a
+# disposable database prepared by scripts/mobile/phase05-corrections-setup.mjs and then
+# scripts/mobile/phase05-p53-setup.mjs, and the app pointed at scripts/mobile/fault-proxy.mjs with the rules
+#   {"breakOnce":[{"method":"POST","pathEndsWith":"/code"}],"loseOnce":[{"method":"POST","pathEndsWith":"/complaints"}]}
+# so the API issues the first short code but the app receives a cut-off 200, and records the first report but
+# the app's connection is reset before the answer. Outcomes are checked in the database afterwards.
+appId: ${APP_ID}
+name: Decision 53 code, report and history (English)
+---
+- launchApp:
+    stopApp: true
+- openLink: ${APP_URL}
+- extendedWaitUntil:
+    visible: Sign in to Tornaki|You are signed in
+    timeout: 480000
+- runFlow:
+    file: signin.yaml
+    env:
+      PERSONA: Synthetic Customer 1
+      PROVIDER: Google
+- extendedWaitUntil:
+    visible: Your loyalty wallet
+    timeout: 60000
+# P05-16: a successful status with a cut-off body is no answer; Try again recovers the issued code.
+- scrollUntilVisible:
+    element: Free coffee
+- tapOn: Free coffee
+- extendedWaitUntil:
+    visible: Show my collection code
+    timeout: 30000
+- tapOn: Show my collection code
+- extendedWaitUntil:
+    visible: .*We could not confirm the answer.*
+    timeout: 30000
+- takeScreenshot: p53-code-unusable-en
+- tapOn: Try again
+- extendedWaitUntil:
+    visible: .*Your earlier request issued a code.*
+    timeout: 30000
+- takeScreenshot: p53-code-recovered-en
+# An intentional replacement is a new operation.
+- tapOn: Get a new code
+- extendedWaitUntil:
+    visible: Show this code to the cashier
+    timeout: 30000
+- takeScreenshot: p53-code-new-en
+# P05-15: the report reaches the API, its answer is lost; it is held as sent and cannot be edited.
+- scrollUntilVisible:
+    element: Report a refused reward
+- tapOn: Report a refused reward
+# The text field (its label is the second element named so).
+- tapOn:
+    text: What happened?
+    index: 1
+- inputText: Refused at the till
+- hideKeyboard
+- tapOn: Send report
+- extendedWaitUntil:
+    visible: .*This report was sent as shown.*
+    timeout: 30000
+- takeScreenshot: p53-report-held-en
+# Background and foreground: still held, never rebuilt from the form.
+- pressKey: Home
+- openLink: ${APP_URL}
+- extendedWaitUntil:
+    visible: .*This report was sent as shown.*
+    timeout: 60000
+- assertNotVisible: Send report
+- takeScreenshot: p53-report-held-after-background-en
+- tapOn: Try again
+- extendedWaitUntil:
+    visible: .*Report .* sent\. The shop must respond within 24 hours\..*
+    timeout: 30000
+- takeScreenshot: p53-report-confirmed-en
+# P05-14: a history of one source (purchases) over several pages, to its end.
+- tapOn: Back
+- extendedWaitUntil:
+    visible: Your loyalty wallet
+    timeout: 30000
+- tapOn: History
+- extendedWaitUntil:
+    visible: .*Purchase at.*
+    timeout: 30000
+- repeat:
+    while:
+      notVisible: That is everything.
+    commands:
+      - scrollUntilVisible:
+          element: Show more|That is everything.
+          timeout: 60000
+      - runFlow:
+          when:
+            visible: Show more
+          commands:
+            - tapOn: Show more
+            - waitForAnimationToEnd
+- takeScreenshot: p53-history-end-en
+- tapOn: Wallet
+- scrollUntilVisible:
+    element: Sign out
+- tapOn: Sign out
+- extendedWaitUntil:
+    visible: Continue with Google
+    timeout: 60000

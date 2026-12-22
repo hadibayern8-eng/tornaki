@@ -1,4 +1,10 @@
-import { errorInfo, type ErrorInfo } from './error-info';
+import {
+  isComplaintAnswer,
+  isDeletionAnswer,
+  isHandoverAnswer,
+  readIssuedCode,
+} from '@tornaki/domain/rewards';
+import { errorInfo, operationOutcome, type ErrorInfo } from './error-info';
 import { newOperationId } from './operation-id';
 import { createStore } from './store';
 import type { CheckoutCall } from './checkout-flow';
@@ -11,13 +17,19 @@ import type { CheckoutCall } from './checkout-flow';
  *
  * - One flow per signed-in session (the screen is keyed by the session): another account never sees
  *   this one's data, and an answer for the previous account is dropped.
- * - Each command has one operation ID per exact request, kept while its outcome is unknown (a lost
- *   answer, a timeout, a server error, an answer that cannot be read), so Try again, or the same button
- *   pressed again later, sends that request again and it is never recorded twice. A definite answer ends
- *   it; the next press is a new operation (owner decision 52, P05-09 and P05-11).
- * - A command never blocks the app: leaving its screen, or a re-read on return from the background, keeps
- *   its key and lets its answer apply only to the screen it was sent from; an older command's end never
- *   clears a newer one's busy state (P05-09).
+ * - A command is captured, when it is first sent, as one immutable operation: its key, method, path and
+ *   body, and the reward, shop, complaint, review and answer it names (owner decision 53, P05-15). While
+ *   its outcome is unknown (a lost or late answer, a timeout, a reset connection, any 5xx, an answer that
+ *   cannot be read), that exact operation is the only one its slot can send: Try again, or the same
+ *   button pressed again, on any later visit, resends it; nothing is rebuilt from the screen or the form,
+ *   and a contradictory command (another answer, another report) waits until it is resolved. A definite
+ *   answer, read and checked against the request (P05-16, `@tornaki/domain/rewards`), ends it; the next
+ *   press is a new, intentional operation (P05-09, P05-11).
+ * - A command never blocks the app: every request has a deadline; leaving its screen, or a re-read on
+ *   return from the background, keeps its operation; its answer changes only its own slot, and shows
+ *   on the screen and visit it belongs to, never over a newer command (P05-09, P05-15).
+ * - Operations live in memory for this signed-in session only: nothing about them is stored on the
+ *   device, and another account starts with none.
  * - Every list is read page by page to its end (P05-08); every visible Try again does what it says.
  */
 export type Loadable<T> =
@@ -136,7 +148,23 @@ export type Screen =
   | { kind: 'complaintForm'; rewardId: string }
   | { kind: 'complaint'; complaintId: string };
 
-type CommandName = 'code' | 'handover' | 'complaint' | 'escalate' | 'deletion';
+export type CommandName = 'code' | 'handover' | 'complaint' | 'escalate' | 'deletion';
+
+/**
+ * The request a command's operation sent, as the screen may show it: what the customer chose when it
+ * was first sent (owner decision 53, P05-15). Never secrets: no code, no token.
+ */
+export interface HeldRequest {
+  name: CommandName;
+  /** Still on its way, or sent without a definite answer. */
+  sending: boolean;
+  rewardId?: string;
+  reviewId?: string;
+  answer?: 'received' | 'not_received';
+  shopId?: string;
+  description?: string;
+  complaintId?: string;
+}
 
 export interface CustomerState {
   tab: Tab;
@@ -150,10 +178,13 @@ export interface CustomerState {
   history: Paged<HistoryItem>;
   notices: Paged<NoticeView>;
   deletion: Loadable<DeletionStatus>;
+  /** A command of this screen on its way. */
   busy: CommandName | null;
   error: ErrorInfo | null;
-  /** A command whose answer was lost: Try again resends it with the same key. */
+  /** A command of this screen whose outcome is unknown: Try again resends it, exactly, with its key. */
   uncertain: CommandName | null;
+  /** The unresolved commands of this screen, as they were sent; their slots accept nothing else. */
+  held: HeldRequest[];
   /** Shown after a command succeeded (a sent report, a released hold, a received request). */
   done: CommandName | null;
   form: { shopId: string; description: string };
@@ -169,12 +200,31 @@ const emptyPage = <T>(): Paged<T> => ({
   loaded: false,
 });
 
-/** A success whose body is not what the command answers is treated like a lost answer. */
-class Unreadable extends Error {}
-const ensure = <T>(value: unknown, ok: (value: Record<string, unknown>) => boolean): T => {
-  if (!value || typeof value !== 'object' || !ok(value as Record<string, unknown>)) throw new Unreadable();
-  return value as T;
-};
+/**
+ * One command as it was first sent (owner decision 53, P05-15): fixed when it is created, resent as it
+ * is. `slot` names what it acts on (`code:<reward>`, `handover:<reward>`, `complaint:<reward>`,
+ * `escalate:<complaint>`, `deletion`); one operation per slot at a time.
+ */
+interface Operation {
+  readonly name: CommandName;
+  readonly slot: string;
+  /** The screen it acts from (`reward:<id>`, `complaintForm:<id>`, `complaint:<id>`, `tabs:account`). */
+  readonly screen: string;
+  readonly key: string;
+  readonly method: 'POST';
+  readonly path: string;
+  readonly body: unknown;
+  /** Whether a successful answer is this request's (P05-16); anything else is no answer. */
+  readonly accept: (value: unknown) => boolean;
+  readonly held: Omit<HeldRequest, 'sending'>;
+  /** The visit that sent it last: only that visit shows its notice or error. */
+  visit: number;
+  sending: boolean;
+  unknown: boolean;
+}
+
+/** How long a request may take to its last byte: past it, it is aborted and its answer counts as lost. */
+const REQUEST_MS = 15_000;
 
 const PAGE = 20;
 const withCursor = (path: string, cursor: string | null) =>
@@ -185,8 +235,38 @@ export function createCustomerFlow(input: {
   channel?: 'app';
   newId?: () => string;
   now?: () => number;
+  /** Per request (default 15 s). */
+  deadlineMs?: number;
 }) {
-  const call = input.call;
+  const deadlineMs = input.deadlineMs ?? REQUEST_MS;
+  /**
+   * Every request has a deadline, as in the cashier's flows: React Native's fetch has none, and a request
+   * that never ends would leave its command busy for ever. Past it the request is aborted and its answer
+   * counts as lost (`network`): a command becomes uncertain, never a success or a failure.
+   */
+  const call: CheckoutCall = <T>(
+    method: string,
+    path: string,
+    headers?: Record<string, string>,
+    body?: unknown,
+  ) =>
+    new Promise<T>((resolve, reject) => {
+      const abort = typeof AbortController === 'function' ? new AbortController() : null;
+      const timer = setTimeout(() => {
+        abort?.abort();
+        reject({ code: 'network' });
+      }, deadlineMs);
+      input.call<T>(method, path, headers, body, abort?.signal).then(
+        (value) => {
+          clearTimeout(timer);
+          resolve(value);
+        },
+        (error: unknown) => {
+          clearTimeout(timer);
+          reject(error);
+        },
+      );
+    });
   const newId = input.newId ?? newOperationId;
   const now = input.now ?? (() => Date.now());
   const store = createStore<CustomerState>({
@@ -203,33 +283,44 @@ export function createCustomerFlow(input: {
     busy: null,
     error: null,
     uncertain: null,
+    held: [],
     done: null,
     form: { shopId: '', description: '' },
   });
   let closed = false;
   /** Incremented by every read and navigation: a read answered after another one started is dropped. */
   let screenGeneration = 0;
-  /** Incremented by every command start and navigation: only the latest command clears `busy`. */
-  let latestCommand = 0;
-  const keys = new Map<string, string>();
-  const inFlight = new Set<string>();
-  /** The last handover answer sent: Try again after a lost answer resends exactly it. */
-  let lastAnswer: 'received' | 'not_received' | null = null;
-  const patch = (next: Partial<CustomerState>) => {
-    if (!closed) store.set({ ...store.get(), ...next });
-  };
+  /** Incremented by every navigation and re-read: a separate visit of the same screen is another visit. */
+  let visit = 0;
+  /** The unresolved operation of each slot (P05-15). */
+  const operations = new Map<string, Operation>();
   const state = () => store.get();
-  /** Which screen a command belongs to: its answer is applied there only. */
-  const screenKey = () => {
-    const screen = state().screen;
-    if (screen.kind === 'tabs') return `tabs:${state().tab}`;
+  /** Which screen a state shows: a command's answer changes what is shown only there. */
+  const screenOf = (shown: CustomerState) => {
+    const screen = shown.screen;
+    if (screen.kind === 'tabs') return `tabs:${shown.tab}`;
     if (screen.kind === 'complaint') return `complaint:${screen.complaintId}`;
     return `${screen.kind}:${screen.rewardId}`;
   };
-  /** Leaving a screen: its commands go on, but nothing on the next screen waits for them. */
+  const screenKey = () => screenOf(state());
+  /** The command state of the screen shown, from its slots' operations. */
+  const commandsOf = (shown: CustomerState): Pick<CustomerState, 'busy' | 'uncertain' | 'held'> => {
+    const here = [...operations.values()].filter((operation) => operation.screen === screenOf(shown));
+    return {
+      busy: here.find((operation) => operation.sending)?.name ?? null,
+      uncertain: here.find((operation) => operation.unknown && !operation.sending)?.name ?? null,
+      held: here.map((operation) => ({ ...operation.held, sending: operation.sending })),
+    };
+  };
+  const patch = (next: Partial<CustomerState>) => {
+    if (closed) return;
+    const merged = { ...store.get(), ...next };
+    store.set({ ...merged, ...commandsOf(merged) });
+  };
+  /** Leaving or re-reading a screen: its commands go on, but this is a new visit. */
   const leave = () => {
     screenGeneration += 1;
-    latestCommand += 1;
+    visit += 1;
   };
 
   async function load<T>(path: string): Promise<Loadable<T>> {
@@ -355,13 +446,18 @@ export function createCustomerFlow(input: {
       screen: { kind: 'reward', rewardId },
       reward: { status: 'loading' },
       ...(state().screen.kind === 'reward' && screenKey() === `reward:${rewardId}` ? {} : { code: null }),
-      busy: null,
       error: null,
       done: null,
-      uncertain: null,
     });
     const reward = await load<RewardDetail>(`/v1/me/rewards/${rewardId}`);
     if (at === screenGeneration) patch({ reward });
+  }
+
+  /** Read the reward on screen again, without a new visit (after an answer that changed it). */
+  async function rereadReward(rewardId: string) {
+    const at = screenGeneration;
+    const reward = await load<RewardDetail>(`/v1/me/rewards/${rewardId}`);
+    if (at === screenGeneration && screenKey() === `reward:${rewardId}`) patch({ reward });
   }
 
   async function openComplaint(complaintId: string, done: CommandName | null = null) {
@@ -370,60 +466,61 @@ export function createCustomerFlow(input: {
     patch({
       screen: { kind: 'complaint', complaintId },
       complaint: { status: 'loading' },
-      busy: null,
       error: null,
       done,
-      uncertain: null,
     });
     const complaint = await load<ComplaintView>(`/v1/me/complaints/${complaintId}`);
     if (at === screenGeneration) patch({ complaint });
   }
 
   /**
-   * Run one command with its operation key. The key belongs to the exact request (`scope` names it);
-   * an unknown outcome keeps it for Try again. The answer applies to the screen it was sent from only;
-   * `busy` is cleared by the latest command only, and never left set.
+   * Send a command of `slot` (owner decision 53, P05-15). With an unresolved operation in the slot, that
+   * operation is sent again exactly as it was (or nothing, while it is on its way); otherwise `create`
+   * makes a new one, with a new key, from what the customer chose now. An answer the command cannot have
+   * given counts as lost (P05-16). An unknown outcome keeps the operation; a definite answer ends it.
    */
-  async function run<T>(
-    name: CommandName,
-    scope: string,
-    send: (key: string) => Promise<unknown>,
-    check: (value: Record<string, unknown>) => boolean,
-    after: (value: T) => void,
+  async function send(
+    slot: string,
+    create: (key: string) => Omit<Operation, 'key' | 'visit' | 'sending' | 'unknown' | 'slot'>,
+    after: (value: unknown, operation: Operation) => void,
   ) {
-    const id = `${name}:${scope}`;
-    // The same request already on its way is not sent twice; another command may go meanwhile.
-    if (inFlight.has(id)) return;
-    inFlight.add(id);
-    const key = keys.get(id) ?? newId();
-    keys.set(id, key);
-    const token = ++latestCommand;
-    const from = screenKey();
-    patch({ busy: name, error: null, done: null });
+    let operation = operations.get(slot);
+    if (operation?.sending) return;
+    if (!operation) {
+      const key = newId();
+      operation = { ...create(key), slot, key, visit, sending: false, unknown: false };
+      operations.set(slot, operation);
+    }
+    const sent = operation;
+    sent.sending = true;
+    sent.visit = visit;
+    patch({ error: null, done: null });
     try {
-      const value = ensure<T>(await send(key), check);
-      keys.delete(id);
+      const value = await call<unknown>(sent.method, sent.path, { 'idempotency-key': sent.key }, sent.body);
+      if (!sent.accept(value)) throw { unreadable: true };
+      operations.delete(slot);
       if (closed) return;
-      const here = screenKey() === from;
-      patch({
-        ...(token === latestCommand ? { busy: null } : {}),
-        ...(here ? { uncertain: null, done: name } : {}),
-      });
-      if (here) after(value);
+      const here = screenKey() === sent.screen;
+      patch(sent.visit === visit ? { done: sent.name } : {});
+      if (here) after(value, sent);
     } catch (failure) {
-      const error: ErrorInfo = failure instanceof Unreadable ? {} : errorInfo(failure);
-      const unknown = error.code === 'network' || error.code === undefined;
-      if (!unknown) keys.delete(id);
+      const outcome = operationOutcome(failure);
+      sent.sending = false;
+      if (outcome === 'unknown') sent.unknown = true;
+      // Never judged: a first attempt ends; one whose earlier outcome is unknown stays unknown.
+      else if (outcome === 'refused' || !sent.unknown) operations.delete(slot);
       if (closed) return;
-      const here = screenKey() === from;
-      patch({
-        ...(token === latestCommand ? { busy: null } : {}),
-        ...(here ? { error, uncertain: unknown ? name : null } : {}),
-      });
-    } finally {
-      inFlight.delete(id);
+      patch(sent.visit === visit ? { error: outcome === 'unknown' ? {} : errorInfo(failure) } : {});
     }
   }
+
+  const rewardScreen = () => {
+    const screen = state().screen;
+    return screen.kind === 'reward' ? screen.rewardId : null;
+  };
+
+  /** The held request of `slot`, if one is unresolved. */
+  const heldIn = (slot: string) => operations.get(slot)?.held;
 
   const flow = {
     getState: store.get,
@@ -434,10 +531,8 @@ export function createCustomerFlow(input: {
       patch({
         tab,
         screen: { kind: 'tabs' },
-        busy: null,
         error: null,
         done: null,
-        uncertain: null,
         code: null,
       });
       void loadTab(tab);
@@ -448,14 +543,18 @@ export function createCustomerFlow(input: {
       if (screen.kind === 'reward') return openReward(screen.rewardId);
       if (screen.kind === 'complaint') return openComplaint(screen.complaintId);
       if (screen.kind === 'tabs') {
-        screenGeneration += 1;
+        leave();
         return loadTab(state().tab);
+      }
+      if (screen.kind === 'complaintForm') {
+        leave();
+        patch({ error: null, done: null });
       }
       return Promise.resolve();
     },
     back() {
       leave();
-      patch({ screen: { kind: 'tabs' }, code: null, busy: null, error: null, done: null, uncertain: null });
+      patch({ screen: { kind: 'tabs' }, code: null, error: null, done: null });
       void loadTab(state().tab);
     },
     openReward,
@@ -473,127 +572,158 @@ export function createCustomerFlow(input: {
       return complaintsPage(fresh);
     },
     /**
-     * A short code for the reward on screen. One operation per deliberate press: a press after a lost
-     * answer sends the same request again, and the server answers `code: null` when that request had
-     * already issued a code it cannot show again; the next press asks for a new one (P05-11).
+     * A short code for the reward on screen. One operation per deliberate press: while a request's outcome
+     * is unknown, the press sends that request again, and the server answers `code: null` when it had
+     * already issued a code it cannot show again; the next press asks for a new one (P05-11). Only a
+     * fresh or a recovered answer ends the operation (P05-16).
      */
     showCode() {
-      const screen = state().screen;
-      if (screen.kind !== 'reward') return Promise.resolve();
-      return run<{ code: string | null; expiresAt: string | null; serverTime: string }>(
-        'code',
-        screen.rewardId,
-        (key) => call('POST', `/v1/me/rewards/${screen.rewardId}/code`, { 'idempotency-key': key }),
-        (value) =>
-          (typeof value.code === 'string' || value.code === null) && typeof value.serverTime === 'string',
-        (value) =>
+      const rewardId = rewardScreen();
+      if (!rewardId) return Promise.resolve();
+      return send(
+        `code:${rewardId}`,
+        () => ({
+          name: 'code',
+          screen: `reward:${rewardId}`,
+          method: 'POST',
+          path: `/v1/me/rewards/${rewardId}/code`,
+          body: undefined,
+          accept: (value) => readIssuedCode(value) !== null,
+          held: { name: 'code', rewardId },
+        }),
+        (value) => {
+          const issued = readIssuedCode(value);
+          if (!issued) return;
           patch({
             code:
-              value.code === null || value.expiresAt === null
+              issued.kind === 'recovered'
                 ? { recovered: true }
                 : {
-                    code: value.code,
-                    expiresAt: value.expiresAt,
-                    skewMs: now() - new Date(value.serverTime).getTime(),
+                    code: issued.code,
+                    expiresAt: issued.expiresAt,
+                    skewMs: now() - new Date(issued.serverTime).getTime(),
                   },
-          }),
+          });
+        },
       );
     },
-    /** The customer's answer to the cashier's handover report shown on this reward (P05-07). */
+    /**
+     * The customer's answer to the cashier's handover report shown on this reward (P05-07). Once sent, the
+     * answer stays bound to the review it was sent for: while its outcome is unknown, either button resends
+     * that answer to that review, even if a re-read now shows another review (P05-15).
+     */
     answerHandover(answer: 'received' | 'not_received') {
-      const screen = state().screen;
+      const rewardId = rewardScreen();
       const reward = state().reward;
-      if (screen.kind !== 'reward' || reward?.status !== 'ready' || !reward.value.handover)
+      const held = rewardId ? heldIn(`handover:${rewardId}`) : undefined;
+      if (!rewardId || (!held && (reward?.status !== 'ready' || !reward.value.handover)))
         return Promise.resolve();
-      const reviewId = reward.value.handover.reviewId;
-      lastAnswer = answer;
-      return run(
-        'handover',
-        `${screen.rewardId}:${reviewId}:${answer}`,
-        (key) =>
-          call(
-            'POST',
-            `/v1/me/rewards/${screen.rewardId}/handover`,
-            { 'idempotency-key': key },
-            { reviewId, answer },
-          ),
-        (value) => value.state === 'confirmed' || value.state === 'released',
-        () => void openReward(screen.rewardId),
+      const reviewId = held?.reviewId ?? (reward as { value: RewardDetail }).value.handover?.reviewId ?? '';
+      return send(
+        `handover:${rewardId}`,
+        () => ({
+          name: 'handover',
+          screen: `reward:${rewardId}`,
+          method: 'POST',
+          path: `/v1/me/rewards/${rewardId}/handover`,
+          body: { reviewId, answer },
+          accept: (value) => isHandoverAnswer(value, { rewardId, reviewId, answer }),
+          held: { name: 'handover', rewardId, reviewId, answer },
+        }),
+        () => void rereadReward(rewardId),
       );
     },
     openComplaintForm() {
-      const screen = state().screen;
-      if (screen.kind !== 'reward' || state().reward?.status !== 'ready') return;
+      const rewardId = rewardScreen();
+      if (!rewardId || state().reward?.status !== 'ready') return;
       const reward = (state().reward as { value: RewardDetail }).value;
+      const held = heldIn(`complaint:${rewardId}`);
       leave();
       patch({
-        screen: { kind: 'complaintForm', rewardId: screen.rewardId },
-        form: { shopId: reward.shops[0]?.id ?? '', description: '' },
-        busy: null,
+        screen: { kind: 'complaintForm', rewardId },
+        // A report whose outcome is unknown is shown as it was sent, and cannot be edited (P05-15).
+        form: held
+          ? { shopId: held.shopId ?? '', description: held.description ?? '' }
+          : { shopId: reward.shops[0]?.id ?? '', description: '' },
         error: null,
         done: null,
-        uncertain: null,
       });
     },
     setForm(form: Partial<CustomerState['form']>) {
+      const screen = state().screen;
+      if (screen.kind === 'complaintForm' && operations.has(`complaint:${screen.rewardId}`)) return;
       patch({ form: { ...state().form, ...form } });
     },
     fileComplaint() {
       const screen = state().screen;
+      if (screen.kind !== 'complaintForm') return Promise.resolve();
+      const rewardId = screen.rewardId;
+      const slot = `complaint:${rewardId}`;
       const form = state().form;
-      if (screen.kind !== 'complaintForm' || !form.shopId || !form.description.trim())
-        return Promise.resolve();
-      return run<ComplaintView>(
-        'complaint',
-        `${screen.rewardId}:${form.shopId}:${form.description.trim()}`,
-        (key) =>
-          call(
-            'POST',
-            `/v1/me/rewards/${screen.rewardId}/complaints`,
-            { 'idempotency-key': key },
-            { shopId: form.shopId, description: form.description.trim() },
-          ),
-        (value) => typeof value.id === 'string',
-        (complaint) => void openComplaint(complaint.id, 'complaint'),
+      const shopId = form.shopId;
+      const description = form.description.trim();
+      if (!operations.has(slot) && (!shopId || !description)) return Promise.resolve();
+      return send(
+        slot,
+        () => ({
+          name: 'complaint',
+          screen: `complaintForm:${rewardId}`,
+          method: 'POST',
+          path: `/v1/me/rewards/${rewardId}/complaints`,
+          body: { shopId, description },
+          accept: (value) => isComplaintAnswer(value, { rewardId, shopId }),
+          held: { name: 'complaint', rewardId, shopId, description },
+        }),
+        (value) => void openComplaint((value as { id: string }).id, 'complaint'),
       );
     },
     escalate() {
       const screen = state().screen;
       if (screen.kind !== 'complaint') return Promise.resolve();
-      return run<ComplaintView>(
-        'escalate',
-        screen.complaintId,
-        (key) =>
-          call('POST', `/v1/me/complaints/${screen.complaintId}/escalation`, { 'idempotency-key': key }),
-        (value) => typeof value.id === 'string',
-        (complaint) => patch({ complaint: { status: 'ready', value: complaint } }),
+      const complaintId = screen.complaintId;
+      return send(
+        `escalate:${complaintId}`,
+        () => ({
+          name: 'escalate',
+          screen: `complaint:${complaintId}`,
+          method: 'POST',
+          path: `/v1/me/complaints/${complaintId}/escalation`,
+          body: undefined,
+          accept: (value) => isComplaintAnswer(value, { complaintId }),
+          held: { name: 'escalate', complaintId },
+        }),
+        (value) => patch({ complaint: { status: 'ready', value: value as ComplaintView } }),
       );
     },
     requestDeletion() {
-      return run<DeletionStatus>(
+      return send(
         'deletion',
-        'request',
-        (key) =>
-          call(
-            'POST',
-            '/v1/me/deletion-request',
-            { 'idempotency-key': key },
-            { confirm: true, channel: 'app' },
-          ),
-        (value) => typeof value.pending === 'object' && value.pending !== null,
-        (deletion) => patch({ deletion: { status: 'ready', value: deletion } }),
+        () => ({
+          name: 'deletion',
+          screen: 'tabs:account',
+          method: 'POST',
+          path: '/v1/me/deletion-request',
+          body: { confirm: true, channel: 'app' },
+          accept: isDeletionAnswer,
+          held: { name: 'deletion' },
+        }),
+        (value) => patch({ deletion: { status: 'ready', value: value as DeletionStatus } }),
       );
     },
-    /** Try again: the same command, with the same key when its outcome is unknown; else re-read. */
+    /**
+     * Try again: the unresolved command of this screen, exactly as it was sent, with its key; else the
+     * screen is read again.
+     */
     retry() {
-      const failed = state().uncertain;
-      if (failed === 'code') return flow.showCode();
-      // The answer is bound to its review and its key: the same answer to the same review is resent.
-      if (failed === 'handover' && lastAnswer) return flow.answerHandover(lastAnswer);
-      if (failed === 'complaint') return flow.fileComplaint();
-      if (failed === 'escalate') return flow.escalate();
-      if (failed === 'deletion') return flow.requestDeletion();
-      return flow.refresh();
+      const failed = [...operations.values()].find(
+        (operation) => operation.screen === screenKey() && operation.unknown && !operation.sending,
+      );
+      if (!failed) return flow.refresh();
+      if (failed.name === 'code') return flow.showCode();
+      if (failed.name === 'handover') return flow.answerHandover(failed.held.answer ?? 'received');
+      if (failed.name === 'complaint') return flow.fileComplaint();
+      if (failed.name === 'escalate') return flow.escalate();
+      return flow.requestDeletion();
     },
     /** The session ended or changed: drop every answer still on its way. */
     dispose() {
