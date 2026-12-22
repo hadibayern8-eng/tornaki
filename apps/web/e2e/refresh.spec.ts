@@ -387,6 +387,71 @@ test('a tab that learns of the other tab’s refresh only after the lock rotates
   await expectRecoveredOneAtATime(timeline, before, [2]);
 });
 
+/**
+ * Owner decision 53, P04-21: the timing of CI run 51109045511, restored as its own journey. The second
+ * tab hears every notification 1.5 s late from the start, or none at all, so it can be granted the lock
+ * before it hears that the first tab gave up its unanswered refresh. It must still send nothing: it reads
+ * the given-up marker the first tab wrote before freeing the lock. One refresh request in all, the session
+ * neither rotated nor replayed, both tabs say they could not confirm, and both recover on Try again.
+ */
+for (const delivery of ['late', 'never'] as const)
+  test(`a tab that hears ${delivery === 'late' ? 'late' : 'nothing'} of a given-up refresh does not send the same token (P04-21)`, async ({
+    page,
+    context,
+  }, info) => {
+    test.skip(info.project.name !== 'desktop-chromium', 'Two tabs on desktop');
+    test.slow();
+    await openAs(page, MANAGER, REVIEW);
+    const other = await context.newPage();
+    await other.addInitScript((mode) => {
+      const Original = window.BroadcastChannel;
+      class Late extends Original {
+        addEventListener(
+          type: string,
+          listener: EventListenerOrEventListenerObject,
+          options?: boolean | AddEventListenerOptions,
+        ) {
+          if (type !== 'message') return super.addEventListener(type, listener, options);
+          const later = (event: Event) => {
+            if (mode === 'never') return;
+            setTimeout(
+              () => (typeof listener === 'function' ? listener(event) : listener.handleEvent(event)),
+              1500,
+            );
+          };
+          return super.addEventListener(type, later, options);
+        }
+      }
+      window.BroadcastChannel = Late;
+    }, delivery);
+    await other.goto(REVIEW);
+    const names = [page, other].map((tab) => tab.locator('.workspace-top').getByText(MANAGER.name));
+    for (const name of names) await expect(name).toBeVisible();
+    await expireAccess(MANAGER_ID);
+    const refreshes = await fates(context, 'POST', REFRESH, [silent]);
+    const before = await session(MANAGER_ID);
+    // The first tab's refresh is under way and unanswered before the second tab asks for one.
+    await setVisible(page, 'hidden');
+    await setVisible(page, 'visible');
+    await expect.poll(() => refreshes.length).toBe(1);
+    await page.waitForTimeout(4_000);
+    await setVisible(other, 'hidden');
+    await setVisible(other, 'visible');
+    for (const tab of [page, other]) await expect(unconfirmed(tab)).toBeVisible({ timeout: 25_000 });
+    await expect.poll(() => lockState(page)).toEqual({ held: 0, waiting: 0 });
+    // The given-up token was never presented again; the server did not rotate or end the session.
+    expect(refreshes).toHaveLength(1);
+    expect(await session(MANAGER_ID)).toEqual(before);
+    // The marker is non-secret: a random ID and a time.
+    const marker = await other.evaluate(() => localStorage.getItem('tornaki.session.refresh-unanswered.v1'));
+    expect(Object.keys(JSON.parse(marker as string)).sort()).toEqual(['at', 'id']);
+    await retry(other).first().click();
+    await retry(page).first().click();
+    for (const name of names) await expect(name).toBeVisible();
+    expect((await session(MANAGER_ID)).replays).toBe(0);
+    expect((await session(MANAGER_ID)).reason).toBeNull();
+  });
+
 test('a lock another tab never frees is waited for only so long (P04-20)', async ({
   page,
   context,

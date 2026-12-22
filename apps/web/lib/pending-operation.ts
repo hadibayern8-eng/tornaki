@@ -31,6 +31,17 @@ export function operationOutcome(failure: unknown): OperationOutcome {
   return NOT_JUDGED.has(status) && !JUDGED_403.has(code) ? 'not_sent' : 'refused';
 }
 
+/**
+ * A successful status whose body is not this command's answer: empty, cut off, malformed, or about
+ * another record (owner decision 53, P05-16). The session client reads such a body as `{}`, so only the
+ * command can tell. Thrown as a failure with no code, it is an unknown outcome: the operation keeps its
+ * key and exact request until a usable answer arrives.
+ */
+export function checked<T>(value: unknown, accept: (value: unknown) => boolean): T {
+  if (!accept(value)) throw {};
+  return value as T;
+}
+
 export class PendingOperation<Request> {
   #current: { key: string; request: Request; sending: boolean; unknown: boolean } | null = null;
 

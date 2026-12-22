@@ -1,7 +1,8 @@
 /**
  * Web session coordination (docs/decisions/0005-identity-sessions-and-phone-verification.md,
  * section 5). The session lives in HttpOnly cookies the page cannot read; the page holds only
- * the CSRF token, in memory. Nothing is written to localStorage or sessionStorage.
+ * the CSRF token, in memory. No credential is ever written to localStorage or sessionStorage: the one
+ * entry this client writes is the non-secret marker of a given-up refresh, below.
  *
  * The API treats any second use of a rotated refresh token as a replay and ends the session,
  * with no grace period. So this client never sends two refreshes for one token:
@@ -19,6 +20,13 @@
  *   given up after `LIMIT_MS`, which cancels it and frees the lock. A refresh given up may still reach
  *   the server, so it is never repeated by itself, here or by a tab that was waiting: only a later call,
  *   or the person's own retry, sends another one.
+ * - That give-up is known to waiting tabs without relying on the notification's timing (owner decision
+ *   53, P04-21): before it frees the lock, the tab writes a marker to the origin's shared storage (a
+ *   random ID and the time, nothing else). A tab compares the marker when it asks for a refresh and again
+ *   once it holds the lock; a different marker means a refresh was given up meanwhile, so it sends nothing.
+ *   The notification still serves tabs where storage is unavailable. The marker only ever stops a refresh
+ *   that was already waiting when it was written, so it cannot lock anyone out; it is removed at sign-in
+ *   and sign-out, and the server, not the marker, decides every session.
  * - After a reload the page restores the CSRF token from another open tab, or else by
  *   refreshing, which returns a new one.
  *
@@ -81,6 +89,16 @@ export interface LockManagerLike {
   request<T>(name: string, options: { signal?: AbortSignal }, callback: () => Promise<T>): Promise<T>;
 }
 
+/** The origin's shared storage (`localStorage`); any call may throw when storage is unavailable. */
+export interface SharedStoreLike {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+  removeItem(key: string): void;
+}
+
+/** The shared marker of a given-up refresh (owner decision 53, P04-21): `{ id, at }`, never a credential. */
+export const UNANSWERED_KEY = 'tornaki.session.refresh-unanswered.v1';
+
 export interface ChannelLike {
   postMessage(message: unknown): void;
   addEventListener(type: 'message', listener: (event: { data: unknown }) => void): void;
@@ -113,6 +131,8 @@ export interface SessionClientOptions {
   transport: Transport;
   locks?: LockManagerLike | null;
   channel?: ChannelLike | null;
+  /** Shared storage for the given-up marker; without it, the notification alone tells other tabs. */
+  shared?: SharedStoreLike | null;
   /** How long a reloaded tab waits for another tab to share the session. */
   peerWaitMs?: number;
   limitMs?: number;
@@ -161,6 +181,7 @@ export class SessionClient {
   readonly #transport: Transport;
   readonly #locks: LockManagerLike | null;
   readonly #channel: ChannelLike | null;
+  readonly #shared: SharedStoreLike | null;
   readonly #peerWaitMs: number;
   readonly #limitMs: number;
   readonly #listeners = new Set<(state: SessionState | null) => void>();
@@ -170,6 +191,7 @@ export class SessionClient {
     this.#transport = options.transport;
     this.#locks = options.locks ?? null;
     this.#channel = options.channel ?? null;
+    this.#shared = options.shared ?? null;
     this.#peerWaitMs = options.peerWaitMs ?? 150;
     this.#limitMs = options.limitMs ?? LIMIT_MS;
     if (options.onChange) this.#listeners.add(options.onChange);
@@ -190,6 +212,8 @@ export class SessionClient {
   adopt(state: SessionState): void {
     // An earlier session's late answer would put its cookies back over the new ones.
     this.#attempting?.abort();
+    // A new sign-in begins with no given-up refresh of the earlier session on record (P04-21).
+    this.#store(null);
     this.#restored = true;
     this.#set(state, true);
   }
@@ -229,13 +253,15 @@ export class SessionClient {
    */
   async confirm(): Promise<Continuity> {
     const account = this.#state?.user.id;
+    // A refresh this question leads to continues it: one given up meanwhile stops it too (P04-21).
+    const since = this.#givenUp();
     try {
       // Under the refresh lock: a rotation in another tab would make live cookies look unknown.
       const probe = await this.#withLock(() => this.#probe());
       if (probe.kind === 'unknown') return 'unknown';
       if (probe.kind === 'usable' && probe.userId !== undefined && probe.userId !== account)
         await this.#replaced(account);
-      else if (probe.kind !== 'usable' || probe.userId === undefined) await this.refresh();
+      else if (probe.kind !== 'usable' || probe.userId === undefined) await this.#refresh(since);
     } catch {
       return 'unknown';
     }
@@ -254,14 +280,28 @@ export class SessionClient {
    * an answer fails with NetworkError and changes nothing, so the person can try again.
    */
   refresh(): Promise<SessionState | null> {
+    return this.#refresh(this.#givenUp());
+  }
+
+  /** What is known now of refreshes other tabs gave up: the notification count and the shared marker. */
+  #givenUp(): { unanswered: number; marker: string | null } {
+    return { unanswered: this.#unanswered, marker: this.#marker() };
+  }
+
+  /**
+   * The single flight, for a call that began when `since` was current: a refresh given up after that
+   * (heard of by either channel) stops it, because that request may still reach the server (P04-21).
+   */
+  #refresh(since: { unanswered: number; marker: string | null }): Promise<SessionState | null> {
     if (!this.#inflight) {
       const seen = this.#generation;
-      const unanswered = this.#unanswered;
+      const { unanswered, marker } = since;
       this.#inflight = this.#withLock(async () => {
         // Another tab refreshed while this one waited for the lock: use its result.
         if (this.#generation !== seen) return this.#state;
         // It got no answer instead: its request may still arrive, so the same token is not sent again now.
-        if (this.#unanswered !== unanswered) throw new NetworkError();
+        // Known from the shared marker, or else from the notification (P04-21).
+        if (this.#unanswered !== unanswered || this.#marker() !== marker) throw new NetworkError();
         return this.#rotate();
       }).finally(() => {
         this.#inflight = null;
@@ -284,13 +324,14 @@ export class SessionClient {
   ): Promise<T> {
     const account = options.account ?? this.#state?.user.id;
     const send = () => this.#send(account, method, path, { body, headers, file: options.file });
+    const since = this.#givenUp();
     let response = await send();
     const failure = failureOf(response);
     if (
       (response.status === 401 && failure.code === 'session_expired') ||
       (response.status === 403 && failure.code === 'csrf_rejected')
     ) {
-      if (!(await this.refresh())) throw { code: 'unauthenticated' } satisfies ApiFailure;
+      if (!(await this.#refresh(since))) throw { code: 'unauthenticated' } satisfies ApiFailure;
       response = await send();
     }
     if (response.status < 200 || response.status >= 300) {
@@ -337,6 +378,7 @@ export class SessionClient {
   async signOut(): Promise<void> {
     await this.request('DELETE', SESSION_PATH);
     this.#attempting?.abort();
+    this.#store(null);
     this.#set(null, true);
   }
 
@@ -386,7 +428,28 @@ export class SessionClient {
   #giveUp(): void {
     this.#gaveUp = true;
     this.#unanswered += 1;
+    // First where every tab reads it under the lock, then the notification (P04-21).
+    this.#store(JSON.stringify({ id: nonce(), at: new Date().toISOString() }));
     this.#post({ type: 'refresh-unanswered' });
+  }
+
+  /** The shared given-up marker as it is now; null when there is none or storage is unavailable. */
+  #marker(): string | null {
+    try {
+      return this.#shared?.getItem(UNANSWERED_KEY) ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Write the marker, or remove it (null). Unavailable storage leaves the notification alone. */
+  #store(value: string | null): void {
+    try {
+      if (value === null) this.#shared?.removeItem(UNANSWERED_KEY);
+      else this.#shared?.setItem(UNANSWERED_KEY, value);
+    } catch {
+      // Storage refused: other tabs still hear the notification.
+    }
   }
 
   async #attempt(): Promise<Attempt> {
@@ -511,6 +574,23 @@ export class SessionClient {
   }
 }
 
+/** A random, non-secret ID for the given-up marker. */
+function nonce(): string {
+  const crypto = globalThis.crypto as Crypto | undefined;
+  return typeof crypto?.randomUUID === 'function'
+    ? crypto.randomUUID()
+    : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+}
+
+/** The origin's localStorage, or null where the page may not use it (reading it can throw). */
+function originStorage(): SharedStoreLike | null {
+  try {
+    return typeof localStorage === 'undefined' ? null : localStorage;
+  } catch {
+    return null;
+  }
+}
+
 /** A complete answer that is not JSON, such as a gateway's page or an empty 204, says nothing. */
 function parsed(text: string): unknown {
   try {
@@ -557,6 +637,7 @@ export function browserSessionClient(apiBase: string): SessionClient {
     transport,
     locks: locks as LockManagerLike | null,
     channel: channel as ChannelLike | null,
+    shared: originStorage(),
   });
   clients.set(apiBase, client);
   return client;

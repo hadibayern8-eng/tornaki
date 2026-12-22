@@ -2,7 +2,8 @@
 
 import { useState } from 'react';
 import { usePagedList } from '../../lib/paged-list';
-import { PendingOperation, operationOutcome } from '../../lib/pending-operation';
+import { isComplaintAnswer } from '@tornaki/domain/rewards';
+import { PendingOperation, checked, operationOutcome } from '../../lib/pending-operation';
 import { PagedFooter } from '../ui/paged-footer';
 import { newIdempotencyKey, useDashboard } from './context';
 import { ErrorNote } from './shell';
@@ -69,9 +70,14 @@ export function SupportDesk() {
     setBusy(true);
     setError(null);
     try {
-      await call('POST', prepared.request.path as string, prepared.request.body, {
-        'idempotency-key': prepared.key,
-      });
+      // Only the complaint the command was sent for ends it (owner decision 53, P05-16).
+      const complaintId = (prepared.request.path as string).split('/')[5];
+      checked(
+        await call('POST', prepared.request.path as string, prepared.request.body, {
+          'idempotency-key': prepared.key,
+        }),
+        (value) => isComplaintAnswer(value, { complaintId }),
+      );
       operation.close();
       if (selected) await open(selected.id);
       await load();
@@ -184,7 +190,8 @@ export function SupportDesk() {
                     disabled={busy || !reason.trim()}
                     onClick={() =>
                       void send(
-                        `decide:${selected.id}:${outcome}`,
+                        // One decision per complaint: while one's outcome is unknown, only it is resent.
+                        `decide:${selected.id}`,
                         `/v1/platform/support/complaints/${selected.id}/decision`,
                         {
                           outcome,

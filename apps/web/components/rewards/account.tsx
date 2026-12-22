@@ -6,7 +6,13 @@ import { BrandLogo } from '../ui/brand';
 import { PagedFooter } from '../ui/paged-footer';
 import type { SessionClient } from '../../lib/session-client';
 import { usePagedList } from '../../lib/paged-list';
-import { PendingOperation, operationOutcome } from '../../lib/pending-operation';
+import {
+  isComplaintAnswer,
+  isDeletionAnswer,
+  isHandoverAnswer,
+  readIssuedCode,
+} from '@tornaki/domain/rewards';
+import { PendingOperation, checked, operationOutcome } from '../../lib/pending-operation';
 import { useAccount, type Account } from '../../lib/use-account';
 import { AccountGate, AccountUnconfirmed } from '../session/account-gate';
 import { newWebKey } from '../../lib/claim-model';
@@ -278,9 +284,16 @@ function Records({
   /**
    * Send one command with its operation key. The key stays with the exact request while its outcome is
    * unknown, so Try again (or pressing the same button) sends that request again and nothing is
-   * recorded twice; a definite answer ends the operation, and the next press is a new one.
+   * recorded twice; a definite answer ends the operation, and the next press is a new one. Only an answer
+   * `accept` recognizes as this command's is definite (owner decision 53, P05-16).
    */
-  async function send(id: string, path: string, body: unknown, after: (value: unknown) => void) {
+  async function send(
+    id: string,
+    path: string,
+    body: unknown,
+    accept: (value: unknown) => boolean,
+    after: (value: unknown) => void,
+  ) {
     const operation = operations.current.get(id) ?? new PendingOperation<Record<string, unknown>>(newWebKey);
     operations.current.set(id, operation);
     const prepared = operation.prepare({ path, body: body as Record<string, unknown> });
@@ -288,15 +301,18 @@ function Records({
     setError(null);
     uncertain.current = null;
     try {
-      const value = await call('POST', prepared.request.path as string, prepared.request.body, {
-        'idempotency-key': prepared.key,
-      });
+      const value = checked(
+        await call('POST', prepared.request.path as string, prepared.request.body, {
+          'idempotency-key': prepared.key,
+        }),
+        accept,
+      );
       operation.close();
       after(value);
     } catch (failure) {
       const outcome = operationOutcome(failure);
       operation.failed(outcome);
-      if (outcome === 'unknown') uncertain.current = () => send(id, path, body, after);
+      if (outcome === 'unknown') uncertain.current = () => send(id, path, body, accept, after);
       setError(outcome === 'unknown' ? text('collect.uncertain') : describe(failure));
     } finally {
       setBusy(false);
@@ -314,22 +330,29 @@ function Records({
     Math.max(0, Math.ceil((new Date(code.expiresAt).getTime() + code.skewMs - Date.now()) / 1000));
 
   const issueCode = (reward: Reward) =>
-    send(`code:${reward.id}`, `/v1/me/rewards/${reward.id}/code`, undefined, (value) => {
-      const issued = value as { code: string | null; expiresAt: string; serverTime: string };
-      setCodes((current) => ({
-        ...current,
-        // A retry of a request whose code was already issued cannot show it again (only its digest is
-        // kept): the customer asks for a new code deliberately, which is a new operation.
-        [reward.id]:
-          issued.code === null
-            ? { recovered: true }
-            : {
-                code: issued.code,
-                expiresAt: issued.expiresAt,
-                skewMs: Date.now() - new Date(issued.serverTime).getTime(),
-              },
-      }));
-    });
+    send(
+      `code:${reward.id}`,
+      `/v1/me/rewards/${reward.id}/code`,
+      undefined,
+      (value) => readIssuedCode(value) !== null,
+      (value) => {
+        const issued = readIssuedCode(value);
+        if (!issued) return;
+        setCodes((current) => ({
+          ...current,
+          // A retry of a request whose code was already issued cannot show it again (only its digest is
+          // kept): the customer asks for a new code deliberately, which is a new operation.
+          [reward.id]:
+            issued.kind === 'recovered'
+              ? { recovered: true }
+              : {
+                  code: issued.code,
+                  expiresAt: issued.expiresAt,
+                  skewMs: Date.now() - new Date(issued.serverTime).getTime(),
+                },
+        }));
+      },
+    );
 
   const walletItems = wallet.items ?? [];
   const rewards = walletItems.flatMap((item) => (item.reward ? [item.reward] : []));
@@ -474,9 +497,21 @@ function Records({
                                 disabled={busy}
                                 onClick={() =>
                                   void send(
-                                    `handover:${reward.handover?.reviewId}:${answer}`,
+                                    // One operation per reward (owner decision 53, P05-15): while an answer's
+                                    // outcome is unknown, either button resends that answer to its review.
+                                    `handover:${reward.id}`,
                                     `/v1/me/rewards/${reward.id}/handover`,
                                     { reviewId: reward.handover?.reviewId, answer },
+                                    (value) => {
+                                      const sent = operations.current.get(
+                                        `handover:${reward.id}`,
+                                      )?.unresolved;
+                                      const request = (sent?.body ?? {
+                                        reviewId: reward.handover?.reviewId,
+                                        answer,
+                                      }) as { reviewId: string; answer: 'received' | 'not_received' };
+                                      return isHandoverAnswer(value, { rewardId: reward.id, ...request });
+                                    },
                                     () => void wallet.reload(),
                                   )
                                 }
@@ -587,6 +622,7 @@ function Records({
                         `escalate:${report.id}`,
                         `/v1/me/complaints/${report.id}/escalation`,
                         undefined,
+                        (value) => isComplaintAnswer(value, { complaintId: report.id }),
                         () => void reports.reload(),
                       )
                     }
@@ -633,8 +669,12 @@ function Records({
               className="button button-primary"
               disabled={busy}
               onClick={() =>
-                void send('deletion', '/v1/me/deletion-request', { confirm: true, channel: 'web' }, (value) =>
-                  setDeletion(value as Deletion),
+                void send(
+                  'deletion',
+                  '/v1/me/deletion-request',
+                  { confirm: true, channel: 'web' },
+                  isDeletionAnswer,
+                  (value) => setDeletion(value as Deletion),
                 )
               }
             >

@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import { usePagedList } from '../../lib/paged-list';
-import { PendingOperation, operationOutcome } from '../../lib/pending-operation';
+import { isCaseResolution, isComplaintAnswer } from '@tornaki/domain/rewards';
+import { PendingOperation, checked, operationOutcome } from '../../lib/pending-operation';
 import { PagedFooter } from '../ui/paged-footer';
 import { newIdempotencyKey, useDashboard } from './context';
 import { ErrorNote } from './shell';
@@ -116,15 +117,25 @@ export function RewardsDesk() {
     await Promise.all([caseList.reload(), complaintList.reload()]);
   };
 
-  async function send(id: string, path: string, body: Record<string, unknown>, after: () => Promise<void>) {
+  /** One command; only an answer `accept` recognizes as its own ends it (owner decision 53, P05-16). */
+  async function send(
+    id: string,
+    path: string,
+    body: Record<string, unknown>,
+    accept: (value: unknown) => boolean,
+    after: () => Promise<void>,
+  ) {
     const operation = operationFor(id);
     const prepared = operation.prepare({ path, body });
     setBusy(true);
     setError(null);
     try {
-      await call('POST', prepared.request.path as string, prepared.request.body, {
-        'idempotency-key': prepared.key,
-      });
+      checked(
+        await call('POST', prepared.request.path as string, prepared.request.body, {
+          'idempotency-key': prepared.key,
+        }),
+        accept,
+      );
       operation.close();
       await after();
     } catch (failure) {
@@ -243,6 +254,7 @@ export function RewardsDesk() {
                         `case:${item.id}`,
                         `/v1/shops/${shopId}/reward-cases/${item.id}/resolution`,
                         { outcome: draft.outcome, reason: draft.reason.trim() },
+                        (value) => isCaseResolution(value, item.id),
                         load,
                       )
                     }
@@ -319,6 +331,7 @@ export function RewardsDesk() {
                       `respond:${selected.id}`,
                       `/v1/shops/${shopId}/complaints/${selected.id}/responses`,
                       { message: message.trim() },
+                      (value) => isComplaintAnswer(value, { complaintId: selected.id, shopId }),
                       async () => {
                         await openComplaint(selected.id);
                         await load();
@@ -346,9 +359,11 @@ export function RewardsDesk() {
                       disabled={busy || !decision.reason.trim()}
                       onClick={() =>
                         void send(
-                          `decide:${selected.id}:${outcome}`,
+                          // One decision per complaint: while one's outcome is unknown, only it is resent.
+                          `decide:${selected.id}`,
                           `/v1/shops/${shopId}/complaints/${selected.id}/decision`,
                           { outcome, reason: decision.reason.trim() },
+                          (value) => isComplaintAnswer(value, { complaintId: selected.id, shopId }),
                           async () => {
                             await openComplaint(selected.id);
                             await load();

@@ -8,7 +8,8 @@ import {
   type SpendCurrency,
 } from '@tornaki/domain/programs';
 import { usePagedList } from '../../lib/paged-list';
-import { PendingOperation, operationOutcome } from '../../lib/pending-operation';
+import { isPurchaseChangeAnswer } from '@tornaki/domain/rewards';
+import { PendingOperation, checked, operationOutcome } from '../../lib/pending-operation';
 import { PagedFooter } from '../ui/paged-footer';
 import { newIdempotencyKey, useDashboard } from './context';
 import { ErrorNote } from './shell';
@@ -228,11 +229,12 @@ export function Returns() {
     setError(null);
     setNotice(null);
     try {
-      const answer = await call<{ purchase: PurchaseDetail }>(
-        'POST',
-        prepared.request.path as string,
-        prepared.request.body,
-        { 'idempotency-key': prepared.key },
+      // Only the change recorded on this purchase ends the operation (owner decision 53, P05-16).
+      const answer = checked<{ purchase: PurchaseDetail }>(
+        await call<unknown>('POST', prepared.request.path as string, prepared.request.body, {
+          'idempotency-key': prepared.key,
+        }),
+        (value) => isPurchaseChangeAnswer(value, { kind: detail.purchase.kind, id: detail.purchase.id }),
       );
       operation.close();
       setUncertain(false);

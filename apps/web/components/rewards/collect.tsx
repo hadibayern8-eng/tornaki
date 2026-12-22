@@ -4,7 +4,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { direction, errorMessage, isolateLtr, t, type Locale, type MessageKey } from '@tornaki/i18n';
 import { BrandLogo } from '../ui/brand';
 import type { SessionClient } from '../../lib/session-client';
-import { PendingOperation, operationOutcome } from '../../lib/pending-operation';
+import { isCollectedAnswer } from '@tornaki/domain/rewards';
+import { PendingOperation, checked, operationOutcome } from '../../lib/pending-operation';
 import { useAccount, type Account } from '../../lib/use-account';
 import { AccountGate, AccountUnconfirmed } from '../session/account-gate';
 import { newWebKey } from '../../lib/claim-model';
@@ -188,9 +189,13 @@ function ConfirmFlow({
     setBusy(true);
     setError(null);
     try {
-      const confirmed = await call<Confirmed>('POST', '/v1/collections/confirm', prepared.request, {
-        'idempotency-key': prepared.key,
-      });
+      // Only a confirmation the customer can read ends the operation (owner decision 53, P05-16).
+      const confirmed = checked<Confirmed>(
+        await call<unknown>('POST', '/v1/collections/confirm', prepared.request, {
+          'idempotency-key': prepared.key,
+        }),
+        (value) => isCollectedAnswer(value),
+      );
       operation.current.close();
       clearSlot();
       setUncertain(false);
