@@ -115,6 +115,14 @@ Migration `0011_outage_reconciliation` (second corrective pass, owner decision 4
 
 Migration `0012_related_purchases_index` (third corrective pass, owner decision 44; [0020](../decisions/0020-proof-capacity-and-related-purchases.md)) adds one partial index on `sales` and changes no row. Readiness does not require it.
 
+Migration `0013_returns_rewards_complaints` (phase 05, owner decision 51; [0021](../decisions/0021-returns-rewards-complaints.md), section 2) is forward-only and additive; 0001 to 0012 are untouched and no existing row changes. **Readiness requires it.**
+- **Returns:** `purchase_credits` (one per credited purchase and program: original, corrected and returned inputs, credited quantity), `purchase_changes` and `purchase_change_lines` (append-only returns, corrections and compensating corrections of a return, with zero-impact lines). `ledger_entries.source_kind` also allows `return`.
+- **Rewards:** `program_rewards.status` allows `paused` and `collected` (`earned` still means available) with their timestamps, shop and attempt; a guard keeps a collected reward final and an individual deadline never shorter. `reward_codes`, `reward_collection_attempts`, `reward_collection_qrs`, `reward_cases`.
+- **Complaints:** `reward_complaints` (one unresolved per reward; transition guard) and append-only `complaint_actions`.
+- **Customer:** `deletion_requests` (one open per user); `customer_notices` gains transactional kinds and subjects.
+- **Platform:** the `support_agent` role. `audit_events` becomes append-only (update, delete, truncate refused).
+- **Compatibility:** the 0012 release runs on 0013 but does not know paused or collected rewards; roll forward once any is recorded (0021, section 11).
+
 Scope relationships with composite tenant keys wherever a record references another tenant-owned entity.
 
 | Aggregate and initial tables | Keys and invariants |
@@ -138,7 +146,7 @@ Scope relationships with composite tenant keys wherever a record references anot
 | POST /v1/shops/{id}/sales; POST /v1/sales/{id}/qr | Assigned cashier; server-generated transaction and expiring single-use token |
 | POST /v1/claims; GET /v1/sales/{id}/status?since=version | Claim binds verified actor under offer rules; status is scoped long poll, returns state/version or timeout |
 | POST /v1/sales/{id}/{park,confirm-paid,void,finish-without-offer} | Allowed actor/transition; repeat produces same outcome, conflicting transition gives 409 |
-| POST /v1/returns, /outage-claims, /rewards/{id}/collection-qr, /collection-claims, /disputes | Separate customer, cashier and manager policies per command; auditable ledger and immutable claim result |
+| POST /v1/shops/{id}/purchases/{kind}/{id}/returns, /outage-claims, /reward-collections, /collections/confirm, /me/rewards/{id}/complaints | Separate customer, cashier and manager policies per command; auditable ledger and immutable claim result (phase 05: [Phase 05 API](#phase-05-api)) |
 | POST /v1/subscription/quotes, /subscription/changes | Owner only; commit bound to quote version/expiry, settlement and idempotency |
 | POST /v1/webhooks/{provider} | Verify raw callback then persist once for processing; reconcile out-of-order events against provider truth |
 | GET /v1/discovery, /me/wallet, /me/history, /retailer/reports | Public or scoped projections; paginate, redact, exclude synthetic events from merchant metrics |
@@ -234,6 +242,30 @@ Implemented under owner decision 41 ([0017](../decisions/0017-checkout-transacti
 | `POST …/outage-claims/{id}/preview` `{inputs?}` | `outage_claim.review` | Writes nothing. The programs open at the purchase time with what to enter and, with `inputs`, the options the purchase had |
 | `POST …/outage-claims/{id}/decision` `{decision, reason, inputs?, programIds?}` | `outage_claim.review` | Approve, reject or refer to support. A client keeps the key and the exact request until the outcome is known ([0020](../decisions/0020-proof-capacity-and-related-purchases.md), section 5), as for `POST /v1/claims`. Approving a contested receipt, an ambiguous till or an unresolved history commits `needs_support`. `receipt_already_credited`, `online_transaction_unresolved` (`details.onlineSales`; also while another request is changing the purchase: try again), `receipt_ownership_contested` (reject only), `evidence_not_clean`, `outage_claim_decided` (409); `choice_required`, `choice_invalid`, `nothing_to_credit` (422) |
 
+### Phase 05 API
+
+Implemented under owner decision 51 ([0021](../decisions/0021-returns-rewards-complaints.md)). Wire schemas are in `packages/contracts`. Every route needs a session; every mutating route an `Idempotency-Key` (claim-first, 0017); collection tokens travel only in request bodies. Retailer routes answer a foreign or missing record alike (`purchase_not_found`, `complaint_not_found`, `case_not_found`, or `forbidden` for the shop). Staff reads write `staff_read.*` audit events.
+
+| Route | Who | Result |
+|---|---|---|
+| `GET /v1/shops/{shopId}/purchases?reference=` or `?receipt=&date=[&till=]` | Same-shop manager (`sale.return`) | This shop's final purchases (claimed or settled sales, approved outage claims) |
+| `GET /v1/shops/{shopId}/purchases/{sale\|outage_claim}/{id}` | Same-shop manager | Per program: original, corrected, returned and remaining inputs, credited quantity, open or ended; every change with its lines; no customer identity |
+| `POST …/{id}/returns` `{reason, posReference?, posTillId?, full \| returned}` | Same-shop manager | A return (D1 to D4); `pos_reference_required`, `pos_return_already_recorded`, `return_exceeds_purchase`, `return_empty`, `currency_mismatch` |
+| `POST …/{id}/corrections` `{reason, actual}` | Same-shop manager (`sale.correct`) | A correction (D5); `program_ended`, `correction_below_returned`, `correction_empty` |
+| `POST …/{id}/returns/{changeId}/corrections` `{reason, returned}` | Same-shop manager | Restates what that return took back (zero undoes it) |
+| `GET /v1/shops/{shopId}/history?cursor=` | Same-shop manager | The shop's purchases, returns, corrections and collections, newest first |
+| `GET /v1/shops/{shopId}/reward-cases?status=`; `POST …/reward-cases/{id}/resolution` `{outcome, reason}` | Same-shop manager (`dispute.respond`) | Review cases; `kept_by_customer`, `settled_at_till`, `other` (after collection) or `manager_released` (unconfirmed handover) |
+| `GET /v1/shops/{shopId}/complaints?view=`, `GET …/complaints/{id}`; `POST …/responses` `{message}`, `POST …/decision` `{outcome, reason}` | Same-shop manager while the shop owns the case | `complaint_with_support` once support owns it by the clock |
+| `POST /v1/shops/{shopId}/reward-collections` `{code}` | Cashier or manager (`reward.verify_code`) | Verifies and reserves; `reward_code_invalid` (wrong, expired, used, foreign), `reward_reserved`, `reward_under_review`, `reward_paused`, `reward_expired`, `reward_already_collected`; rate-limited |
+| `GET /v1/reward-collections/{id}`; `POST …/qr`, `…/cancel`, `…/handover-report` `{note?}` | The attempt's cashier at its shop (`qr.collection.issue`) | Attempt state (expiry by the clock); the QR link `{web}/r/#t=tc_…` with `expiresAt` (D8); a lost QR answer returns `qr: null` |
+| `POST /v1/collections/preview`, `POST /v1/collections/confirm` `{token}` | The reward's customer | What would be confirmed; the collection (once, replayed by the same customer); `collection_code_invalid` for anyone else, `collection_code_expired` |
+| `GET /v1/me/wallet`, `GET /v1/me/rewards/{id}`, `GET /v1/me/history?cursor=`, `GET /v1/me/notices` | The customer | Loyalty records only (no money, I9) |
+| `POST /v1/me/rewards/{id}/code` | The customer | A fresh short code (ten minutes, HMAC digest stored); rate-limited |
+| `POST /v1/me/rewards/{id}/handover` `{answer}` | The customer | `received` records the collection; `not_received` ends the hold |
+| `POST /v1/me/rewards/{id}/complaints` `{shopId, description}`; `GET /v1/me/complaints[/{id}]`; `POST /v1/me/complaints/{id}/escalation` | The customer | One unresolved complaint per reward; escalation rules D10 |
+| `GET`, `POST /v1/me/deletion-request` `{confirm: true, channel}` | The customer, recently authenticated | Intake only (D15); `reauthentication_required` |
+| `GET /v1/platform/support/complaints?view=`, `GET …/{id}`; `POST …/notes` `{kind, message}`, `POST …/decision` | `support_agent` with MFA | Queue by the clock, masked phone, notes, final decision; `conflict_of_interest` |
+
 ### Program selection inputs
 
 Finding 2 of the final phase 03 review: one shared item count could credit unrelated programs. The purchase is now stated as `PurchaseInputs` (`packages/domain/src/programs/selection.ts`):
@@ -314,7 +346,7 @@ The uniqueness constraints are required: the business flow names unique claim id
 | Tiles: active programs at the selected shop | `program_shops(shop_id, program_id)` index; program window filter on `programs(starts_at, ends_at)` | 03 (implemented) |
 | Customer progress within a program | Primary key `program_progress(program_id, customer_id)`; unique `program_rewards(program_id, customer_id)` (one reward per named program) | 03 (implemented) |
 | Earn once per sale and program; find entries for reversal | Unique `ledger_entries(program_id, source_kind, source_ref)` where `entry_kind = 'earn'` (a sale is `source_kind = 'sale'`); index on `(source_kind, source_ref)` | 03 (implemented) |
-| Customer history | `ledger_entries(customer_id, created_at, id)` | 05 |
+| Customer history | `ledger_entries(customer_id, recorded_at, id)`; customer indexes on `purchase_changes`, `program_rewards`, `reward_complaints` | 05 (implemented) |
 | Capped offer once per verified number | Partial unique `redemptions(offer_id, verified_phone_id)` where approved or settled | 04 |
 | Offer stock | One `offer_inventory` row per offer and branch allocation, with a nonnegative check | 04 |
 | Retailer-filtered purchase history | `sales(retailer_id, shop_id, created_at, id)` for cursor pagination | 04 |
@@ -325,7 +357,10 @@ The uniqueness constraints are required: the business flow names unique claim id
 | Never-scanned purchases near an outage claim | Partial `sales(shop_id, purchased_at, id)` for `issued`, `editing`, `qr_expired` | 04 |
 | Receipt deduplication across online purchases and outage claims | Partial unique on credited receipts: `(retailer_id, shop_id, business_date, till_id, receipt_reference)` where a receipt reference exists. Competing claims may be submitted; a manager credits none of them while they are unresolved ([0018](../decisions/0018-checkout-corrections.md)). | 04 |
 | Claim, park and QR expiry sweeps | Partial index on the deadline where the record is still pending | 04 |
-| Collection confirmed once | Unique verified collection per `reward_id` | 05 |
+| Collection confirmed once | Partial unique `reward_collection_attempts(reward_id)` where confirmed; one consumed QR per reward; at most one active hold per reward | 05 (implemented) |
+| A return per purchase and program; one POS refund recorded once | Unique `purchase_credits(earn_entry_id)`; partial unique `purchase_changes(retailer_id, shop_id, pos_business_date, pos_reference, pos_till_id)` NULLS NOT DISTINCT; permanent `(recorded_by, operation_key)` | 05 (implemented) |
+| Complaint escalation sweep and support queue | Partial `reward_complaints(first_response_due_at)` awaiting a first response; partial `(escalated_at, id)`; one unresolved complaint per reward | 05 (implemented) |
+| Short code lookup | Partial unique `reward_codes(retailer_id, code_digest)` where live | 05 (implemented) |
 | Jobs due and unpublished outbox | Partial `jobs(run_at)` where queued; partial `outbox(id)` where unpublished | 00 |
 | Marketing delivery reservation | Unique `(campaign_id, customer_id, window_key)` | 06 |
 | Payment events | Unique `payment_events(provider, provider_event_id)` | 02 |

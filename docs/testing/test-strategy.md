@@ -146,6 +146,19 @@ Phase 04 checkout suites ([evidence](../delivery/status.md#phase-04-evidence)):
 | `apps/web/e2e/recovery.spec.ts` | Two tabs and two accounts, with and without notifications, delayed answers, a file still being read, a resumed tab (P04-13); purchase claims, approvals and rejections whose answers are lost or broken, with their stored effects counted (P04-14) |
 | `apps/web/e2e/continuity.spec.ts` | Proof downloads and who is audited (P04-16); a choice hidden from another account (P04-17); a suspended, restored or replaced dashboard, its second-factor prompt and its traffic (P04-18); late answers with two purchases, or one in two tabs, with the stored record compared (P04-19) |
 
+**Phase 05 suites** (owner decision 51; [0021](../decisions/0021-returns-rewards-complaints.md)):
+
+| Suite | Covers |
+|---|---|
+| `packages/domain/test/rewards.test.ts` | Return and correction arithmetic from inputs (the 12.99 example, correction then full return, visit minimum, LBP rounding, compensating corrections), QR and reservation deadlines (D8), reward state from the clock, complaint ownership, takeover and freeze (I3, I4), pickup and escalation windows across DST (D9, D10), the support role's capabilities |
+| `apps/api/test/returns.int.test.ts` | LED-01; P05-01 cumulative returns, corrections, visit minimum, several programs, compensating correction; D1 ended programs; D2 shop and tenant denial; D3 POS references and duplicate refunds; D4 promotional purchases; honor and pause (I2); D6 review after collection; staged races on the purchase lock |
+| `apps/api/test/rewards-collection.int.test.ts` | The full collection, single-use codes and tokens, two cashiers racing, participating shops and freeze (I6), rate limits, D8 boundaries at the deadline (RWD-01 part), reissue against confirmation (staged), handover review (D7), return and complaint against collection |
+| `apps/api/test/complaints.int.test.ts` | RWD-01 end to end with the worker; takeover at the actual coverage end with a stale status; freeze; rejection window; support MFA, roles, masked phone, staff-read audit, conflict of interest |
+| `apps/api/test/wallet-privacy.int.test.ts` | Wallet and history pages for both roles, an outage-approved purchase's return, deletion intake (D15), AUD-01, AUD-02, account separation, concurrent and delayed workers |
+| `packages/db/test/phase05-schema.int.test.ts` | Upgrade from a populated 0012 database with the previous release's writes, database guards, DB-01 plans on 30,000 synthetic rewards, complaints and holds |
+| `apps/mobile/test/rewards-flows.test.ts` | The cashier collection and customer flows: one key per action across Try again, a lost QR answer, refused commands, closed screens and sessions, staff and customer areas |
+| `apps/web/e2e/rewards.spec.ts` | Manager returns and the rewards desk, the customer's collection confirmation and account page, the support desk, in English and Arabic |
+
 **Sign-in budget.** The earlier browser specs already use almost all of the 30 sign-ins per address in 10 minutes. The limit is unchanged. The test API trusts one proxy hop, as production does, and the checkout journeys present their own client address; the other specs send none and keep theirs.
 
 **PRV-01 scope.** Phase 04 covers the checkout part. Pausing campaign enrollment and raising its alert belong to phase 06, where campaigns exist.
@@ -161,9 +174,12 @@ Phase ownership of the scenarios added by the technical pattern review: QR-04 an
 | QR-01 | Two phones race for last offer; duplicate claim after timeout | One valid allocation, one exhausted response, one debit; losing sale can proceed without discount |
 | QR-02 | Approve, lose confirm-paid acknowledgement, retry, concurrently void | Exactly one final state; held/consumed stock and usable credit reconcile |
 | QR-03 | Scan in browser before installation, complete late signup; edit or expire QR | Authorized pending purchase resumes once; an invalidated or late initial scan fails |
-| LED-01 | Earn across Dior A/B; buy at Guerlain; return one item | Shared Dior progress updates once; Guerlain isolated; original earning rule reversed |
+| LED-01 | Earn across Dior A/B; buy at Guerlain; return one item | Shared Dior progress updates once; Guerlain isolated; original earning rule reversed. Phase 05: `apps/api/test/returns.int.test.ts` (Cedar Cup shops 1 and 2, Olive Crumb) |
 | OUT-01 | Submit outage receipt twice; original purchase before program expiry | One approved ordinary credit; seven-day deadline if reward issued after expiry |
-| RWD-01 | Expired collection QR, refusal near expiry, manager misses weekend response | Fresh QR under deadline; timed escalation and seven-day upheld collection |
+| RWD-01 | Expired collection QR, refusal near expiry, manager misses weekend response | Fresh QR under deadline; timed escalation and seven-day upheld collection. Phase 05: `apps/api/test/complaints.int.test.ts` with the worker sweeps |
+| AUD-01 | Each staff read of a customer-linked record | One `staff_read.*` event with identifiers only (phase 05) |
+| AUD-02 | Update, delete or truncate `audit_events` | Refused by the database (phase 05) |
+| AUD-03 | Read return, case, complaint and history views as staff | No customer name, phone or account data; support sees a masked phone (phase 05) |
 | MSG-01 | Two branches trigger the same program; user mutes before dispatch | Timers/caps enforced and muted marketing suppressed |
 | QR-04 | Shopper's phone loses the claim response and retries with the same operation ID; the camera re-reads the consumed QR; a second shopper scans the same QR | One credit; the retry returns the original receipt (same transaction ID, programs and progress); the second shopper gets already-processed with no claimant details |
 | BILL-04 | Fake gateway charges a renewal then times out; a duplicate success callback arrives under a new event ID; a refund event precedes its capture; the 24h retry falls due while the attempt is uncertain | No second charge; one term extension and one accounting event; out-of-order event reconciled by lookup; retry waits for resolution; finance case opened if still uncertain |

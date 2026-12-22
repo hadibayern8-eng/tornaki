@@ -305,7 +305,7 @@ Start from a verified paid retailer, as in the phase 02 demonstration above. In 
 
 The ledger is exercised through `apps/api/test/programs.int.test.ts`, `ledger-integrity.int.test.ts` and `templates.int.test.ts`, with synthetic sources only.
 
-An existing local database upgrades to the latest migration (`0012_related_purchases_index`) with `pnpm db:migrate` (or on the next `pnpm local:up`); the API refuses readiness below `0011_outage_reconciliation`. Slots settled before 0008 get their activation time from the invoice that settled them, where it can be identified; synthetic shops seeded before 0004 have no `shops.activated_at`, so historical earning at them is `unresolved` until a shop is verified through the review flow (tests record the activation in their fixtures).
+An existing local database upgrades to the latest migration (`0013_returns_rewards_complaints`) with `pnpm db:migrate` (or on the next `pnpm local:up`); the API refuses readiness below `0013_returns_rewards_complaints`. Slots settled before 0008 get their activation time from the invoice that settled them, where it can be identified; synthetic shops seeded before 0004 have no `shops.activated_at`, so historical earning at them is `unresolved` until a shop is verified through the review flow (tests record the activation in their fixtures).
 
 ## Checkout demonstration (phase 04)
 
@@ -340,6 +340,17 @@ Synthetic data only. The preparation script refuses any database that is not loc
 9. **Shift close:** sign in to the app as `Synthetic Manager B` and tap **Shift close**. Open a scanned, parked or awaiting-payment sale to confirm, resume or void it.
 10. **Reset:** `pnpm local:reset` deletes the local database and volumes, then repeat step 1.
 
+## Rewards, returns and complaints demonstration (phase 05)
+
+Synthetic data only; every provider stays a fake. Prepare as for the [checkout demonstration](#checkout-demonstration-phase-04) (step 1), or use Retailer A from the integration fixtures. New synthetic people (seed `0005_synthetic_phase05_staff.sql`): `Synthetic Cashier A2` and `Synthetic Manager A2` at Cedar Cup · Shop 2, and `Synthetic Support Agent` (platform support, MFA). Reward short codes need `VERIFICATION_CODE_KEYS` (set by Compose locally).
+
+1. **Earn a reward:** complete purchases until a program's threshold is reached ([checkout demonstration](#checkout-demonstration-phase-04)). The customer's app opens the customer area (staff accounts open the cashier panel): **Wallet** shows the progress and the reward under **Ready to collect**.
+2. **Collect:** in the customer's reward, **Show my collection code**. On the cashier's tile, **Verify reward code**, type the code, check the reward, **Hand over and show QR**. Decode the QR screenshot (it holds `http://localhost:3001/r/#t=…`), open it in a browser on this machine signed in as the customer, and press **Yes, I received it**. The cashier's screen shows **Collected**.
+   - Let the QR run out (five minutes, or less near the deadline): **Show a fresh QR**. Or **Customer left without confirming**: the customer's reward then asks whether it was received; the manager sees the case under **Rewards**.
+3. **Return:** as the shop's manager, open `http://localhost:3001/en/dashboard/returns/`, find the purchase by its reference, enter the returned items with a reason (and the POS return reference when the purchase had a receipt) and **Record return**. Try **Record correction** and **Correct this return**. A return below the threshold after collection opens a case under **Rewards**.
+4. **Complaint:** in the customer's reward, **Report a refused reward**. The manager responds, upholds or rejects under **Rewards**. To see the 24-hour escalation without waiting, the integration test `apps/api/test/complaints.int.test.ts` (RWD-01) runs it on a controlled clock; locally, support's queue is at `http://localhost:3001/en/admin/support/` (Synthetic Support Agent, MFA).
+5. **Customer web and deletion:** `http://localhost:3001/en/account/` (wallet, codes, reports, history, deletion request). The public page `/en/legal/account-deletion/` leads there. A request is recorded and acknowledged; nothing is deleted, disabled or signed out.
+6. **Reset:** `pnpm local:reset`, as for checkout.
 ## Health endpoints
 
 - `GET /v1/health/live` returns `{"status":"ok"}` while the process runs. It never touches the database.

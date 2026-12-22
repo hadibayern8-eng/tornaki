@@ -42,7 +42,10 @@ Phase 01 implements these scopes as named capabilities in `packages/domain/src/p
 | Invite managers | No | No | Any shop, with MFA |
 | Revoke a cashier's assignment at the shop | No | Own shop, with a reason (revision R4) | Any shop, with MFA |
 | Prepare program drafts (phase 03) | No | For own shops only; every participating shop must be in scope | Any shop, with MFA |
-| Record returns and corrections, review outage claims, first dispute response | No | Yes | No |
+| Record returns and corrections, review outage claims, first dispute response | No | Yes: purchases of the shop where they were made only (owner decision 51, D2) | No |
+| Resolve reward review cases; respond to, uphold or reject refusal complaints while the shop owns them (phase 05) | No | Own shop | No |
+| Read the shop's purchase history, return lookups, cases and complaints (phase 05; every read audited, never the customer's name or phone, D12) | No | Own shop | No |
+| Verify a reward code, issue and reissue its collection QR, cancel, report an unconfirmed handover (phase 05; never record collection, D7) | Yes, at a participating shop of the program, also during a freeze | Yes | No |
 | See the program tiles and the selection preview at the selected shop (phase 03) | Assigned shop | Own shop | No (not a cashier) |
 | Read the shift-close reconciliation list (phase 04) | No | Own shop | No |
 | Set whether the shop's POS can suspend a bill (owner decision 42) | No | No | Yes, with MFA |
@@ -65,6 +68,11 @@ Defined in `packages/domain/src/platform-permissions.ts` and [0009](../decisions
 | Moderator | Read and decide public shop profiles; no evidence access |
 | Finance operator | Read reconciliation; propose resolutions, refunds (including adopting a system-suggested refund), adjustments, bank-transfer matches and compensation (the amount is fixed by revision R6) |
 | Finance approver | Read reconciliation; approve or decline proposals made by someone else |
+| Support agent (phase 05, owner decision 51, D13) | Read the escalated reward-complaint queue and cases (masked phone only, audited); add investigation and pickup notes; uphold or reject with a reason. No finance, verification, moderation, staff or outage-receipt powers. The Support Supervisor (revision R19) stays deferred |
 | Platform administrator | Grant and revoke staff roles (never their own, never both finance roles to one person). Approved, **not implemented** (revision R16): declare a platform outage and its restoration, each confirmed by a second, different administrator |
 
 **Finance flow (review finding 4).** The system only *suggests* a refund or compensation; a suggestion is never a proposal. A named finance operator proposes, and a different finance approver approves or declines. Both roles are rechecked inside the transaction that acts, so a role revoked a moment earlier stops the action. The database refuses a dual-control record that is approved or granted without two different named people ([billing](billing.md#financial-invariants), invariant 13). A cash-only refund with no upgrade credit follows the approved rule automatically and needs neither.
+
+## Customers (phase 05)
+
+A signed-in customer reads only their own wallet, rewards, history, notices and complaints; shows their own reward's short code; confirms a collection only for their own reward (another account gets the same answer as an unknown code, and the cashier who handed it over cannot confirm it); answers a handover report; files, follows and escalates their own complaints; and requests account deletion when recently authenticated. Every rule is enforced by the API ([0021](../decisions/0021-returns-rewards-complaints.md)).

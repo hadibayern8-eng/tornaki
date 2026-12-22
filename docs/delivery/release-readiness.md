@@ -23,3 +23,18 @@ These must be closed before real payments are enabled. A blocker is never marked
 | Blocker | Why it blocks | Required before real payments | Evidence to attach |
 |---|---|---|---|
 | **Interrupted refund recovery** | A refund left `submitted` by a crash during its provider call is not swept today. Finance sees it in the console, and the provider call is idempotent by refund ID, but nothing recovers or reconciles it automatically ([handover: known issues](handover.md#known-issues-and-deferred-checks)). | A recovery sweep that resolves every interrupted refund through the **qualified provider's** refund idempotency key and refund lookup, applies each financial effect at most once (no second refund, no second credit, no second accounting event), and opens a finance reconciliation case when the provider cannot confirm. It is built against the qualified gateway adapter, not speculatively; Phase 03 does not implement it. | Crash-injection tests against the provider sandbox: before submit, after submit with no response, after provider success; a rerun applies nothing; reconciliation totals match the provider report. |
+
+## Phase 05 production dependencies (owner decision 51)
+
+Phase 05 is accepted for development with local fakes only. Before production use of returns, collection, complaints and deletion intake:
+
+| Dependency | Why | Evidence to attach |
+|---|---|---|
+| **Legal retention schedules (D16)** | Complaints, actions, returns, collection records, staff-read audit events, deletion requests and phase 05 replay records are kept indefinitely today for development and verification; that is not an approved production policy | Legal confirmation of each period; an approved purge or anonymization design with its tests |
+| **Deletion processing (D15)** | Intake only: nothing is deleted or anonymized. Processing must honor open rewards, complaints and retention obligations | Approved processing rules, implementation and evidence, including backups |
+| **Support staffing and weekend coverage** | Escalation after 24 elapsed hours, weekends included, needs people to handle the queue | Staffing plan and on-call rota |
+| **Real notification delivery** | Notices are in-app only; push, WhatsApp and email are fakes | Provider qualification and transactional-only content review (R14) |
+| **Published escalation and remedy terms** | Customer-facing terms for complaints and pickup windows are pending legal review | Approved terms in English and Arabic |
+| **Device and camera checks** | No phone camera has scanned a collection QR; iOS and physical devices are deferred | Device runs in phase 07 or 08 |
+| **Code keys in a secrets manager** | Short-code digests use `VERIFICATION_CODE_KEYS`; production keys must never be synthetic or stored in Git | Secrets-manager configuration and rotation drill |
+| **Owner decision: unconfirmed handover** | Whether a manager may ever record a reported-but-unconfirmed handover as collected is not approved; today only the customer can, or the hold is released ([handover](handover.md#outstanding-decisions-for-the-owner)) | Owner decision |
