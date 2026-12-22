@@ -1,5 +1,7 @@
 # Phase 05 · Returns, rewards, complaints and wallet
 
+**Status.** Not started. **Implementation not authorized** (owner decision 50, D6). The [readiness review](../phase-05-readiness.md) (decision 50, D5) found the entry condition met and lists the owner decisions needed first.
+
 **Entry condition.** A purchase can settle exactly once end to end.
 
 **Read first.** [CLAUDE.md](../../../CLAUDE.md), the applicable active sections of the [product baseline](../../product/business-flow.md), [status](../status.md), [handover](../handover.md) and these domain contracts: [checkout rules](../../product/checkout-rules.md), [test strategy](../../testing/test-strategy.md), [security and privacy](../../security/security-privacy.md), [screens](../../ux/screens.md) (with [colors](../../ux/colors.md) and [UI patterns](../../ux/ui-patterns.md)).

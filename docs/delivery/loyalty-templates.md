@@ -35,9 +35,9 @@ No advanced mechanic, table, route or screen exists.
 
 | # | Template | ID | Tier | Concept | Domain, earning calculation | Builder and plan | Checkout | Collection | Release | Overall | Scheduling |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | Item stamp card | `item_stamp_card` (`stamps`) | Basic | Approved | Implemented | Implemented, every plan | Implemented (phase 04, awaiting acceptance) | Not implemented | Not qualified | **Partially implemented** | Approved: phases 04, 05, 06, 08 |
-| 2 | Visit card | `visit_card` (`visits`) | Basic | Approved (R13, R15) | Implemented | Implemented, every plan | Implemented (phase 04, awaiting acceptance) | Not implemented | Not qualified | **Partially implemented** | Approved: phases 04, 05, 06, 08 |
-| 3 | Spend target | `spend_target` (`points`) | Basic | Approved (R15) | Implemented | Implemented, every plan | Implemented (phase 04, awaiting acceptance) | Not implemented | Not qualified | **Partially implemented** | Approved: phases 04, 05, 06, 08 |
+| 1 | Item stamp card | `item_stamp_card` (`stamps`) | Basic | Approved | Implemented | Implemented, every plan | Implemented (phase 04, accepted by owner decision 50) | Not implemented | Not qualified | **Partially implemented** | Approved: phases 04, 05, 06, 08 |
+| 2 | Visit card | `visit_card` (`visits`) | Basic | Approved (R13, R15) | Implemented | Implemented, every plan | Implemented (phase 04, accepted by owner decision 50) | Not implemented | Not qualified | **Partially implemented** | Approved: phases 04, 05, 06, 08 |
+| 3 | Spend target | `spend_target` (`points`) | Basic | Approved (R15) | Implemented | Implemented, every plan | Implemented (phase 04, accepted by owner decision 50) | Not implemented | Not qualified | **Partially implemented** | Approved: phases 04, 05, 06, 08 |
 | 4 | Category discovery | none | Growth | Approved future scope | Not implemented | Not implemented | Not implemented | Not implemented | Not qualified | **Not implemented** | Proposed: milestone G (after phase 05) |
 | 5 | Quiet-hours points | none | Growth | Approved future scope | Not implemented | Not implemented | Not implemented | Not implemented | Not qualified | **Not implemented** | Proposed: milestone G |
 | 6 | Return-visit challenge | none | Growth | Approved future scope | Not implemented | Not implemented | Not implemented | Not implemented | Not qualified | **Not implemented** | Proposed: milestone G |
@@ -55,7 +55,7 @@ The approved phase sequence is unchanged. Phases 04 to 08 keep their briefs. The
 
 | Milestone | Contents | Why there | Status |
 |---|---|---|---|
-| Phase 04 (approved) | Checkout for the three Basic templates and the **generic** capped-offer infrastructure | Phase brief | Implemented under owner decision 41; awaiting acceptance |
+| Phase 04 (approved) | Checkout for the three Basic templates and the **generic** capped-offer infrastructure | Phase brief | Implemented under owner decision 41; accepted and closed by owner decision 50 |
 | Phase 05 (approved) | Returns, reversals, collection, history for the Basic templates | Phase brief | Approved, not started |
 | Phase 06 (approved) | Reports, reminders and consent, campaign targeting, first-brand-purchase attribution | Phase brief (its acceptance names "correct first-brand-purchase attribution") | Approved, not started |
 | Phase 06 (proposed addition) | The **First-purchase offer** template: authoring, first-purchase eligibility, campaign attribution | Depends on phase 04 offers and on the purchase history and attribution phase 06 builds | **Proposed: owner approval required** |

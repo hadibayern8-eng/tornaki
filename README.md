@@ -10,8 +10,8 @@ Tornaki is an international retail loyalty platform, launching first in Lebanon.
 | 01 | Identity, tenants and permissions | Done |
 | 02 | Retailer onboarding, verification and subscription | Done |
 | 03 | Loyalty programs and ledger | Accepted by the project owner |
-| 04 | Checkout, web claim and settlement | **Implemented; under independent review, awaiting owner acceptance** |
-| 05 | Returns, rewards, complaints and wallet | Not started |
+| 04 | Checkout, web claim and settlement | Accepted by the project owner (December 22, 2026, at `0b8f549`) |
+| 05 | Returns, rewards, complaints and wallet | Not started; [readiness review](docs/delivery/phase-05-readiness.md) delivered, implementation not authorized |
 | 06 | Discovery, campaigns and reporting | Not started |
 | 07 | Deployment, monitoring and recovery | Not started |
 | 08 | End-to-end qualification and handover | Not started |
