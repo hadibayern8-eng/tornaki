@@ -1,0 +1,42 @@
+# Phase 05 evidence (owner decision 51, D7 and D8): the cashier verifies a customer's short code, sees the
+# exact reward and shows the single-use collection QR. CODE is a code the customer's account issued
+# through the API just before. The QR screenshot is masked before it is kept (it holds a bearer token).
+appId: ${APP_ID}
+name: Phase 05 cashier collection (code, reservation, QR)
+---
+- launchApp:
+    stopApp: true
+- openLink: ${APP_URL}
+- extendedWaitUntil:
+    visible: Sign in to Tornaki|You are signed in
+    timeout: 480000
+- runFlow:
+    file: signin.yaml
+    env:
+      PERSONA: Synthetic Cashier B
+      PROVIDER: Google
+# Staff open the cashier panel, never the customer area.
+- extendedWaitUntil:
+    visible: Verify reward code
+    timeout: 60000
+- takeScreenshot: p05-cashier-tiles-en
+- tapOn:
+    text: Verify reward code
+    index: 0
+- extendedWaitUntil:
+    visible: Customer’s collection code
+    timeout: 30000
+- tapOn:
+    below: Customer’s collection code
+- inputText: ${CODE}
+- hideKeyboard
+- tapOn: Verify
+- extendedWaitUntil:
+    visible: 'Hand over: Free coffee'
+    timeout: 30000
+- takeScreenshot: p05-cashier-reserved-en
+- tapOn: Hand over and show QR
+- extendedWaitUntil:
+    visible: Ask the customer to scan with their phone camera
+    timeout: 30000
+- takeScreenshot: p05-cashier-qr-en-raw

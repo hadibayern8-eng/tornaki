@@ -3,8 +3,8 @@ import { SignInScreen } from './src/SignInScreen';
 
 /**
  * Customer and cashier app. Phase 01 adds sign-in in English and Arabic; phase 03 adds the
- * cashier's shop choice and program tiles; wallet and scanner arrive in later phases. The server
- * enforces every role.
+ * cashier's shop choice and program tiles; phase 04 checkout; phase 05 reward collection for cashiers
+ * and the customer area (wallet, rewards, reports, history, deletion request). The server enforces every role.
  */
 export default function App() {
   return (

@@ -1,0 +1,62 @@
+# Phase 05 evidence (D7, D10, D11) in Arabic: Customer 2 is asked about the reported handover, answers
+# "not received" (the reward stays available), then reports a refusal and follows the report.
+appId: ${APP_ID}
+name: Phase 05 customer handover answer and complaint (Arabic)
+---
+- launchApp:
+    stopApp: true
+- openLink: ${APP_URL}
+- extendedWaitUntil:
+    visible: Sign in to Tornaki|You are signed in
+    timeout: 480000
+- runFlow:
+    file: signin.yaml
+    env:
+      PERSONA: Synthetic Customer 2
+      PROVIDER: Apple
+- extendedWaitUntil:
+    visible: Your loyalty wallet
+    timeout: 60000
+- tapOn: العربية
+- extendedWaitUntil:
+    visible: محفظة الولاء الخاصة بك
+    timeout: 30000
+- scrollUntilVisible:
+    element: Free coffee
+- tapOn: Free coffee
+- extendedWaitUntil:
+    visible: هل استلمت هذه المكافأة؟
+    timeout: 30000
+- takeScreenshot: p05-customer-handover-ar
+- tapOn: لا، لم أستلمها
+- extendedWaitUntil:
+    visible: إظهار رمز الاستلام
+    timeout: 30000
+- takeScreenshot: p05-customer-released-ar
+- scrollUntilVisible:
+    element: الإبلاغ عن رفض مكافأة
+- tapOn: الإبلاغ عن رفض مكافأة
+- extendedWaitUntil:
+    visible: المتجر الذي رفضها
+    timeout: 30000
+- tapOn: Harbor Pages · Shop 1
+- tapOn:
+    below: ماذا حدث؟
+- inputText: The cashier refused my free coffee
+- hideKeyboard
+- takeScreenshot: p05-customer-complaint-form-ar
+- tapOn: إرسال البلاغ
+- extendedWaitUntil:
+    visible: .*لدى المتجر. موعد الردّ الأول.*
+    timeout: 30000
+- takeScreenshot: p05-customer-complaint-ar
+- scrollUntilVisible:
+    element: English
+    direction: UP
+- tapOn: English
+- scrollUntilVisible:
+    element: Sign out
+- tapOn: Sign out
+- extendedWaitUntil:
+    visible: Continue with Google
+    timeout: 60000

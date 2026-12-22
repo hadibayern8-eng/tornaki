@@ -1,0 +1,86 @@
+# Phase 05 evidence (owner decision 51, D14): the customer area on the Android emulator, English then
+# Arabic. Needs the local API with synthetic state prepared through the API (Synthetic Customer 1 with an
+# earned Harbor coffee card reward; docs/operations/local-development.md, phase 05 demonstration).
+# Run through scripts/mobile/run-maestro.mjs android apps/mobile/e2e/phase05/customer.yaml
+appId: ${APP_ID}
+name: Phase 05 customer area (wallet, reward, code, history, deletion request)
+---
+- launchApp:
+    stopApp: true
+- openLink: ${APP_URL}
+- extendedWaitUntil:
+    visible: Sign in to Tornaki|You are signed in
+    timeout: 480000
+- runFlow:
+    file: signin.yaml
+    env:
+      PERSONA: Synthetic Customer 1
+      PROVIDER: Google
+- extendedWaitUntil:
+    visible: Your loyalty wallet
+    timeout: 60000
+- takeScreenshot: p05-customer-wallet-en
+# Backgrounding and foregrounding re-reads the screen; the session stays.
+- pressKey: Home
+- openLink: ${APP_URL}
+- extendedWaitUntil:
+    visible: Your loyalty wallet
+    timeout: 60000
+- scrollUntilVisible:
+    element: Free coffee
+- tapOn: Free coffee
+- extendedWaitUntil:
+    visible: Show my collection code
+    timeout: 30000
+- takeScreenshot: p05-customer-reward-en
+- tapOn: Show my collection code
+- extendedWaitUntil:
+    visible: Show this code to the cashier
+    timeout: 30000
+- takeScreenshot: p05-customer-code-en
+# Arabic: the same screen, right to left; the code and its countdown stay left to right.
+- scrollUntilVisible:
+    element: العربية
+    direction: UP
+- tapOn: العربية
+- extendedWaitUntil:
+    visible: أظهر هذا الرمز لأمين الصندوق|إظهار رمز الاستلام
+    timeout: 30000
+- takeScreenshot: p05-customer-code-ar
+- tapOn: رجوع
+- extendedWaitUntil:
+    visible: محفظة الولاء الخاصة بك
+    timeout: 30000
+- takeScreenshot: p05-customer-wallet-ar
+- tapOn: السجل
+- extendedWaitUntil:
+    visible: عملية شراء لدى Harbor Pages · Shop 1
+    timeout: 30000
+- takeScreenshot: p05-customer-history-ar
+- tapOn: الحساب
+- scrollUntilVisible:
+    element: فهمت. أرسل طلب الحذف
+- takeScreenshot: p05-customer-deletion-ar
+- tapOn: فهمت. أرسل طلب الحذف
+- extendedWaitUntil:
+    visible: .*بانتظار قواعد المعالجة.*
+    timeout: 30000
+- takeScreenshot: p05-customer-deletion-received-ar
+# Still signed in: the wallet still opens after the request (nothing deleted, disabled or signed out).
+- scrollUntilVisible:
+    element: المحفظة
+    direction: UP
+- tapOn: المحفظة
+- extendedWaitUntil:
+    visible: محفظة الولاء الخاصة بك
+    timeout: 30000
+- scrollUntilVisible:
+    element: English
+    direction: UP
+- tapOn: English
+- scrollUntilVisible:
+    element: Sign out
+- tapOn: Sign out
+- extendedWaitUntil:
+    visible: Continue with Google
+    timeout: 60000

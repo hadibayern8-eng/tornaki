@@ -60,6 +60,10 @@ const args = [
   `APP_ID=${EXPO_GO_APP_ID[platform]}`,
   '-e',
   `APP_URL=${appUrl}`,
+  // Extra flow variables (phase 05 evidence flows): MAESTRO_ENV_CODE=… becomes -e CODE=….
+  ...Object.entries(process.env)
+    .filter(([name]) => name.startsWith('MAESTRO_ENV_'))
+    .flatMap(([name, value]) => ['-e', `${name.slice('MAESTRO_ENV_'.length)}=${value}`]),
   '--format',
   'junit',
   '--output',

@@ -4,6 +4,8 @@ import { t, type Locale, type MessageKey } from '@tornaki/i18n';
 import { roles } from '@tornaki/tokens';
 import { createCashierFlow } from './cashier-flow';
 import { createCheckoutFlow, type CheckoutCall, type CheckoutFlow } from './checkout-flow';
+import { createCollectionFlow, type CollectionFlow } from './collection-flow';
+import { CollectionScreen } from './CollectionScreen';
 import { CheckoutScreen } from './CheckoutScreen';
 import { tileView } from './cashier-tiles';
 import { describeError } from './error-info';
@@ -45,6 +47,21 @@ export function CashierTiles({ locale, call }: { locale: Locale; call: CheckoutC
   const checkoutState = useSyncExternalStore(
     checkout?.subscribe ?? noopSubscribe,
     checkout?.getState ?? closedState,
+  );
+  // Phase 05: reward collection at this shop, one flow per shop shown (closed with the panel).
+  const [collection, setCollection] = useState<CollectionFlow | null>(null);
+  useEffect(() => {
+    if (!shopId) {
+      setCollection(null);
+      return;
+    }
+    const created = createCollectionFlow({ call, shopId });
+    setCollection(created);
+    return created.dispose;
+  }, [call, shopId]);
+  const collectionState = useSyncExternalStore(
+    collection?.subscribe ?? noopSubscribe,
+    collection?.getState ?? closedState,
   );
   // The sign-in column sets the layout direction; rows and text follow it (text-direction.ts).
   const align = startAligned(locale);
@@ -103,6 +120,14 @@ export function CashierTiles({ locale, call }: { locale: Locale; call: CheckoutC
     );
   }
 
+  if (collection && collectionState.kind !== 'closed') {
+    const open = collectionState.kind === 'entry' ? collectionState.programId : null;
+    const zone =
+      state.data.tiles.find((tile) => tile.programId === open)?.timeZone ??
+      state.data.tiles[0]?.timeZone ??
+      'UTC';
+    return <CollectionScreen flow={collection} locale={locale} timeZone={zone} />;
+  }
   if (checkout && checkoutState.kind !== 'closed') {
     return <CheckoutScreen flow={checkout} locale={locale} tiles={state.data.tiles} />;
   }
@@ -153,6 +178,17 @@ export function CashierTiles({ locale, call }: { locale: Locale; call: CheckoutC
                 style={styles.primary}
               >
                 <Text style={styles.primaryText}>{text('checkout.new')}</Text>
+              </Pressable>
+            )}
+            {/* Collection-only access survives a freeze (I6): frozen tiles still verify reward codes. */}
+            {collection && tile.tone !== 'muted' && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`${text('cashierReward.verify')}: ${tile.title}`}
+                onPress={() => collection.open(tile.key)}
+                style={styles.secondary}
+              >
+                <Text style={styles.secondaryText}>{text('cashierReward.verify')}</Text>
               </Pressable>
             )}
           </View>

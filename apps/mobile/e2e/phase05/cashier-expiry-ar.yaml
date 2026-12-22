@@ -1,0 +1,58 @@
+# Phase 05 evidence (D8 and D7) in Arabic: the QR runs out unscanned (five real minutes), a fresh one is
+# shown, then the cashier reports that the customer left without confirming. CODE: Customer 2's code.
+appId: ${APP_ID}
+name: Phase 05 cashier expiry, reissue and handover report (Arabic)
+---
+- scrollUntilVisible:
+    element: العربية
+    direction: UP
+- tapOn: العربية
+- extendedWaitUntil:
+    visible: التحقق من رمز المكافأة
+    timeout: 30000
+- takeScreenshot: p05-cashier-tiles-ar
+- tapOn:
+    text: التحقق من رمز المكافأة
+    index: 0
+- extendedWaitUntil:
+    visible: رمز الاستلام الخاص بالزبون
+    timeout: 30000
+- tapOn:
+    below: رمز الاستلام الخاص بالزبون
+- inputText: ${CODE}
+- hideKeyboard
+- tapOn: تحقّق
+- extendedWaitUntil:
+    visible: '.*سلّم: Free coffee.*'
+    timeout: 30000
+- takeScreenshot: p05-cashier-reserved-ar
+- tapOn: سلّم وأظهر رمز QR
+- extendedWaitUntil:
+    visible: اطلب من الزبون المسح بكاميرا هاتفه
+    timeout: 30000
+- extendedWaitUntil:
+    visible: انتهت صلاحية رمز QR قبل مسحه. لم تُسجَّل المكافأة كمستلمة.
+    timeout: 420000
+- takeScreenshot: p05-cashier-expired-ar
+- tapOn: إظهار رمز QR جديد
+- extendedWaitUntil:
+    visible: اطلب من الزبون المسح بكاميرا هاتفه
+    timeout: 30000
+- takeScreenshot: p05-cashier-reissued-ar-raw
+- scrollUntilVisible:
+    element: غادر الزبون دون التأكيد
+- tapOn: غادر الزبون دون التأكيد
+- extendedWaitUntil:
+    visible: .*أُبلغ عنها للمراجعة.*
+    timeout: 30000
+- takeScreenshot: p05-cashier-reported-ar
+- scrollUntilVisible:
+    element: English
+    direction: UP
+- tapOn: English
+- scrollUntilVisible:
+    element: Sign out
+- tapOn: Sign out
+- extendedWaitUntil:
+    visible: Continue with Google
+    timeout: 60000

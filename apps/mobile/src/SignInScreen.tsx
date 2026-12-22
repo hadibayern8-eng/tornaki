@@ -13,7 +13,7 @@ import { CATALOGS, direction, t, type Locale, type MessageKey } from '@tornaki/i
 import { roles } from '@tornaki/tokens';
 // The approved in-app header artwork, byte for byte (docs/brand/README.md#mobile-runtime-files).
 import HEADER_LOGO from '../assets/brand/header-primary.png';
-import { CashierTiles } from './CashierTiles';
+import { SignedInHome } from './SignedInHome';
 import { describeError } from './error-info';
 import { createSessionRefresher } from './refresh';
 import { secureStorage } from './session';
@@ -267,8 +267,8 @@ export function SignInScreen() {
               <Text accessibilityRole="text" style={[styles.alert, styles.success, align]}>
                 {text('signIn.done.as', { name: step.session.displayName ?? text('signIn.done.unnamed') })}
               </Text>
-              {/* One panel per signed-in session; a token refresh keeps it. */}
-              <CashierTiles key={step.session.sessionId} locale={locale} call={flow.authed} />
+              {/* One area per signed-in session (staff or customer); a token refresh keeps it. */}
+              <SignedInHome key={step.session.sessionId} locale={locale} call={flow.authed} />
               <Pressable
                 accessibilityRole="button"
                 disabled={busy}

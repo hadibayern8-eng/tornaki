@@ -1,0 +1,13 @@
+# Phase 05 evidence: after the customer confirmed on the collection link, the cashier's screen (still
+# open from cashier.yaml, polling the server) shows the collection. Nothing is restarted.
+appId: ${APP_ID}
+name: Phase 05 cashier sees the confirmed collection
+---
+- extendedWaitUntil:
+    visible: Collected. The customer confirmed receipt.
+    timeout: 60000
+- takeScreenshot: p05-cashier-confirmed-en
+- tapOn: Back to programs
+- extendedWaitUntil:
+    visible: Verify reward code
+    timeout: 30000

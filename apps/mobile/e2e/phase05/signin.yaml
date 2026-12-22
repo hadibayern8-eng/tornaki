@@ -1,0 +1,25 @@
+# Shared by the phase 05 evidence flows: sign out whoever is signed in, then sign in as ${PERSONA} with ${PROVIDER}
+# through the local fake provider (synthetic personas only).
+appId: ${APP_ID}
+---
+- runFlow:
+    when:
+      visible: You are signed in
+    commands:
+      - scrollUntilVisible:
+          element: Sign out
+      - tapOn: Sign out
+- extendedWaitUntil:
+    visible: Continue with Google
+    timeout: 60000
+- waitForAnimationToEnd
+- tapOn: Continue with ${PROVIDER}
+- extendedWaitUntil:
+    visible: Local synthetic sign-in
+    timeout: 30000
+- scrollUntilVisible:
+    element: ${PERSONA}
+- tapOn: ${PERSONA}
+- extendedWaitUntil:
+    visible: You are signed in
+    timeout: 60000
