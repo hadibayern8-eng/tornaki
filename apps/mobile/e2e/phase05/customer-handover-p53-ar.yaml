@@ -12,6 +12,11 @@ name: Decision 53 held handover answer (Arabic)
 - extendedWaitUntil:
     visible: Sign in to Tornaki|You are signed in
     timeout: 480000
+# A restored session: let the wallet finish loading, so the shared sign-out taps a settled screen.
+- extendedWaitUntil:
+    visible: Your loyalty wallet|Sign in to Tornaki
+    timeout: 60000
+- waitForAnimationToEnd
 - runFlow:
     file: signin.yaml
     env:

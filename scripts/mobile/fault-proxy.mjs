@@ -69,7 +69,9 @@ createServer((incoming, outgoing) => {
         // The API has answered, so it committed: the app gets nothing usable.
         answer.resume();
         answer.on('end', () => {
-          console.log(`${lose ? 'lost' : 'broke'} the answer to ${incoming.method} ${path} (${answer.statusCode})`);
+          console.log(
+            `${lose ? 'lost' : 'broke'} the answer to ${incoming.method} ${path} (${answer.statusCode})`,
+          );
           if (lose) outgoing.socket?.destroy();
           else outgoing.writeHead(200, { 'content-type': 'application/json' }).end('{"code":"ABC');
         });

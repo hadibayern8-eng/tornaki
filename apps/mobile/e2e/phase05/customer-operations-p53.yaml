@@ -13,6 +13,11 @@ name: Decision 53 code, report and history (English)
 - extendedWaitUntil:
     visible: Sign in to Tornaki|You are signed in
     timeout: 480000
+# A restored session: let the wallet finish loading, so the shared sign-out taps a settled screen.
+- extendedWaitUntil:
+    visible: Your loyalty wallet|Sign in to Tornaki
+    timeout: 60000
+- waitForAnimationToEnd
 - runFlow:
     file: signin.yaml
     env:
@@ -53,7 +58,10 @@ name: Decision 53 code, report and history (English)
     text: What happened?
     index: 1
 - inputText: Refused at the till
-- hideKeyboard
+# Close the keyboard by tapping the form's own label (Back would leave the app when no keyboard shows).
+- tapOn: Shop where it was refused
+- scrollUntilVisible:
+    element: Send report
 - tapOn: Send report
 - extendedWaitUntil:
     visible: .*This report was sent as shown.*
@@ -95,7 +103,6 @@ name: Decision 53 code, report and history (English)
             - tapOn: Show more
             - waitForAnimationToEnd
 - takeScreenshot: p53-history-end-en
-- tapOn: Wallet
 - scrollUntilVisible:
     element: Sign out
 - tapOn: Sign out
