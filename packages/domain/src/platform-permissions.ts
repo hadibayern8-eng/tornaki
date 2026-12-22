@@ -12,6 +12,8 @@ export const PLATFORM_ROLES = [
   'moderator',
   'finance_operator',
   'finance_approver',
+  /** Reward complaints only (owner decision 51, D13); the Support Supervisor stays deferred. */
+  'support_agent',
 ] as const;
 export type PlatformRole = (typeof PLATFORM_ROLES)[number];
 
@@ -32,6 +34,8 @@ export const PLATFORM_CAPABILITIES = [
   'finance.bank_transfer.approve',
   'finance.compensation.propose',
   'finance.compensation.approve',
+  'support.complaints.read',
+  'support.complaints.decide',
 ] as const;
 export type PlatformCapability = (typeof PLATFORM_CAPABILITIES)[number];
 
@@ -58,6 +62,8 @@ const BY_ROLE: Readonly<Record<PlatformRole, readonly PlatformCapability[]>> = {
     'finance.bank_transfer.approve',
     'finance.compensation.approve',
   ],
+  // Escalated reward complaints: queue, case, notes, decisions. No finance, review or staff powers.
+  support_agent: ['support.complaints.read', 'support.complaints.decide'],
 };
 
 export function platformCapabilities(roles: readonly PlatformRole[]): PlatformCapability[] {

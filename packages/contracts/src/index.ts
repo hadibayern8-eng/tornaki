@@ -627,3 +627,106 @@ export type OutageShopQuery = z.infer<typeof outageShopQuery>;
 /** Outage review views: what waits for the manager, what went to support, what was decided. */
 export const outageReviewView = z.enum(['pending', 'support', 'history']);
 export type OutageReviewView = z.infer<typeof outageReviewView>;
+
+// ---------------------------------------------------------------------------------------
+// Phase 05: returns, corrections, reward collection, complaints, wallet and deletion intake
+// (docs/architecture/data-api.md, Phase 05 API; docs/decisions/0021-returns-rewards-complaints.md)
+// ---------------------------------------------------------------------------------------
+
+export const purchaseKind = z.enum(['sale', 'outage_claim']);
+export type PurchaseKindName = z.infer<typeof purchaseKind>;
+
+/**
+ * Returned or restated purchase inputs, in the purchase request's own shape (`programSelectionRequest`):
+ * an item stamp card's `programs[].itemCount`, a visit card's `transactionSpendMinor` (one fact of the
+ * whole transaction) and a spend target's `programs[].eligibleSpendMinor`, in minor units of `currency`.
+ */
+export const changeInputs = z.strictObject({
+  currency: spendCurrency.optional(),
+  transactionSpendMinor: intIn(0, 1_000_000_000_000).optional(),
+  programs: z.array(programSelectionInput).max(50).default([]),
+});
+export type ChangeInputs = z.infer<typeof changeInputs>;
+
+const changeReason = text(300);
+
+/**
+ * POST /v1/shops/{shopId}/purchases/{kind}/{purchaseId}/returns (same-shop manager; Idempotency-Key).
+ * A reason always; the POS return reference when the purchase carries a receipt reference (D3).
+ * `full` returns everything that remains; otherwise `returned` states what was taken back.
+ */
+export const returnRequest = z
+  .strictObject({
+    reason: changeReason,
+    posReference: identifierText(80).optional(),
+    posTillId: identifierText(40).optional(),
+    full: z.boolean().default(false),
+    returned: changeInputs.optional(),
+  })
+  .refine((body) => body.full !== (body.returned !== undefined), {
+    message: 'Send either full: true or the returned inputs',
+  });
+
+/** POST �/corrections (same-shop manager; Idempotency-Key): the purchase's actual inputs (D5). */
+export const correctionRequest = z.strictObject({ reason: changeReason, actual: changeInputs });
+
+/** POST �/returns/{changeId}/corrections: what that return actually took back (zero undoes it). */
+export const returnCorrectionRequest = z.strictObject({ reason: changeReason, returned: changeInputs });
+
+/** GET /v1/shops/{shopId}/purchases: by platform reference, or by POS receipt and business date. */
+export const purchaseLookupQuery = z.union([
+  z.object({ reference: z.string().trim().min(1).max(20) }),
+  z.object({ receipt: identifierText(80), date: localDate, till: identifierText(40).optional() }),
+]);
+
+/** POST /v1/shops/{shopId}/reward-cases/{caseId}/resolution (same-shop manager). */
+export const caseResolutionRequest = z.strictObject({
+  outcome: z.enum(['kept_by_customer', 'settled_at_till', 'other', 'manager_released']),
+  reason: text(500),
+});
+
+/** POST /v1/shops/{shopId}/reward-collections (cashier; Idempotency-Key): verify a short code. */
+export const rewardCodeRequest = z.strictObject({ code: z.string().min(1).max(20) });
+
+/** The collection QR's bearer token: `tc_` and 43 base64url characters (32 random bytes). */
+export const collectionTokenShape = /^tc_[A-Za-z0-9_-]{43}$/;
+export const collectionTokenRequest = z.strictObject({ token: z.string().regex(collectionTokenShape) });
+
+/** POST /v1/reward-collections/{attemptId}/handover-report (cashier): handed over, not confirmed. */
+export const handoverReportRequest = z.strictObject({ note: z.string().trim().min(1).max(500).optional() });
+
+/** POST /v1/me/rewards/{rewardId}/handover (customer): answer a cashier's handover report. */
+export const handoverAnswerRequest = z.strictObject({ answer: z.enum(['received', 'not_received']) });
+
+/** POST /v1/me/rewards/{rewardId}/complaints (customer; Idempotency-Key): text only (D11). */
+export const complaintRequest = z.strictObject({ shopId: z.uuid(), description: text(1000) });
+
+/** A manager's or support's message on a complaint. */
+export const complaintMessageRequest = z.strictObject({ message: text(1000) });
+
+/** Uphold or reject, with a reason (D10). */
+export const complaintDecisionRequest = z.strictObject({
+  outcome: z.enum(['upheld', 'rejected']),
+  reason: text(500),
+});
+
+/** POST /v1/platform/support/complaints/{id}/notes (support): investigation or pickup coordination. */
+export const supportNoteRequest = z.strictObject({
+  kind: z.enum(['note', 'pickup_note']),
+  message: text(1000),
+});
+
+/** POST /v1/me/deletion-request (customer; Idempotency-Key): explicit confirmation (D15). */
+export const deletionRequestBody = z.strictObject({
+  confirm: z.literal(true),
+  channel: z.enum(['app', 'web']),
+});
+
+/** A keyset page ordered by time, newest first, for the customer history. */
+export const historyQuery = z.object({
+  cursor: z
+    .string()
+    .regex(/^[0-9]{13}:[0-9a-f-]{36}$/)
+    .optional(),
+  limit: z.coerce.number().int().min(1).max(PAGE_LIMIT_MAX).default(20),
+});

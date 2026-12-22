@@ -15,3 +15,4 @@ export * from './programs/index.js';
 export * from './billing/history.js';
 export * from './billing/bank.js';
 export * from './checkout/index.js';
+export * from './rewards/index.js';

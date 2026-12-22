@@ -20,6 +20,10 @@
       "types": "./dist/checkout/index.d.ts",
       "default": "./dist/checkout/index.js"
     },
+    "./rewards": {
+      "types": "./dist/rewards/index.d.ts",
+      "default": "./dist/rewards/index.js"
+    },
     "./coordinates": {
       "types": "./dist/coordinate-input.d.ts",
       "default": "./dist/coordinate-input.js"
