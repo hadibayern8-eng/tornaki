@@ -6,7 +6,17 @@ import { AccountGate, AccountUnconfirmed } from '../session/account-gate';
 import { BrandLogo } from '../ui/brand';
 import { DashboardProvider, useDashboard } from './context';
 
-export type Section = 'overview' | 'shops' | 'programs' | 'subscription' | 'staff' | 'outage' | 'admin';
+export type Section =
+  | 'overview'
+  | 'shops'
+  | 'programs'
+  | 'subscription'
+  | 'staff'
+  | 'outage'
+  | 'returns'
+  | 'rewards'
+  | 'admin'
+  | 'support';
 
 const NAV: { section: Section; path: string; key: MessageKey }[] = [
   { section: 'overview', path: 'dashboard/', key: 'dash.nav.overview' },
@@ -15,7 +25,10 @@ const NAV: { section: Section; path: string; key: MessageKey }[] = [
   { section: 'subscription', path: 'dashboard/subscription/', key: 'dash.nav.subscription' },
   { section: 'staff', path: 'dashboard/staff/', key: 'dash.nav.staff' },
   { section: 'outage', path: 'dashboard/outage/', key: 'dash.nav.outage' },
+  { section: 'returns', path: 'dashboard/returns/', key: 'returns.nav' },
+  { section: 'rewards', path: 'dashboard/rewards/', key: 'cases.nav' },
   { section: 'admin', path: 'admin/', key: 'dash.nav.admin' },
+  { section: 'support', path: 'admin/support/', key: 'support.nav' },
 ];
 
 function ShellFrame({ section, children }: { section: Section; children: ReactNode }) {
@@ -44,7 +57,7 @@ function ShellFrame({ section, children }: { section: Section; children: ReactNo
             <BrandLogo lockup="compact" treatment="primary" alt={text('brand.home')} />
           </a>
           <div className="row">
-            {shown && retailers.length > 1 && section !== 'admin' && (
+            {shown && retailers.length > 1 && section !== 'admin' && section !== 'support' && (
               <label className="row small">
                 <span className="muted">{text('dash.retailer')}</span>
                 <select

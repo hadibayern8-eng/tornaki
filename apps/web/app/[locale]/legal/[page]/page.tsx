@@ -32,6 +32,18 @@ export default async function LegalPage({ params }: { params: Promise<{ locale: 
       <main id="main" className="container legal">
         <h1>{t(locale, `legal.${key}.title` as MessageKey)}</h1>
         <p className="lead">{t(locale, BODY[key])}</p>
+        {key === 'account-deletion' && (
+          // Phase 05 (owner decision 51, D15): the request itself is made signed in, on the account page.
+          <>
+            <h2>{t(locale, 'deletion.publicTitle')}</h2>
+            <p>{t(locale, 'deletion.publicBody')}</p>
+            <p>
+              <a className="button button-primary" href={`/${locale}/account/deletion/`}>
+                {t(locale, 'deletion.publicSignIn')}
+              </a>
+            </p>
+          </>
+        )}
       </main>
     </PublicSite>
   );
