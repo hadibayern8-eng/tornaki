@@ -250,7 +250,13 @@ export interface MarketsTable {
 }
 
 export type PlatformRoleName =
-  'platform_admin' | 'verification_reviewer' | 'moderator' | 'finance_operator' | 'finance_approver';
+  | 'platform_admin'
+  | 'verification_reviewer'
+  | 'moderator'
+  | 'finance_operator'
+  | 'finance_approver'
+  /** 0013: reward complaints only (owner decision 51, D13). */
+  | 'support_agent';
 
 export interface PlatformStaffAssignmentsTable {
   id: Generated<string>;
@@ -842,7 +848,7 @@ export interface ProgramVersionsTable {
 }
 
 export type LedgerEntryKind = 'earn' | 'reversal' | 'adjustment';
-export type LedgerSourceKind = 'sale' | 'manager_correction' | 'synthetic' | 'outage_claim';
+export type LedgerSourceKind = 'sale' | 'manager_correction' | 'synthetic' | 'outage_claim' | 'return';
 
 export interface LedgerEntriesTable {
   id: Generated<string>;
@@ -884,9 +890,16 @@ export interface ProgramRewardsTable {
   program_version: number;
   earned_entry_id: string;
   earned_at: Timestamp;
-  status: Generated<'earned'>;
+  /** `earned` is an available reward; 0013 adds `paused` and `collected`. Expiry is derived. */
+  status: Generated<RewardStatus>;
   individual_collect_until: OptNull<Date>;
+  paused_at: OptNull<Date>;
+  collected_at: OptNull<Date>;
+  collected_shop_id: OptNull<string>;
+  collected_attempt_id: OptNull<string>;
 }
+
+export type RewardStatus = 'earned' | 'paused' | 'collected';
 
 // 0007_loyalty_integrity
 
@@ -1138,17 +1151,260 @@ export interface OutageEvidenceTable {
   deleted_at: OptNull<Date>;
 }
 
+export type CustomerNoticeKind =
+  | 'reward_ready'
+  | 'return_recorded'
+  | 'reward_paused'
+  | 'reward_resumed'
+  | 'review_resolved'
+  | 'handover_reported'
+  | 'complaint_response'
+  | 'complaint_escalated'
+  | 'complaint_rejected'
+  | 'complaint_upheld'
+  | 'pickup_available'
+  | 'deletion_received';
+
 export interface CustomerNoticesTable {
   id: Generated<string>;
   customer_id: string;
-  retailer_id: string;
-  kind: 'reward_ready';
-  reward_id: string;
+  /** Null only for a deletion notice (0013). */
+  retailer_id: string | null;
+  kind: CustomerNoticeKind;
+  reward_id: OptNull<string>;
+  complaint_id: OptNull<string>;
+  change_id: OptNull<string>;
+  case_id: OptNull<string>;
+  deletion_request_id: OptNull<string>;
   outbox_event_id: string;
   delivered_at: Timestamp;
 }
 
+// 0013_returns_rewards_complaints (phase 05; docs/decisions/0021-returns-rewards-complaints.md)
+
+export type PurchaseKind = 'sale' | 'outage_claim';
+
+export interface PurchaseCreditsTable {
+  id: Generated<string>;
+  retailer_id: string;
+  shop_id: string;
+  customer_id: string;
+  program_id: string;
+  purchase_kind: PurchaseKind;
+  sale_id: string | null;
+  outage_claim_id: string | null;
+  earn_entry_id: string;
+  program_version: number;
+  original_inputs: Json;
+  corrected_inputs: Json;
+  returned_inputs: Json;
+  original_quantity: Int8;
+  credited_quantity: Int8;
+  created_at: Timestamp;
+  updated_at: Timestamp;
+}
+
+export type PurchaseChangeKind = 'return' | 'correction' | 'return_correction';
+
+export interface PurchaseChangesTable {
+  id: Generated<string>;
+  retailer_id: string;
+  shop_id: string;
+  purchase_kind: PurchaseKind;
+  sale_id: string | null;
+  outage_claim_id: string | null;
+  customer_id: string;
+  kind: PurchaseChangeKind;
+  full_return: Opt<boolean>;
+  corrects_change_id: OptNull<string>;
+  reason: string;
+  pos_reference: OptNull<string>;
+  pos_till_id: OptNull<string>;
+  pos_business_date: ColumnType<Date | null, string | null | undefined, string | null>;
+  redemption_id: OptNull<string>;
+  requested_inputs: Json;
+  request_digest: string;
+  operation_key: string;
+  recorded_by: string;
+  recorded_at: Timestamp;
+}
+
+export type ChangeOutcome = 'recalculated' | 'unchanged' | 'program_ended';
+export type RewardEffect = 'none' | 'honored' | 'paused' | 'resumed' | 'review_opened';
+
+export interface PurchaseChangeLinesTable {
+  change_id: string;
+  retailer_id: string;
+  purchase_credit_id: string;
+  program_id: string;
+  inputs_delta: Json;
+  quantity_before: Int8;
+  quantity_after: Int8;
+  ledger_entry_id: OptNull<string>;
+  outcome: ChangeOutcome;
+  reward_effect: Opt<RewardEffect>;
+}
+
+export interface RewardCodesTable {
+  id: Generated<string>;
+  retailer_id: string;
+  reward_id: string;
+  code_digest: string;
+  code_key_id: string;
+  issued_at: Timestamp;
+  expires_at: Timestamp;
+  superseded_at: OptNull<Date>;
+}
+
+export type CollectionAttemptStatus =
+  'reserved' | 'qr_issued' | 'confirmed' | 'expired' | 'cancelled' | 'handover_review' | 'review_closed';
+export type AttemptEndReason =
+  | 'qr_expired'
+  | 'reservation_expired'
+  | 'cancelled'
+  | 'reward_paused'
+  | 'reward_expired'
+  | 'customer_confirmed'
+  | 'customer_denied'
+  | 'manager_released'
+  | 'superseded';
+
+export interface RewardCollectionAttemptsTable {
+  id: Generated<string>;
+  retailer_id: string;
+  reward_id: string;
+  program_id: string;
+  shop_id: string;
+  cashier_id: string;
+  status: CollectionAttemptStatus;
+  verified_at: Timestamp;
+  active_until: Timestamp;
+  ended_at: OptNull<Date>;
+  end_reason: OptNull<AttemptEndReason>;
+  confirmed_by: OptNull<string>;
+  confirmed_at: OptNull<Date>;
+  operation_key: string;
+}
+
+export interface RewardCollectionQrsTable {
+  id: Generated<string>;
+  retailer_id: string;
+  attempt_id: string;
+  reward_id: string;
+  token_digest: string;
+  issued_at: Timestamp;
+  expires_at: Timestamp;
+  consumed_at: OptNull<Date>;
+  invalidated_at: OptNull<Date>;
+}
+
+export type RewardCaseKind = 'post_collection_return' | 'unconfirmed_handover';
+export type RewardCaseOutcome =
+  | 'kept_by_customer'
+  | 'settled_at_till'
+  | 'other'
+  | 'customer_confirmed'
+  | 'customer_denied'
+  | 'manager_released'
+  | 'reward_ended';
+
+export interface RewardCasesTable {
+  id: Generated<string>;
+  retailer_id: string;
+  shop_id: string;
+  reward_id: string;
+  customer_id: string;
+  kind: RewardCaseKind;
+  change_id: OptNull<string>;
+  attempt_id: OptNull<string>;
+  status: 'open' | 'resolved';
+  opened_at: Timestamp;
+  opened_by: OptNull<string>;
+  note: OptNull<string>;
+  outcome: OptNull<RewardCaseOutcome>;
+  resolution_reason: OptNull<string>;
+  resolved_by: OptNull<string>;
+  resolved_at: OptNull<Date>;
+}
+
+export type ComplaintStatus = 'open' | 'rejected' | 'upheld' | 'closed';
+export type EscalationCause = 'first_response_missed' | 'customer' | 'subscription_expired';
+
+export interface RewardComplaintsTable {
+  id: Generated<string>;
+  retailer_id: string;
+  shop_id: string;
+  program_id: string;
+  reward_id: string;
+  customer_id: string;
+  reference: string;
+  description: string;
+  status: ComplaintStatus;
+  filed_at: Timestamp;
+  first_response_due_at: Timestamp;
+  first_responded_at: OptNull<Date>;
+  escalated_at: OptNull<Date>;
+  escalation_cause: OptNull<EscalationCause>;
+  escalation_due_at: OptNull<Date>;
+  decided_at: OptNull<Date>;
+  decided_by: OptNull<string>;
+  decided_by_role: OptNull<'manager' | 'support' | 'system'>;
+  decision_reason: OptNull<string>;
+  escalation_allowed_until: OptNull<Date>;
+  operation_key: string;
+  version: Opt<number>;
+}
+
+export type ComplaintActionKind =
+  | 'filed'
+  | 'response'
+  | 'note'
+  | 'pickup_note'
+  | 'escalated'
+  | 'taken_over'
+  | 'customer_escalated'
+  | 'upheld'
+  | 'rejected'
+  | 'pickup_available'
+  | 'closed';
+
+export interface ComplaintActionsTable {
+  id: Generated<string>;
+  retailer_id: string;
+  complaint_id: string;
+  kind: ComplaintActionKind;
+  actor_role: 'customer' | 'manager' | 'support' | 'system';
+  actor_user_id: string | null;
+  visible_to_customer: boolean;
+  message: OptNull<string>;
+  created_at: Timestamp;
+}
+
+export interface DeletionRequestsTable {
+  id: Generated<string>;
+  user_id: string;
+  reference: string;
+  channel: 'app' | 'web';
+  status: 'received' | 'withdrawn';
+  pending_summary: Json;
+  verified_at: Timestamp;
+  confirmed_at: Timestamp;
+  acknowledged_at: Timestamp;
+  withdrawn_at: OptNull<Date>;
+  operation_key: string;
+}
+
 export interface Database {
+  purchase_credits: PurchaseCreditsTable;
+  purchase_changes: PurchaseChangesTable;
+  purchase_change_lines: PurchaseChangeLinesTable;
+  reward_codes: RewardCodesTable;
+  reward_collection_attempts: RewardCollectionAttemptsTable;
+  reward_collection_qrs: RewardCollectionQrsTable;
+  reward_cases: RewardCasesTable;
+  reward_complaints: RewardComplaintsTable;
+  complaint_actions: ComplaintActionsTable;
+  deletion_requests: DeletionRequestsTable;
   service_outages: ServiceOutagesTable;
   offers: OffersTable;
   offer_branch_allocations: OfferBranchAllocationsTable;

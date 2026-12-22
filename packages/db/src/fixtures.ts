@@ -213,6 +213,38 @@ export const SYNTHETIC_PERSONAS = {
     assignments: [],
     platformRoles: ['platform_admin'],
   },
+  // Phase 05 (db/seeds/0005_synthetic_phase05_staff.sql): Cedar Cup Shop 2 staff and a support agent.
+  'synthetic-cashier-a2': {
+    displayName: 'Synthetic Cashier A2',
+    method: 'google',
+    userId: '00000000-0000-4000-8000-0000000d0010',
+    assignments: [
+      {
+        role: 'cashier',
+        retailerId: SYNTHETIC_TENANTS.retailerA.id,
+        shopId: SYNTHETIC_TENANTS.retailerA.brands.cedarCup.shops.two.id,
+      },
+    ],
+  },
+  'synthetic-manager-a2': {
+    displayName: 'Synthetic Manager A2',
+    method: 'google',
+    userId: '00000000-0000-4000-8000-0000000d0011',
+    assignments: [
+      {
+        role: 'manager',
+        retailerId: SYNTHETIC_TENANTS.retailerA.id,
+        shopId: SYNTHETIC_TENANTS.retailerA.brands.cedarCup.shops.two.id,
+      },
+    ],
+  },
+  'synthetic-support': {
+    displayName: 'Synthetic Support Agent',
+    method: 'google',
+    userId: '00000000-0000-4000-8000-0000000d0012',
+    assignments: [],
+    platformRoles: ['support_agent'],
+  },
 } as const satisfies Record<
   string,
   {
@@ -225,7 +257,12 @@ export const SYNTHETIC_PERSONAS = {
       shopId: string | null;
     }[];
     platformRoles?: readonly (
-      'platform_admin' | 'verification_reviewer' | 'moderator' | 'finance_operator' | 'finance_approver'
+      | 'platform_admin'
+      | 'verification_reviewer'
+      | 'moderator'
+      | 'finance_operator'
+      | 'finance_approver'
+      | 'support_agent'
     )[];
   }
 >;

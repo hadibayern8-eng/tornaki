@@ -49,6 +49,7 @@ describe('0004_retail_billing on a populated 0003 database', () => {
       '0010_checkout_corrections',
       '0011_outage_reconciliation',
       '0012_related_purchases_index',
+      '0013_returns_rewards_complaints',
     ]);
     const after = await pool.query(
       `SELECT (SELECT count(*)::int FROM retailers) AS retailers, (SELECT count(*)::int FROM shops) AS shops,
@@ -63,8 +64,9 @@ describe('0004_retail_billing on a populated 0003 database', () => {
     // The phase 01 release's required version is still applied, so it keeps serving after a rollback.
     expect(await appliedVersions(pool)).toContain('0003_auth_hardening');
     await seed(pool, SEEDS_DIR, 'test');
+    // Six phase 02 staff roles, and the phase 05 support agent (seed 0005) once 0013 is applied.
     expect((await pool.query('SELECT count(*)::int AS n FROM platform_staff_assignments')).rows[0]).toEqual({
-      n: 6,
+      n: 7,
     });
   });
 });
@@ -154,6 +156,7 @@ describe('0005_billing_corrections on a populated 0004 database', () => {
       '0010_checkout_corrections',
       '0011_outage_reconciliation',
       '0012_related_purchases_index',
+      '0013_returns_rewards_complaints',
     ]);
     expect((await pool.query(balances)).rows).toEqual(before);
     const refunds = await pool.query('SELECT id, status, approval_basis FROM refunds');
