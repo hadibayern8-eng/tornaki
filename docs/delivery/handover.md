@@ -41,7 +41,7 @@ This is the one current handover. Replace the **Current state** section at each 
 
 ### Phase 05 second corrective pass commits (decision 53)
 
-`a11ed4a` (API: P05-14, P05-17, P05-18), `6f1bb6e` (domain and app: P05-15, P05-16, emulator tooling), `1214350` (web: P05-16, P04-21), `354de9d` (web: the give-up announced even when the session moved, found by CI [run 51158662641](https://github.com/hadibayern8-eng/tornaki/actions/runs/51158662641)), then the documents. The final CI run is reported to the owner ([status](status.md#phase-05-second-corrective-pass--december-22-2026)).
+`a11ed4a` (API: P05-14, P05-17, P05-18), `6f1bb6e` (domain and app: P05-15, P05-16, emulator tooling), `1214350` (web: P05-16, P04-21), `354de9d` (web: the give-up announced even when the session moved, found by CI [run 51158662641](https://github.com/hadibayern8-eng/tornaki/actions/runs/51158662641)), `658f036` (documents), then the Arabic claim journey's own customer (a fixed-window rate-limit interaction found by CI [run 51166158474](https://github.com/hadibayern8-eng/tornaki/actions/runs/51166158474)). The final CI run is reported to the owner ([status](status.md#phase-05-second-corrective-pass--december-22-2026)).
 
 ### Phase 05 first corrective pass commits (decision 52)
 

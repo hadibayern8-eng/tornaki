@@ -423,10 +423,10 @@ const stored = (page: Page) =>
   page.evaluate(() => JSON.parse(localStorage.getItem('tornaki.claim.pending.v1') ?? 'null') as unknown);
 const pointsOnly = (page: Page): Locator => page.getByRole('radio').last();
 
-async function claimJourney(page: Page, locale: 'en' | 'ar') {
+async function claimJourney(page: Page, locale: 'en' | 'ar', person: typeof A = A) {
   const words = claimText[locale];
   const sale = await saleWithChoice();
-  await openAs(page, A, words.path);
+  await openAs(page, person, words.path);
   await page.goto(sale.link);
   await page.waitForURL('**/claim/');
   await expect(page.getByRole('radio')).toHaveCount(2);
@@ -469,7 +469,7 @@ async function claimJourney(page: Page, locale: 'en' | 'ar') {
   await expect(page.getByTestId('claim-receipt')).toContainText('Harbor points');
   await expect(page.getByTestId('claim-receipt')).not.toContainText('Harbor coffee card');
   sameOperation(sent, 9);
-  expect(await claimed(sale.id)).toEqual({ claims: 1, credits: 1, owner: A.name });
+  expect(await claimed(sale.id)).toEqual({ claims: 1, credits: 1, owner: person.name });
   expect(await stored(page)).toBeNull();
 }
 
@@ -482,7 +482,10 @@ test('a purchase claim whose answers are lost or broken is sent again unchanged,
 
 test('Arabic: the same recovery of a purchase claim on a narrow screen (P04-14)', async ({ page }, info) => {
   test.skip(info.project.name !== 'narrow-mobile-chromium', 'Arabic claim on a narrow screen');
-  await claimJourney(page, 'ar');
+  // Its own customer (owner decision 53): its nine attempts, with the English journey's nine and the other
+  // journeys' claims as Customer 2, could exceed that customer's 30 claim attempts in one fixed 10-minute
+  // window when the suite runs faster than 10 minutes (CI runs 51158662641 and 51166158474).
+  await claimJourney(page, 'ar', { name: 'Synthetic Newcomer 1', provider: 'google' });
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
 });
 
