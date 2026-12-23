@@ -210,6 +210,18 @@ Phase ownership of the scenarios added by the technical pattern review: QR-04 an
 
 Owner decision 57, checkpoint 1, corrected under owner decision 58 (OPS-01, OPS-04, DEV-03, DEV-05 and TZ-01 revised; OPS-06, OPS-07, CAP-04, TMR-01, TMR-02, DEV-06, DEV-07, TZ-04 and FLG-01 to FLG-05 added). **Proposed** with [0022](../decisions/0022-discovery-campaigns-and-reporting.md); no test below is implemented or run in checkpoint 1. Each checkpoint implements the rows it owns and records the evidence in [status](../delivery/status.md). Expected outcomes follow 0022: allowed and prohibited outcomes per race are in its [section 6.4](../decisions/0022-discovery-campaigns-and-reporting.md#64-race-analysis).
 
+### Checkpoint 2 implementation (owner decision 59)
+
+Implemented and run in checkpoint 2 (evidence and counts in [status](../delivery/status.md#phase-06-checkpoint-2--december-23-2026)); every other row of this contract belongs to a later checkpoint:
+
+| Row | Implemented as | Where |
+|---|---|---|
+| FLG-01 to FLG-05 | Integration against the real services and PostgreSQL (held locks for the revocation and two-administrator races), pure resolver and gate tests, browser journey | `apps/api/test/phase06-flags.int.test.ts`, `packages/domain/test/flags.test.ts`, `apps/web/e2e/foundations.spec.ts` |
+| TZ-01 to TZ-04 (pure parts) | The 18 examples of [0022, 8.4](../decisions/0022-discovery-campaigns-and-reporting.md#84-exposure-day-transitions-p06-04) on exact UTC instants with the decision 57 negative controls; DST (Beirut, Paris, Lord Howe half-hour, Kathmandu and Chatham quarter-hour, Apia's skipped date); quiet-hour boundaries 20:59:59, 21:00:00, 08:59:59, 09:00:00; zone selection, stale and invalid reports; one-time and recurring schedules; a sweep of 14 zones pairwise. The engine parts (authorization, lease, retry, release through the database) stay checkpoint 5 | `packages/domain/test/exposure-days.test.ts`, `time-zones.test.ts` |
+| P06-TZ01 (decision 59) | The mandatory Los Angeles and Beirut regression of 12 January 2027 (claims 1 to 6) and the accounting edge cases: released and uncertain exposure, duplicate IDs, grouped slots, authorization before and revalidation after a device midnight, the 2-minute guard, two devices in two countries, fixed offsets refused | `packages/domain/test/allowance.test.ts` |
+| Opening hours | Pure validation and open-at (overnight, Sunday into Monday, DST, the shop zone); API integration (owner, MFA, isolation, staleness, two concurrent saves, idempotency, no effect on a concurrent sale); database guards; browser journey in English and Arabic | `packages/domain/test/opening-hours.test.ts`, `apps/api/test/phase06-opening-hours.int.test.ts`, `packages/db/test/phase06-foundations-schema.int.test.ts`, `apps/web/e2e/foundations.spec.ts` |
+| Plan features, migration 0015 | Approved values, fail-closed parsing; clean install, upgrade from a populated 0014 database with every earlier row compared, rerun, the 0014 release's writes, the guards of the five tables | `packages/domain/test/plan-features.test.ts`, `packages/db/test/phase06-foundations-schema.int.test.ts` |
+
 ### Common fixtures and mechanisms
 
 - **Retailers.** One **non-synthetic disposable retailer**, created per test, with a Platinum and a Growth variant: brand Cedar Cup, shops 1 and 2 in one program, a second brand Olive Crumb. Beside it, the **synthetic seed retailers**, whose activity must never appear in reports or receive a real send.

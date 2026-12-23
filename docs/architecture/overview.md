@@ -81,12 +81,15 @@ The worker gains a billing loop (`apps/worker/src/billing.ts`) that processes st
 
 Rate limits and audit records are shared modules. Services are plain classes, so business rules stay out of controllers and can be tested against PostgreSQL directly.
 
-**Phase 06 modules (proposed, [0022](../decisions/0022-discovery-campaigns-and-reporting.md#3-modules); not implemented).** No new service or infrastructure.
+**Phase 06 modules ([0022](../decisions/0022-discovery-campaigns-and-reporting.md#3-modules), accepted by owner decision 59).** No new service or infrastructure.
 
-- **New API folders:** `preferences`, `discovery`, `campaigns` (with offer authoring), `proximity` (flagged off) and `reports`.
-- **A new shared package, `packages/messaging`**, used by the API and the worker as `packages/billing` is. It holds the customer anchor lock, device detachment, eligibility loaders, and the planner and dispatch transactions.
-- **Worker loops:** `apps/worker/src/messaging/` (planner, dispatcher, reconciler) and `reports.ts` (projector).
-- **The push port** is in `packages/platform`.
+- **Implemented in checkpoint 2:** `packages/domain` gains the flag catalog and resolver (`flags.ts`), plan features (`billing/plan-features.ts`), opening hours (`retail/opening-hours.ts`) and the pure time rules (`messaging/`: exposure days, quiet hours, the three allowance checks, zone selection, schedules), with geographical zone and local-date helpers added to `programs/zoned-time.ts`. The API gains `platform/flags.service.ts` and `flags.controller.ts`, and `retail/opening-hours.service.ts`; the web console a **Feature flags** tab and the shop page an opening-hours section. `packages/messaging` is not created yet: nothing in checkpoint 2 needs shared transactional messaging code.
+- **Accepted, later checkpoints:**
+
+  - **New API folders:** `preferences`, `discovery`, `campaigns` (with offer authoring), `proximity` (flagged off) and `reports`.
+  - **A new shared package, `packages/messaging`**, used by the API and the worker as `packages/billing` is. It holds the customer anchor lock, device detachment, eligibility loaders, and the planner and dispatch transactions.
+  - **Worker loops:** `apps/worker/src/messaging/` (planner, dispatcher, reconciler) and `reports.ts` (projector).
+  - **The push port** is in `packages/platform`.
 - **Customer-scoped coordination.** Every change to a customer's marketing eligibility, and every dispatch decision for that customer, serializes on one row per customer: `customer_messaging_profiles`. Ordinary purchases get no new lock.
 - **Queues.** The `jobs` table stays unused. Durable work lives on reservation, attempt and run rows with due times, like every existing loop.
 

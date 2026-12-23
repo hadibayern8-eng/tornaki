@@ -42,3 +42,13 @@ Phase 05 is accepted for development with local fakes only, and was formally clo
 | **Code keys in a secrets manager** | Short-code digests use `VERIFICATION_CODE_KEYS`; production keys must never be synthetic or stored in Git | Secrets-manager configuration and rotation drill |
 | ~~**Owner decision: unconfirmed handover**~~ | **Answered by owner decision 52, D4:** no staff member, owner, support employee or administrator may ever mark a reward collected; only the customer confirms. Enforced in the API and by database guards (migration 0014) | — |
 | **Deployment order for 0014 (decision 52)** | The corrected API and worker need `0014_phase05_corrections`; the corrected app and web need the corrected API (`reviewId`, the short-code key, paged lists) | Run 0014, then deploy API and worker, then web and app; roll forward only |
+
+## Phase 06 production requirements (owner decision 59)
+
+Not blockers of the development checkpoints; each must be observed, never inferred from code review, before marketing notifications are sent to real customers.
+
+| Requirement | Why | Evidence to attach |
+|---|---|---|
+| Real device time-zone reports | Automatic zones (revision R27) come from the zone configured on each phone; checkpoint 2 verified the pure rules only | Android and iOS devices reporting their configured zones at registration, start-up and foreground resume, with travel and manual zone changes; the stored zone and the three allowance checks observed |
+| Time-zone database currency | Local dates, DST and governmental rule changes depend on the runtime's IANA data (ICU in Node, tzdata in PostgreSQL); they can diverge | The deployed Node ICU and PostgreSQL tzdata versions recorded, and an update procedure in the runbook |
+| Multiple-device allowance under real delivery | The receiving-device check (P06-TZ01) is enforced by the engine from checkpoint 5 | The mandatory Los Angeles and Beirut regression repeated through the engine with the fake provider (checkpoint 5) and on devices (pilot) |
