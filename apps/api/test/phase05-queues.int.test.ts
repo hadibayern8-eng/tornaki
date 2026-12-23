@@ -574,6 +574,131 @@ describe('P05-08: complete review-case and customer lists', () => {
   });
 });
 
+/**
+ * Wallet programs `made + 1` to `target` of Retailer A's two brands for Synthetic Customer 1. Four in five
+ * are completed by this customer, so they hold a reward (expired, paused, collected, and available with an
+ * open handover review, one in five programs each); every fifth is one stamp short and holds none (owner
+ * decision 54, P05-R04). 500 programs hold 400 rewards; 625 hold exactly 500 (owner decision 55, P05-R04).
+ */
+async function seedWalletPrograms(made: number, target: number, now: Date) {
+  await db.transaction().execute(async (trx) => {
+    await sql`
+      WITH created AS (
+        INSERT INTO programs (retailer_id, brand_id, name, emblem, mechanic, threshold, stamps_per_item, qualifying_item,
+          reward_kind, reward_description, sharing, return_policy, time_zone, start_date, end_date, end_cutoff,
+          starts_at, ends_at, created_by, created_at, updated_by, updated_at)
+        SELECT ${A.id}, CASE WHEN i % 2 = 0 THEN ${CEDAR}::uuid ELSE ${OLIVE}::uuid END, 'Wallet ' || i, 'cup', 'stamps', 2, 1,
+               'Coffee cup', 'item', 'Free coffee', 'sharing', 'pause_until_requalified', 'Asia/Beirut', '2027-05-01',
+               CASE WHEN i % 5 = 1 THEN '2027-05-20'::date ELSE '2027-07-15'::date END, '22:00', '2027-04-30T21:00:00Z',
+               CASE WHEN i % 5 = 1 THEN '2027-05-20T19:00:00Z'::timestamptz ELSE '2027-07-15T19:00:00Z'::timestamptz END,
+               ${OWNER_A}, ${now}::timestamptz - (i || ' seconds')::interval, ${OWNER_A}, now()
+          FROM generate_series(${made + 1}::int, ${target}::int) AS i
+        RETURNING id, brand_id, name
+      )
+      INSERT INTO program_shops (program_id, retailer_id, brand_id, shop_id)
+      SELECT id, ${A.id}, brand_id, CASE WHEN brand_id = ${CEDAR}::uuid THEN ${CEDAR1}::uuid ELSE ${OLIVE1}::uuid END FROM created`.execute(
+      trx,
+    );
+    await sql`UPDATE programs SET status = 'published', current_version = 1, published_at = now(), published_by = ${OWNER_A}
+              WHERE name LIKE 'Wallet %' AND status = 'draft'`.execute(trx);
+    await sql`INSERT INTO program_versions (program_id, retailer_id, version, change_kind, terms, shop_ids, ends_at, created_by, created_at)
+              SELECT p.id, p.retailer_id, 1, 'publication', program_terms_snapshot(p), ARRAY[s.shop_id], p.ends_at, ${OWNER_A}, now()
+                FROM programs p JOIN program_shops s ON s.program_id = p.id
+               WHERE p.name LIKE 'Wallet %' AND NOT EXISTS (SELECT 1 FROM program_versions v WHERE v.program_id = p.id)`.execute(
+      trx,
+    );
+    await sql`INSERT INTO ledger_entries (retailer_id, program_id, program_version, customer_id, shop_id, entry_kind, quantity,
+                source_kind, source_ref, earning_inputs, occurred_at, recorded_at)
+              SELECT p.retailer_id, p.id, 1, ${CUSTOMER_1}, s.shop_id, 'earn',
+                     CASE WHEN split_part(p.name, ' ', 2)::int % 5 = 2 THEN 1 ELSE 2 END, 'synthetic', 'wallet-' || p.id,
+                     '{"itemCount":2}', '2027-05-10T09:00:00Z', '2027-05-10T09:00:00Z'
+                FROM programs p JOIN program_shops s ON s.program_id = p.id
+               WHERE p.name LIKE 'Wallet %' AND NOT EXISTS (SELECT 1 FROM program_progress g WHERE g.program_id = p.id)`.execute(
+      trx,
+    );
+    await sql`INSERT INTO program_progress (program_id, retailer_id, customer_id, balance, entry_count, last_entry_id, completed_at, updated_at)
+              SELECT program_id, retailer_id, customer_id, quantity, 1, id, CASE WHEN quantity = 2 THEN recorded_at END, recorded_at
+                FROM ledger_entries e WHERE source_ref LIKE 'wallet-%'
+                 AND NOT EXISTS (SELECT 1 FROM program_progress g WHERE g.program_id = e.program_id)`.execute(
+      trx,
+    );
+    await sql`INSERT INTO program_rewards (program_id, retailer_id, customer_id, program_version, earned_entry_id, earned_at)
+              SELECT program_id, retailer_id, customer_id, 1, id, recorded_at FROM ledger_entries e
+               WHERE source_ref LIKE 'wallet-%' AND quantity = 2
+                 AND NOT EXISTS (SELECT 1 FROM program_rewards r WHERE r.program_id = e.program_id)`.execute(
+      trx,
+    );
+    // Paused (every fifth from 3), collected (every fifth from 0, by the customer), a handover review (from 4).
+    await sql`UPDATE program_rewards r SET status = 'paused', paused_at = now() FROM programs p
+               WHERE p.id = r.program_id AND split_part(p.name, ' ', 2)::int % 5 = 3 AND r.status = 'earned'`.execute(
+      trx,
+    );
+    await sql`INSERT INTO reward_collection_attempts (retailer_id, reward_id, program_id, shop_id, cashier_id, status, verified_at,
+                active_until, operation_key, ended_at, end_reason, confirmed_by, confirmed_at)
+              SELECT r.retailer_id, r.id, r.program_id, s.shop_id, ${CASHIER_A}::uuid,
+                     CASE WHEN split_part(p.name, ' ', 2)::int % 5 = 0 THEN 'confirmed' ELSE 'handover_review' END,
+                     now(), now() + interval '1 day', 'wallet-att-' || r.id,
+                     CASE WHEN split_part(p.name, ' ', 2)::int % 5 = 0 THEN now() END,
+                     CASE WHEN split_part(p.name, ' ', 2)::int % 5 = 0 THEN 'customer_confirmed' END,
+                     CASE WHEN split_part(p.name, ' ', 2)::int % 5 = 0 THEN ${CUSTOMER_1}::uuid END,
+                     CASE WHEN split_part(p.name, ' ', 2)::int % 5 = 0 THEN now() END
+                FROM program_rewards r JOIN programs p ON p.id = r.program_id JOIN program_shops s ON s.program_id = p.id
+               WHERE r.status = 'earned' AND split_part(p.name, ' ', 2)::int % 5 IN (0, 4)
+                 AND NOT EXISTS (SELECT 1 FROM reward_collection_attempts a WHERE a.reward_id = r.id)`.execute(
+      trx,
+    );
+    await sql`UPDATE program_rewards r SET status = 'collected', collected_at = now(), collected_shop_id = a.shop_id,
+                collected_attempt_id = a.id
+                FROM reward_collection_attempts a WHERE a.reward_id = r.id AND a.status = 'confirmed' AND r.status = 'earned'`.execute(
+      trx,
+    );
+    await sql`INSERT INTO reward_cases (retailer_id, shop_id, reward_id, customer_id, kind, attempt_id, status, opened_at, opened_by)
+              SELECT a.retailer_id, a.shop_id, a.reward_id, ${CUSTOMER_1}::uuid, 'unconfirmed_handover', a.id, 'open', now(), ${CASHIER_A}::uuid
+                FROM reward_collection_attempts a WHERE a.status = 'handover_review'
+                 AND NOT EXISTS (SELECT 1 FROM reward_cases c WHERE c.attempt_id = a.id)`.execute(trx);
+  });
+  await sql`ANALYZE`.execute(db);
+}
+
+/** 6,000 other customers' rewards, with complaints and reviews, around the customer's wallet. */
+async function seedWalletBackground() {
+  const background = await seedProgram(db, {
+    retailerId: A.id,
+    brandId: CEDAR,
+    shopIds: [CEDAR1, CEDAR2],
+    ownerId: OWNER_A,
+    name: 'Background volume',
+  });
+  await db.transaction().execute(async (trx) => {
+    // Volume seeding only: the pool's statement timeout is lifted for this one transaction.
+    await sql`SET LOCAL statement_timeout = 0`.execute(trx);
+    let mark = performance.now();
+    const lap = (what: string) => {
+      console.log(`seed ${what}: ${(performance.now() - mark).toFixed(0)} ms`);
+      mark = performance.now();
+    };
+    await seedRewards(trx, {
+      tag: 9,
+      programId: background,
+      retailerId: A.id,
+      shopIds: [CEDAR1, CEDAR2],
+      count: 6_000,
+    });
+    lap('rewards');
+    await seedComplaints(trx, {
+      tag: 9,
+      programId: background,
+      managerId: MANAGER_A,
+      supportId: SUPPORT,
+      now: h.clock.now(),
+    });
+    lap('complaints');
+    await seedCases(trx, { programId: background, cashierId: CASHIER_A, now: h.clock.now() });
+    lap('cases');
+  });
+  await sql`ANALYZE`.execute(db);
+}
+
 describe('P05-12: the wallet reads a page in a fixed number of queries', () => {
   it('0, 1, 20, 100 and 500 programs (0, 1, 16, 80 and 400 rewards) in mixed states: every program and reward reached, constant queries per page', async () => {
     const customer = await sessionFor(CUSTOMER_1);
@@ -582,86 +707,7 @@ describe('P05-12: the wallet reads a page in a fixed number of queries', () => {
     let made = 0;
     for (const target of [0, 1, 20, 100, 500]) {
       if (target > made) {
-        await db.transaction().execute(async (trx) => {
-          // `target - made` programs of two brands. Four in five are completed by this customer, so they hold
-          // a reward (400 at 500 programs: expired, paused, collected, and available with an open handover
-          // review, 100 each); every fifth is one stamp short and holds none (owner decision 54, P05-R04).
-          await sql`
-          WITH created AS (
-            INSERT INTO programs (retailer_id, brand_id, name, emblem, mechanic, threshold, stamps_per_item, qualifying_item,
-              reward_kind, reward_description, sharing, return_policy, time_zone, start_date, end_date, end_cutoff,
-              starts_at, ends_at, created_by, created_at, updated_by, updated_at)
-            SELECT ${A.id}, CASE WHEN i % 2 = 0 THEN ${CEDAR}::uuid ELSE ${OLIVE}::uuid END, 'Wallet ' || i, 'cup', 'stamps', 2, 1,
-                   'Coffee cup', 'item', 'Free coffee', 'sharing', 'pause_until_requalified', 'Asia/Beirut', '2027-05-01',
-                   CASE WHEN i % 5 = 1 THEN '2027-05-20'::date ELSE '2027-07-15'::date END, '22:00', '2027-04-30T21:00:00Z',
-                   CASE WHEN i % 5 = 1 THEN '2027-05-20T19:00:00Z'::timestamptz ELSE '2027-07-15T19:00:00Z'::timestamptz END,
-                   ${OWNER_A}, ${now}::timestamptz - (i || ' seconds')::interval, ${OWNER_A}, now()
-              FROM generate_series(${made + 1}::int, ${target}::int) AS i
-            RETURNING id, brand_id, name
-          )
-          INSERT INTO program_shops (program_id, retailer_id, brand_id, shop_id)
-          SELECT id, ${A.id}, brand_id, CASE WHEN brand_id = ${CEDAR}::uuid THEN ${CEDAR1}::uuid ELSE ${OLIVE1}::uuid END FROM created`.execute(
-            trx,
-          );
-          await sql`UPDATE programs SET status = 'published', current_version = 1, published_at = now(), published_by = ${OWNER_A}
-                  WHERE name LIKE 'Wallet %' AND status = 'draft'`.execute(trx);
-          await sql`INSERT INTO program_versions (program_id, retailer_id, version, change_kind, terms, shop_ids, ends_at, created_by, created_at)
-                  SELECT p.id, p.retailer_id, 1, 'publication', program_terms_snapshot(p), ARRAY[s.shop_id], p.ends_at, ${OWNER_A}, now()
-                    FROM programs p JOIN program_shops s ON s.program_id = p.id
-                   WHERE p.name LIKE 'Wallet %' AND NOT EXISTS (SELECT 1 FROM program_versions v WHERE v.program_id = p.id)`.execute(
-            trx,
-          );
-          await sql`INSERT INTO ledger_entries (retailer_id, program_id, program_version, customer_id, shop_id, entry_kind, quantity,
-                    source_kind, source_ref, earning_inputs, occurred_at, recorded_at)
-                  SELECT p.retailer_id, p.id, 1, ${CUSTOMER_1}, s.shop_id, 'earn',
-                         CASE WHEN split_part(p.name, ' ', 2)::int % 5 = 2 THEN 1 ELSE 2 END, 'synthetic', 'wallet-' || p.id,
-                         '{"itemCount":2}', '2027-05-10T09:00:00Z', '2027-05-10T09:00:00Z'
-                    FROM programs p JOIN program_shops s ON s.program_id = p.id
-                   WHERE p.name LIKE 'Wallet %' AND NOT EXISTS (SELECT 1 FROM program_progress g WHERE g.program_id = p.id)`.execute(
-            trx,
-          );
-          await sql`INSERT INTO program_progress (program_id, retailer_id, customer_id, balance, entry_count, last_entry_id, completed_at, updated_at)
-                  SELECT program_id, retailer_id, customer_id, quantity, 1, id, CASE WHEN quantity = 2 THEN recorded_at END, recorded_at
-                    FROM ledger_entries e WHERE source_ref LIKE 'wallet-%'
-                     AND NOT EXISTS (SELECT 1 FROM program_progress g WHERE g.program_id = e.program_id)`.execute(
-            trx,
-          );
-          await sql`INSERT INTO program_rewards (program_id, retailer_id, customer_id, program_version, earned_entry_id, earned_at)
-                  SELECT program_id, retailer_id, customer_id, 1, id, recorded_at FROM ledger_entries e
-                   WHERE source_ref LIKE 'wallet-%' AND quantity = 2
-                     AND NOT EXISTS (SELECT 1 FROM program_rewards r WHERE r.program_id = e.program_id)`.execute(
-            trx,
-          );
-          // Paused (every fifth from 3), collected (every fifth from 0, by the customer), a handover review (from 4).
-          await sql`UPDATE program_rewards r SET status = 'paused', paused_at = now() FROM programs p
-                   WHERE p.id = r.program_id AND split_part(p.name, ' ', 2)::int % 5 = 3 AND r.status = 'earned'`.execute(
-            trx,
-          );
-          await sql`INSERT INTO reward_collection_attempts (retailer_id, reward_id, program_id, shop_id, cashier_id, status, verified_at,
-                    active_until, operation_key, ended_at, end_reason, confirmed_by, confirmed_at)
-                  SELECT r.retailer_id, r.id, r.program_id, s.shop_id, ${CASHIER_A}::uuid,
-                         CASE WHEN split_part(p.name, ' ', 2)::int % 5 = 0 THEN 'confirmed' ELSE 'handover_review' END,
-                         now(), now() + interval '1 day', 'wallet-att-' || r.id,
-                         CASE WHEN split_part(p.name, ' ', 2)::int % 5 = 0 THEN now() END,
-                         CASE WHEN split_part(p.name, ' ', 2)::int % 5 = 0 THEN 'customer_confirmed' END,
-                         CASE WHEN split_part(p.name, ' ', 2)::int % 5 = 0 THEN ${CUSTOMER_1}::uuid END,
-                         CASE WHEN split_part(p.name, ' ', 2)::int % 5 = 0 THEN now() END
-                    FROM program_rewards r JOIN programs p ON p.id = r.program_id JOIN program_shops s ON s.program_id = p.id
-                   WHERE r.status = 'earned' AND split_part(p.name, ' ', 2)::int % 5 IN (0, 4)
-                     AND NOT EXISTS (SELECT 1 FROM reward_collection_attempts a WHERE a.reward_id = r.id)`.execute(
-            trx,
-          );
-          await sql`UPDATE program_rewards r SET status = 'collected', collected_at = now(), collected_shop_id = a.shop_id,
-                    collected_attempt_id = a.id
-                    FROM reward_collection_attempts a WHERE a.reward_id = r.id AND a.status = 'confirmed' AND r.status = 'earned'`.execute(
-            trx,
-          );
-          await sql`INSERT INTO reward_cases (retailer_id, shop_id, reward_id, customer_id, kind, attempt_id, status, opened_at, opened_by)
-                  SELECT a.retailer_id, a.shop_id, a.reward_id, ${CUSTOMER_1}::uuid, 'unconfirmed_handover', a.id, 'open', now(), ${CASHIER_A}::uuid
-                    FROM reward_collection_attempts a WHERE a.status = 'handover_review'
-                     AND NOT EXISTS (SELECT 1 FROM reward_cases c WHERE c.attempt_id = a.id)`.execute(trx);
-        });
-        await sql`ANALYZE`.execute(db);
+        await seedWalletPrograms(made, target, now);
         made = target;
       }
       const rewardsStored = (
@@ -705,41 +751,7 @@ describe('P05-12: the wallet reads a page in a fixed number of queries', () => {
     }
     console.log(`wallet:\n${results.join('\n')}`);
     // The page query's plan at 500 programs (400 rewards), among 6,000 other customers' rewards, complaints and reviews.
-    const background = await seedProgram(db, {
-      retailerId: A.id,
-      brandId: CEDAR,
-      shopIds: [CEDAR1, CEDAR2],
-      ownerId: OWNER_A,
-      name: 'Background volume',
-    });
-    await db.transaction().execute(async (trx) => {
-      // Volume seeding only: the pool's statement timeout is lifted for this one transaction.
-      await sql`SET LOCAL statement_timeout = 0`.execute(trx);
-      let mark = performance.now();
-      const lap = (what: string) => {
-        console.log(`seed ${what}: ${(performance.now() - mark).toFixed(0)} ms`);
-        mark = performance.now();
-      };
-      await seedRewards(trx, {
-        tag: 9,
-        programId: background,
-        retailerId: A.id,
-        shopIds: [CEDAR1, CEDAR2],
-        count: 6_000,
-      });
-      lap('rewards');
-      await seedComplaints(trx, {
-        tag: 9,
-        programId: background,
-        managerId: MANAGER_A,
-        supportId: SUPPORT,
-        now: h.clock.now(),
-      });
-      lap('complaints');
-      await seedCases(trx, { programId: background, cashierId: CASHIER_A, now: h.clock.now() });
-      lap('cases');
-    });
-    await sql`ANALYZE`.execute(db);
+    await seedWalletBackground();
     const svc = counted();
     await svc.wallet.wallet(customer, {
       limit: 50,
@@ -765,6 +777,104 @@ describe('P05-12: the wallet reads a page in a fixed number of queries', () => {
     expect(await code(t.r.wallet.wallet(other, { limit: 50, cursor: `wallet.${anyProgram}` }))).toBe(
       'invalid_request',
     );
+  }, 600_000);
+
+  it("exactly 500 earned rewards for one customer (625 programs, 125 each expired, paused, collected and available with an open review) among 6,000 other customers' rewards: every reward once, 1 query for the first page, at most 2 for each later page (owner decision 55, P05-R04)", async () => {
+    const customer = await sessionFor(CUSTOMER_1);
+    await seedWalletPrograms(0, 625, h.clock.now());
+    await seedWalletBackground();
+    // What is stored: exactly 500 rewards for this customer, among other customers' rewards.
+    const stored = await db
+      .selectFrom('program_rewards')
+      .select(['id', 'status'])
+      .where('customer_id', '=', CUSTOMER_1)
+      .execute();
+    expect(stored).toHaveLength(500);
+    const programsStored = (
+      await db
+        .selectFrom('program_progress')
+        .select('program_id')
+        .where('customer_id', '=', CUSTOMER_1)
+        .execute()
+    ).length;
+    expect(programsStored).toBe(625);
+    const others = Number(
+      (
+        await db
+          .selectFrom('program_rewards')
+          .select((eb) => eb.fn.countAll().as('n'))
+          .where('customer_id', '!=', CUSTOMER_1)
+          .executeTakeFirstOrThrow()
+      ).n,
+    );
+    expect(others).toBeGreaterThanOrEqual(6_000);
+
+    // The first page: its queries and its time (the first read, then the median of five more).
+    const svc = counted();
+    let started = performance.now();
+    const first = await svc.wallet.wallet(customer, { limit: 50 });
+    const firstMs = performance.now() - started;
+    const firstPageQueries = svc.sent.length;
+    const repeats: number[] = [];
+    for (let i = 0; i < 5; i += 1) {
+      started = performance.now();
+      await t.r.wallet.wallet(customer, { limit: 50 });
+      repeats.push(performance.now() - started);
+    }
+    const median = [...repeats].sort((x, y) => x - y)[2] as number;
+
+    // Every later page, each counted on its own.
+    const programs = first.programs.map((p) => p.id);
+    const rewards: { id: string; state: string; handover: { reviewId: string } | null }[] = [
+      ...first.rewards,
+    ];
+    const laterQueries: number[] = [];
+    let cursor = first.nextCursor;
+    while (cursor) {
+      const page = counted();
+      const next = await page.wallet.wallet(customer, { limit: 50, cursor });
+      laterQueries.push(page.sent.length);
+      programs.push(...next.programs.map((p) => p.id));
+      rewards.push(...next.rewards);
+      cursor = next.nextCursor;
+      expect(laterQueries.length).toBeLessThan(100);
+    }
+    const ids = rewards.map((reward) => reward.id);
+    const distinct = new Set(ids);
+    const missing = stored.filter((row) => !distinct.has(row.id)).length;
+    const duplicates = ids.length - distinct.size;
+    const states = rewards.reduce<Record<string, number>>(
+      (acc, reward) => ({ ...acc, [reward.state]: (acc[reward.state] ?? 0) + 1 }),
+      {},
+    );
+    const reviews = rewards.filter((reward) => reward.handover).length;
+    console.log(
+      `wallet exact (P05-R04, decision 55): rewardsStored=${stored.length} programs=${programsStored} otherCustomersRewards=${others} ` +
+        `distinctRewards=${distinct.size} missing=${missing} duplicates=${duplicates} pages=${laterQueries.length + 1} ` +
+        `firstPageQueries=${firstPageQueries} laterPageQueries=${JSON.stringify(laterQueries)} ` +
+        `firstMs=${firstMs.toFixed(1)} medianMs=${median.toFixed(1)} repeatsMs=${JSON.stringify(repeats.map((ms) => Number(ms.toFixed(1))))} ` +
+        `states=${JSON.stringify(states)} reviews=${reviews}`,
+    );
+    expect(distinct.size).toBe(500);
+    expect(missing).toBe(0);
+    expect(duplicates).toBe(0);
+    expect(new Set(programs).size).toBe(625);
+    expect(programs).toHaveLength(625);
+    expect(states).toEqual({ expired: 125, paused: 125, collected: 125, available: 125 });
+    expect(reviews).toBe(125);
+    expect(firstPageQueries).toBeLessThanOrEqual(1);
+    expect(Math.max(...laterQueries)).toBeLessThanOrEqual(2);
+
+    // The later page query's plan at 500 rewards: index ranges, no sequential scan of the reward tables.
+    const second = counted();
+    await second.wallet.wallet(customer, { limit: 50, cursor: first.nextCursor as string });
+    const nodes = await plan(second.sent.at(-1) as CompiledQuery);
+    console.log(`plan wallet page 2 at 500 rewards: ${nodes.join(' > ')}`);
+    expect(
+      nodes.filter((node) =>
+        /^Seq Scan (program_rewards|reward_complaints|reward_cases|reward_collection_attempts)/.test(node),
+      ),
+    ).toEqual([]);
   }, 600_000);
 });
 
