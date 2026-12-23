@@ -1,11 +1,11 @@
 # Phase 06 · Discovery, campaigns and reporting
 
-**Status.** Authorized by owner decision 57 (December 23, 2026) as one coordinated phase of nine independently reviewed checkpoints (D2, D3). **Only checkpoint 1 is authorized**: architecture, contracts and [ADR 0022](../../decisions/0022-discovery-campaigns-and-reporting.md) (D11). Checkpoint 2 starts only after independent GitHub review and the owner's approval (D12). The [readiness review](../phase-06-readiness.md) found the entry conditions met. Its proposals are refined by 0022 and are not approved by being implemented. This brief's scope and acceptance are unchanged, except for the scope choices of D3 to D6.
+**Status.** Authorized by owner decision 57 (December 23, 2026) as one coordinated phase of nine independently reviewed checkpoints (D2, D3). **Only checkpoint 1 is authorized**: architecture, contracts and [ADR 0022](../../decisions/0022-discovery-campaigns-and-reporting.md) (D11). Owner decision 58 (December 23, 2026) authorized a documentation-only corrective pass of checkpoint 1 for P06-01 to P06-05 and approved feature-flag administration by an explicit platform-administrator capability (business-flow revision R26); it keeps checkpoint 2 and every later checkpoint unauthorized (D11). Checkpoint 2 starts only after independent GitHub review and the owner's approval (decision 57, D12). The [readiness review](../phase-06-readiness.md) found the entry conditions met. Its proposals are refined by 0022 and are not approved by being implemented. This brief's scope and acceptance are unchanged, except for the scope choices of D3 to D6.
 
 | Checkpoint | Scope (decision 57) | State |
 |---|---|---|
-| 1 | Architecture, ADR 0022 and technical contracts | Delivered for review |
-| 2 | Foundations: plan features, feature flags, shop opening hours, customer time zones and related schema | Not authorized |
+| 1 | Architecture, ADR 0022 and technical contracts | Delivered; corrected under decision 58; awaiting independent review |
+| 2 | Foundations: plan features, feature flags and their administration, shop opening hours, customer time zones and related schema | Not authorized |
 | 3 | Consent, preferences and device management | Not authorized |
 | 4 | Foreground discovery | Not authorized |
 | 5 | Messaging engine, fake push provider, MSG-01 and OPS-01 | Not authorized |

@@ -689,3 +689,14 @@ Added December 23, 2026 under owner decision 57 (checkpoint 1). Sections 1 to 20
   - *Recommended:* (a) for the pilot markets. Needed before checkpoint 7.
 
 **Decisions needed before each checkpoint:** [0022, section 16](../decisions/0022-discovery-campaigns-and-reporting.md#16-implementation-sequence). None is mandatory before checkpoint 2. P06-D08 is needed only if the Growth and Platinum inactivity choices are seeded then.
+
+## 22. Decision 58 addendum
+
+Added December 23, 2026 under owner decision 58, the checkpoint 1 corrective pass. Sections 1 to 21 above are unchanged.
+
+- **Approved:**
+  - P06-01 to P06-04 are corrected in [0022](../decisions/0022-discovery-campaigns-and-reporting.md#21-decision-58-corrections-and-consistency-matrix), together with the delivery-accounting principles ([notifications](../product/notifications.md#delivery-accounting-decision-58)).
+  - Feature-flag administration by an explicit platform-administrator capability, with MFA, a reason and immutable history (P06-05, business-flow revision R26).
+- **Still pending:** this register is unchanged. P06-D23, P06-D24 and every other open decision stay pending (D8). No new owner question was found.
+- **P06-D06 refined, not answered.** The exposure-day invariants hold under every option: days never overlap, none is shorter than 23 hours, and an open day keeps its zone ([0022, 8.4](../decisions/0022-discovery-campaigns-and-reporting.md#84-exposure-day-transitions-p06-04)). The decision is still needed before checkpoint 5, not before checkpoint 2.
+- **Checkpoint 2:** no owner decision is mandatory ([0022, 16.1](../decisions/0022-discovery-campaigns-and-reporting.md#161-checkpoint-2-prerequisite-review-decision-58)). It still needs independent acceptance of checkpoint 1 and the owner's authorization.
