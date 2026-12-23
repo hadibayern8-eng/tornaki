@@ -1,17 +1,19 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { isolateLtr, type MessageKey } from '@tornaki/i18n';
-import type { OpeningHoursProblem } from '@tornaki/domain/retail';
-import { PendingOperation, operationOutcome } from '../../lib/pending-operation';
+import type { OpeningHoursProblem, OpeningPeriod } from '@tornaki/domain/retail';
+import { PendingOperation, checked, operationOutcome } from '../../lib/pending-operation';
 import type { ApiFailure } from '../../lib/session-client';
 import { newIdempotencyKey, useDashboard } from './context';
 import {
   WEEKDAYS,
   draftOf,
+  isOpeningHoursView,
   overnight,
   periodsOf,
   problemsByPeriod,
+  sameWeek,
   type OpeningHoursView,
   type WeekDraft,
   type Weekday,
@@ -21,11 +23,70 @@ import { ErrorNote } from './shell';
 const MAX_PER_DAY = 3;
 
 /**
+ * One shop's opening hours in the shop list, opened on request (owner decision 60, D4; P06-08). Nothing is
+ * read until the owner opens the section, so the list costs no opening-hours request however many shops it
+ * has. Once opened, the form stays mounted while the section is closed: unsaved edits survive, reopening
+ * reads nothing again, and the week is still checked against the server's revision when saved. A save on
+ * its way or without a confirmed result keeps the section open until it is confirmed or refused.
+ */
+export function OpeningHoursSection({ retailerId, shopId }: { retailerId: string; shopId: string }) {
+  const { text } = useDashboard();
+  const [open, setOpen] = useState(false);
+  const [opened, setOpened] = useState(false);
+  const [held, setHeld] = useState(false);
+  const panel = `hours-panel-${shopId}`;
+  return (
+    <div className="stack" data-shop-hours={shopId}>
+      <button
+        type="button"
+        className="button button-secondary button-small"
+        aria-expanded={open}
+        aria-controls={panel}
+        disabled={open && held}
+        aria-describedby={open && held ? `${panel}-held` : undefined}
+        onClick={() => {
+          if (open && held) return;
+          setOpen(!open);
+          setOpened(true);
+        }}
+      >
+        {text(open ? 'hours.hide' : 'hours.show')}
+      </button>
+      {open && held && (
+        <p id={`${panel}-held`} className="small muted">
+          {text('hours.held')}
+        </p>
+      )}
+      {opened && (
+        <div id={panel} hidden={!open}>
+          <OpeningHoursForm retailerId={retailerId} shopId={shopId} onHold={setHeld} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** One exact save: the shop's path and the whole week with the revision it was based on. */
+interface HoursRequest {
+  path: string;
+  body: { expectedRevision: string; periods: OpeningPeriod[] };
+}
+
+/**
  * Weekly opening hours of one shop (owner decision 59, D15), in the shop's own zone. The owner edits the
  * whole week and saves it with MFA; the API refuses a stale week (another save in between) and validates
- * every period. Saving again after an unconfirmed outcome resends the same request under the same key.
+ * every period. Saving again after an unconfirmed outcome resends the same request under the same key, and
+ * only a complete view of this shop ends it (owner decision 60, D4).
  */
-export function OpeningHoursForm({ retailerId, shopId }: { retailerId: string; shopId: string }) {
+export function OpeningHoursForm({
+  retailerId,
+  shopId,
+  onHold,
+}: {
+  retailerId: string;
+  shopId: string;
+  onHold?: (held: boolean) => void;
+}) {
   const { text, call, errorText } = useDashboard();
   const [view, setView] = useState<OpeningHoursView | null>(null);
   const [week, setWeek] = useState<WeekDraft | null>(null);
@@ -36,26 +97,72 @@ export function OpeningHoursForm({ retailerId, shopId }: { retailerId: string; s
   const [notice, setNotice] = useState<{ kind: 'success' | 'error' | 'warning'; message: string } | null>(
     null,
   );
-  const [operation] = useState(() => new PendingOperation<Record<string, unknown>>(newIdempotencyKey));
+  const [operation] = useState(() => new PendingOperation<HoursRequest>(newIdempotencyKey));
+  /** The save on its way or without a confirmed result: the only one that may be sent. */
+  const [held, setHeld] = useState<HoursRequest | null>(null);
+  const sending = useRef(false);
+  const mounted = useRef(true);
+  /** Only the latest read is shown: an earlier one arriving late is dropped. */
+  const latestRead = useRef(0);
   const path = `/v1/retailers/${retailerId}/shops/${shopId}/opening-hours`;
 
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      latestRead.current += 1;
+    };
+  }, []);
+  useEffect(() => {
+    onHold?.(held !== null);
+  }, [held, onHold]);
+  // The save lives in this page only (as for every dashboard command): leaving asks first.
+  useEffect(() => {
+    if (!held) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [held]);
+
+  const show = useCallback((value: OpeningHoursView) => {
+    setView(value);
+    setWeek(draftOf(value));
+    setServerProblems(null);
+    setAttempted(false);
+  }, []);
+
   const load = useCallback(async () => {
+    const at = ++latestRead.current;
+    setLoadError(null);
     try {
-      const value = await call<OpeningHoursView>('GET', path);
-      setView(value);
-      setWeek(draftOf(value));
-      setLoadError(null);
+      const value = checked<OpeningHoursView>(await call<unknown>('GET', path), (answer) =>
+        isOpeningHoursView(answer, shopId),
+      );
+      if (at !== latestRead.current) return;
+      show(value);
     } catch (failure) {
+      if (at !== latestRead.current) return;
       setLoadError(errorText(failure));
     }
-  }, [call, errorText, path]);
+  }, [call, errorText, path, shopId, show]);
   useEffect(() => {
     void load();
   }, [load]);
 
-  if (loadError) return <ErrorNote error={loadError} />;
+  if (loadError && !view)
+    return (
+      <div className="stack">
+        <ErrorNote error={loadError} />
+        <button type="button" className="button button-secondary button-small" onClick={() => void load()}>
+          {text('common.retry')}
+        </button>
+      </div>
+    );
   if (!view || !week) return <p className="small muted">{text('common.loading')}</p>;
-  const locked = busy || operation.unresolved !== null;
+  const locked = busy || held !== null;
   const problems = problemsByPeriod(week, serverProblems ?? undefined);
   const edit = (next: WeekDraft) => {
     setWeek(next);
@@ -69,28 +176,46 @@ export function OpeningHoursForm({ retailerId, shopId }: { retailerId: string; s
     });
 
   async function save() {
-    if (!view || !week) return;
+    if (!view || !week || sending.current) return;
     setAttempted(true);
     setNotice(null);
-    if (problemsByPeriod(week).size > 0) return;
-    const prepared = operation.prepare({ expectedRevision: view.revision, periods: periodsOf(week).periods });
+    const fresh =
+      problemsByPeriod(week).size === 0
+        ? { path, body: { expectedRevision: view.revision, periods: periodsOf(week).periods } }
+        : null;
+    const request = operation.unresolved ?? fresh;
+    if (!request) return;
+    const prepared = operation.prepare(request);
+    const sent = prepared.request;
+    sending.current = true;
+    setHeld(sent);
     setBusy(true);
     try {
-      const saved = await call<OpeningHoursView>('PUT', path, prepared.request, {
-        'idempotency-key': prepared.key,
-      });
-      if (typeof saved?.revision !== 'string' || !Array.isArray(saved.periods)) throw {};
+      const saved = checked<OpeningHoursView>(
+        await call<unknown>('PUT', sent.path, sent.body, { 'idempotency-key': prepared.key }),
+        (answer) => isOpeningHoursView(answer, shopId),
+      );
       operation.close();
-      setView(saved);
-      setWeek(draftOf(saved));
-      setAttempted(false);
-      setNotice({ kind: 'success', message: text('hours.saved') });
+      setHeld(null);
+      if (!mounted.current) return;
+      latestRead.current += 1;
+      show(saved);
+      // A replay answers with the week as it is now: if another save replaced this one since, say so.
+      setNotice(
+        sameWeek(saved.periods, sent.body.periods)
+          ? { kind: 'success', message: text('hours.saved') }
+          : { kind: 'warning', message: text('hours.replaced') },
+      );
     } catch (failure) {
       const outcome = operationOutcome(failure);
       operation.failed(outcome);
+      // A retry stopped before being judged leaves an earlier unknown outcome unknown.
+      setHeld(operation.unresolved);
+      if (!mounted.current) return;
       const refusal = (failure ?? {}) as ApiFailure;
       if (refusal.code === 'opening_hours_stale') {
         operation.close();
+        setHeld(null);
         await load();
         setNotice({ kind: 'warning', message: text('hours.stale') });
       } else if (refusal.code === 'opening_hours_invalid') {
@@ -103,7 +228,8 @@ export function OpeningHoursForm({ retailerId, shopId }: { retailerId: string; s
         });
       }
     } finally {
-      setBusy(false);
+      sending.current = false;
+      if (mounted.current) setBusy(false);
     }
   }
 
@@ -212,7 +338,7 @@ export function OpeningHoursForm({ retailerId, shopId }: { retailerId: string; s
         </p>
       )}
       <button type="submit" className="button button-primary" disabled={busy}>
-        {text('hours.save')}
+        {text(held !== null && operation.unknown ? 'common.retry' : 'hours.save')}
       </button>
     </form>
   );

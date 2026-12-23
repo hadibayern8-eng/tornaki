@@ -71,6 +71,12 @@ export const foundationsEn = {
   'flags.gate.local_and_test_only': 'local and test environments only',
   'flags.gate.background_geofencing_not_authorized': 'real background geofencing is not authorized',
   'hours.title': 'Opening hours',
+  'hours.show': 'Show opening hours',
+  'hours.hide': 'Hide opening hours',
+  'hours.held':
+    'A save of these opening hours has no confirmed result yet. They stay open until it is confirmed or refused.',
+  'hours.replaced':
+    'Your save was recorded, but these opening hours were changed again since. The current hours are shown.',
   'hours.zone': 'Times are local to this shop: {zone}.',
   'hours.notConfigured':
     'No opening hours are set. Until they are, reminders that need opening hours are not sent for this shop. Purchases and rewards are not affected.',
@@ -177,6 +183,10 @@ export const foundationsAr: Record<keyof typeof foundationsEn, string> = {
   'flags.gate.local_and_test_only': 'بيئتا التطوير المحلي والاختبار فقط',
   'flags.gate.background_geofencing_not_authorized': 'السياج الجغرافي الحقيقي في الخلفية غير مصرّح به',
   'hours.title': 'ساعات العمل',
+  'hours.show': 'عرض ساعات العمل',
+  'hours.hide': 'إخفاء ساعات العمل',
+  'hours.held': 'لم تُؤكَّد نتيجة حفظ ساعات العمل هذه بعد. تبقى معروضة إلى أن يُؤكَّد الحفظ أو يُرفض.',
+  'hours.replaced': 'سُجِّل حفظك، لكن ساعات العمل هذه تغيّرت مجددًا بعده. تظهر الساعات الحالية.',
   'hours.zone': 'الأوقات بالتوقيت المحلي لهذا المتجر: {zone}.',
   'hours.notConfigured':
     'لم تُحدَّد ساعات العمل. وإلى أن تُحدَّد، لا تُرسَل لهذا المتجر التذكيرات التي تحتاج إلى ساعات العمل. لا يتأثر الشراء ولا المكافآت.',

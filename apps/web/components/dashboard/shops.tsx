@@ -5,7 +5,7 @@ import type { CoordinateAxis, CoordinateInputProblem } from '@tornaki/domain/coo
 import { isolateLtr, type MessageKey } from '@tornaki/i18n';
 import { CaseCard } from './case-card';
 import { useDashboard } from './context';
-import { OpeningHoursForm } from './opening-hours';
+import { OpeningHoursSection } from './opening-hours';
 import { NoRetailer, useOverview } from './overview';
 import {
   COORDINATE_AXES,
@@ -373,7 +373,7 @@ export function Shops() {
                   onSaved={reload}
                 />
               )}
-              {row.lifecycle !== 'removed' && <OpeningHoursForm retailerId={retailerId} shopId={row.id} />}
+              {row.lifecycle !== 'removed' && <OpeningHoursSection retailerId={retailerId} shopId={row.id} />}
               {row.verification && (
                 <CaseCard
                   title={`${text('ver.shop')} · ${row.name}`}

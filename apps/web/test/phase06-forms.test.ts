@@ -12,10 +12,12 @@ import {
 import {
   draftOf,
   emptyWeek,
+  isOpeningHoursView,
   normalizedTime,
   overnight,
   periodsOf,
   problemsByPeriod,
+  sameWeek,
 } from '../components/dashboard/opening-hours-model';
 
 /** The console's flag form and the shop form's opening hours (owner decision 59, D14 and D15). */
@@ -276,5 +278,74 @@ describe('opening-hours form', () => {
     expect(
       problemsByPeriod(draftOf({ periods: [{ weekday: 2, opensAt: '09:00', closesAt: '13:00' }] })).size,
     ).toBe(0);
+  });
+
+  it('applies the approved interpretations: equal times refused, a whole day is 00:00 to 24:00 (decision 60, D6, D7)', () => {
+    const week = emptyWeek();
+    week[1] = [{ opensAt: '09:00', closesAt: '09:00' }];
+    week[2] = [{ opensAt: '00:00', closesAt: '00:00' }];
+    week[3] = [{ opensAt: '00:00', closesAt: '24:00' }];
+    week[4] = [{ opensAt: '24:00', closesAt: '06:00' }];
+    week[5] = [{ opensAt: '٠٠:٠٠', closesAt: '٢٤:٠٠' }];
+    expect(Object.fromEntries(problemsByPeriod(week))).toEqual({
+      '1:0': ['equal_times'],
+      '2:0': ['equal_times'],
+      '4:0': ['invalid_opens_at'],
+    });
+    expect(overnight({ opensAt: '00:00', closesAt: '24:00' })).toBe(false);
+  });
+});
+
+/** Owner decision 60, D4 (P06-08): only a complete view of the same shop is shown or ends a save. */
+describe('opening-hours answers', () => {
+  const SHOP = '00000000-0000-4000-8000-00000000c001';
+  const view = () => ({
+    shopId: SHOP,
+    timeZone: 'Asia/Beirut',
+    configured: true,
+    revision: '0123456789abcdef',
+    periods: [
+      { weekday: 1, opensAt: '09:00', closesAt: '18:00' },
+      { weekday: 3, opensAt: '00:00', closesAt: '24:00' },
+    ],
+  });
+  it('accepts a complete view of this shop, also an empty week', () => {
+    expect(isOpeningHoursView(view(), SHOP)).toBe(true);
+    expect(isOpeningHoursView({ ...view(), configured: false, periods: [] }, SHOP)).toBe(true);
+  });
+  type View = ReturnType<typeof view>;
+  const variants: [string, (value: View) => unknown][] = [
+    ['an empty body', () => ({})],
+    ['no body', () => null],
+    ['another shop', (value) => ({ ...value, shopId: '00000000-0000-4000-8000-00000000c002' })],
+    ['no zone', (value) => ({ ...value, timeZone: '' })],
+    ['a malformed revision', (value) => ({ ...value, revision: 'abc' })],
+    ['no periods', (value) => ({ ...value, periods: undefined })],
+    ['configured with no periods', (value) => ({ ...value, periods: [] })],
+    ['not configured with periods', (value) => ({ ...value, configured: false })],
+    [
+      'a period of equal times',
+      (value) => ({ ...value, periods: [{ weekday: 1, opensAt: '09:00', closesAt: '09:00' }] }),
+    ],
+    ['a period cut off', (value) => ({ ...value, periods: [{ weekday: 1, opensAt: '09:00' }] })],
+    [
+      'a period with an extra field',
+      (value) => ({ ...value, periods: [{ ...value.periods[0], shop: 'x' }] }),
+    ],
+    [
+      'overlapping periods',
+      (value) => ({
+        ...value,
+        periods: [value.periods[0], { weekday: 1, opensAt: '10:00', closesAt: '11:00' }],
+      }),
+    ],
+  ];
+  it.each(variants)('refuses %s', (_name, change) => {
+    expect(isOpeningHoursView(change(view()), SHOP)).toBe(false);
+  });
+  it('compares weeks whatever their order', () => {
+    const periods = view().periods;
+    expect(sameWeek(periods, [...periods].reverse())).toBe(true);
+    expect(sameWeek(periods, periods.slice(1))).toBe(false);
   });
 });

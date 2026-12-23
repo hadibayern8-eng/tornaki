@@ -160,6 +160,9 @@ test('opening hours: the owner saves a week with overnight periods, is told abou
   test.slow();
   await ownAddress(page.context());
   await openAs(page, { name: 'Synthetic Owner A', provider: 'google' }, '/en/dashboard/shops/');
+  // Each shop's opening hours are read only when their section is opened (owner decision 60, D4).
+  const open = () => page.locator(`button[aria-controls="hours-panel-${SHOP1}"]`).click();
+  await open();
   const form = page.locator(`form[aria-labelledby="hours-${SHOP1}"]`);
   await expect(form.getByRole('heading', { name: 'Opening hours' })).toBeVisible();
   await expect(form.getByText('Times are local to this shop: ⁦Asia/Beirut⁩.')).toBeVisible();
@@ -208,6 +211,7 @@ test('opening hours: the owner saves a week with overnight periods, is told abou
   ]);
   // Save and reload.
   await page.reload();
+  await open();
   await expect(form.locator(`#hours-${SHOP1}-2-1-opens`)).toHaveValue('15:00');
   await expect(form.locator(`#hours-${SHOP1}-7-0-closes`)).toHaveValue('02:00');
   await expect(day(3).getByText('Closed')).toBeVisible();
@@ -233,6 +237,7 @@ test('opening hours: the owner saves a week with overnight periods, is told abou
 
   // Arabic, right to left, with Arabic-Indic digits accepted.
   await page.goto('/ar/dashboard/shops/');
+  await open();
   addLabel = 'إضافة ساعات';
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
   await expect(form.getByRole('heading', { name: 'ساعات العمل' })).toBeVisible();

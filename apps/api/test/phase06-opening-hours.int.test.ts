@@ -159,6 +159,11 @@ describe('validation', () => {
       [[p(1, '9:00', '18:00')], [{ index: 0, problem: 'invalid_opens_at' }]],
       [[p(9, '09:00', '18:00')], [{ index: 0, problem: 'invalid_weekday' }]],
       [[p(1, '09:00', '09:00')], [{ index: 0, problem: 'equal_times' }]],
+      // Owner decision 60, D6 and D7: 00:00 to 00:00 is not a whole day (that is 00:00 to 24:00), and 24:00
+      // is only a closing boundary.
+      [[p(1, '00:00', '00:00')], [{ index: 0, problem: 'equal_times' }]],
+      [[p(1, '24:00', '06:00')], [{ index: 0, problem: 'invalid_opens_at' }]],
+      [[p(1, '24:00', '24:00')], [{ index: 0, problem: 'invalid_opens_at' }]],
       [[p(5, '18:00', '02:00'), p(6, '01:00', '05:00')], [{ index: 1, problem: 'overlap', with: 0 }]],
       [[p(7, '22:00', '02:00'), p(1, '01:00', '09:00')], [{ index: 1, problem: 'overlap', with: 0 }]],
       [

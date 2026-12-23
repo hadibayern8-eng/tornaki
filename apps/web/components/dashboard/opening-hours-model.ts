@@ -1,4 +1,9 @@
-import { openingHoursProblems, type OpeningHoursProblem, type OpeningPeriod } from '@tornaki/domain/retail';
+import {
+  canonicalWeekText,
+  openingHoursProblems,
+  type OpeningHoursProblem,
+  type OpeningPeriod,
+} from '@tornaki/domain/retail';
 import { toAsciiDigits } from '@tornaki/i18n';
 
 /**
@@ -82,3 +87,38 @@ export function overnight(period: PeriodDraft): boolean {
   const closes = normalizedTime(period.closesAt);
   return /^\d{2}:\d{2}$/.test(opens) && /^\d{2}:\d{2}$/.test(closes) && closes !== '24:00' && closes < opens;
 }
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/**
+ * Whether an answer is a complete opening-hours view of this shop (owner decision 60, D4; P06-08; the
+ * convention of owner decision 53, P05-16): the same shop, a zone, a 16-digit revision, and a week the
+ * domain accepts, with `configured` matching it. Used for reads and saves alike: anything else (empty, cut
+ * off, malformed, or another shop's week) is never shown, and never ends a save without a confirmed result.
+ */
+export function isOpeningHoursView(value: unknown, shopId: string): value is OpeningHoursView {
+  if (!isRecord(value) || !Array.isArray(value.periods)) return false;
+  const periods = value.periods as unknown[];
+  return (
+    value.shopId === shopId &&
+    typeof value.timeZone === 'string' &&
+    value.timeZone.length > 0 &&
+    typeof value.revision === 'string' &&
+    /^[0-9a-f]{16}$/.test(value.revision) &&
+    periods.every(
+      (period) =>
+        isRecord(period) &&
+        typeof period.weekday === 'number' &&
+        typeof period.opensAt === 'string' &&
+        typeof period.closesAt === 'string' &&
+        Object.keys(period).length === 3,
+    ) &&
+    openingHoursProblems(periods as OpeningPeriod[]).length === 0 &&
+    value.configured === periods.length > 0
+  );
+}
+
+/** Whether two weeks are the same, whatever the order of their periods. */
+export const sameWeek = (a: readonly OpeningPeriod[], b: readonly OpeningPeriod[]): boolean =>
+  canonicalWeekText(a) === canonicalWeekText(b);
