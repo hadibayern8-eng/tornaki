@@ -106,9 +106,15 @@ export const VIEW_OF: Record<ComplaintState, string> = {
 };
 
 /**
- * One complaint per reward of `programId`, in the states of `COMPLAINT_STATES` in turn. Groups of
- * `sameTime` complaints share one filing instant (identical timestamps, the ID breaks the tie). Filed in
- * the hour before `now`, so open ones are inside their 24 hours unless seeded overdue.
+ * One complaint per reward of `programId`, in the states of `COMPLAINT_STATES` in turn **within each
+ * shop**, so every shop holds every state in equal measure (within one). Groups of `sameTime` complaints
+ * share one filing instant (identical timestamps, the ID breaks the tie). Filed in the hour before `now`,
+ * so open ones are inside their 24 hours unless seeded overdue.
+ *
+ * Order and state follow the customer IDs, which `seedRewards` generates in sequence (the same sequence
+ * that chose each reward's shop), never the random reward IDs: assigning states by `ORDER BY r.id` made
+ * the split of each state between shops random, and a view of one shop could hold too few records for
+ * the paged tests (owner decision 59, P05-18 fixture correction).
  */
 export async function seedComplaints(
   db: Kysely<Database>,
@@ -124,12 +130,15 @@ export async function seedComplaints(
   const states = sql.join(COMPLAINT_STATES.map((state) => sql.lit(state)));
   await sql`
     WITH base AS (
-      SELECT r.*, row_number() OVER (ORDER BY r.id) AS n,
-             (ARRAY[${states}])[1 + ((row_number() OVER (ORDER BY r.id)) - 1) % ${COMPLAINT_STATES.length}] AS state
-        FROM program_rewards r WHERE r.program_id = ${input.programId}
+      SELECT r.*, e.shop_id AS shop,
+             row_number() OVER (ORDER BY r.customer_id, r.id) AS n,
+             (ARRAY[${states}])[1 + ((row_number() OVER (PARTITION BY e.shop_id ORDER BY r.customer_id, r.id)) - 1)
+                                    % ${COMPLAINT_STATES.length}] AS state
+        FROM program_rewards r
+        JOIN ledger_entries e ON e.id = r.earned_entry_id
+       WHERE r.program_id = ${input.programId}
     ), timed AS (
-      SELECT b.*, ${input.now}::timestamptz - interval '1 hour' - (((b.n - 1) / ${input.sameTime ?? 5}) || ' seconds')::interval AS filed,
-             (SELECT shop_id FROM ledger_entries e WHERE e.id = b.earned_entry_id) AS shop
+      SELECT b.*, ${input.now}::timestamptz - interval '1 hour' - (((b.n - 1) / ${input.sameTime ?? 5}) || ' seconds')::interval AS filed
         FROM base b
     )
     INSERT INTO reward_complaints (retailer_id, shop_id, program_id, reward_id, customer_id, reference, description, status,
