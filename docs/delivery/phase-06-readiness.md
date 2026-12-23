@@ -700,3 +700,8 @@ Added December 23, 2026 under owner decision 58, the checkpoint 1 corrective pas
 - **Still pending:** this register is unchanged. P06-D23, P06-D24 and every other open decision stay pending (D8). No new owner question was found.
 - **P06-D06 refined, not answered.** The exposure-day invariants hold under every option: days never overlap, none is shorter than 23 hours, and an open day keeps its zone ([0022, 8.4](../decisions/0022-discovery-campaigns-and-reporting.md#84-exposure-day-transitions-p06-04)). The decision is still needed before checkpoint 5, not before checkpoint 2.
 - **Checkpoint 2:** no owner decision is mandatory ([0022, 16.1](../decisions/0022-discovery-campaigns-and-reporting.md#161-checkpoint-2-prerequisite-review-decision-58)). It still needs independent acceptance of checkpoint 1 and the owner's authorization.
+
+## 23. Decision 59 addendum
+
+Owner decision 59 (December 23, 2026) accepted [ADR 0022](../decisions/0022-discovery-campaigns-and-reporting.md#22-decision-59-acceptance-and-time-zone-refinements) with the time-zone refinements, closed checkpoint 1 and authorized checkpoint 2. For this register: **P06-D06 is answered** (option (a), automatic device-based zones; the multiple-device question by D8, the receiving-device allowance check of [0022, 8.5](../decisions/0022-discovery-campaigns-and-reporting.md#85-three-coordinated-allowance-checks-p06-tz01-decision-59)); business-flow revision R27 records it. Every other decision of the register and its addenda stays pending (D18). The gating of section 16 of 0022 is unchanged: P06-D05 and P06-D15 before checkpoint 3. This review is otherwise kept unchanged as the historical record.
+

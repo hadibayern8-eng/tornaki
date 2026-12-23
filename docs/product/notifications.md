@@ -51,5 +51,19 @@ Approved by owner decision 58 (D4, D5) for the daily allowance and reminder time
 | Failed on some devices, uncertain on others | Kept until definitive evidence; given back only if every uncertain device is later shown to have failed | Kept, restored with it |
 
 - A failed or withheld notification never becomes the starting point of a timer, and giving back an allowance or restoring a timer never overrides a newer notification, purchase, completed reward or timer. An allowance given back belongs only to the day it was taken from.
-- **Travel and changes of zone.** The shopper's local day stays the accounting day. A change of zone, device or reported zone takes effect only at the next exposure day, and no exposure day is shorter than 23 hours: the shortest daylight-saving day. Travel therefore never opens a short extra allowance ([0022, section 8.4](../decisions/0022-discovery-campaigns-and-reporting.md#84-exposure-day-transitions-p06-04)). A notification can be sent only within the exposure day it was counted in. Which zone is the shopper's stays owner decision P06-D06.
+- **Travel and changes of zone.** The shopper's local day stays the accounting day. A change of zone, device or reported zone takes effect only at the next exposure day, and no exposure day is shorter than 23 hours: the shortest daylight-saving day. Travel therefore never opens a short extra allowance ([0022, section 8.4](../decisions/0022-discovery-campaigns-and-reporting.md#84-exposure-day-transitions-p06-04)). A notification can be sent only within the exposure day it was counted in. Which zone is the shopper's is answered by owner decision 59 (below).
 - How grouped alerts use brand slots, and the reserved third slot, stay owner decision P06-D07.
+
+## Time zones and several devices (decision 59)
+
+Approved by owner decision 59 (D2 to D9; business-flow revision R27). Mechanics: [0022, sections 8.2, 8.5 and 8.6](../decisions/0022-discovery-campaigns-and-reporting.md#85-three-coordinated-allowance-checks-p06-tz01-decision-59).
+
+- **The shopper's zone is detected automatically** from the zone configured on the app device (an IANA zone), reported at registration, start-up and return to the foreground; the newest valid report from the shopper's app in the last 30 days decides. A browser never sets it; an invalid or older report changes nothing. No GPS, IP location or outside service is used, and the zone says nothing about where the shopper really is. Manual choice of a home zone is deferred.
+- **Server time decides.** A phone's clock never decides an allowance, a deadline or eligibility.
+- **Three checks protect the daily limits**, and all must pass before a device receives a marketing notification:
+  1. the shopper's accounting day (sticky, at least 23 hours, keeping its zone while open);
+  2. the shopper's current local calendar date;
+  3. the receiving device's own local calendar date, in its own zone.
+
+  Each counts logical notifications, never device attempts: at most three, and one per brand, in each. A device that already had three that local date, or one from that brand, receives nothing more that date; quiet hours (21:00 to 09:00) are checked on each device in its own zone. Other devices may still receive; with none eligible the notification waits, is suppressed or is withheld under the rules above.
+- **Implemented as pure rules only** (phase 06 checkpoint 2). Device reports arrive in checkpoint 3 and the sending engine applies the checks in checkpoint 5; until then no marketing notification is sent at all.

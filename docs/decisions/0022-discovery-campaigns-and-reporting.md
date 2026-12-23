@@ -1,7 +1,7 @@
 # 0022 · Discovery, consent, messaging, campaigns and reporting (phase 06)
 
-- **Status:** Proposed. Written for phase 06 checkpoint 1 under owner decision 57, and corrected in place under owner decision 58 (the checkpoint 1 corrective pass: P06-01 to P06-05, [section 21](#21-decision-58-corrections-and-consistency-matrix)). It becomes accepted only after independent GitHub review and the owner's approval (decision 57, D12; decision 58, D11). Until then nothing here authorizes implementation.
-- **Date:** December 23, 2026 (decision 57); corrected December 23, 2026 (decision 58).
+- **Status:** **Accepted** by owner decision 59 (December 23, 2026; D1, D10, D11), with the time-zone refinements of [sections 8.2, 8.5 and 8.6](#85-three-coordinated-allowance-checks-p06-tz01-decision-59) ([section 22](#22-decision-59-acceptance-and-time-zone-refinements)). Written for phase 06 checkpoint 1 under owner decision 57 and corrected in place under owner decision 58 (P06-01 to P06-05, [section 21](#21-decision-58-corrections-and-consistency-matrix)). Acceptance approves the architecture; each later checkpoint still needs its own authorization (checkpoints 3 to 9 are not authorized, decision 59, D21). Items tagged **Owner** below stay pending unless section 22 says otherwise.
+- **Date:** December 23, 2026 (decision 57); corrected December 23, 2026 (decision 58); accepted December 23, 2026 (decision 59).
 - **Decider:** the project owner, on Claude's proposal. The technical lead owns the implementation choices marked *routine*.
 - **Baseline:** `54203cb` (decision 56 documents) on the accepted phase 05 code `e9586e7`. Migration `0014_phase05_corrections` is the latest schema.
 
@@ -14,7 +14,7 @@ Every rule or design below carries one of these tags. Nothing tagged **Proposed*
 | Tag | Meaning |
 |---|---|
 | **Rule** | An approved business rule, quoted or cited from the active business flow |
-| **Approved** | A technical decision the owner approved in decision 57 (D1 to D13) or decision 58 (D1 to D11) |
+| **Approved** | A technical decision the owner approved in decision 57 (D1 to D13), decision 58 (D1 to D11) or decision 59 (D1 to D21) |
 | **Routine** | A routine engineering decision inside approved rules; the technical lead may change it without the owner |
 | **Proposed** | A technical design awaiting independent review and owner approval with this record |
 | **Owner** | An unresolved owner decision (P06-Dnn in the [register](../delivery/phase-06-readiness.md#17-owner-decision-register)); the architecture supports each option and chooses none |
@@ -169,7 +169,7 @@ The resolver runs inside the caller's transaction (authorization or lease), so o
 4. The validation: the key is in the catalog (`flag_unknown`), the scope exists (`flag_scope_unknown`), setting `on` is refused for a `blocked` key (`flag_not_activatable`), and the reason is required (`reason_required`: 10 to 500 characters after trimming, **Routine**). A change to the same state is refused (`flag_unchanged`), so the history never records empty changes.
 5. The row update: `state` and `version + 1`.
 6. One `feature_flag_changes` row: key, scope kind and reference, previous and new state, previous and new version, the actor's user ID, the server time after the locks, the reason, the operation key and the request's correlation ID.
-7. One `audit_events` row, `platform.flag.changed`, naming the change row by ID. Then the operation record.
+7. One `audit_events` row, `platform_flag.changed`, naming the change row by ID. Then the operation record. (The decision 58 text wrote `platform.flag.changed`; the existing `audit_events` check allows one dot, as in `platform_staff.granted`, so checkpoint 2 uses `platform_flag.changed` rather than altering a 0002 constraint.)
 
 The change, its history row and its audit event commit together or not at all. A replay with the same key and body returns the stored result. The same key with another body is `idempotency_key_reused`. **Enable, disable and rollback** are all this one command. A rollback is a new audited change to the earlier state, citing the change it reverts in its reason; the history is never edited. `feature_flag_changes` refuses update, delete and truncate (the `audit_events` guard).
 
@@ -663,7 +663,7 @@ If any condition fails, the attempt ends `cancelled`, or `failed` after an earli
 
 ### 8.2 Selecting the authoritative customer zone
 
-This is **Owner**, P06-D06. The options:
+**Resolved by owner decision 59 (D3, D4; P06-D06): option (a), automatic and device-based.** The authoritative customer zone follows the newest valid report from an attached **mobile** binding observed in the last 30 days; otherwise the zone already established; otherwise the fallback chain below. A browser's reported zone never sets it. Invalid or unknown reports, and reports older than the stored registration sequence, change nothing. The server validates the zone (a geographical IANA zone, never a fixed offset or `Etc/` zone), stamps its own observation time and applies a change from the customer's next exposure day. The app reads `Intl.DateTimeFormat().resolvedOptions().timeZone` at registration, start-up and foreground resume, and reads it afresh when reporting, never from a stale offline queue. Manual override (option (b)) stays deferred; GPS, coordinates, IP geolocation and external zone services are never used (D7). Pure rule: `selectCustomerZone` and `zoneReportOutcome` in `packages/domain/src/messaging/zone-selection.ts`; device reporting is checkpoint 3. The options as evaluated under decision 57:
 
 | Option | Rule | Advantage | Risk |
 |---|---|---|---|
@@ -733,7 +733,7 @@ label = the local date (in z) of the instant just before end
 - **A retry** is scheduled only if its `not_before` falls before both the window end and the row end; otherwise **R** ends the attempt `failed (exposure_day_ended)`.
 - **Reconciliation and late answers** never consume. A release decrements only the original row, which may already have ended.
 
-**Owner decision P06-D06 still decides** which zone is authoritative: option (a), the newest device report; option (b), a home zone the customer sets; or option (c), the market zone. It also decides the multi-device questions of [8.3](#83-examples), example 1. The invariants above hold under every option, so **P06-D06 is not needed before checkpoint 2**. Checkpoint 2 stores the zone fields and implements the pure rule. P06-D06 is needed before checkpoint 5, when the engine first selects a zone.
+**P06-D06 is answered by decision 59** (option (a), [8.2](#82-selecting-the-authoritative-customer-zone)), and the multi-device question of [8.3](#83-examples), example 1, by D8: a dispatch goes to the devices outside quiet hours and within their own allowance ([8.5](#85-three-coordinated-allowance-checks-p06-tz01-decision-59)); if none is eligible it follows the deferral, suppression or withholding rules. The invariants above hold unchanged. Checkpoint 2 implemented them as pure rules (`packages/domain/src/messaging/exposure-day.ts`), with all 18 examples below as tests (`packages/domain/test/exposure-days.test.ts`).
 
 **Examples.** Every instant was computed with the runtime's IANA database (scratch script, recorded in [status](../delivery/status.md#phase-06-checkpoint-1-corrective-pass--december-23-2026)). January 2027 offsets: Beirut +02:00, Paris +01:00, Dubai +04:00, New York −05:00, Los Angeles −08:00, Auckland +13:00, Honolulu −10:00. Quiet hours are 21:00 to 09:00 on each device. The allowance is 3 per day and 1 per brand. P06-D06 option (a) is used as the example policy (the newest device report becomes authoritative), and P06-D07 does not arise. "Decision 57 rule" is the corrected-away behavior, shown as the negative control.
 
@@ -757,6 +757,35 @@ label = the local date (in z) of the instant just before end
 | 16 | A retry after the date changes | Call 1 at 21:57:10Z answered `rejected_retryable`; the backoff puts `not_before` at 22:02:10Z, after the row's end at 22:00Z | 1 | **R** ends the attempt `failed (exposure_day_ended)`; the dispatch is `failed` and releases on the old row. No call in the new day without that day's authorization | Released | — |
 | 17 | A provisional exposure released after its day ended | A dispatch authorized at 19:00Z Jan 12 is `uncertain`; at 22:30Z a late `rejected_permanent` answer of the same call arrives | 3 (the third was this one) | Outcome `uncertain → failed`; the Beirut row's count goes 3 → 2 and its brand row is released, but the row has ended, so no allowance reopens. The new row is untouched. Nothing is resent | Corrected on the old row only | — |
 | 18 | Concurrent workers opening the next day | Two workers reach the same customer at 22:00:01Z | 3 on the ended row | M1 `SKIP LOCKED`: one worker opens the row and authorizes; the other skips the customer. If a future path bypassed the anchor, the exclusion constraint refuses the overlapping row | — | — |
+
+### 8.5 Three coordinated allowance checks (P06-TZ01, decision 59)
+
+**Approved** (decision 59, D5, D6; ChatGPT's additional multiple-device protection). The accounting day of 8.4 alone lets a device in another zone receive up to six marketing notifications on its own local date: a customer whose tablet in Beirut reports last keeps Beirut accounting days, while the phone in Los Angeles sees the Beirut day end at 14:00 its time and a fresh allowance begin. The approved limits (three per shopper local day, one per brand, quiet hours 21:00 to 09:00) are therefore protected by three cumulative checks, every one of which must pass:
+
+1. **Customer accounting window** (8.4): the open exposure day, at least 23 hours, its zone fixed while open; fewer than 3 held logical dispatches authorized in it, and the brand's slot free in it. A zone change never reopens it; the 2-minute guard defers authorization near its end; no lease after it ends.
+2. **Customer current local calendar date**: in the customer's currently reported zone, fewer than 3 held logical dispatches since that date began, and the brand free since then.
+3. **Receiving-device local calendar date**: for each device in its own reported zone (the customer zone if it reported none), the customer's logical history since that device's local date began leaves room (daily and brand), and the device is outside quiet hours. An exhausted or quiet device receives nothing; other eligible devices may. With no eligible device the reservation is deferred, suppressed or withheld by the existing rules.
+
+**Counting** (deterministic, one evidence set for all three): logical dispatches, never device attempts; duplicate dispatch IDs count once (a conflicting copy counts as held); `released` exposure (failed or withheld) never counts; `held` (accepted, uncertain or still open) always counts; the dispatch being rechecked never counts against itself. For checks 2 and 3 a dispatch occupies the interval from its authorization to its latest provider-call lease, so one authorized before a device's midnight and leased or retried after it counts in both local dates. Check 1 counts a dispatch only in the row open at its authorization (8.4 invariant 4). No rolling 24-hour rule replaces the calendar-day policy, and a reported zone establishes nothing about where the person is.
+
+**Enforcement contract** (checkpoint 5; nothing enforces it before then): the engine reads the customer's dispatch history and open exposure day while holding the customer's anchor (M1, 6.3), at authorization (**A**), at every lease (**L**) and every retry lease, and passes them to `evaluateMarketingAllowance` (`packages/domain/src/messaging/allowance.ts`) with the server clock read after the locks. Because M1 serializes the customer, two workers cannot each take the last allowance. **A** records the dispatch; **L** records the lease instant that extends its interval; record and reconcile only release.
+
+**Mandatory regression** (12 January 2027; tests in `packages/domain/test/allowance.test.ts`): phone in Los Angeles, tablet in Beirut reporting last, Beirut accounting day [22:00Z Jan 11, 22:00Z Jan 12), dispatches of distinct brands at 17:00Z, 17:30Z and 18:00Z (09:00 to 10:00 LA). The accounting-window-only rule lets the phone receive three more at 22:00Z, 23:00Z and 00:00Z (14:00 to 16:00 LA; the tablet is in quiet hours), six on its 12 January; the customer-zone check passes at 22:00Z because Beirut's 13 January has just begun; the receiving-device check stops the phone at three, and its brand allowance likewise, until its own midnight (08:00Z), and it receives again from 09:00 LA (17:00Z). A device or zone switch inside the open row changes nothing, and the lease recheck of the third dispatch does not count it twice.
+
+### 8.6 Business-time ownership and governmental zone changes (decision 59, D4, D9)
+
+| Time | Zone that owns it |
+|---|---|
+| The current authoritative instant | Server UTC (the injected clock); a client clock never authorizes QR validity, purchase eligibility, deadlines, campaign eligibility, allowances, subscriptions, claims or money |
+| Purchase business date, shop opening hours | The shop's IANA zone (`shops.time_zone`) |
+| Program schedule | The program's zone |
+| Campaign schedule | The campaign version's zone (checkpoint 7) |
+| Customer display time | The receiving device's local zone |
+| Marketing allowance | Server-controlled accounting (8.4, 8.5) |
+| Quiet hours | Each receiving device's reported zone |
+| Audit events | UTC instants |
+
+**Rule changes by a government.** Historical instants (purchases, dispatches, audit events) are stored in UTC and never recomputed. Recurring and future one-time schedules are stored as their **local intention** (date, wall time and zone), and their instants are resolved from the zone rules in force when needed (`packages/domain/src/messaging/schedule.ts`). An occurrence is identified by its local intention (`occurrenceKey`), never by its instant, and runs at most once (`occurrenceDue`): a rule change that moves the instant later defers it, one that moves it earlier makes it due, and neither can repeat an executed occurrence, reopen a completed campaign or rewrite a record. One-time authoring refuses a nonexistent local time and takes the earlier instant of an ambiguous one; recurring times move a gap forward and take the earlier instant of an overlap (the existing `zonedToUtc` policy). The runtime's time-zone database (ICU in Node, tzdata in PostgreSQL) must be kept current in production ([release readiness](../delivery/release-readiness.md)).
 
 ## 9. Discovery and geolocation
 
@@ -1027,7 +1056,7 @@ Reassessed after the P06-01 to P06-05 corrections. This review approves no pendi
 
 ## 18. Evidence
 
-Pending. Checkpoint 1 is documentation only. Each checkpoint records its tests, plans and CI runs in [status](../delivery/status.md).
+Checkpoint 1 was documentation only. Checkpoint 2 (decision 59): migration `0015_phase06_foundations`, the pure rules and their tests, flag administration and opening hours; evidence in [status](../delivery/status.md#phase-06-checkpoint-2--december-23-2026). Each later checkpoint records its own.
 
 ## 19. Consequences
 
@@ -1096,3 +1125,18 @@ Owner decision 58 (December 23, 2026) approved, after ChatGPT's independent GitH
 | Customer and tenant isolation | [section 4](#4-data-ownership), [section 13](#13-security-privacy-retention-and-recovery); 7.9 for devices | security; CMP-01, DEV-04, DEV-07 |
 | Pending owner decisions | [readiness register](../delivery/phase-06-readiness.md#17-owner-decision-register) and its addenda | [16](#16-implementation-sequence), [16.1](#161-checkpoint-2-prerequisite-review-decision-58); [handover](../delivery/handover.md) |
 | Checkpoint authorization | [phase 06 brief](../delivery/phases/06-campaigns.md) | [status](../delivery/status.md), handover |
+
+## 22. Decision 59: acceptance and time-zone refinements
+
+Owner decision 59 (December 23, 2026), after ChatGPT's independent verification of decision 58 and the time-zone investigation:
+
+- **D1, D10, D11:** decision 58's corrections are accepted; this record is accepted with the refinements below; checkpoint 1 is formally closed.
+- **D2 to D9:** automatic device-based IANA zones and server UTC ([8.2](#82-selecting-the-authoritative-customer-zone), P06-D06 answered); the three coordinated allowance checks with the 23-hour minimum kept ([8.5](#85-three-coordinated-allowance-checks-p06-tz01-decision-59)); no GPS or external zone validation; device-specific quiet hours and controlled multiple-device behavior; local civil-time intention for future schedules ([8.6](#86-business-time-ownership-and-governmental-zone-changes-decision-59-d4-d9)). Business-flow revision R27.
+- **D12 to D17:** checkpoint 2 authorized: migration 0015 with the five tables, flag administration (R26), shop opening hours, the pure time rules, and the P05-18 test-fixture correction.
+- **D18, D19:** approved plan values only; every other pending decision stays pending (P06-D05, P06-D07 to P06-D24 except P06-D06); zero expenditure, privacy and testing restrictions.
+- **D20, D21:** independent GitHub verification and owner acceptance before checkpoint 3; checkpoints 3 to 9 not authorized.
+
+**Implemented in checkpoint 2** (evidence in [status](../delivery/status.md#phase-06-checkpoint-2--december-23-2026)): the five tables of [data and API](../architecture/data-api.md#phase-06-data-model-and-api-proposed); the flag catalog, resolver and administration (3.4); opening hours with the shop form; the exposure-day, quiet-hour, allowance, zone-selection and schedule rules as pure functions. **Accepted architecture, not implemented:** everything of sections 5 to 7, 9 to 12 and the enforcement contracts of 8.5. **Production-only:** real device zones and token behavior, provider qualification, and the currency of the time-zone databases.
+
+**Interpretation recorded for the owner (not a new business rule):** opening and closing times that are equal are refused, because "09:00 to 09:00" could mean closed or open all day; a shop open all day is entered as 00:00 to 24:00. No earlier document gave this a customer-facing meaning.
+

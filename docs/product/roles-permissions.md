@@ -81,7 +81,7 @@ Defined in `packages/domain/src/platform-permissions.ts` and [0009](../decisions
 
 ### Feature-flag administration (decision 58)
 
-Approved by owner decision 58 (D6, business-flow revision R26); **not implemented** (phase 06 checkpoint 2). The design is [0022, section 3.4](../decisions/0022-discovery-campaigns-and-reporting.md#34-feature-flags-and-their-administration-p06-05).
+Approved by owner decision 58 (D6, business-flow revision R26); **implemented** in phase 06 checkpoint 2 (owner decision 59, D14): `platform.flags.read` and `platform.flags.manage` in `packages/domain/src/platform-permissions.ts`, held by `platform_admin` only; the console's **Feature flags** tab; tests FLG-01 to FLG-05. The design is [0022, section 3.4](../decisions/0022-discovery-campaigns-and-reporting.md#34-feature-flags-and-their-administration-p06-05).
 
 | Actor | Feature flags |
 |---|---|
@@ -96,3 +96,7 @@ The capability is granted through the platform role map and checked by name on t
 ## Customers (phase 05)
 
 A signed-in customer reads only their own wallet, rewards, history, notices and complaints; shows their own reward's short code; confirms a collection only for their own reward (another account gets the same answer as an unknown code, and the cashier who handed it over cannot confirm it); answers the handover report shown to them, naming that review (owner decision 52, P05-07); is the only person who can confirm receipt of their reward (D4); files, follows and escalates their own complaints; and requests account deletion when recently authenticated. Every rule is enforced by the API ([0021](../decisions/0021-returns-rewards-complaints.md)).
+
+### Shop opening hours (decision 59)
+
+Implemented in phase 06 checkpoint 2 (owner decision 59, D15). The retailer owner reads a shop's weekly hours (`retailer.overview.read`) and replaces them with MFA (`retailer.manage`), for shops of the owner's own retailer only; a shop of another retailer answers `shop_not_found` under the owner's retailer and `forbidden` under the other. Managers, cashiers, customers and platform staff have no access. The command rechecks the owner assignment and session inside its transaction and writes one audit event, `shop.opening_hours_replaced`.
