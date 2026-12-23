@@ -197,14 +197,129 @@ Phase ownership of the scenarios added by the technical pattern review: QR-04 an
 | AUD-01 | Each staff read of a customer-linked record | One `staff_read.*` event with identifiers only (phase 05) |
 | AUD-02 | Update, delete or truncate `audit_events` | Refused by the database (phase 05) |
 | AUD-03 | Read return, case, complaint and history views as staff | No customer name, phone or account data; support sees a masked phone (phase 05) |
-| MSG-01 | Two branches trigger the same program; user mutes before dispatch | Timers/caps enforced and muted marketing suppressed |
+| MSG-01 | Two branches trigger the same program; user mutes before dispatch | Timers/caps enforced and muted marketing suppressed. Staged definition: [phase 06](#msg-01--two-branches-trigger-the-same-program-the-customer-mutes-before-dispatch) |
 | QR-04 | Shopper's phone loses the claim response and retries with the same operation ID; the camera re-reads the consumed QR; a second shopper scans the same QR | One credit; the retry returns the original receipt (same transaction ID, programs and progress); the second shopper gets already-processed with no claimant details |
 | BILL-04 | Fake gateway charges a renewal then times out; a duplicate success callback arrives under a new event ID; a refund event precedes its capture; the 24h retry falls due while the attempt is uncertain | No second charge; one term extension and one accounting event; out-of-order event reconciled by lookup; retry waits for resolution; finance case opened if still uncertain |
 | PRV-01 | Fake WhatsApp fails, times out and reports tier exhaustion during a capped campaign | Retry-later shown; no promotional slot consumed; already-verified shoppers redeem; ordinary claims and settlement without discount proceed; campaign enrollment paused; alert raised |
-| OPS-01 | Worker crashes after transaction commit but before provider response | Durable job survives restart; retries and reconciliation prevent duplicate effects |
+| OPS-01 | Worker crashes after transaction commit but before provider response | Durable job survives restart; retries and reconciliation prevent duplicate effects. Staged crash points: [phase 06](#ops-01--worker-crashes-between-reservation-authorization-provider-call-answer-and-record) |
 | OPS-02 | Deploy a release that fails readiness (Compose at Launch; ECS deployment circuit breaker at Scale), and separately take a provider offline | Previous image serves again on a compatible schema with no lost confirmed purchase; the provider outage triggers degraded behavior, not a rollback |
 | DB-01 | Run the hot-path checkout queries against seeded volume; race duplicate claims, redemptions and receipts | Each query uses its intended index (plan recorded as evidence); unique constraints reject every duplicate under concurrency |
 | UX-01 | Run shopper, cashier and retailer scenarios in Arabic and English | Correct direction, locale, error recovery and unchanged transaction meaning |
+
+## Phase 06 acceptance contract (proposed)
+
+Owner decision 57, checkpoint 1. **Proposed** with [0022](../decisions/0022-discovery-campaigns-and-reporting.md); no test below is implemented or run in checkpoint 1. Each checkpoint implements the rows it owns and records the evidence in [status](../delivery/status.md). Expected outcomes follow 0022: allowed and prohibited outcomes per race are in its [section 6.4](../decisions/0022-discovery-campaigns-and-reporting.md#64-race-analysis).
+
+### Common fixtures and mechanisms
+
+- **Retailers.** One **non-synthetic disposable retailer**, created per test, with a Platinum and a Growth variant: brand Cedar Cup, shops 1 and 2 in one program, a second brand Olive Crumb. Beside it, the **synthetic seed retailers**, whose activity must never appear in reports or receive a real send.
+- **Customers.** A customer C with two device bindings (Android and iOS kinds, fake tokens) and a second customer D.
+- **Consent.** A synthetic consent wording v0 in English and Arabic.
+- **Shop hours and zones.** Shop hours in `Asia/Beirut`; a second shop in `Europe/Paris` for the DST and travel cases.
+- **Clock.** The fake clock (`packages/platform`), set per step.
+- **Push provider.** `FakePushProvider` with its delivery log as the only "external" evidence.
+- **Staging.**
+  - **Held locks.** A test transaction holds a row lock, and a second request is observed waiting (`pg_locks`) before the first commits. This is the phase 05 technique.
+  - **Named hooks.** An injected `checkpoint(name)` function the worker awaits at each named point. The test resolves it, makes it throw (simulated crash, connection dropped without commit), or, for OPS-01 CP4 and CP5, kills a child worker process with `SIGKILL`.
+- **Evidence per row:**
+  - the test file and name;
+  - the database rows after each step (reservation, dispatch, attempt states and reasons, exposure, timers, audit events);
+  - the fake provider's delivery count;
+  - the CI run.
+
+### MSG-01 · two branches trigger the same program; the customer mutes before dispatch
+
+- **Initial state.**
+  - C has consented to Cedar Cup and has two attached bindings.
+  - Nothing is dispatched today, the exposure is 0 of 3, and the program timer is absent.
+  - Shops 1 and 2 are open, and C is outside quiet hours.
+- **Staging (checkpoint 5 through the planner entry point; again at checkpoint 8 through the proximity API):**
+  1. Planner transactions T1 (shop 1) and T2 (shop 2) start together. T1 inserts the reservation and is held before commit. T2's insert is observed waiting on the unique key.
+  2. T1 commits. T2 completes with no row inserted.
+  3. **Variant A, the mute first.** The mute M commits (`POST /v1/me/programs/{id}/mute`, or the brand mute). Then the worker runs authorization A.
+  4. **Variant B, the mute during dispatch.** A is held by a hook after taking the anchor. M is observed waiting on the anchor. A commits the dispatch, then M commits, then the lease L runs.
+  5. **Variant C, the allowed late mute.** L commits, then M commits, then the provider call runs.
+- **Expected database effects.**
+  - In every variant: exactly one reservation for the program, customer and window.
+  - A: reservation `suppressed (program_muted | brand_muted)`; no dispatch, no attempt; exposure 0; no `brand_exposures`; **the timer not advanced**.
+  - B: one dispatch whose attempts end `cancelled (program_muted)`; the dispatch closes `withheld`; exposure released to 0; the timer restored to its state before A, absent here ([0022, section 7.7](../decisions/0022-discovery-campaigns-and-reporting.md#77-reminder-timers)).
+  - C: one dispatch `accepted`; exposure 1; one brand slot.
+- **Expected provider effects.** A and B: 0 deliveries. C: one delivery per binding, two in total for one dispatch. No variant makes a second call.
+- **Recovery.** None needed. Rerunning the planner and the worker changes nothing.
+- **Classes.** A (local) and B (CI).
+
+### OPS-01 · worker crashes between reservation, authorization, provider call, answer and record
+
+C has consented, has one binding, and has one campaign reservation due. Each crash point is a separate test.
+
+| Point | Crash | After restart: database | After restart: fake provider |
+|---|---|---|---|
+| CP1 | After the reservation commits, before authorization | Authorized once, then `accepted` | 1 |
+| CP2 | Inside authorization, before commit (hook throws) | No partial dispatch, exposure or timer; then authorized once, `accepted` | 1 |
+| CP3 | After authorization commits, before the lease | Attempt `ready`, leased and `accepted` | 1 |
+| CP4 | After the lease commits, before the provider call (process killed) | After `lease_until`: attempt `uncertain (lease_expired)`, dispatch `uncertain`, exposure kept, **never resent** | **0**: the documented trade-off, a possible miss |
+| CP5 | After the provider accepted, before the answer reached the worker (the fake accepts, then the process is killed) | `uncertain`, never resent | **1** |
+| CP6 | After the answer, before the record commits | `uncertain`; a late record of the same lease, if it ever arrives, may set `accepted` | 1 |
+| CP7 | After the record commits | `accepted`; nothing changes | 1 |
+| CP8 | A retryable rejection, then a crash during the backoff | Attempt `ready` with `attempt_count` 1; later `accepted` | 2 calls, 1 accepted |
+
+The reconciler and the worker heartbeat are observed. An `uncertain` count above its threshold raises the alert. Classes A and B. Real-provider timing is class F.
+
+### Race, recovery and rule suites
+
+| ID | Covers | Mechanism | Expected (database; provider) |
+|---|---|---|---|
+| MSG-02 | R01: consent off by default; nothing implies it | Enrollment by claim, brand page view, QR scan, collection, permission grant, plan upgrade | No consent event or preference written; reservations `suppressed (no_consent)`; 0 deliveries |
+| MSG-03 | 0022 race 1; readiness 3 | Withdrawal staged before A, between A and L, after L | 0022 allowed outcomes only; earned rights, wallet, history and transactional notices unchanged (compared row for row) |
+| MSG-04 | Race 2; readiness 2 | Brand mute and program mute, as MSG-03 | As MSG-03; a program mute leaves the brand's other programs eligible |
+| MSG-05 | Race 3; readiness 4 | Billing freeze held against an expansion page, A and L; a lapse by clock only | No lease after the freeze or lapse; the run `paused_frozen`; reservations suppressed |
+| MSG-06 | Race 14 | The first grant inserting the anchor while A runs | No send without consent; at most one wait |
+| MSG-07 | R14 separation | Mute, withdraw and reach the cap, then trigger transactional notices | Transactional notices unaffected; never in `message_*` |
+| MSG-08 | Readiness 17 | Program closed, shop removed or flag off between planning and A or L | `suppressed` or `cancelled` with the matching reason |
+| REM-01 | Race 7; readiness 1 | Two planners (also MSG-01), two inactivity sweeps | One reservation |
+| REM-02 | Race 5; readiness 5 | A claim held on progress against A and L | No reminder leased after the purchase; checkout waits at most one dispatch transaction (measured) |
+| REM-03 | Race 6; readiness 6 | A completion between planning and A or L | The progress reminder suppressed; a collection nudge planned separately |
+| REM-04 | Plans and program windows | Basic 30 days; Growth choices (P06-D08 values); a program ending before due | Scheduled only while live; one per inactive period (if approved) |
+| OPS-03 | Race 8; readiness 7 | Two worker loops on one customer | One provider call per attempt |
+| OPS-04 | Race 15; readiness 10 and 14 | Expired `pending`, `sending` and `ready` rows; a late record | `expired`, `uncertain`, `cancelled`; never `uncertain` → `ready` |
+| OPS-05 | Provider failure classes; readiness 9 | Fake: permanent, retryable, ambiguous, quota, breaker open | Retries only for retryable within 3 and the window; ambiguous never resent; dead-letter alert |
+| CAP-01 | Race 13; readiness 15 | Four candidates of three brands, two workers | Exactly 3 dispatches, distinct brands, priority and rotation order; the rest deferred or `daily_cap` |
+| CAP-02 | Grouping; readiness 13 | Two shops of two brands qualify together | One grouped dispatch, one count; brand rows per P06-D07 (both options parameterized) |
+| CAP-03 | Exposure release | Every attempt cancelled; every attempt permanently failed; one uncertain | Released, released, kept |
+| DEV-01 | Registration | The same installation twice; the same token on another account | One active binding; the token moved and the old binding detached |
+| DEV-02 | Sign-out | Sign-out with ready attempts | Attempts `cancelled (device_detached)`; 0 deliveries |
+| DEV-03 | Race 9; readiness 11 | Token replaced around L and R | Old generation invalidated only; a retry uses the new token; no duplicate after accepted or uncertain |
+| DEV-04 | Race 10; readiness 12 | A signs out; B signs in on the same installation | 0 of A's attempts reach B's binding |
+| DEV-05 | Several devices; readiness 13 | Two bindings: accepted plus failed, accepted plus uncertain, both invalid | Outcome `accepted`, `accepted`, `failed`; one exposure |
+| TZ-01 | R04 examples 1 to 4 and 8 | Device zones Dubai and Beirut; travel to Paris; repeated zone changes; no zone | Exposure days never overlap (exclusion constraint); at most 3 per day row; the fallback chain |
+| TZ-02 | DST; R04 example 7 | Asia/Beirut spring-forward (00:00 missing) and fall-back; Europe/Paris | Day starts at the first local instant; 23 and 25 hour days; a nonexistent scheduled time refused at authoring |
+| TZ-03 | Quiet-hour and opening-hour boundaries; R04 examples 5 and 6 | 20:59:59, 21:00:00, 08:59:59 and 09:00:00 local per device; overnight shop hours | Quiet from 21:00:00 to 08:59:59 inclusive; opening-hour precedence per P06-D09 (parameterized) |
+| CMP-01 | Roles (R25) | Cashier, manager at own and another shop, owner without and with MFA, moderator, other retailer | Only the matrix in [roles](../product/roles-permissions.md) succeeds; refusals reveal nothing |
+| CMP-02 | Versioning | Edit after scheduling; reservations planned before a new version | Refused (`campaign_not_editable`); each reservation keeps its version |
+| CMP-03 | Race 4 | Cancellation against A and L, and against an offer approval | No lease or new approval after the cancellation; approved redemptions honored |
+| CMP-04 | Downgrade and shop removal | Renewal to a lower tier; slot removal | Clamped or `disabled` in the campaigns loop; billing transaction unchanged |
+| CMP-05 | Offer reuse | An authored offer through the existing QR-01 and QR-02 journeys; withdrawal | Phase 04 behavior identical; `offers` rows as phase 04 expects |
+| GEO-01 | Accuracy | Points at exact radius, at the antimeridian, near the poles; zero distance | Exact haversine inclusion; correct split boxes |
+| GEO-02 | Density and plans | 1,000, 10,000 and 100,000 shops, uniform and mall-clustered | The intended index in the plan; latency and candidate counts recorded (not targets) |
+| GEO-03 | Ordering and pages | Several shops at one coordinate; pages of 1 | Deterministic `(distance, id)`; a cursor for another point refused |
+| GEO-04 | Input | Invalid, out-of-range, over-precise and Arabic-Indic coordinates; a huge radius | 400 with no query; the point never in logs |
+| PRX-01 | Readiness 16 (checkpoint 8) | Duplicate, out-of-order and stale events; re-entry at 29:59 and 30:00 minutes outside | One visit; no alert for stale events; every-visit at 30 minutes only |
+| RPT-01 | Reports | Purchases at shops 1 and 2 by one customer; a second brand | Brand customers counted once; brands separate; isolation from another retailer |
+| RPT-02 | Synthetic exclusion | Synthetic and non-synthetic activity side by side | The synthetic activity is absent from every report |
+| RPT-03 | First brand purchase and attribution | A first purchase via a campaign offer; a first purchase without it; an outage-claim purchase; a return (P06-D11, P06-D12) | As the approved rules; redemption-linked count exact |
+| RPT-04 | Corrections and delays | A return and a delayed outage approval dated earlier | The affected shop-days rebuilt; first-purchase record per P06-D11 |
+| I18N-06 | English and Arabic | Consent text, preferences, Discover, campaign editor and reports in both languages, RTL, Western digits | Correct direction and digits; the wording's language recorded with the consent |
+
+### Verification classes
+
+| Class | What it can show | Phase 06 items |
+|---|---|---|
+| A. Local, zero cost | Everything above with fakes, PostgreSQL 17 and the fake clock | All rows |
+| B. Mandatory GitHub CI | The same suites in the five existing jobs, with no workflow change | All rows |
+| C. Android emulator | Discover with injected coordinates (`adb emu geo fix`, Maestro `setLocation`), consent and preferences, Arabic, local notification rendering only | Checkpoints 3, 4 and 5 screens |
+| D. Native development build | Real token registration, background task wiring (deferred: P06-D16) | None in phase 06 unless authorized |
+| E. Physical devices | Push display, background geofencing, battery, missed, late and wrong-shop rates (deferred: P06-D17) | None in phase 06 |
+| F. Real providers and production | FCM and APNs code mapping, acceptance rates, the 10,000-recipient campaign with 10 QR per second, the production time-zone database | Release readiness |
 
 Build CI in layers: lint/typecheck/unit → ephemeral PostgreSQL + migrations/integration → API contract and web journey → build artifacts. Include real-device release checks for scanner, background limits, permissions, deep links and push. Record device/OS, build ID and screenshots or redacted event evidence. Seed a synthetic account explicitly excluded from business reports.
 

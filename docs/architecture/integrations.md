@@ -30,3 +30,28 @@ A failing provider is handled at runtime by the application. It is not a deploym
 | Amazon Location | Address search may fail. A reviewer can still place the pin manually. | Answer 14 of the 17 review questions |
 
 **Runtime breaker mechanism.** Decided in [0007](../decisions/0007-provider-failure-handling.md): a per-process circuit breaker for WhatsApp sends and the Cognito key fetch. It opens after 5 consecutive failures, stays open 30 seconds, then lets one probe through. It sits in front of the bounded timeouts and does not change the required behavior above. Later providers add their own failure classification to that record.
+
+## Push provider (phase 06, proposed)
+
+Proposed in [0022](../decisions/0022-discovery-campaigns-and-reporting.md#62-the-dispatch-commit-point) under owner decision 57. It is not implemented, and no Firebase or Apple account is registered (decision 57, D5 and D10).
+
+- **The port.** `PushProvider.send(message, token)` in `packages/platform/src/push.ts`. It is called outside any transaction, with a bounded timeout, behind a per-provider breaker. It returns exactly one of four outcomes:
+  - `accepted`, with the provider's message ID;
+  - `rejected_permanent`: invalid or unregistered token, rejected payload;
+  - `rejected_retryable`: the provider says nothing was accepted, such as a refused connection before the request was written, a rate limit or an explicit unavailable;
+  - `ambiguous`: a timeout or lost answer after the request may have arrived.
+- **What the worker does with them.** Marketing is retried only after `rejected_retryable`. `ambiguous` becomes `uncertain` and is never resent. The collapse identifier is the dispatch ID, which mitigates a duplicate but does not guarantee one display.
+- **The fake.** `FakePushProvider` (`PUSH_MODE=fake`, refused outside local and test) implements the common failure modes above. Two of them are pinned to observable effects:
+  - *timeout before the provider acts*: no delivery recorded;
+  - *timeout after the provider acts*: one delivery recorded, the caller told `ambiguous`.
+
+  It also returns an invalid token for chosen synthetic tokens, a quota exhaustion, a duplicate and a slow answer. It records every delivery it would have made, so tests count exact deliveries.
+- **Before enabling live** (production-only):
+  - FCM and APNs credentials in the secrets manager, and a development build;
+  - each real response code mapped to the four outcomes and observed;
+  - invalid-token cleanup observed;
+  - acceptance and failure rates on physical devices;
+  - store-compliant permission texts.
+
+  Confirmed device delivery is not measurable per message and is never reported.
+- **Location.** Foreground location is read on the device with `expo-location` (approved for checkpoint 4, decision 57, D5). No provider is involved, and no point is stored. Map tiles and geocoding (Amazon Location) stay excluded from phase 06 (D3).

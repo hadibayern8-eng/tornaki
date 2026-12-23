@@ -32,6 +32,21 @@ Test the entire handoff from paper receipt/QR to cashier and customer screens. A
 
 For each phase deliver a screen-state matrix for happy, loading, empty, denied, expired, offline and retry states wherever meaningful. Review narrow mobile, tablet shop phone, desktop dashboard and Arabic RTL using the same synthetic scenarios. Avoid placeholder success, invented product guarantees and unsupported background-location promises.
 
+## Phase 06 screens (owner decision 57; proposed, not implemented)
+
+Scope is approved by decision 57 (D3): foreground discovery, consent and preferences, opening hours, campaigns and Platinum offers, and reports. Map search and invitation screens are deferred. The states below are **proposed** with [0022](../decisions/0022-discovery-campaigns-and-reporting.md) and get their own state matrix at each checkpoint. English and Arabic with full RTL and Western digits. There is no navigation framework (D5): the tab shell (Home, Discover, Wallet, Profile; owner decision 19) is built from React Native views. **No screen promises background or nearby alerts.**
+
+| Screen | States and rules |
+|---|---|
+| Discover (app, checkpoint 4) | **Near me** asks for foreground location only when tapped, with an explanation first; **Choose an area** works without location. Loading, empty ("No participating shops here yet"), location denied (explains and offers the area search), location unavailable or inaccurate, offline, Try again. Shops show distance, brand, live programs and offers; **Show more** to the end |
+| Brand page (app and claim web) | The brand's shops, programs and live offers; the **marketing switch, off** until the customer turns it on, with the exact consent wording and **Learn more**. Turning it off is one tap and states that earned rewards and history stay |
+| Preferences (app Profile, web account) | Per brand: marketing on or off, mute brand; per program: mute; the device's notification permission state, with a link to system settings (the app never claims the permission is on when it is not); explains that transactional notices continue. A lost answer locks the switch with Try again, never toggling twice |
+| Opening hours (web, owner, in the shop form; checkpoint 2) | A week grid with up to three periods a day, **Closed** per day, overnight periods allowed, in the shop's zone; refusals beside the period; MFA |
+| Campaigns (web; checkpoint 7) | A list by status; the editor (brand, shops within the actor's scope, audience, window and zone, copy per language, the offer); **Submit for review** and **Save draft** for managers; **Schedule** and **Cancel** for the owner with MFA; an audience estimate shown as a range ("fewer than 5" below the threshold); plan-gated controls explained, not hidden |
+| Offer (web; checkpoint 7) | Terms, cap and allocation per shop, earns loyalty, receipt requirement and end date (on or before paid-through) shown before publishing; **Withdraw** for the owner, which states that approved redemptions are honored |
+| Reports (web; checkpoint 9) | Brand and shop filters, date range in shop time, freshness ("updated 5 minutes ago"); "accepted by the notification service" never shown as "delivered"; small counts suppressed; values readable in Arabic |
+| Notification open (app) | Opening a marketing notification opens the brand or offer; a grouped one opens the list of included updates (P06-D15) |
+
 ## Phase 05 screens (owner decision 51, D7, D12, D14, D15)
 
 English and Arabic with right-to-left layout; Western digits (owner decision 22); codes, references, amounts, dates and countdowns are isolated left-to-right runs inside Arabic text. No staff screen names the customer. Countdowns show the server's expiry corrected by the measured clock difference; the server decides every deadline.

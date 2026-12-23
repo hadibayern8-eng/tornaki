@@ -81,6 +81,15 @@ The worker gains a billing loop (`apps/worker/src/billing.ts`) that processes st
 
 Rate limits and audit records are shared modules. Services are plain classes, so business rules stay out of controllers and can be tested against PostgreSQL directly.
 
+**Phase 06 modules (proposed, [0022](../decisions/0022-discovery-campaigns-and-reporting.md#3-modules); not implemented).** No new service or infrastructure.
+
+- **New API folders:** `preferences`, `discovery`, `campaigns` (with offer authoring), `proximity` (flagged off) and `reports`.
+- **A new shared package, `packages/messaging`**, used by the API and the worker as `packages/billing` is. It holds the customer anchor lock, device detachment, eligibility loaders, and the planner and dispatch transactions.
+- **Worker loops:** `apps/worker/src/messaging/` (planner, dispatcher, reconciler) and `reports.ts` (projector).
+- **The push port** is in `packages/platform`.
+- **Customer-scoped coordination.** Every change to a customer's marketing eligibility, and every dispatch decision for that customer, serializes on one row per customer: `customer_messaging_profiles`. Ordinary purchases get no new lock.
+- **Queues.** The `jobs` table stays unused. Durable work lives on reservation, attempt and run rows with due times, like every existing loop.
+
 ## Scaling and worker capacity
 
 - **Launch.** One server runs the API and worker containers. Capacity grows by server size, from 2 GB to 4 GB.
@@ -101,6 +110,6 @@ Rate limits and audit records are shared modules. Services are plain classes, so
 - posting to accounting
 - provider reconciliation
 
-A delayed or failed notification never decides whether credit or a reward was earned. Reports may be computed from projections that lag behind the ledger. They never feed eligibility decisions.
+A delayed or failed notification never decides whether credit or a reward was earned. Reports may be computed from projections that lag behind the ledger. They never feed eligibility decisions. Marketing notifications are at most once after an uncertain provider result; exactly-once external delivery is not claimed ([0022](../decisions/0022-discovery-campaigns-and-reporting.md#62-the-dispatch-commit-point)).
 
 **Wake-ups.** At Launch and Growth, issue `NOTIFY` inside the committing transaction. PostgreSQL delivers it only if the transaction commits. Alternatively, publish it from the outbox after commit. The waiting request subscribes and then re-reads status. A missed wake-up is recovered by the version check on timeout or reconnect. From Scale, Valkey carries the wake-up and the outbox provides retries.
