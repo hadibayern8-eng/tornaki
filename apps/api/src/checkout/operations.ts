@@ -57,7 +57,11 @@ export type CheckoutCommand =
   | 'privacy.deletion_request'
   // Phase 06 checkpoint 2 (owner decision 59): the same claim-first records.
   | 'platform.flag_change'
-  | 'retail.opening_hours_replace';
+  | 'retail.opening_hours_replace'
+  // Phase 06 checkpoint 3 (owner decision 61): the customer's explicit desired-state commands.
+  | 'preferences.marketing_consent'
+  | 'preferences.brand_mute'
+  | 'preferences.program_mute';
 
 export const operationKeyReused = () =>
   new ApiError(

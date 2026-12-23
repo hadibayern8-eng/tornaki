@@ -4,3 +4,6 @@ export * from './quiet-hours.js';
 export * from './allowance.js';
 export * from './schedule.js';
 export * from './zone-selection.js';
+export * from './consent.js';
+export * from './devices.js';
+export * from './answers.js';

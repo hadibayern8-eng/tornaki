@@ -87,6 +87,9 @@ import { RewardCasesService } from './rewards/cases.service.js';
 import { CollectionService } from './rewards/collection.service.js';
 import { RewardsController } from './rewards/rewards.controller.js';
 import { WalletService } from './wallet/wallet.service.js';
+import { DevicesService } from './preferences/devices.js';
+import { PreferencesController } from './preferences/preferences.controller.js';
+import { PreferencesService } from './preferences/preferences.service.js';
 import {
   API_CONFIG,
   AUTHORIZATION_SERVICE,
@@ -129,6 +132,8 @@ import {
   COMPLAINTS_SERVICE,
   WALLET_SERVICE,
   DELETION_SERVICE,
+  PREFERENCES_SERVICE,
+  DEVICES_SERVICE,
 } from './tokens.js';
 
 @Injectable()
@@ -184,6 +189,7 @@ export class AppModule {
         ProgramsController,
         CheckoutController,
         RewardsController,
+        PreferencesController,
       ],
       providers: [
         { provide: API_CONFIG, useValue: config },
@@ -517,6 +523,19 @@ export class AppModule {
           provide: DELETION_SERVICE,
           useFactory: (db: AnyDb, clock: Clock, sessions: SessionService, limiter: PostgresRateLimiter) =>
             new DeletionService(db, clock, sessions, limiter),
+          inject: [DB, CLOCK, SESSION_SERVICE, RATE_LIMITER],
+        },
+        // Phase 06 checkpoint 3: consent, preferences and device registration.
+        {
+          provide: PREFERENCES_SERVICE,
+          useFactory: (db: AnyDb, clock: Clock, sessions: SessionService, limiter: PostgresRateLimiter) =>
+            new PreferencesService(db, clock, sessions, limiter, config.APP_ENV),
+          inject: [DB, CLOCK, SESSION_SERVICE, RATE_LIMITER],
+        },
+        {
+          provide: DEVICES_SERVICE,
+          useFactory: (db: AnyDb, clock: Clock, sessions: SessionService, limiter: PostgresRateLimiter) =>
+            new DevicesService(db, clock, sessions, limiter),
           inject: [DB, CLOCK, SESSION_SERVICE, RATE_LIMITER],
         },
         SaleStatusListenerLifecycle,

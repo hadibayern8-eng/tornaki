@@ -81,7 +81,16 @@ export type AuditAction =
   | 'outage_evidence.accessed'
   // Phase 06 checkpoint 2 (owner decision 59): identifiers and states only, never a reason's text in full
   | 'platform_flag.changed'
-  | 'shop.opening_hours_replaced';
+  | 'shop.opening_hours_replaced'
+  // Phase 06 checkpoint 3 (owner decision 61): identifiers and states only, never a push token or a zone
+  | 'marketing_consent.granted'
+  | 'marketing_consent.withdrawn'
+  | 'marketing_preference.brand_muted'
+  | 'marketing_preference.brand_unmuted'
+  | 'marketing_preference.program_muted'
+  | 'marketing_preference.program_unmuted'
+  | 'device_binding.attached'
+  | 'device_binding.detached';
 
 export interface AuditEvent {
   action: AuditAction;

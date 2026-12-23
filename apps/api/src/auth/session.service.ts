@@ -4,6 +4,7 @@ import type { Database, SessionRevokeReason } from '@tornaki/db';
 import type { Clock } from '@tornaki/platform';
 import { writeAudit } from '../audit.js';
 import type { AuthMode } from '../config.js';
+import { detachSessionDevices } from '../preferences/devices.js';
 
 /**
  * Platform-owned, server-revocable sessions (business flow: "Keep short-lived credentials,
@@ -370,6 +371,12 @@ export class SessionService {
     return row !== undefined;
   }
 
+  /**
+   * End one session. A sign-out also detaches the session's device bindings in the same transaction (owner
+   * decision 61; docs/decisions/0022, sections 6.3 and 7.9): the session row first (this update), then the
+   * customer's messaging anchor, then the bindings. A delayed sign-out of an earlier session never touches
+   * another session's or account's binding.
+   */
   async revoke(sessionId: string, actorUserId: string, reason: SessionRevokeReason): Promise<void> {
     await this.db.transaction().execute(async (trx) => {
       const revoked = await trx
@@ -386,6 +393,12 @@ export class SessionService {
           subjectUserId: revoked.user_id,
           details: { sessionId: revoked.id, reason, count: 1 },
         });
+        if (reason === 'sign_out')
+          await detachSessionDevices(trx, this.clock, {
+            sessionId: revoked.id,
+            customerId: revoked.user_id,
+            reason: 'sign_out',
+          });
       }
     });
   }

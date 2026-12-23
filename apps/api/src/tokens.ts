@@ -45,3 +45,6 @@ export const DELETION_SERVICE = Symbol('DELETION_SERVICE');
 // Phase 06 checkpoint 2
 export const FLAGS_SERVICE = Symbol('FLAGS_SERVICE');
 export const OPENING_HOURS_SERVICE = Symbol('OPENING_HOURS_SERVICE');
+// Phase 06 checkpoint 3
+export const PREFERENCES_SERVICE = Symbol('PREFERENCES_SERVICE');
+export const DEVICES_SERVICE = Symbol('DEVICES_SERVICE');

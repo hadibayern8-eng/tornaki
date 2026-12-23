@@ -101,6 +101,16 @@ export const LIMITS = {
   deletionRequest: (userId: string): RateRule[] => [
     { bucket: `deletion:user:${userId}:1d`, limit: 10, windowSeconds: DAY },
   ],
+  /**
+   * Phase 06 checkpoint 3 (docs/decisions/0022, section 13, routine): a customer's consent and mute commands,
+   * and the app's device registrations, each 30 per 10 minutes per user. Separate from marketing caps.
+   */
+  preferenceChange: (userId: string): RateRule[] => [
+    { bucket: `preferences:user:${userId}:10m`, limit: 30, windowSeconds: 10 * MINUTE },
+  ],
+  deviceRegistration: (userId: string): RateRule[] => [
+    { bucket: `devices:user:${userId}:10m`, limit: 30, windowSeconds: 10 * MINUTE },
+  ],
 } as const;
 
 /** Per-challenge code attempts, enforced on the challenge row itself. */

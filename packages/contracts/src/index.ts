@@ -801,3 +801,53 @@ export const openingHoursRequest = z.strictObject({
   periods: z.array(openingPeriod).max(50),
 });
 export type OpeningHoursRequest = z.infer<typeof openingHoursRequest>;
+
+// ---------------------------------------------------------------------------------------
+// Phase 06 checkpoint 3: consent, preferences and devices (owner decision 61; docs/decisions/0022,
+// sections 5 and 7.9). Customer routes only; the customer is always the signed-in user.
+// ---------------------------------------------------------------------------------------
+
+/** GET /v1/me/marketing: the customer's brands, one page (cursor list `marketing-brands`). */
+export const marketingQuery = listPageQuery;
+
+/**
+ * POST /v1/me/brands/{brandId}/marketing-consent (Idempotency-Key): the explicit desired state, never a
+ * toggle. `wordingId` is the wording the customer was shown; its language is recorded as the one displayed.
+ * Only the `settings` surface exists in checkpoint 3 (the others need discovery, checkpoint 4).
+ */
+export const marketingConsentRequest = z.strictObject({
+  granted: z.boolean(),
+  wordingId: z.uuid(),
+  surface: z.enum(['settings']),
+});
+export type MarketingConsentRequest = z.infer<typeof marketingConsentRequest>;
+
+/** POST /v1/me/brands/{brandId}/mute and /v1/me/programs/{programId}/mute (Idempotency-Key). */
+export const muteRequest = z.strictObject({ muted: z.boolean() });
+export type MuteRequest = z.infer<typeof muteRequest>;
+
+/**
+ * POST /v1/me/devices, from the app's own (mobile) session. Idempotent per installation and sequence; a
+ * lower sequence than the installation already stored changes nothing (`stale: true`). The zone is the
+ * device's configured IANA zone, validated by the server: an invalid one is ignored, never stored. The
+ * device's clock is never sent: the server stamps every observation.
+ */
+export const deviceRegistrationRequest = z.strictObject({
+  installationId: z.string().regex(/^[A-Za-z0-9_-]{16,128}$/),
+  registrationSequence: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
+  platform: z.enum(['android', 'ios']),
+  pushToken: z
+    .string()
+    .min(8)
+    .max(4096)
+    .regex(/^[!-~]+$/)
+    .nullable()
+    .optional(),
+  osPermission: z.enum(['granted', 'denied', 'unknown', 'unavailable']),
+  timeZone: z.string().max(100).optional(),
+  language: z.enum(['en', 'ar']).optional(),
+  appVersion: z.string().regex(/^[0-9A-Za-z.+_-]{1,40}$/),
+});
+export type DeviceRegistrationRequest = z.infer<typeof deviceRegistrationRequest>;
+
+export const installationIdParam = z.string().regex(/^[A-Za-z0-9_-]{16,128}$/);
