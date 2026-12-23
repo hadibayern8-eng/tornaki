@@ -2,9 +2,22 @@ import { copyFile, mkdtemp, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { PLAN_FEATURES_V1, planFeaturesFor, type PlanCode } from '@tornaki/domain';
+import {
+  PLAN_FEATURES_V1,
+  isPlanFeatureKey,
+  parsePlanFeature,
+  planFeaturesFor,
+  type PlanCode,
+} from '@tornaki/domain';
 import { migrate, seed, SYNTHETIC_PERSONAS, SYNTHETIC_TENANTS } from '../src/index.js';
-import { MIGRATIONS_DIR, SEEDS_DIR, dropSchema, testPool } from '../../../tests/support/integration.js';
+import {
+  MIGRATIONS_DIR,
+  SEEDS_DIR,
+  dropSchema,
+  resetTestDatabase,
+  testPool,
+} from '../../../tests/support/integration.js';
+import { PLAN_FEATURE_CASES } from '../../../tests/support/plan-feature-cases.js';
 
 /**
  * 0015_phase06_foundations (phase 06 checkpoint 2; owner decision 59, D13; docs/decisions/0022): a clean
@@ -198,11 +211,11 @@ const NEW_TABLES = [
 ] as const;
 
 describe('0015 install and upgrade', () => {
-  it('installs cleanly from 0001 through 0015 and reruns as a no-op', async () => {
+  it('installs cleanly from 0001 through 0016 and reruns as a no-op', async () => {
     await dropSchema(pool);
     const result = await migrate(pool, MIGRATIONS_DIR);
-    expect(result.applied).toHaveLength(15);
-    expect(result.applied.at(-1)).toBe('0015_phase06_foundations');
+    expect(result.applied).toHaveLength(16);
+    expect(result.applied.slice(-2)).toEqual(['0015_phase06_foundations', '0016_plan_feature_validation']);
     expect((await migrate(pool, MIGRATIONS_DIR)).applied).toEqual([]);
     for (const table of NEW_TABLES)
       expect(
@@ -217,7 +230,10 @@ describe('0015 install and upgrade', () => {
     await populate0014();
     const before = await snapshot();
     console.log(`0015 upgrade, row counts before: ${JSON.stringify(before.counts)}`);
-    expect((await migrate(pool, MIGRATIONS_DIR)).applied).toEqual(['0015_phase06_foundations']);
+    expect((await migrate(pool, MIGRATIONS_DIR)).applied).toEqual([
+      '0015_phase06_foundations',
+      '0016_plan_feature_validation',
+    ]);
     expect((await migrate(pool, MIGRATIONS_DIR)).applied).toEqual([]);
     const after = await snapshot();
     console.log(`0015 upgrade, row counts after: ${JSON.stringify(after.counts)}`);
@@ -450,6 +466,14 @@ describe('0015 table guards', () => {
     expect(await failure(inTransaction([period(1, '09:00', '09:00')]))).toBe(
       'shop_opening_hours_length_check',
     );
+    // Owner decision 60, D6 and D7: 00:00 to 00:00 is refused too; a whole day is 00:00 to 24:00 (below).
+    expect(await failure(inTransaction([period(1, '00:00', '00:00')]))).toBe(
+      'shop_opening_hours_length_check',
+    );
+    // 24:00 to 24:00 breaks two rules (equal times, 24:00 as an opening); either check refuses it.
+    expect(await failure(inTransaction([period(1, '24:00', '24:00')]))).toMatch(
+      /^shop_opening_hours_(opens_at|length)_check$/,
+    );
     expect(await failure(inTransaction([period(1, '09:00:30', '18:00')]))).toBe(
       'shop_opening_hours_opens_at_check',
     );
@@ -559,5 +583,217 @@ describe('0015 table guards', () => {
       'created_at',
       'updated_at',
     ]);
+  });
+});
+
+/**
+ * 0016_plan_feature_validation (owner decision 60, D2; finding P06-06): the corrected database validator
+ * agrees with packages/domain on one shared matrix, never returns NULL, and is installed only after every
+ * stored row was checked against it. Isolated disposable test database only.
+ */
+describe('0016 plan-feature validation (P06-06)', () => {
+  const FRESH = '00000000-0000-4000-8000-000000000198';
+  const addFreshPlan = () =>
+    q(
+      `INSERT INTO plans (id, catalog_version, code, rank, currency, base_monthly_minor, addon_monthly_minor, annual_months_charged, status)
+       VALUES ($1, 98, 'growth', 2, 'USD', 2000, 500, 10, 'provisional')`,
+      [FRESH],
+    );
+  /** Insert one row and roll it back: the constraint that refused it, or 'ok'. */
+  const tryInsert = async (feature: string, json: string) => {
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      return await client
+        .query('INSERT INTO plan_features (plan_id, feature, value) VALUES ($1, $2, $3::jsonb)', [
+          FRESH,
+          feature,
+          json,
+        ])
+        .then(
+          () => 'ok',
+          (error: { constraint?: string; code?: string }) => error.constraint ?? error.code,
+        );
+    } finally {
+      await client.query('ROLLBACK');
+      client.release();
+    }
+  };
+  const constraints = async () =>
+    (
+      await q(
+        `SELECT conrelid::regclass::text AS tbl, conname, pg_get_constraintdef(oid) AS def FROM pg_constraint
+          WHERE connamespace = 'public'::regnamespace ORDER BY 1, 2`,
+      )
+    ).rows as { tbl: string; conname: string; def: string }[];
+  const triggers = async () =>
+    (
+      await q(
+        `SELECT tgrelid::regclass::text AS tbl, tgname, pg_get_triggerdef(oid) AS def FROM pg_trigger
+          WHERE NOT tgisinternal ORDER BY 1, 2`,
+      )
+    ).rows;
+  const VALUE_CHECK_0015 = 'CHECK (plan_feature_value_valid(feature, value))';
+  const VALUE_CHECK_0016 = 'CHECK ((plan_feature_value_valid(feature, value) IS TRUE))';
+  const valueCheck = async () =>
+    (await constraints()).find((c) => c.conname === 'plan_features_value_check')?.def;
+
+  it('agrees with the domain validator on every case, never answers NULL, and refuses every invalid row', async () => {
+    await resetTestDatabase(pool);
+    await addFreshPlan();
+    expect(await valueCheck()).toBe(VALUE_CHECK_0016);
+    const disagreements: string[] = [];
+    for (const c of PLAN_FEATURE_CASES) {
+      const database = (
+        await q('SELECT plan_feature_value_valid($1, $2::jsonb) AS valid', [c.feature, c.json])
+      ).rows[0].valid as boolean | null;
+      const domain =
+        isPlanFeatureKey(c.feature) && parsePlanFeature(c.feature, JSON.parse(c.json) as unknown) !== null;
+      if (database !== c.valid || domain !== c.valid)
+        disagreements.push(
+          `${c.feature} ${c.json}: database ${database}, domain ${domain}, expected ${c.valid}`,
+        );
+      if (isPlanFeatureKey(c.feature)) {
+        const stored = await tryInsert(c.feature, c.json);
+        if (stored !== (c.valid ? 'ok' : 'plan_features_value_check'))
+          disagreements.push(`${c.feature} ${c.json}: insert gave ${stored}`);
+      }
+    }
+    expect(disagreements).toEqual([]);
+    console.log(`0016 parity: ${PLAN_FEATURE_CASES.length} cases, database and domain agree on each`);
+    // SQL NULL inputs answer false, never NULL.
+    expect(
+      (
+        await q(
+          `SELECT plan_feature_value_valid(NULL, '{"available": true}') AS a, plan_feature_value_valid('offers.authoring', NULL) AS b`,
+        )
+      ).rows[0],
+    ).toEqual({ a: false, b: false });
+  });
+
+  it('upgrades a populated 0015 database: every row and every other constraint and trigger unchanged; reruns as a no-op', async () => {
+    await dropSchema(pool);
+    await migrate(pool, await migrationsBefore('0016'));
+    await seed(pool, SEEDS_DIR, 'test');
+    await populate0014();
+    // Foundation data the 0015 release can write: a valid extra plan row, a flag with its history, opening
+    // hours and a messaging profile.
+    await addFreshPlan();
+    await q(
+      `INSERT INTO plan_features (plan_id, feature, value) VALUES ($1, 'nearby.radius', '{"kind": "up_to", "meters": 5000}')`,
+      [FRESH],
+    );
+    const flag = (
+      await q(
+        `INSERT INTO feature_flags (key, scope_kind, scope_ref, state, version, created_at, updated_at)
+         VALUES ('proximity.fake_adapter', 'global', 'global', 'inherit', 0, now(), now()) RETURNING id`,
+      )
+    ).rows[0].id as string;
+    await inTransaction([
+      [
+        `INSERT INTO feature_flag_changes (flag_id, key, scope_kind, scope_ref, previous_state, new_state, previous_version, new_version,
+           actor_user_id, reason, operation_key, correlation_id, occurred_at)
+         VALUES ($1, 'proximity.fake_adapter', 'global', 'global', 'inherit', 'on', 0, 1, $2, 'Upgrade check of 0016', 'upgrade0016flag',
+           'upgrade0016corr', now())`,
+        [flag, ADMIN],
+      ],
+      [
+        `UPDATE feature_flags SET state = 'on', version = 1, updated_by = $2, updated_at = now() WHERE id = $1`,
+        [flag, ADMIN],
+      ],
+    ]);
+    await inTransaction([
+      [
+        `INSERT INTO shop_opening_hours (retailer_id, shop_id, weekday, opens_at, closes_at, created_at, created_by)
+         VALUES ($1, $2, 1, '00:00', '24:00', now(), $3), ($1, $2, 5, '18:00', '02:00', now(), $3)`,
+        [A.id, SHOP1, OWNER],
+      ],
+    ]);
+    await q(
+      `INSERT INTO customer_messaging_profiles (customer_id, time_zone, time_zone_source, time_zone_observed_at, language,
+         eligibility_version, created_at, updated_at) VALUES ($1, 'Asia/Beirut', 'device', now(), 'ar', 1, now(), now())`,
+      [CUSTOMER],
+    );
+    const contents = async () => {
+      const result: Record<string, unknown> = {};
+      for (const table of [...PRESERVED, ...NEW_TABLES])
+        result[table] = (
+          await q(`SELECT coalesce(json_agg(t ORDER BY t::text), '[]') AS rows FROM ${table} t`)
+        ).rows[0].rows;
+      return result;
+    };
+    const before = { rows: await contents(), constraints: await constraints(), triggers: await triggers() };
+    expect(await valueCheck()).toBe(VALUE_CHECK_0015);
+    expect((await migrate(pool, MIGRATIONS_DIR)).applied).toEqual(['0016_plan_feature_validation']);
+    expect((await migrate(pool, MIGRATIONS_DIR)).applied).toEqual([]);
+    const after = { rows: await contents(), constraints: await constraints(), triggers: await triggers() };
+    expect(after.rows).toEqual(before.rows);
+    expect((after.rows.plan_features as unknown[]).length).toBe(23);
+    // Only the value check changed, from the 0015 expression to its IS TRUE form.
+    const others = (list: { conname: string }[]) =>
+      list.filter((c) => c.conname !== 'plan_features_value_check');
+    expect(others(after.constraints)).toEqual(others(before.constraints));
+    expect(after.constraints.length).toBe(before.constraints.length);
+    expect(await valueCheck()).toBe(VALUE_CHECK_0016);
+    expect(after.triggers).toEqual(before.triggers);
+    // The append-only guards still hold, and the corrected check now refuses what 0015 let through.
+    expect(await failure(q(`DELETE FROM plan_features WHERE plan_id = $1`, [FRESH]))).toBe(
+      'plan_features_append_only',
+    );
+    expect(await tryInsert('nearby.audience', '{"audience": null}')).toBe('plan_features_value_check');
+    // The 22 approved catalog rows are still exactly the domain's catalog version 1.
+    const seeded = await q(
+      `SELECT p.code, f.feature, f.value FROM plan_features f JOIN plans p ON p.id = f.plan_id WHERE p.catalog_version = 1`,
+    );
+    expect(seeded.rows).toHaveLength(22);
+    for (const code of ['basic', 'growth', 'platinum'] as PlanCode[])
+      expect(planFeaturesFor(seeded.rows.filter((row) => row.code === code)).features).toEqual(
+        PLAN_FEATURES_V1[code],
+      );
+  });
+
+  it('stops on stored rows that 0015 accepted but the corrected rule refuses, naming each, and changes nothing', async () => {
+    await dropSchema(pool);
+    await migrate(pool, await migrationsBefore('0016'));
+    await seed(pool, SEEDS_DIR, 'test');
+    await addFreshPlan();
+    // Each was accepted by 0015 (its function answered NULL): the defect P06-06 reproduced.
+    const legacy = [
+      ['messaging.sending_hours', '{"mode": null}'],
+      ['nearby.audience', '{"audience": null}'],
+      ['nearby.radius', '{"kind": null, "meters": 50}'],
+      ['reminders.inactivity', '{"kind": null, "days": 30}'],
+    ] as const;
+    for (const [feature, json] of legacy)
+      await q('INSERT INTO plan_features (plan_id, feature, value) VALUES ($1, $2, $3::jsonb)', [
+        FRESH,
+        feature,
+        json,
+      ]);
+    const rows = async () =>
+      (await q(`SELECT coalesce(json_agg(t ORDER BY t::text), '[]') AS rows FROM plan_features t`)).rows[0]
+        .rows as unknown[];
+    const before = await rows();
+    expect(before).toHaveLength(26);
+    const error = await migrate(pool, MIGRATIONS_DIR).then(
+      () => null,
+      (reason: Error) => reason,
+    );
+    expect(error?.name).toBe('MigrationError');
+    console.log(`0016 on invalid legacy rows: ${error?.message}`);
+    expect(error?.message).toMatch(
+      /^Migration 0016_plan_feature_validation failed: plan_features: 4 stored row\(s\) fail/,
+    );
+    for (const [feature] of legacy) expect(error?.message).toContain(`plan ${FRESH}, feature ${feature}`);
+    expect(error?.message).toContain('owner-approved catalog change');
+    // Rolled back whole: not recorded, the 0015 function and check in place, no row deleted or changed.
+    expect(
+      (await q(`SELECT 1 FROM schema_migrations WHERE version = '0016_plan_feature_validation'`)).rows,
+    ).toEqual([]);
+    expect(await valueCheck()).toBe(VALUE_CHECK_0015);
+    expect(
+      (await q(`SELECT to_regprocedure('plan_feature_exact_keys(jsonb, text[])') AS f`)).rows[0].f,
+    ).toBeNull();
+    expect(await rows()).toEqual(before);
   });
 });

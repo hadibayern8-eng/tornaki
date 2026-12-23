@@ -5,7 +5,9 @@ import {
   parsePlanFeature,
   planFeatureAvailable,
   planFeaturesFor,
+  type PlanFeatureKey,
 } from '../src/billing/plan-features.js';
+import { PLAN_FEATURE_CASES } from '../../../tests/support/plan-feature-cases.js';
 
 /** Plan features (owner decision 59, D13 and D18; business flow, "Recommended plan features for review"). */
 describe('approved plan values (catalog version 1)', () => {
@@ -80,5 +82,25 @@ describe('invalid configuration never grants anything', () => {
     ]);
     expect(planFeatureAvailable(features, 'offers.authoring')).toBe(false);
     expect(planFeatureAvailable({}, 'campaigns.promotional_push')).toBe(false);
+  });
+
+  // The same matrix runs against PostgreSQL in packages/db/test/phase06-foundations-schema.int.test.ts
+  // (owner decision 60, D2; P06-06), so the two validators agree case by case.
+  it.each(PLAN_FEATURE_CASES.map((c) => [c.feature, c.json, c.valid, c.why] as const))(
+    '%s %s → valid %s (%s)',
+    (feature, json, valid) => {
+      const parsed = parsePlanFeature(feature as PlanFeatureKey, JSON.parse(json));
+      expect(parsed !== null).toBe(valid);
+      if (valid) expect(parsed).toEqual(JSON.parse(json));
+      expect(Object.keys(planFeaturesFor([{ feature, value: JSON.parse(json) }]).features)).toEqual(
+        valid ? [feature] : [],
+      );
+    },
+  );
+
+  it('a property inherited from a prototype never counts as present', () => {
+    const inherited = Object.create({ available: true }) as Record<string, unknown>;
+    inherited.extra = true;
+    expect(parsePlanFeature('offers.authoring', inherited)).toBeNull();
   });
 });

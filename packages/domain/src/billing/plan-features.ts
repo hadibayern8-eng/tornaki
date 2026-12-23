@@ -39,12 +39,17 @@ export interface PlanFeatures {
 const INTERVALS: readonly NearbyInterval[] = ['24h', '3d', '7d', 'every_qualifying_visit'];
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
+// Own properties only, exactly these: the database's plan_feature_exact_keys() (0016) agrees.
 const exactKeys = (value: Record<string, unknown>, keys: string[]) =>
-  Object.keys(value).length === keys.length && keys.every((key) => key in value);
+  Object.keys(value).length === keys.length && keys.every((key) => Object.hasOwn(value, key));
 const wholeIn = (value: unknown, min: number, max: number): value is number =>
   typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max;
 
-/** The typed value of one feature, or null when the value is not valid for it. */
+/**
+ * The typed value of one feature, or null when the value is not valid for it. PostgreSQL's
+ * `plan_feature_value_valid()` (migration 0016) accepts exactly the same values; both are checked against
+ * one case matrix (tests/support/plan-feature-cases.ts).
+ */
 export function parsePlanFeature<K extends PlanFeatureKey>(key: K, value: unknown): PlanFeatures[K] | null {
   if (!isObject(value)) return null;
   const v = value;
