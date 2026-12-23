@@ -84,6 +84,8 @@ export interface ChangeRequest {
   body: Record<string, unknown>;
 }
 
+const NO_QUERY = { reference: '', receipt: '', date: '', till: '' };
+
 interface MyAssignment {
   role: string;
   shop: { id: string; name: string } | null;
@@ -99,7 +101,7 @@ export function Returns() {
   const { text, errorText, call, locale } = useDashboard();
   const [shops, setShops] = useState<{ id: string; name: string }[] | null>(null);
   const [shopId, setShopId] = useState('');
-  const [query, setQuery] = useState({ reference: '', receipt: '', date: '', till: '' });
+  const [query, setQuery] = useState(NO_QUERY);
   const [found, setFound] = useState<PurchaseSummary[] | null>(null);
   const [detail, setDetail] = useState<PurchaseDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -125,7 +127,22 @@ export function Returns() {
   const sending = useRef(false);
   const shown = useRef<PurchaseDetail | null>(null);
   shown.current = detail;
+  /**
+   * The latest read of this screen (owner decision 55, P05-22), as in `usePagedList`: a change of shop and
+   * every new search or purchase read supersede what came before, so an answer that arrives after it was
+   * superseded (another shop, A → B → A, a later read, or a screen already left) is dropped.
+   */
+  const latestRead = useRef(0);
+  /** The shop the purchase on screen was read for: a request is only ever built for that shop. */
+  const openedFor = useRef<string | null>(null);
   const locked = busy || held !== null;
+
+  useEffect(
+    () => () => {
+      latestRead.current += 1;
+    },
+    [],
+  );
 
   // The operation lives in this page only (as for every dashboard command): leaving the page while a
   // request has no confirmed result asks first, because a new page cannot know what it sent.
@@ -157,11 +174,43 @@ export function Returns() {
   const figure = (program: ProgramFigures, value: number | null) =>
     value === null ? '—' : program.field === 'itemCount' ? String(value) : money(value, program.currency);
 
+  /** Everything typed for one purchase, back to its starting values. */
+  const clearForm = useCallback((refundDate: string) => {
+    setAmounts({});
+    setReason('');
+    setPosReference('');
+    setPosTill('');
+    setPosDate(refundDate);
+    setFull(false);
+  }, []);
+
+  /**
+   * Another of the manager's shops (owner decision 55, P05-22). The screen starts again for it: the
+   * earlier shop's purchase, results, search, form and messages go, its history is read afresh, and any
+   * read still on its way for the earlier shop is dropped. Never while a change is on its way or without
+   * a confirmed result (owner decision 54, P05-19): that change keeps its shop, purchase and request.
+   */
+  function changeShop(next: string) {
+    if (operation.unresolved || sending.current || next === shopId) return;
+    latestRead.current += 1;
+    openedFor.current = null;
+    setShopId(next);
+    setQuery(NO_QUERY);
+    setFound(null);
+    setDetail(null);
+    clearForm('');
+    setMode({ kind: 'return' });
+    setError(null);
+    setNotice(null);
+  }
+
   async function search(event: FormEvent) {
     event.preventDefault();
     if (operation.unresolved) return;
+    const at = ++latestRead.current;
     setError(null);
     setDetail(null);
+    openedFor.current = null;
     const params = query.reference.trim()
       ? new URLSearchParams({ reference: query.reference.trim() })
       : new URLSearchParams({
@@ -174,8 +223,10 @@ export function Returns() {
         'GET',
         `/v1/shops/${shopId}/purchases?${params.toString()}`,
       );
+      if (at !== latestRead.current) return;
       setFound(answer.purchases);
     } catch (failure) {
+      if (at !== latestRead.current) return;
       setFound(null);
       setError(errorText(failure));
     }
@@ -185,28 +236,28 @@ export function Returns() {
     async (purchase: { kind: string; id: string }) => {
       // Another purchase waits until the change on its way or without a result is resolved (P05-19).
       if (operation.unresolved) return;
+      const at = ++latestRead.current;
       setError(null);
       try {
         const fetched = await call<PurchaseDetail>(
           'GET',
           `/v1/shops/${shopId}/purchases/${purchase.kind}/${purchase.id}`,
         );
+        // Read for a shop or a moment the screen has left (P05-22).
+        if (at !== latestRead.current) return;
         // A change sent while this page was being read keeps the screen it was sent from.
         if (operation.unresolved) return;
+        openedFor.current = shopId;
         setDetail(fetched);
-        setPosDate(fetched.purchase.shopBusinessDate);
-        setAmounts({});
-        setReason('');
-        setPosReference('');
-        setPosTill('');
-        setFull(false);
+        clearForm(fetched.purchase.shopBusinessDate);
         setMode({ kind: 'return' });
         setNotice(null);
       } catch (failure) {
+        if (at !== latestRead.current) return;
         setError(errorText(failure));
       }
     },
-    [call, errorText, shopId, operation],
+    [call, errorText, shopId, operation, clearForm],
   );
 
   /** Parse what the manager typed for each program into the request's inputs, exact minor units. */
@@ -243,7 +294,8 @@ export function Returns() {
 
   /** The change the form describes now, for the purchase on screen: a new, deliberate request. */
   function fromForm(): ChangeRequest | null {
-    if (!detail) return null;
+    // Only the purchase read for the shop now selected (P05-22): never one shop's ID with another's purchase.
+    if (!detail || openedFor.current !== shopId) return null;
     const stated = inputs();
     if (!stated && !(mode.kind === 'return' && full)) {
       setError(text('error.amount_invalid'));
@@ -318,13 +370,8 @@ export function Returns() {
       const current = shown.current?.purchase;
       if (current && current.kind === sent.purchase.kind && current.id === sent.purchase.id) {
         setDetail(answer.purchase);
-        setPosDate(answer.purchase.purchase.shopBusinessDate);
         setNotice(text('returns.recorded'));
-        setAmounts({});
-        setReason('');
-        setPosReference('');
-        setPosTill('');
-        setFull(false);
+        clearForm(answer.purchase.purchase.shopBusinessDate);
       }
     } catch (failure) {
       const outcome = operationOutcome(failure);
@@ -351,13 +398,7 @@ export function Returns() {
       {shops && shops.length > 1 && (
         <label className="field">
           <span>{text('outage.shop')}</span>
-          <select
-            value={shopId}
-            disabled={locked}
-            onChange={(event) => {
-              if (!operation.unresolved) setShopId(event.target.value);
-            }}
-          >
+          <select value={shopId} disabled={locked} onChange={(event) => changeShop(event.target.value)}>
             {shops.map((shop) => (
               <option key={shop.id} value={shop.id}>
                 {shop.name}
