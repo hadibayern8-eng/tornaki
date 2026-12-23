@@ -1,0 +1,174 @@
+import { describe, expect, it } from 'vitest';
+import {
+  emptyFlagForm,
+  explain,
+  flagChangeBody,
+  flagFormProblems,
+  rollbackForm,
+  type FlagView,
+} from '../components/dashboard/flags-model';
+import {
+  draftOf,
+  emptyWeek,
+  normalizedTime,
+  overnight,
+  periodsOf,
+  problemsByPeriod,
+} from '../components/dashboard/opening-hours-model';
+
+/** The console's flag form and the shop form's opening hours (owner decision 59, D14 and D15). */
+const RETAILER = '00000000-0000-4000-8000-00000000a001';
+const flag = (overrides: Partial<FlagView> = {}): FlagView => ({
+  key: 'proximity.fake_adapter',
+  feature: 'Fake adapter',
+  gate: 'available',
+  gateReason: 'local_and_test_only',
+  environments: ['local', 'test'],
+  activatable: true,
+  rows: [],
+  ...overrides,
+});
+
+describe('feature-flag form', () => {
+  it('needs a 10 to 500 character reason, a changed state, a valid scope and the confirmation', () => {
+    expect(flagFormProblems(flag(), emptyFlagForm())).toEqual(['reason_short', 'unconfirmed']);
+    expect(flagFormProblems(flag(), { ...emptyFlagForm(), state: 'inherit' })).toEqual([
+      'unchanged',
+      'reason_short',
+      'unconfirmed',
+    ]);
+    const form = {
+      ...emptyFlagForm(),
+      state: 'on' as const,
+      reason: '  Pilot of the fake adapter  ',
+      confirmed: true,
+    };
+    expect(flagFormProblems(flag(), form)).toEqual([]);
+    expect(flagFormProblems(flag(), { ...form, reason: 'x'.repeat(501) })).toEqual(['reason_long']);
+    expect(flagFormProblems(flag(), { ...form, scopeKind: 'retailer', scopeRef: 'not-a-uuid' })).toEqual([
+      'scope_ref',
+    ]);
+    expect(flagFormProblems(flag({ activatable: false, gate: 'blocked' }), form)).toEqual([
+      'not_activatable',
+    ]);
+  });
+
+  it('sends the stored version of the chosen scope (0 when absent) and the trimmed reason', () => {
+    const withRow = flag({
+      rows: [
+        {
+          scopeKind: 'retailer',
+          scopeRef: RETAILER,
+          scopeLabel: 'Retailer A',
+          state: 'off',
+          version: 3,
+          updatedAt: '',
+        },
+      ],
+    });
+    const form = {
+      scopeKind: 'retailer' as const,
+      scopeRef: ` ${RETAILER} `,
+      state: 'on' as const,
+      reason: ' Enable for retailer A ',
+      confirmed: true,
+    };
+    expect(flagChangeBody(withRow, form)).toEqual({
+      path: `/v1/platform/flags/proximity.fake_adapter/scopes/retailer/${RETAILER}`,
+      body: { state: 'on', expectedVersion: 3, reason: 'Enable for retailer A' },
+    });
+    expect(
+      flagChangeBody(flag(), { ...form, scopeKind: 'market', scopeRef: 'LB' }).body.expectedVersion,
+    ).toBe(0);
+  });
+
+  it('explains the effective state with the server resolver, and a rollback cites the change it reverts', () => {
+    const rows = [
+      {
+        scopeKind: 'global' as const,
+        scopeRef: 'global',
+        scopeLabel: null,
+        state: 'on' as const,
+        version: 1,
+        updatedAt: '',
+      },
+      {
+        scopeKind: 'market' as const,
+        scopeRef: 'LB',
+        scopeLabel: null,
+        state: 'off' as const,
+        version: 1,
+        updatedAt: '',
+      },
+    ];
+    expect(explain(flag({ rows }), 'test', { market: 'LB', plan: '', retailerId: '' })).toMatchObject({
+      enabled: false,
+      decidedBy: { scopeKind: 'market' },
+    });
+    expect(explain(flag({ rows }), 'test', { market: 'AE', plan: '', retailerId: '' })).toMatchObject({
+      enabled: true,
+      decidedBy: { scopeKind: 'global' },
+    });
+    expect(
+      explain(flag({ rows, key: 'proximity.background_alerts', gate: 'blocked' }), 'test', {
+        market: '',
+        plan: '',
+        retailerId: '',
+      }),
+    ).toEqual({ enabled: false, reason: 'blocked' });
+    expect(explain(flag({ rows }), 'production', { market: '', plan: '', retailerId: '' })).toEqual({
+      enabled: false,
+      reason: 'not_in_environment',
+    });
+    expect(
+      rollbackForm(
+        { scopeKind: 'market', scopeRef: 'LB', previousState: 'inherit' },
+        'Rollback of version 2: ',
+      ),
+    ).toEqual({
+      scopeKind: 'market',
+      scopeRef: 'LB',
+      state: 'inherit',
+      reason: 'Rollback of version 2: ',
+      confirmed: false,
+    });
+  });
+});
+
+describe('opening-hours form', () => {
+  it('reads Arabic-Indic digits and short hours, and marks overnight periods', () => {
+    expect(normalizedTime('٠٩:٣٠')).toBe('09:30');
+    expect(normalizedTime(' 9:00 ')).toBe('09:00');
+    expect(normalizedTime('18.00')).toBe('18:00');
+    expect(normalizedTime('24:00')).toBe('24:00');
+    expect(overnight({ opensAt: '18:00', closesAt: '02:00' })).toBe(true);
+    expect(overnight({ opensAt: '09:00', closesAt: '24:00' })).toBe(false);
+    expect(overnight({ opensAt: '09:00', closesAt: '18:00' })).toBe(false);
+  });
+
+  it('turns the week into ordered periods and maps each problem back to its day and row', () => {
+    const week = emptyWeek();
+    week[1] = [
+      { opensAt: '09:00', closesAt: '13:00' },
+      { opensAt: '12:00', closesAt: '18:00' },
+    ];
+    week[5] = [{ opensAt: '18:00', closesAt: '02:00' }];
+    week[6] = [{ opensAt: '01:00', closesAt: '05:00' }];
+    week[7] = [{ opensAt: '09:00', closesAt: '09:00' }];
+    expect(periodsOf(week).periods).toEqual([
+      { weekday: 1, opensAt: '09:00', closesAt: '13:00' },
+      { weekday: 1, opensAt: '12:00', closesAt: '18:00' },
+      { weekday: 5, opensAt: '18:00', closesAt: '02:00' },
+      { weekday: 6, opensAt: '01:00', closesAt: '05:00' },
+      { weekday: 7, opensAt: '09:00', closesAt: '09:00' },
+    ]);
+    expect(Object.fromEntries(problemsByPeriod(week))).toEqual({
+      '1:1': ['overlap'],
+      '6:0': ['overlap'],
+      '7:0': ['equal_times'],
+    });
+    expect(
+      problemsByPeriod(draftOf({ periods: [{ weekday: 2, opensAt: '09:00', closesAt: '13:00' }] })).size,
+    ).toBe(0);
+  });
+});

@@ -1,7 +1,9 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Inject, Param, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpStatus, Inject, Param, Post, Put, Req } from '@nestjs/common';
+import { validIdempotencyKey } from '@tornaki/billing';
 import {
   createBrandRequest,
   createShopRequest,
+  openingHoursRequest,
   registerRetailerRequest,
   renameShopRequest,
   shopPosParkingRequest,
@@ -12,8 +14,9 @@ import { CURRENT_CATALOG, TERM_MONTHS, fullTermQuote } from '@tornaki/domain';
 import { CurrentPrincipal, Public } from '../auth/guard.js';
 import type { Principal } from '../auth/session.service.js';
 import { invalidRequest, requireUuid } from '../errors.js';
-import { parseBody } from '../http.js';
-import { RETAIL_SERVICE, VERIFICATION_SERVICE } from '../tokens.js';
+import { header, parseBody, type HttpRequest } from '../http.js';
+import { OPENING_HOURS_SERVICE, RETAIL_SERVICE, VERIFICATION_SERVICE } from '../tokens.js';
+import type { OpeningHoursService } from './opening-hours.service.js';
 import type { RetailService } from './retail.service.js';
 import type { VerificationService } from './verification.service.js';
 
@@ -53,6 +56,7 @@ export class RetailController {
   constructor(
     @Inject(RETAIL_SERVICE) private readonly retail: RetailService,
     @Inject(VERIFICATION_SERVICE) private readonly verification: VerificationService,
+    @Inject(OPENING_HOURS_SERVICE) private readonly hours: OpeningHoursService,
   ) {}
 
   @Post('retailers')
@@ -131,6 +135,38 @@ export class RetailController {
       requireUuid(retailerId),
       requireUuid(shopId),
       parseBody(shopPosParkingRequest, body).posParking,
+    );
+  }
+
+  /** Weekly opening hours in the shop's zone (owner decision 59, D15): the owner reads them. */
+  @Get('retailers/:retailerId/shops/:shopId/opening-hours')
+  openingHours(
+    @CurrentPrincipal() principal: Principal,
+    @Param('retailerId') retailerId: string,
+    @Param('shopId') shopId: string,
+  ) {
+    return this.hours.read(principal, requireUuid(retailerId), requireUuid(shopId));
+  }
+
+  /** The owner with MFA replaces the whole week (Idempotency-Key; `expectedRevision` guards staleness). */
+  @Put('retailers/:retailerId/shops/:shopId/opening-hours')
+  @HttpCode(HttpStatus.OK)
+  replaceOpeningHours(
+    @CurrentPrincipal() principal: Principal,
+    @Param('retailerId') retailerId: string,
+    @Param('shopId') shopId: string,
+    @Req() request: HttpRequest,
+    @Body() body: unknown,
+  ) {
+    const key = header(request, 'idempotency-key');
+    if (!validIdempotencyKey(key))
+      throw invalidRequest('Send an Idempotency-Key header (8 to 128 letters, digits, - or _)');
+    return this.hours.replace(
+      principal,
+      requireUuid(retailerId),
+      requireUuid(shopId),
+      key,
+      parseBody(openingHoursRequest, body),
     );
   }
 
