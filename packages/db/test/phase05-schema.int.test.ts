@@ -405,8 +405,10 @@ describe('0014 on a populated 0013 database (owner decision 52)', () => {
     const before = (await q(facts, [stale.attemptId, stale.caseId])).rows;
     const pausedAt = (await q('SELECT paused_at FROM program_rewards WHERE id = $1', [paused.rewardId]))
       .rows[0].paused_at as Date;
-    expect((await migrate(pool, MIGRATIONS_DIR)).applied).toEqual(['0014_phase05_corrections']);
-    expect((await migrate(pool, MIGRATIONS_DIR)).applied).toEqual([]);
+    // Up to 0014 only: 0015 has its own upgrade test (phase06-foundations-schema.int.test.ts).
+    const through0014 = await migrationsBefore('0015');
+    expect((await migrate(pool, through0014)).applied).toEqual(['0014_phase05_corrections']);
+    expect((await migrate(pool, through0014)).applied).toEqual([]);
     // The stale review ended at the pause, with its reason; its report and case stay.
     expect(
       (

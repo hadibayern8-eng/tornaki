@@ -1401,7 +1401,81 @@ export interface DeletionRequestsTable {
   operation_key: string;
 }
 
+// 0015_phase06_foundations (owner decision 59; docs/decisions/0022, sections 3.4 and 8)
+
+export interface PlanFeaturesTable {
+  plan_id: string;
+  feature: string;
+  /** Validated by @tornaki/domain planFeaturesFor; an invalid value grants nothing. */
+  value: ColumnType<unknown, string, never>;
+  created_at: Generated<Date>;
+}
+
+export type FlagScopeKindName = 'global' | 'market' | 'plan' | 'retailer';
+export type FlagStateName = 'on' | 'off' | 'inherit';
+
+export interface FeatureFlagsTable {
+  id: Generated<string>;
+  key: string;
+  scope_kind: FlagScopeKindName;
+  scope_ref: string;
+  state: FlagStateName;
+  /** bigint: pg returns it as a string. */
+  version: ColumnType<string, number | string, number | string>;
+  /** Generated from the scope (referential integrity); never written. */
+  market_code: ColumnType<string | null, never, never>;
+  retailer_id: ColumnType<string | null, never, never>;
+  created_at: Timestamp;
+  updated_at: Timestamp;
+  updated_by: OptNull<string>;
+}
+
+export interface FeatureFlagChangesTable {
+  id: Generated<string>;
+  flag_id: string;
+  key: string;
+  scope_kind: FlagScopeKindName;
+  scope_ref: string;
+  previous_state: FlagStateName;
+  new_state: FlagStateName;
+  previous_version: ColumnType<string, number | string, never>;
+  new_version: ColumnType<string, number | string, never>;
+  actor_user_id: string;
+  reason: string;
+  operation_key: string;
+  correlation_id: string;
+  occurred_at: Timestamp;
+}
+
+export interface ShopOpeningHoursTable {
+  id: Generated<string>;
+  retailer_id: string;
+  shop_id: string;
+  weekday: number;
+  /** time(0): pg returns "HH:MM:SS" ("24:00:00" for an end-of-day close). */
+  opens_at: string;
+  closes_at: string;
+  created_at: Timestamp;
+  created_by: string;
+}
+
+export interface CustomerMessagingProfilesTable {
+  customer_id: string;
+  time_zone: OptNull<string>;
+  time_zone_source: OptNull<'device' | 'manual' | 'fallback'>;
+  time_zone_observed_at: OptNull<Date>;
+  language: OptNull<'en' | 'ar'>;
+  eligibility_version: ColumnType<string, number | string | undefined, number | string>;
+  created_at: Timestamp;
+  updated_at: Timestamp;
+}
+
 export interface Database {
+  plan_features: PlanFeaturesTable;
+  feature_flags: FeatureFlagsTable;
+  feature_flag_changes: FeatureFlagChangesTable;
+  shop_opening_hours: ShopOpeningHoursTable;
+  customer_messaging_profiles: CustomerMessagingProfilesTable;
   purchase_credits: PurchaseCreditsTable;
   purchase_changes: PurchaseChangesTable;
   purchase_change_lines: PurchaseChangeLinesTable;
