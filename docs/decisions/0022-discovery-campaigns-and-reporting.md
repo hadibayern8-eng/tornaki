@@ -987,19 +987,19 @@ Nothing here is measured. All volumes are hypothetical until checkpoint tests re
 
 ## 16. Implementation sequence
 
-**Approved** sequence (D3, D11). Proposed contents:
+**Approved** sequence (D3, D11). Proposed contents. The planned migration numbers moved up by one when owner decision 60 (D2) took `0016_plan_feature_validation` for the checkpoint 2 correction ([section 23](#23-decision-60-checkpoint-2-corrective-pass)); the names are unchanged and nothing is created before its checkpoint is authorized:
 
 | CP | Scope | Depends on | Migration (proposed) | Owner decisions needed first |
 |---|---|---|---|---|
 | 1 | This record and the contracts | — | none | — |
 | 2 | Plan features, feature flags (catalog, resolver, versioned scopes, administration with `platform.flags.*`, [3.4](#34-feature-flags-and-their-administration-p06-05)), shop opening hours (with the shop form), the customer messaging profile with its zone and language, the pure time rules (exposure-day boundaries with the 23-hour minimum, quiet hours, opening hours, DST) | 1, accepted (decision 57, D12; decision 58, D11) | `0015_phase06_foundations` | None mandatory ([16.1](#161-checkpoint-2-prerequisite-review-decision-58)). Seed only approved plan values; Growth and Platinum inactivity choices wait for **P06-D08** (or the owner answers it with the checkpoint 2 approval) |
-| 3 | Consent, wordings (synthetic v0), brand and program mutes, device bindings, sign-out detachment, the preference screens (app and web) | 2 | `0016_phase06_consent_devices` | **P06-D05** (follow versus consent), **P06-D15** (marketing channels) |
-| 4 | Foreground discovery API and screens, the tab shell, `expo-location` (foreground), the coordinate index, density plans | 2 | `0017_phase06_discovery` (index only) | **P06-D14** |
-| 5 | The messaging engine: reservations, dispatches, attempts, exposure, timers, the push port and fake, MSG-01, OPS-01, the race suite | 2, 3 | `0018_phase06_messaging` | **P06-D06**, **P06-D07**, **P06-D09** (the engine takes each as a parameter; tests cover every option, but the default needs an answer before 6) |
+| 3 | Consent, wordings (synthetic v0), brand and program mutes, device bindings, sign-out detachment, the preference screens (app and web) | 2 | `0017_phase06_consent_devices` | **P06-D05** (follow versus consent), **P06-D15** (marketing channels) |
+| 4 | Foreground discovery API and screens, the tab shell, `expo-location` (foreground), the coordinate index, density plans | 2 | `0018_phase06_discovery` (index only) | **P06-D14** |
+| 5 | The messaging engine: reservations, dispatches, attempts, exposure, timers, the push port and fake, MSG-01, OPS-01, the race suite | 2, 3 | `0019_phase06_messaging` | **P06-D06**, **P06-D07**, **P06-D09** (the engine takes each as a parameter; tests cover every option, but the default needs an answer before 6) |
 | 6 | Reminders: inactivity, progress, near-completion, collection nudge | 5 | none expected | **P06-D08** |
-| 7 | Campaigns, offer authoring, moderation, cancellation, downgrade clamp, offer withdrawal in checkout | 5 | `0019_phase06_campaigns` | **P06-D13**, **P06-D23**, **P06-D24** |
-| 8 | Fake proximity adapter and server rules behind flags (off) | 5 | `0020_phase06_proximity` | None (the pilot decisions P06-D16 and P06-D17 are not needed for a fake) |
-| 9 | Reports, attribution, synthetic exclusion, phase acceptance evidence | 6, 7 | `0021_phase06_reporting` | **P06-D10**, **P06-D11**, **P06-D12** |
+| 7 | Campaigns, offer authoring, moderation, cancellation, downgrade clamp, offer withdrawal in checkout | 5 | `0020_phase06_campaigns` | **P06-D13**, **P06-D23**, **P06-D24** |
+| 8 | Fake proximity adapter and server rules behind flags (off) | 5 | `0021_phase06_proximity` | None (the pilot decisions P06-D16 and P06-D17 are not needed for a fake) |
+| 9 | Reports, attribution, synthetic exclusion, phase acceptance evidence | 6, 7 | `0022_phase06_reporting` | **P06-D10**, **P06-D11**, **P06-D12** |
 
 Migration numbers are indicative; each checkpoint takes the next free number. Each migration is forward-only and additive, and is verified upgrading from a populated previous schema (the phase 05 practice).
 
@@ -1056,7 +1056,7 @@ Reassessed after the P06-01 to P06-05 corrections. This review approves no pendi
 
 ## 18. Evidence
 
-Checkpoint 1 was documentation only. Checkpoint 2 (decision 59): migration `0015_phase06_foundations`, the pure rules and their tests, flag administration and opening hours; evidence in [status](../delivery/status.md#phase-06-checkpoint-2--december-23-2026). Each later checkpoint records its own.
+Checkpoint 1 was documentation only. Checkpoint 2 (decision 59): migration `0015_phase06_foundations`, the pure rules and their tests, flag administration and opening hours; evidence in [status](../delivery/status.md#phase-06-checkpoint-2--december-23-2026). Its corrective pass (decision 60): migration `0016_plan_feature_validation`, flag-operation continuity and lazily read opening hours; evidence in [status](../delivery/status.md#phase-06-checkpoint-2-corrective-pass--december-23-2026). Each later checkpoint records its own.
 
 ## 19. Consequences
 
@@ -1138,5 +1138,18 @@ Owner decision 59 (December 23, 2026), after ChatGPT's independent verification 
 
 **Implemented in checkpoint 2** (evidence in [status](../delivery/status.md#phase-06-checkpoint-2--december-23-2026)): the five tables of [data and API](../architecture/data-api.md#phase-06-data-model-and-api-proposed); the flag catalog, resolver and administration (3.4); opening hours with the shop form; the exposure-day, quiet-hour, allowance, zone-selection and schedule rules as pure functions. **Accepted architecture, not implemented:** everything of sections 5 to 7, 9 to 12 and the enforcement contracts of 8.5. **Production-only:** real device zones and token behavior, provider qualification, and the currency of the time-zone databases.
 
-**Interpretation recorded for the owner (not a new business rule):** opening and closing times that are equal are refused, because "09:00 to 09:00" could mean closed or open all day; a shop open all day is entered as 00:00 to 24:00. No earlier document gave this a customer-facing meaning.
+**Interpretation recorded for the owner:** opening and closing times that are equal are refused, because "09:00 to 09:00" could mean closed or open all day; a shop open all day is entered as 00:00 to 24:00. No earlier document gave this a customer-facing meaning. *Approved by owner decision 60 (D6, D7) as business-flow revision R28 ([section 23](#23-decision-60-checkpoint-2-corrective-pass)).*
 
+## 23. Decision 60: checkpoint 2 corrective pass
+
+Owner decision 60 (December 23, 2026), after ChatGPT's independent review of decision 59. Checkpoint 2 stays open until independent GitHub verification and the owner's acceptance (D12); checkpoints 3 to 9 are not authorized (D13). Evidence: [status](../delivery/status.md#phase-06-checkpoint-2-corrective-pass--december-23-2026).
+
+- **D1, D8, D9, D11:** decision 59's improvements are accepted subject to the corrections below; this record's time-zone architecture (sections 8.2, 8.5, 8.6) and revision R27 are unchanged; the P05-18 fixture correction stands; every financial, security, testing and project restriction is kept.
+- **D2 (P06-06):** `plan_feature_value_valid()` of 0015 answered SQL NULL, which a CHECK accepts, for an explicit JSON null in an enumerated property (`{"audience": null}` and three others), and its casts relied on an evaluation order PostgreSQL does not guarantee. The forward-only migration `0016_plan_feature_validation` replaces it with a function that never answers NULL and guards every cast with `CASE`, checks every stored row first (and stops, naming each refused row and changing nothing, if one fails), then replaces `plan_features_value_check` with `CHECK (plan_feature_value_valid(feature, value) IS TRUE)`, which PostgreSQL validates against every row as it is added. The database and `parsePlanFeature()` accept exactly the same configurations, checked case by case on one shared matrix. 0001 to 0015 are unchanged; readiness now requires 0016. The planned migrations of checkpoints 3 to 9 move up by one ([section 16](#16-implementation-sequence)).
+- **D3 (P06-07):** the console's flag change lived in the flag's card, which a change of flag replaced, so an unconfirmed change lost its key and request; and a successful answer was accepted on its version number alone. The change now belongs to the feature-flag tab, which a change of flag never replaces. While it is on its way or unconfirmed, the flag selector (and its handler), the console's other tabs and the form are locked, **Try again** resends the identical request under its key, and leaving the page asks first. Only the complete record of that change (flag, scope, state, the version after the expected one, the reason, the signed-in actor) ends it. No browser storage or recovery infrastructure was added; the server's version check, authorization, MFA, history, audit and idempotency are unchanged.
+- **D4 (P06-08):** the shop list mounted every shop's opening-hours form, so a list of N shops sent N reads. Each shop now has a closed opening-hours section; its form is created, and reads once, only when the owner opens it, then stays mounted while closed (unsaved edits kept, no second read; the server's revision check still guards each save). A save on its way or unconfirmed keeps its section open; only a complete view of the same shop is shown or ends a save, and a replay that answers with a week replaced since is shown as the current week, not as saved. No bulk endpoint, cache or framework was added.
+- **D5 (SEC-03):** one exact gitleaks fingerprint in `.gitleaksignore` for the reviewed synthetic test value ([security](../security/security-privacy.md)).
+- **D6, D7:** equal opening and closing times are invalid (09:00 to 09:00, 00:00 to 00:00); a whole day is 00:00 to 24:00, and 24:00 is only a closing boundary. Business-flow revision R28; the domain, API, database and form already enforced it, and the missing tests were added.
+- **D10:** targeted regression, migration and browser tests.
+
+**Remaining limitations (not changed by this pass):** an unconfirmed flag change or opening-hours save lives in its page. Choosing another retailer in the dashboard header, or confirming the browser's leave warning, discards it, as for every dashboard command since decision 54; the server's idempotency, version and revision checks still prevent a duplicate or a lost update. Durable recovery would need owner authorization.
