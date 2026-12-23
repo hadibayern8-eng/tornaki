@@ -2,6 +2,8 @@
 
 Prepared December 23, 2026 under owner decision 56 (D5, D6), at `e9586e7`, the accepted phase 05 baseline. It answers one question: **can phase 06 begin safely once the owner authorizes it, and what must the owner decide first?** It does not start phase 06. It adds no feature, code, test, migration, dependency, configuration or business rule (decision 56, D8). Production, paid launch, store and device qualification are separate milestones ([release readiness](release-readiness.md)).
 
+> **Decision 57 (December 23, 2026).** The owner accepted this review subject to architectural refinements P06-R01 to P06-R04. Decision 57 also approved P06-D01 to P06-D04 (option A each), authorized phase 06 as nine checkpoints, and authorized **checkpoint 1 only**. The text below is kept as delivered and is the historical record. Where [ADR 0022](../decisions/0022-discovery-campaigns-and-reporting.md) differs from section 8 or 10, the ADR governs once accepted. See the [addendum](#21-decision-57-addendum).
+
 The phase brief is [phases/06-campaigns.md](phases/06-campaigns.md); its scope and entry condition are unchanged. Rules come from the active [business flow](../product/business-flow.md) and its derived contract [notifications](../product/notifications.md). Decision identifiers here (P06-D01 and so on) are working labels, not owner decision numbers. **Nothing marked proposed, recommended or interpretation below is approved.**
 
 Every statement is classified with one of these labels:
@@ -645,3 +647,45 @@ None blocks authorization.
 6. **Production:** every phase 05 and earlier blocker stays open; phase 06 adds the production-only items in [section 16](#16-production-only-requirements).
 
 **Phase 06 implementation is not authorized** (decision 56, D8).
+
+## 21. Decision 57 addendum
+
+Added December 23, 2026 under owner decision 57 (checkpoint 1). Sections 1 to 20 above are unchanged.
+
+**Approved** (decision 57):
+
+| Item | Answer |
+|---|---|
+| D1 | This review accepted, subject to P06-R01 to P06-R04 |
+| D2, D3 (P06-D01) | Option A. One phase of nine independently reviewed checkpoints. Opening-hours capture is in scope. Background geofencing is limited to a future flagged adapter, a fake and server rules. Map search and invitation screens are deferred. No real background tracking |
+| D4 (P06-D02) | Option A. Platinum offer authoring on the phase 04 offer and redemption infrastructure. The first-purchase template stays deferred |
+| D5 (P06-D03) | Option A. `expo-location` for future foreground discovery, not installed in checkpoint 1. `expo-notifications`, `expo-task-manager` and native builds deferred. No navigation framework, paid mapping service or PostGIS |
+| D6 (P06-D04) | Option A. Cashiers have no campaign power; managers draft within their shops; owners draft and, with MFA, schedule or publish; moderation grants no publishing authority. Recorded as business-flow revision R25 |
+| D7 | R14 and the foreground-discovery versus marketing distinction preserved |
+| D8 | P06-R01 to P06-R04 resolved in [0022](../decisions/0022-discovery-campaigns-and-reporting.md), sections 5 to 8 |
+| D9 | The broken `data-api.md#paged-lists` anchor corrected (a `Paged lists` heading) |
+| D10, D13 | Zero expenditure, the stack, privacy and device-testing restrictions preserved. Every other decision stays pending. Phases 07 and 08 are not authorized |
+| D11, D12 | Checkpoint 1 only. Checkpoint 2 needs independent review and owner approval |
+
+**Corrections to this review's proposals** (in 0022, proposed):
+
+- Section 8's reservation states omitted the `sending` state used in section 10. They are replaced by three state machines: reservation, dispatch and attempt ([0022, section 7](../decisions/0022-discovery-campaigns-and-reporting.md#7-state-machines-p06-r03)).
+- Section 10's dispatch recheck locked only the reservation or campaign. It is replaced by the customer anchor and a full lock order ([0022, section 6](../decisions/0022-discovery-campaigns-and-reporting.md#6-concurrency-and-the-dispatch-commit-point-p06-r02)).
+- Section 14's MSG-01 expected a timer advance for a suppressed message. A suppressed or withheld notification advances no timer ([0022, 7.7](../decisions/0022-discovery-campaigns-and-reporting.md#77-reminder-timers)).
+- Customer zones are no longer a device column only ([0022, section 8](../decisions/0022-discovery-campaigns-and-reporting.md#8-time-zones-and-several-devices-p06-r04)).
+
+**C2 is resolved without an owner decision.** Audience eligibility (whom a plan may address) and permission to send (brand consent, R14) are separate, and both are required ([notifications](../product/notifications.md#eligibility-matrix-decision-57)). P06-D05 keeps only the follow-versus-consent question and the exact non-member bounds.
+
+**New questions** found while writing 0022. Both are class B:
+
+- **P06-D23. Campaigns after a freeze ends inside their window.**
+  - *Question:* do frozen runs resume, and what happens to the reservations suppressed during the freeze?
+  - *Example:* a Platinum café's week-long campaign; the retailer is frozen on Tuesday and pays on Wednesday.
+  - *Options:* (a) suppressed reservations stay suppressed and later runs proceed (no catch-up burst); (b) pending reservations are deferred during the freeze and resume; (c) the campaign is disabled and must be scheduled again.
+  - *Recommended:* (a). Needed before checkpoint 7.
+- **P06-D24. Campaign and offer copy languages.**
+  - *Question:* must a retailer supply both English and Arabic copy, and what does a customer whose language is missing see?
+  - *Options:* (a) both required before scheduling; (b) at least one, with the other language falling back to it; (c) the brand's market language only.
+  - *Recommended:* (a) for the pilot markets. Needed before checkpoint 7.
+
+**Decisions needed before each checkpoint:** [0022, section 16](../decisions/0022-discovery-campaigns-and-reporting.md#16-implementation-sequence). None is mandatory before checkpoint 2. P06-D08 is needed only if the Growth and Platinum inactivity choices are seeded then.

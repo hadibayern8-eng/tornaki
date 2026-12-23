@@ -1,15 +1,36 @@
 # Phase 06 · Discovery, campaigns and reporting
 
-**Status.** Not started. **Implementation not authorized** (owner decision 56, D8). The [readiness review](../phase-06-readiness.md) (decision 56, D5 and D6) found the entry conditions met and lists the owner decisions required first (P06-D01 to P06-D04 before authorization). Its proposals are not approved; this brief's scope and acceptance are unchanged.
+**Status.** Authorized by owner decision 57 (December 23, 2026) as one coordinated phase of nine independently reviewed checkpoints (D2, D3). **Only checkpoint 1 is authorized**: architecture, contracts and [ADR 0022](../../decisions/0022-discovery-campaigns-and-reporting.md) (D11). Checkpoint 2 starts only after independent GitHub review and the owner's approval (D12). The [readiness review](../phase-06-readiness.md) found the entry conditions met. Its proposals are refined by 0022 and are not approved by being implemented. This brief's scope and acceptance are unchanged, except for the scope choices of D3 to D6.
+
+| Checkpoint | Scope (decision 57) | State |
+|---|---|---|
+| 1 | Architecture, ADR 0022 and technical contracts | Delivered for review |
+| 2 | Foundations: plan features, feature flags, shop opening hours, customer time zones and related schema | Not authorized |
+| 3 | Consent, preferences and device management | Not authorized |
+| 4 | Foreground discovery | Not authorized |
+| 5 | Messaging engine, fake push provider, MSG-01 and OPS-01 | Not authorized |
+| 6 | Reminder scheduling and eligibility | Not authorized |
+| 7 | Campaigns and Platinum offer authoring | Not authorized |
+| 8 | Feature-flagged fake proximity pilot adapter and server-side eligibility | Not authorized |
+| 9 | Merchant reporting, attribution and final phase acceptance evidence | Not authorized |
+
+**Scope choices (decision 57).**
+
+- Shop opening-hours capture is included.
+- Background geofencing is only a future feature-flagged adapter, a fake and server-side rules: no real background location tracking.
+- Map search and invitation screens are deferred.
+- Platinum retailers author offers on the phase 04 offer and redemption infrastructure; the separate first-purchase template stays deferred.
+- `expo-location` is approved for foreground discovery at checkpoint 4. `expo-notifications`, `expo-task-manager`, native development builds, navigation frameworks, paid mapping and PostGIS are excluded.
+- Campaign roles follow business-flow revision R25.
 
 **Entry condition.** Enrollment, consent-capable identities and purchase history exist.
 
-**Read first.** [CLAUDE.md](../../../CLAUDE.md), the applicable active sections of the [product baseline](../../product/business-flow.md), [status](../status.md), [handover](../handover.md) and these domain contracts: [notifications](../../product/notifications.md), [integrations](../../architecture/integrations.md), [screens](../../ux/screens.md) (with [colors](../../ux/colors.md) and [UI patterns](../../ux/ui-patterns.md)), [test strategy](../../testing/test-strategy.md).
+**Read first.** [CLAUDE.md](../../../CLAUDE.md), the applicable active sections of the [product baseline](../../product/business-flow.md), [status](../status.md), [handover](../handover.md), [0022](../../decisions/0022-discovery-campaigns-and-reporting.md) and these domain contracts: [notifications](../../product/notifications.md), [integrations](../../architecture/integrations.md), [screens](../../ux/screens.md) (with [colors](../../ux/colors.md) and [UI patterns](../../ux/ui-patterns.md)), [test strategy](../../testing/test-strategy.md).
 
 **Claude Code prompt**
 
 > Implement phase 06 in the shared repository. Begin by checking existing code, the previous handover and the product rules governing this phase. Build foreground discovery, consent/preferences, reminder scheduler, campaign targeting, provider retry and invalid-token cleanup. Implement staged feature flags and pilot-only background geofencing adapter; add merchant metrics per brand and exclude synthetic activity.
 
-**Acceptance.** Run MSG-01 and OPS-01. Demonstrate brand mute and frozen-subscription races, local quiet hours, grouped alerts, failure recovery and correct first-brand-purchase attribution. Keep phone field-trial results pending unless observed.
+**Acceptance.** Run MSG-01 and OPS-01. Demonstrate brand mute and frozen-subscription races, local quiet hours, grouped alerts, failure recovery and correct first-brand-purchase attribution. Keep phone field-trial results pending unless observed. The staged definitions are in [test strategy: phase 06](../../testing/test-strategy.md#phase-06-acceptance-contract-proposed).
 
 **Handover.** Record commands and observed results, migrations and version compatibility, files changed, known issues, test data reset procedure and any external evidence still required. Leave a reproducible demonstration and the precise next entry point.
