@@ -155,6 +155,126 @@ function wallToUtc(wall: WallTime, millisecond: number, zone: string): Date {
   throw new RangeError('Could not resolve the local time in this zone');
 }
 
+// ---- Geographical zones, local dates and DST (owner decision 59; docs/decisions/0022, section 8) ----
+
+const FIXED_OFFSET = /^[+-]\d{1,2}(:?\d{2})?$|^(UTC|GMT|UT|Z)([+-].*)?$/i;
+
+/**
+ * The runtime's canonical identifier of a geographical IANA zone, or null. Refused: anything the runtime
+ * does not know, fixed offsets (`+02:00`, `GMT+2`), `UTC`, `Etc/…` and `SystemV/…` zones, and names without
+ * a region (`EST`), so a fixed offset never stands in for a place's rules. Aliases resolve to one
+ * identifier (the runtime's: `Asia/Kolkata` and `Asia/Calcutta` give the same answer), and the case is
+ * normalized (`asia/beirut` → `Asia/Beirut`), so two reports of one place always compare equal.
+ */
+export function canonicalTimeZone(zone: unknown): string | null {
+  if (typeof zone !== 'string' || zone.length === 0 || zone.length > 64) return null;
+  if (FIXED_OFFSET.test(zone) || !zone.includes('/')) return null;
+  if (/^(etc|systemv)\//i.test(zone)) return null;
+  let resolved: string;
+  try {
+    resolved = new Intl.DateTimeFormat('en-US', { timeZone: zone }).resolvedOptions().timeZone;
+  } catch {
+    return null;
+  }
+  if (!resolved.includes('/') || /^(etc|systemv)\//i.test(resolved) || FIXED_OFFSET.test(resolved))
+    return null;
+  return resolved;
+}
+
+/** Whether a zone is a geographical IANA zone this runtime knows (see `canonicalTimeZone`). */
+export function isGeographicTimeZone(zone: unknown): zone is string {
+  return canonicalTimeZone(zone) !== null;
+}
+
+/** The ISO weekday (1 = Monday … 7 = Sunday) of a local date "YYYY-MM-DD". */
+export function isoWeekdayOf(date: string): number {
+  const match = DATE.exec(date);
+  if (!match || !isLocalDate(date)) throw new RangeError('Expected YYYY-MM-DD');
+  const day = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]))).getUTCDay();
+  return day === 0 ? 7 : day;
+}
+
+/** Seconds since local midnight of an instant's wall-clock time in a zone (0 … 86,399). */
+export function localSecondsOf(instant: Date, zone: string): number {
+  const wall = wallClock(instant.getTime(), zone);
+  return wall.hour * 3600 + wall.minute * 60 + wall.second;
+}
+
+/**
+ * The first instant of a local date in a zone, or null when the zone skipped that date entirely
+ * (Pacific/Apia had no 30 December 2011). Not always 00:00: on Asia/Beirut's spring-forward day 00:00
+ * does not exist and the date starts at 01:00. Found by bisection on whole seconds between bounds that
+ * no UTC offset (−12 h to +14 h) can escape, so it needs no table of transitions; it relies on local
+ * dates never running backwards, which holds for every zone rule in use.
+ */
+export function startOfLocalDate(date: string, zone: string): Date | null {
+  const match = DATE.exec(date);
+  if (!match || !isLocalDate(date)) throw new RangeError('Expected YYYY-MM-DD');
+  if (!isValidTimeZone(zone)) throw new RangeError('Invalid time zone');
+  const midnightUtc = Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  let low = Math.floor((midnightUtc - 15 * 3_600_000) / 1000); // local date certainly before `date`
+  let high = Math.floor((midnightUtc + 13 * 3_600_000) / 1000); // local date certainly `date` or later
+  while (high - low > 1) {
+    const middle = Math.floor((low + high) / 2);
+    if (localDateOf(new Date(middle * 1000), zone) >= date) high = middle;
+    else low = middle;
+  }
+  const first = new Date(high * 1000);
+  return localDateOf(first, zone) === date ? first : null;
+}
+
+/** The first instant of the earliest local date after `date` that exists in the zone. */
+export function startOfNextLocalDate(date: string, zone: string): Date {
+  for (let step = 1; step <= 3; step += 1) {
+    const start = startOfLocalDate(addLocalDays(date, step), zone);
+    if (start) return start;
+  }
+  throw new RangeError('No local date starts within three days');
+}
+
+export type LocalTimeResolution =
+  | { kind: 'exact'; instant: Date }
+  /** Inside a spring-forward gap: the wall time never happens. `next` is the first instant after it. */
+  | { kind: 'nonexistent'; next: Date }
+  /** Inside a fall-back overlap: the wall time happens twice, `earlier` then `later`. */
+  | { kind: 'ambiguous'; earlier: Date; later: Date };
+
+/**
+ * How a local date and wall-clock time maps to instants in a zone, without choosing for the caller:
+ * exactly one instant, none (a gap), or two (an overlap). `zonedToUtc` applies the recurring policy on
+ * top of this (gap: forward; overlap: earlier); one-time schedules refuse a gap instead.
+ */
+export function resolveLocalTime(date: string, time: string, zone: string): LocalTimeResolution {
+  const dateMatch = DATE.exec(date);
+  const timeMatch = TIME.exec(time);
+  if (!dateMatch || !timeMatch || !isLocalDate(date)) throw new RangeError('Invalid local date or time');
+  if (!isValidTimeZone(zone)) throw new RangeError('Invalid time zone');
+  const wall: WallTime = {
+    year: Number(dateMatch[1]),
+    month: Number(dateMatch[2]),
+    day: Number(dateMatch[3]),
+    hour: Number(timeMatch[1]),
+    minute: Number(timeMatch[2]),
+    second: 0,
+  };
+  const wanted = wallMs(wall);
+  const candidates = new Set<number>();
+  for (const probe of [wanted - 86_400_000, wanted, wanted + 86_400_000]) {
+    candidates.add(wanted - offsetAt(probe, zone));
+  }
+  const matches = [...candidates]
+    .filter((instant) => wallMs(wallClock(instant, zone)) === wanted)
+    .sort((a, b) => a - b);
+  if (matches.length === 1) return { kind: 'exact', instant: new Date(matches[0] as number) };
+  if (matches.length >= 2)
+    return {
+      kind: 'ambiguous',
+      earlier: new Date(matches[0] as number),
+      later: new Date(matches.at(-1) as number),
+    };
+  return { kind: 'nonexistent', next: wallToUtc(wall, 0, zone) };
+}
+
 /**
  * Add calendar months in a zone's local calendar: the same local date and wall-clock time N
  * months later, the day clamped to the last day of a shorter month (January 31 + 1 month =

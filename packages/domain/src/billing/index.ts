@@ -9,4 +9,5 @@ export * from './effective.js';
 export * from './funding.js';
 export * from './history.js';
 export * from './bank.js';
+export * from './plan-features.js';
 export * from '../integer-input.js';

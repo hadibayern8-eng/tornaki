@@ -36,11 +36,15 @@ export const PLATFORM_CAPABILITIES = [
   'finance.compensation.approve',
   'support.complaints.read',
   'support.complaints.decide',
+  /** Feature flags (owner decisions 58, D6, and 59, D14; revision R26): platform administrators only. */
+  'platform.flags.read',
+  'platform.flags.manage',
 ] as const;
 export type PlatformCapability = (typeof PLATFORM_CAPABILITIES)[number];
 
 const BY_ROLE: Readonly<Record<PlatformRole, readonly PlatformCapability[]>> = {
-  platform_admin: ['platform.staff.manage'],
+  // Staff management grants nothing over flags: the flag capabilities are listed separately (ADR 0022, 3.4).
+  platform_admin: ['platform.staff.manage', 'platform.flags.read', 'platform.flags.manage'],
   verification_reviewer: [
     'verification.queue.read',
     'verification.case.claim',

@@ -27,6 +27,18 @@
     "./coordinates": {
       "types": "./dist/coordinate-input.d.ts",
       "default": "./dist/coordinate-input.js"
+    },
+    "./retail": {
+      "types": "./dist/retail/index.d.ts",
+      "default": "./dist/retail/index.js"
+    },
+    "./flags": {
+      "types": "./dist/flags.d.ts",
+      "default": "./dist/flags.js"
+    },
+    "./messaging": {
+      "types": "./dist/messaging/index.d.ts",
+      "default": "./dist/messaging/index.js"
     }
   },
   "files": [

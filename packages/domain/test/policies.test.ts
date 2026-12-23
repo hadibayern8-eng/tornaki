@@ -35,7 +35,16 @@ describe('platform staff capabilities', () => {
     expect(platformCapabilities(['moderator'])).not.toContain('verification.evidence.read');
     expect(platformCapabilities(['finance_operator'])).not.toContain('finance.resolution.approve');
     expect(platformCapabilities(['finance_approver'])).not.toContain('finance.resolution.propose');
-    expect(platformCapabilities(['platform_admin'])).toEqual(['platform.staff.manage']);
+    // Decision 59, D14: flag administration is its own pair of capabilities, held by administrators only.
+    expect(platformCapabilities(['platform_admin'])).toEqual([
+      'platform.flags.manage',
+      'platform.flags.read',
+      'platform.staff.manage',
+    ]);
+    for (const role of PLATFORM_ROLES.filter((candidate) => candidate !== 'platform_admin'))
+      expect(platformCapabilities([role]).filter((capability) => capability.startsWith('platform.'))).toEqual(
+        [],
+      );
     expect(platformCapabilities([])).toEqual([]);
     for (const role of PLATFORM_ROLES) expect(platformCapabilities([role]).length).toBeGreaterThan(0);
   });
