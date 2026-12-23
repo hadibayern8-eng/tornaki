@@ -16,11 +16,12 @@ import { PendingOperation, checked, operationOutcome } from '../../lib/pending-o
 import { useAccount, type Account } from '../../lib/use-account';
 import { AccountGate, AccountUnconfirmed } from '../session/account-gate';
 import { newWebKey } from '../../lib/claim-model';
+import { Preferences } from './preferences';
 
 const API = process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://localhost:3000';
 
-type Section = 'wallet' | 'history' | 'notices' | 'reports' | 'deletion';
-const SECTIONS: Section[] = ['wallet', 'history', 'notices', 'reports', 'deletion'];
+type Section = 'wallet' | 'history' | 'notices' | 'reports' | 'preferences' | 'deletion';
+const SECTIONS: Section[] = ['wallet', 'history', 'notices', 'reports', 'preferences', 'deletion'];
 
 /** Where sign-in returns to: a plain path (the sign-in page accepts no query in `next`). */
 const home = (locale: Locale, section: Section) =>
@@ -242,6 +243,11 @@ function Records({
     return { items: page.complaints, nextCursor: page.nextCursor };
   });
   const [deletion, setDeletion] = useState<Deletion | null>(null);
+  // Kept mounted once opened, so an unconfirmed preference change survives a switch of tab (page-bound).
+  const [preferencesOpened, setPreferencesOpened] = useState(section === 'preferences');
+  useEffect(() => {
+    if (section === 'preferences') setPreferencesOpened(true);
+  }, [section]);
   const [deletionError, setDeletionError] = useState<unknown>(null);
   const [codes, setCodes] = useState<
     Record<string, { code: string; expiresAt: string; skewMs: number } | { recovered: true }>
@@ -278,6 +284,7 @@ function Records({
     if (section === 'history') return history.reload();
     if (section === 'notices') return notices.reload();
     if (section === 'reports') return reports.reload();
+    if (section === 'preferences') return;
     return loadDeletion();
   };
 
@@ -381,7 +388,9 @@ function Records({
                     ? 'customer.tab.notices'
                     : id === 'reports'
                       ? 'complaint.list'
-                      : 'deletion.title',
+                      : id === 'preferences'
+                        ? 'customer.tab.preferences'
+                        : 'deletion.title',
             )}
           </button>
         ))}
@@ -635,6 +644,11 @@ function Records({
           ))}
           <PagedFooter list={reports} locale={locale} />
         </section>
+      )}
+      {preferencesOpened && (
+        <div hidden={section !== 'preferences'}>
+          <Preferences locale={locale} call={call} />
+        </div>
       )}
       {section === 'deletion' && deletionError !== null && !deletion && (
         <div className="stack" role="alert">
