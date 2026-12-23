@@ -14,7 +14,10 @@ import {
   type RewardSummary,
   type Tab,
 } from './customer-flow';
+import { appNotifications } from './device-setup';
 import { describeError } from './error-info';
+import { createPreferencesFlow } from './preferences-flow';
+import { PreferencesScreen } from './PreferencesScreen';
 import { startAligned } from './text-direction';
 
 /**
@@ -26,6 +29,9 @@ import { startAligned } from './text-direction';
 export function CustomerHome({ locale, call }: { locale: Locale; call: CheckoutCall }) {
   const [flow] = useState(() => createCustomerFlow({ call }));
   const state = useSyncExternalStore(flow.subscribe, flow.getState);
+  // Phase 06 checkpoint 3 (owner decision 61): the session's preferences, kept across tabs.
+  const [preferences] = useState(() => createPreferencesFlow({ call }));
+  useEffect(() => () => preferences.dispose(), [preferences]);
   const [, tick] = useState(0);
   useEffect(() => {
     void flow.start();
@@ -55,7 +61,7 @@ export function CustomerHome({ locale, call }: { locale: Locale; call: CheckoutC
     <View style={styles.root}>
       {state.screen.kind === 'tabs' && (
         <View style={styles.tabs} accessibilityRole="tablist">
-          {(['wallet', 'history', 'notices', 'account'] as Tab[]).map((tab) => (
+          {(['wallet', 'history', 'notices', 'account', 'preferences'] as Tab[]).map((tab) => (
             <Pressable
               key={tab}
               accessibilityRole="tab"
@@ -89,6 +95,9 @@ export function CustomerHome({ locale, call }: { locale: Locale; call: CheckoutC
       )}
       {state.screen.kind === 'tabs' && state.tab === 'account' && (
         <Account flow={flow} state={state} ui={ui} />
+      )}
+      {state.screen.kind === 'tabs' && state.tab === 'preferences' && (
+        <PreferencesScreen locale={locale} flow={preferences} notifications={appNotifications} />
       )}
       {state.screen.kind === 'reward' && <Reward flow={flow} state={state} ui={ui} />}
       {state.screen.kind === 'complaintForm' && <ComplaintForm flow={flow} state={state} ui={ui} />}

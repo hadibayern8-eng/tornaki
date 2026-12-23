@@ -148,7 +148,8 @@ export interface Paged<T> {
   loaded: boolean;
 }
 
-export type Tab = 'wallet' | 'history' | 'notices' | 'account';
+/** preferences is read by its own flow (preferences-flow.ts), which outlives the tab. */
+export type Tab = 'wallet' | 'history' | 'notices' | 'account' | 'preferences';
 
 export type Screen =
   | { kind: 'tabs' }
@@ -460,6 +461,7 @@ export function createCustomerFlow(input: {
     if (tab === 'wallet') return walletPage(true);
     if (tab === 'history') return historyPage(true);
     if (tab === 'notices') return noticesPage(true);
+    if (tab === 'preferences') return;
     const at = screenGeneration;
     patch({ deletion: { status: 'loading' } });
     const [deletion] = await Promise.all([readDeletion(), complaintsPage(true)]);

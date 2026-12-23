@@ -5,6 +5,7 @@ import { roles } from '@tornaki/tokens';
 import { CashierTiles } from './CashierTiles';
 import type { CheckoutCall } from './checkout-flow';
 import { CustomerHome } from './CustomerHome';
+import { DeviceReporter } from './DeviceReporter';
 import { describeError } from './error-info';
 import { createHomeFlow } from './home-flow';
 import { startAligned } from './text-direction';
@@ -36,7 +37,10 @@ export function SignedInHome({ locale, call }: { locale: Locale; call: CheckoutC
   return state.kind === 'staff' ? (
     <CashierTiles locale={locale} call={call} />
   ) : (
-    <CustomerHome locale={locale} call={call} />
+    <>
+      <DeviceReporter locale={locale} call={call} />
+      <CustomerHome locale={locale} call={call} />
+    </>
   );
 }
 
