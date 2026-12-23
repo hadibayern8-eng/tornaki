@@ -7,8 +7,8 @@
 | Checkpoint | Scope (decision 57) | State |
 |---|---|---|
 | 1 | Architecture, ADR 0022 and technical contracts | **Accepted and closed** (decision 59, D11) |
-| 2 | Foundations: plan features, feature flags and their administration, shop opening hours, customer time zones and related schema | **Delivered** under decision 59 ([status](../status.md#phase-06-checkpoint-2--december-23-2026)) and **corrected** under decision 60 ([corrective pass](../status.md#phase-06-checkpoint-2-corrective-pass--december-23-2026)); open, awaiting independent GitHub verification and owner acceptance |
-| 3 | Consent, preferences and device management | Not authorized |
+| 2 | Foundations: plan features, feature flags and their administration, shop opening hours, customer time zones and related schema | **Accepted and closed** under decision 61 (D2) at `ed98f23` ([closure](../status.md#phase-06-checkpoint-2-closure--december-23-2026)); delivered under decision 59 and corrected under decision 60 |
+| 3 | Consent, preferences and device management | **Delivered** under decision 61 (migration `0017_phase06_consent_devices`; [status](../status.md#phase-06-checkpoint-3--december-23-2026)); open, awaiting independent GitHub verification and owner acceptance (D15) |
 | 4 | Foreground discovery | Not authorized |
 | 5 | Messaging engine, fake push provider, MSG-01 and OPS-01 | Not authorized |
 | 6 | Reminder scheduling and eligibility | Not authorized |

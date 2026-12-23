@@ -1,0 +1,31 @@
+# Owner decision 61 evidence: another account on the same installation. Synthetic Customer 2 signs out (the
+# server detaches the session's binding) and Synthetic Customer 1 signs in (a new binding of the same
+# installation; nothing of Customer 2's consent or preferences is shown). Checked in the database afterwards.
+appId: ${APP_ID}
+name: Decision 61 account switch on one installation
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: Development servers|Enter URL
+    timeout: 60000
+- openLink: ${APP_URL}
+- extendedWaitUntil:
+    visible: Your loyalty wallet
+    timeout: 480000
+- runFlow:
+    file: ../phase05/signin.yaml
+    env:
+      PERSONA: Synthetic Customer 1
+      PROVIDER: Google
+- extendedWaitUntil:
+    visible: Your loyalty wallet
+    timeout: 60000
+- tapOn: Preferences
+- extendedWaitUntil:
+    visible: Marketing preferences
+    timeout: 30000
+- takeScreenshot: p61-preferences-device-en
+- scrollUntilVisible:
+    element: No brands yet.*
+- takeScreenshot: p61-preferences-other-account-en

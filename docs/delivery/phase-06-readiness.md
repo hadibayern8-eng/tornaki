@@ -479,6 +479,7 @@ Only genuine unresolved rules. Clearly approved items are not asked again. Routi
 - **Example:** Rana has never bought from Olive Crumb but switched on its marketing on the brand page. Is she reachable? Is Karim, who only installed the app?
 - **Options:** (a) eligible non-member = brand marketing consent without membership; "follow" is the consent switch. (b) Separate follow and consent. (c) Any app user (conflicts with R14).
 - **Recommended:** (a). Karim sees offers only in Discover. **Technical:** one state. **Business:** smaller but lawful audience. **Cost:** none. **Privacy:** strongest. **Blocks:** targeting. **Deferrable:** until that step.
+- **Answered by owner decision 61 (D7, D8): option (a)**, revision R29 ([section 24](#24-decision-61-addendum)).
 
 ### P06-D06. Whose local time
 
@@ -566,6 +567,7 @@ Only genuine unresolved rules. Clearly approved items are not asked again. Routi
 - **Ambiguity:** whether marketing uses an in-app list, email or WhatsApp.
 - **Options:** (a) push plus an in-app marketing list (the grouped alert "opens the list of eligible updates"); no WhatsApp or email marketing. (b) Add email. (c) Add WhatsApp (costly, tier-bound).
 - **Recommended:** (a). **Cost:** none. **Blocks:** preferences model. **Deferrable:** until then.
+- **Answered by owner decision 61 (D9, D10): option (a)**, revision R30 ([section 24](#24-decision-61-addendum)).
 
 ### P06-D16. First development build and push credentials
 
@@ -705,3 +707,6 @@ Added December 23, 2026 under owner decision 58, the checkpoint 1 corrective pas
 
 Owner decision 59 (December 23, 2026) accepted [ADR 0022](../decisions/0022-discovery-campaigns-and-reporting.md#22-decision-59-acceptance-and-time-zone-refinements) with the time-zone refinements, closed checkpoint 1 and authorized checkpoint 2. For this register: **P06-D06 is answered** (option (a), automatic device-based zones; the multiple-device question by D8, the receiving-device allowance check of [0022, 8.5](../decisions/0022-discovery-campaigns-and-reporting.md#85-three-coordinated-allowance-checks-p06-tz01-decision-59)); business-flow revision R27 records it. Every other decision of the register and its addenda stays pending (D18). The gating of section 16 of 0022 is unchanged: P06-D05 and P06-D15 before checkpoint 3. This review is otherwise kept unchanged as the historical record.
 
+## 24. Decision 61 addendum
+
+Owner decision 61 (December 23, 2026) accepted and closed checkpoint 2 and authorized checkpoint 3. For this register: **P06-D05 is answered** (option (a): explicitly opting into a brand's marketing is following it, with no separate follow state and no membership or purchase needed; nothing else grants consent; revision R29) and **P06-D15 is answered** (option (a): push and the in-app updates list only, no email, WhatsApp or SMS marketing, transactional communications separate; revision R30). Durable recovery of unconfirmed flag changes and opening-hours saves is a production requirement (D6). Every other decision of the register and its addenda stays pending; before checkpoint 4 the gating of [0022, section 16](../decisions/0022-discovery-campaigns-and-reporting.md#16-implementation-sequence) asks for P06-D14 (discovery without signing in). This review is otherwise kept unchanged as the historical record.

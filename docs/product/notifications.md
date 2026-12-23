@@ -21,7 +21,7 @@ Recorded under owner decision 57 (P06-R01) from the active rules: R14, and the l
 | Non-member, with explicit consent for that brand | Permitted | Eligible where the approved audience includes non-members (Platinum) |
 | Non-member, without it | Permitted | Prohibited |
 
-- **Two questions, both required.** *Audience eligibility* is whom a plan may address: Platinum may address eligible non-members. *Permission to send* is the brand consent R14 requires. A marketing message goes only to someone who passes both. This removes the apparent conflict C2 in the [readiness review](../delivery/phase-06-readiness.md#7-business-rule-conflicts-and-gaps). Whether "following" a brand is a state of its own, and the exact bounds of an eligible non-member, stay owner decision P06-D05.
+- **Two questions, both required.** *Audience eligibility* is whom a plan may address: Platinum may address eligible non-members. *Permission to send* is the brand consent R14 requires. A marketing message goes only to someone who passes both. This removes the apparent conflict C2 in the [readiness review](../delivery/phase-06-readiness.md#7-business-rule-conflicts-and-gaps). **P06-D05 is answered by owner decision 61 (D7, revision R29):** explicitly opting into a brand's marketing is following that brand; there is no separate follow state, and a customer may opt in without membership or a purchase. How a campaign's eligible non-member audience is bounded beyond consent stays with the plan rules and checkpoint 7.
 - **Nothing implies consent.** Consent is never granted by installing the app, opening a brand page, joining or earning in a program, scanning a QR code, collecting a reward, granting notification or location permission, or a retailer's plan change. It is one explicit customer action per brand, off by default. A missing record means no consent.
 - **Separate controls, checked separately.** These are all distinct, and each is enforced on its own:
   - marketing consent;
@@ -34,7 +34,7 @@ Recorded under owner decision 57 (P06-R01) from the active rules: R14, and the l
 
   Transactional notices never pass through marketing consent, caps or quiet hours, and never carry promotion.
 - **Withdrawal and mutes.** Both are immediate: no marketing send starts after they commit. Neither ever affects earned rights, wallet access, purchase history, collection, complaints or transactional notices. A notification already handed to the notification service cannot be recalled.
-- **The consent record.** Each grant and withdrawal records the brand, the wording version and its language, where it was captured (app or web, which screen), the marketing channels it covers, the server time and the operation. Withdrawal history is kept. Final wording waits for legal review (P06-D19); only a synthetic wording is used locally. Retention waits for P06-D18. No new marketing channel exists until P06-D15 is answered, and a later channel needs new consent.
+- **The consent record.** Each grant and withdrawal records the brand, the wording version and its language, where it was captured (app or web, which screen), the marketing channels it covers, the server time and the operation. Withdrawal history is kept. Final wording waits for legal review (P06-D19); only a synthetic wording is used locally. Retention waits for P06-D18. **P06-D15 is answered by owner decision 61 (D9, revision R30):** the marketing channels are push notifications and the in-app updates list only; email, WhatsApp and SMS marketing are not authorized, and a later channel would need new consent and its own decision. Transactional communications stay separate (D10).
 
 ## Delivery accounting (decision 58)
 
@@ -66,4 +66,17 @@ Approved by owner decision 59 (D2 to D9; business-flow revision R27). Mechanics:
   3. the receiving device's own local calendar date, in its own zone.
 
   Each counts logical notifications, never device attempts: at most three, and one per brand, in each. A device that already had three that local date, or one from that brand, receives nothing more that date; quiet hours (21:00 to 09:00) are checked on each device in its own zone. Other devices may still receive; with none eligible the notification waits, is suppressed or is withheld under the rules above.
-- **Implemented as pure rules only** (phase 06 checkpoint 2). Device reports arrive in checkpoint 3 and the sending engine applies the checks in checkpoint 5; until then no marketing notification is sent at all.
+- **Implemented as pure rules** (phase 06 checkpoint 2); **device reports implemented** in checkpoint 3 (the app reports its zone at start-up, sign-in and foreground resume; the server validates it, stamps its own time, ignores stale registrations and updates the customer zone by the rule above). The sending engine applies the checks in checkpoint 5; until then no marketing notification is sent at all.
+
+## Consent, preferences and devices (decision 61)
+
+Implemented in phase 06 checkpoint 3 (owner decision 61; revisions R29 and R30). Mechanics: [0022, section 24](../decisions/0022-discovery-campaigns-and-reporting.md#24-decision-61-checkpoint-3-consent-preferences-and-devices).
+
+| Control | Who changes it | What it does | What it never does |
+|---|---|---|---|
+| Brand marketing consent | The customer only, explicitly, per brand (Account · Preferences on the web, Profile · Preferences in the app) | Records one consent event (wording, its language, web or app, screen, the two approved channels, server time, operation) and the current state | Granted by anything else; changed by a mute; bundled into sign-in, purchase, enrollment, collection or terms |
+| Brand mute | The customer | Suppresses that brand's marketing while consent stays as it is | Creates or removes consent |
+| Program mute | The customer | Suppresses marketing about that one program | Affects the brand's other programs or its consent |
+| Device notification permission | The device's operating system | Shown on the device; a binding without a granted (or unknown, with a token) permission never receives push | Grants marketing consent. In this Expo Go build the app cannot read or request it and reports unavailable honestly |
+| Device binding | The app's own registration from the customer's session; sign-out | One installation per account and session; a new account, a new session or a moved token detaches the earlier binding | Moves to another account; outlives its session for delivery |
+| Transactional messages | Unchanged phase 01 to 05 paths | Verification, security and operational messages continue | Pass through marketing consent, mutes or caps |

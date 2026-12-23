@@ -1,0 +1,46 @@
+# Owner decision 61 evidence in Arabic (proxy rules {}): right-to-left Preferences, the Arabic wording, a
+# brand mute and an explicit consent recorded with the Arabic wording; then back to English.
+appId: ${APP_ID}
+name: Decision 61 preferences in Arabic
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: Development servers|Enter URL
+    timeout: 60000
+- openLink: ${APP_URL}
+- extendedWaitUntil:
+    visible: Your loyalty wallet
+    timeout: 480000
+- tapOn: العربية
+- extendedWaitUntil:
+    visible: التفضيلات
+    timeout: 30000
+- tapOn: التفضيلات
+- extendedWaitUntil:
+    visible: تفضيلات التسويق
+    timeout: 30000
+- takeScreenshot: p61-preferences-default-ar
+- scrollUntilVisible:
+    element: .*إشعارات تورناكي على أجهزتي.*
+- takeScreenshot: p61-preferences-wording-ar
+- scrollUntilVisible:
+    element: كتم .*Olive Crumb.*
+- tapOn: كتم .*Olive Crumb.*
+- extendedWaitUntil:
+    visible: .*تم الحفظ.*مكتومة.*
+    timeout: 30000
+- scrollUntilVisible:
+    element: تفعيل التسويق من .*Olive Crumb.*
+- tapOn: تفعيل التسويق من .*Olive Crumb.*
+- extendedWaitUntil:
+    visible: .*تم الحفظ. التسويق من.*Olive Crumb.*مفعّل.*
+    timeout: 30000
+- takeScreenshot: p61-preferences-granted-ar
+- scrollUntilVisible:
+    element: English
+    direction: UP
+- tapOn: English
+- extendedWaitUntil:
+    visible: Marketing preferences
+    timeout: 30000

@@ -1,0 +1,41 @@
+# Owner decision 61 evidence on the Android emulator (scripts/mobile/phase06-preferences-setup.mjs; proxy rules
+# {}): Synthetic Customer 2 opens Profile · Preferences, sees marketing off for both brands and this build's
+# honest notification state, and explicitly turns on Cedar Cup's marketing. The database is checked afterwards.
+appId: ${APP_ID}
+name: Decision 61 preferences, consent granted (English)
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: Development servers|Enter URL
+    timeout: 60000
+- openLink: ${APP_URL}
+- extendedWaitUntil:
+    visible: Sign in to Tornaki|You are signed in
+    timeout: 480000
+- waitForAnimationToEnd
+- runFlow:
+    file: ../phase05/signin.yaml
+    env:
+      PERSONA: Synthetic Customer 2
+      PROVIDER: Apple
+- extendedWaitUntil:
+    visible: Your loyalty wallet
+    timeout: 60000
+- tapOn: Preferences
+- extendedWaitUntil:
+    visible: Marketing preferences
+    timeout: 30000
+- extendedWaitUntil:
+    visible: .*cannot receive notifications yet.*
+    timeout: 30000
+- assertVisible: .*never turns on any brand.*
+- takeScreenshot: p61-preferences-default-en
+- scrollUntilVisible:
+    element: .*Turn on marketing from.*Cedar Cup.*
+- assertVisible: Marketing is off
+- tapOn: .*Turn on marketing from.*Cedar Cup.*
+- extendedWaitUntil:
+    visible: .*Saved. marketing from.*Cedar Cup.* is on\.
+    timeout: 30000
+- takeScreenshot: p61-preferences-granted-en

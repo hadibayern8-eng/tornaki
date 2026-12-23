@@ -365,6 +365,17 @@ Synthetic data only; every provider stays a fake. Prepare as for the [checkout d
 
 The worker has no HTTP port. `node dist/healthcheck.js` exits 0 when its last heartbeat is younger than three intervals. Compose uses it as the worker's healthcheck.
 
+## Preferences demonstration (phase 06 checkpoint 3)
+
+Synthetic data only; no message is ever sent. With the local stack (`pnpm local:up`) or a disposable `tornaki_test` started as in the [decision 52 evidence](#decision-52-emulator-evidence-local-tools):
+
+1. Make a brand visible and related to a customer: `TEST_DATABASE_URL=… node scripts/mobile/phase06-preferences-setup.mjs` (Cedar Cup and Olive Crumb for Synthetic Customer 2, marketing off; `tornaki_test` only).
+2. Web: sign in as Synthetic Customer 2 (Apple) at `/en/account/`, open **Preferences**, turn a brand's marketing on and off, mute a brand and a program. The database holds one `marketing_consent_events` row per change of consent and none for mutes.
+3. App on the Android emulator: start the API on 4200 in test mode with the fake providers, `node scripts/mobile/fault-proxy.mjs 4201 http://127.0.0.1:4200 .local/p61/rules.json`, Metro with `EXPO_PUBLIC_API_BASE_URL=http://10.0.2.2:4201`, then `node scripts/mobile/run-maestro.mjs android apps/mobile/e2e/phase06/preferences-grant-p61.yaml`; with the rules `{"loseOnce":[{"method":"POST","pathEndsWith":"/marketing-consent"}]}`, `preferences-lost-p61.yaml`; with `{}`, `preferences-ar-p61.yaml` and `preferences-switch-p61.yaml`. Change the emulator's zone with `adb shell cmd alarm set-timezone Europe/Paris` and reopen the app to see the next registration report it (restore with `Asia/Beirut`).
+4. Check `device_bindings` (one attached binding per installation; `os_permission = unavailable`, no token, in Expo Go) and `customer_messaging_profiles` (the zone, `device`, the server's observation time).
+
+The consent wording seeded here is synthetic and marked as not legally approved; the API refuses it outside `local` and `test`.
+
 ## Troubleshooting
 
 - **"ports are not available" on 15432 or 3000.** Something else holds the port. Set `POSTGRES_HOST_PORT` or `API_HOST_PORT` in your shell or in a `.env` file, and update `TEST_DATABASE_URL` to match.

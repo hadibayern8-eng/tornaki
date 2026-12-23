@@ -1,0 +1,35 @@
+# Owner decision 61 evidence (section 13): proxy rules {"loseOnce":[{"method":"POST","pathEndsWith":"/marketing-consent"}]}.
+# The API records Cedar Cup's withdrawal and the app's connection is reset. The withdrawal stays held through a
+# background and foreground transition; every control is disabled; Retry the same change sends the same
+# withdrawal again under its key, and it is confirmed. The database must show one withdrawal event.
+appId: ${APP_ID}
+name: Decision 61 lost withdrawal retried as the same withdrawal
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: Development servers|Enter URL
+    timeout: 60000
+- openLink: ${APP_URL}
+- extendedWaitUntil:
+    visible: Your loyalty wallet
+    timeout: 480000
+- tapOn: Preferences
+- scrollUntilVisible:
+    element: .*Turn off marketing from.*Cedar Cup.*
+- tapOn: .*Turn off marketing from.*Cedar Cup.*
+- extendedWaitUntil:
+    visible: .*We could not confirm your change.*turn off marketing from.*
+    timeout: 60000
+- takeScreenshot: p61-withdrawal-held-en
+- pressKey: Home
+- openLink: ${APP_URL}
+- extendedWaitUntil:
+    visible: .*We could not confirm your change.*turn off marketing from.*
+    timeout: 60000
+- takeScreenshot: p61-withdrawal-held-after-background-en
+- tapOn: Retry the same change
+- extendedWaitUntil:
+    visible: .*Saved. marketing from.*Cedar Cup.* is off\.
+    timeout: 30000
+- takeScreenshot: p61-withdrawal-confirmed-en
