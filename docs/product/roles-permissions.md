@@ -55,6 +55,12 @@ Phase 01 implements these scopes as named capabilities in `packages/domain/src/p
 | Manage brands, shops and verification evidence | No | No | Yes, with MFA |
 | Publish, correct and extend programs; change the subscription; pay | No | No | Yes, with MFA |
 | Verify the retailer's contact email (phase 03) | No | No | Yes, with MFA |
+| Draft campaigns and promotional offers (revision R25, owner decision 57; **approved, not implemented**, phase 06 checkpoint 7) | No | For own shops only; every chosen shop must be in scope, rechecked on each save | Any shop of the retailer |
+| Schedule, publish or cancel campaigns; publish or withdraw offers (R25; **approved, not implemented**) | No | No | Yes, with MFA; every chosen shop revalidated at that moment |
+| Set a shop's weekly opening hours (phase 06 checkpoint 2; **proposed** as part of managing shops) | No | No | Yes, with MFA |
+| Read merchant reports (phase 06 checkpoint 9; **owner decision pending**, with P06-D10) | No | Proposed: own shops | Proposed: all shops |
+
+**Campaign roles: resolved by owner decision 57 (D6, revision R25).** Platform moderators review campaign and offer content where approved rules require it: the brand's first offer, and campaign copy as P06-D13 decides. A review never grants publishing authority, and moderators gain no retailer capability. Customers manage only their own marketing consent, brand and program mutes and devices ([notifications](notifications.md#eligibility-matrix-decision-57)).
 
 **Shop-manager revocation: resolved.** The owner approved it on December 11, 2026 (owner decision 7, business-flow revision R4). A manager revokes only cashier assignments, only at a shop where the manager is actively assigned, always with a reason, and the revocation is audited. A manager never revokes another manager or the owner, and never acts at another shop or retailer. Revocation applies to every device at the next protected request. A protected write already running either commits before the revocation or is denied (row locks, [0006](../decisions/0006-tenant-isolation.md)). History keeps the original cashier, and other assignments stay active. The business flow is silent on whether the owner may act as a cashier without a shop role, so the owner gets no cashier capability by default.
 
