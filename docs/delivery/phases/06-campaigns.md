@@ -1,5 +1,7 @@
 # Phase 06 · Discovery, campaigns and reporting
 
+**Status.** Not started. **Implementation not authorized** (owner decision 56, D8). The [readiness review](../phase-06-readiness.md) (decision 56, D5 and D6) found the entry conditions met and lists the owner decisions required first (P06-D01 to P06-D04 before authorization). Its proposals are not approved; this brief's scope and acceptance are unchanged.
+
 **Entry condition.** Enrollment, consent-capable identities and purchase history exist.
 
 **Read first.** [CLAUDE.md](../../../CLAUDE.md), the applicable active sections of the [product baseline](../../product/business-flow.md), [status](../status.md), [handover](../handover.md) and these domain contracts: [notifications](../../product/notifications.md), [integrations](../../architecture/integrations.md), [screens](../../ux/screens.md) (with [colors](../../ux/colors.md) and [UI patterns](../../ux/ui-patterns.md)), [test strategy](../../testing/test-strategy.md).
