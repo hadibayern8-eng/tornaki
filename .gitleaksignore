@@ -1,0 +1,7 @@
+# Exact gitleaks fingerprints of reviewed findings, one per line (commit:file:rule:line). Each suppresses
+# that one finding only: another commit, file, rule or line is still reported. Approved entries only;
+# never a pattern. docs/security/security-privacy.md, "Secret-scan exceptions".
+#
+# Owner decision 60, D5 (SEC-03): the synthetic default `operation-key-1` of a test helper's idempotency
+# key parameter in the 0015 schema test (commit a7a3018, line 375); not a credential.
+a7a30183ccaf6782a4e0f5640bb5577525e147a5:packages/db/test/phase06-foundations-schema.int.test.ts:generic-api-key:375
