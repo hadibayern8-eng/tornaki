@@ -57,7 +57,9 @@ test('feature flags: an administrator changes, sees history, meets a stale versi
   await choose.selectOption({ label: 'Real background geofencing alerts' });
   await expect(page.getByText('Blocked: cannot be switched on')).toBeVisible();
   await expect(page.getByRole('radio', { name: 'On' })).toBeDisabled();
-  await expect(page.getByTestId('flag-explanation')).toHaveText('Off: this feature is blocked whatever the settings say.');
+  await expect(page.getByTestId('flag-explanation')).toHaveText(
+    'Off: this feature is blocked whatever the settings say.',
+  );
 
   // The fake adapter: off with no rows; switched on everywhere with a reason and a confirmation.
   await choose.selectOption({ label: 'Proximity pilot through the fake adapter (synthetic events)' });
@@ -79,12 +81,18 @@ test('feature flags: an administrator changes, sees history, meets a stale versi
 
   // Another administrator changes it meanwhile: this page's version is stale.
   const other = await apiAs('synthetic-platform-admin', { mfa: true });
-  await other(`/v1/platform/flags/${FAKE}/scopes/global/global`, { state: 'off', expectedVersion: 1, reason: 'Turned off by another administrator' }, 'PUT');
+  await other(
+    `/v1/platform/flags/${FAKE}/scopes/global/global`,
+    { state: 'off', expectedVersion: 1, reason: 'Turned off by another administrator' },
+    'PUT',
+  );
   await page.getByRole('radio', { name: 'Inherit' }).check();
   await page.getByLabel('Reason for this change').fill('Return to inherit for the pilot');
   await page.getByRole('checkbox', { name: /I confirm this change to/ }).check();
   await page.getByRole('button', { name: 'Save the change' }).click();
-  await expect(page.getByText(/Someone changed this setting since you opened it\. It is now Off at version 2\./)).toBeVisible();
+  await expect(
+    page.getByText(/Someone changed this setting since you opened it\. It is now Off at version 2\./),
+  ).toBeVisible();
   await expect(page.getByText('Current version: 2')).toBeVisible();
   expect((await changes()).map((row) => row.new_version)).toEqual(['1', '2']);
   await shot(page, 'en-flags-stale');
@@ -93,8 +101,12 @@ test('feature flags: an administrator changes, sees history, meets a stale versi
   // sending again uses the same key, and the server records it once.
   const sent = await fates(page, 'PUT', /\/v1\/platform\/flags\//, [committedThenLost]);
   await page.getByRole('button', { name: 'Roll back to On' }).first().click();
-  await expect(page.getByLabel('Reason for this change')).toHaveValue('Rollback of the change at version 2: ');
-  await page.getByLabel('Reason for this change').fill('Rollback of the change at version 2: the pilot continues');
+  await expect(page.getByLabel('Reason for this change')).toHaveValue(
+    'Rollback of the change at version 2: ',
+  );
+  await page
+    .getByLabel('Reason for this change')
+    .fill('Rollback of the change at version 2: the pilot continues');
   await page.getByRole('checkbox', { name: /I confirm this change to/ }).check();
   await page.getByRole('button', { name: 'Save the change' }).click();
   await expect(page.getByText(/We could not confirm whether the change was saved/)).toBeVisible();
@@ -108,14 +120,18 @@ test('feature flags: an administrator changes, sees history, meets a stale versi
     { new_state: 'off', new_version: '2', reason: 'Turned off by another administrator' },
     { new_state: 'on', new_version: '3', reason: 'Rollback of the change at version 2: the pilot continues' },
   ]);
-  const audits = await rows<{ n: string }>(`SELECT count(*) AS n FROM audit_events WHERE action = 'platform_flag.changed'`);
+  const audits = await rows<{ n: string }>(
+    `SELECT count(*) AS n FROM audit_events WHERE action = 'platform_flag.changed'`,
+  );
   expect(audits[0]?.n).toBe('3');
 
   // Arabic, right to left.
   await page.goto('/ar/admin/');
   await page.getByRole('tab', { name: 'مفاتيح الميزات' }).click();
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
-  await page.getByLabel('مفاتيح الميزات', { exact: true }).selectOption({ label: 'تجربة القرب عبر المحوّل التجريبي (أحداث اصطناعية)' });
+  await page
+    .getByLabel('مفاتيح الميزات', { exact: true })
+    .selectOption({ label: 'تجربة القرب عبر المحوّل التجريبي (أحداث اصطناعية)' });
   await expect(page.getByTestId('flag-explanation')).toHaveText('مُشغَّل، والقرار من: في كل مكان.');
   await expect(page.getByRole('heading', { name: 'السجل' })).toBeVisible();
   await expect(page.getByText('في كل مكان: متوقف ← مُشغَّل (الإصدار 3)')).toBeVisible();
@@ -162,10 +178,13 @@ test('opening hours: the owner saves a week with overnight periods, is told abou
   await set(6, 0, '01:00', '05:00');
   const puts: string[] = [];
   page.on('request', (request) => {
-    if (request.method() === 'PUT' && request.url().includes('/opening-hours')) puts.push(request.postData() ?? '');
+    if (request.method() === 'PUT' && request.url().includes('/opening-hours'))
+      puts.push(request.postData() ?? '');
   });
   await form.getByRole('button', { name: 'Save opening hours' }).click();
-  await expect(day(6).getByText('These hours overlap other hours of this shop (also across midnight).')).toBeVisible();
+  await expect(
+    day(6).getByText('These hours overlap other hours of this shop (also across midnight).'),
+  ).toBeVisible();
   await shot(page, 'en-hours-overlap');
   expect(puts).toEqual([]);
   await day(6).getByRole('button', { name: 'Remove' }).click();
@@ -192,7 +211,11 @@ test('opening hours: the owner saves a week with overnight periods, is told abou
 
   // Someone else saves meanwhile: this page's week is stale; the current one is shown.
   const owner = await apiAs('synthetic-owner-a', { mfa: true });
-  const current = await owner<{ revision: string }>(`/v1/retailers/${RETAILER_A}/shops/${SHOP1}/opening-hours`, undefined, 'GET');
+  const current = await owner<{ revision: string }>(
+    `/v1/retailers/${RETAILER_A}/shops/${SHOP1}/opening-hours`,
+    undefined,
+    'GET',
+  );
   await owner(
     `/v1/retailers/${RETAILER_A}/shops/${SHOP1}/opening-hours`,
     { expectedRevision: current.revision, periods: [{ weekday: 3, opensAt: '10:00', closesAt: '16:00' }] },
