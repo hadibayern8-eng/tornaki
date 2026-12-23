@@ -23,6 +23,12 @@ export const RETENTION = {
    * and billing records are not touched: they have no such permanent guard (decision recorded).
    */
   checkoutReplayMs: 30 * 24 * 60 * 60 * 1000,
+  /**
+   * Detached device bindings (phase 06 checkpoint 3; docs/decisions/0022, section 13, routine): deleted 30 days
+   * after they were detached, with the push token they held. Attached bindings go with their session when
+   * housekeeping deletes it (foreign key cascade).
+   */
+  detachedDeviceBindingsMs: 30 * 24 * 60 * 60 * 1000,
 } as const;
 
 export interface HousekeepingResult {
@@ -31,6 +37,7 @@ export interface HousekeepingResult {
   sessions: number;
   retiredRefreshTokens: number;
   checkoutReplayRecords: number;
+  deviceBindings: number;
 }
 
 export async function runHousekeeping(db: Kysely<Database>, clock: Clock): Promise<HousekeepingResult> {
@@ -55,6 +62,10 @@ export async function runHousekeeping(db: Kysely<Database>, clock: Clock): Promi
       ]),
     )
     .executeTakeFirst();
+  const bindings = await db
+    .deleteFrom('device_bindings')
+    .where('detached_at', '<', new Date(now - RETENTION.detachedDeviceBindingsMs))
+    .executeTakeFirst();
   const sessionCutoff = new Date(now - RETENTION.endedSessionsMs);
   const sessions = await db
     .deleteFrom('sessions')
@@ -67,6 +78,7 @@ export async function runHousekeeping(db: Kysely<Database>, clock: Clock): Promi
     .executeTakeFirst();
   return {
     checkoutReplayRecords: Number(replay.numDeletedRows),
+    deviceBindings: Number(bindings.numDeletedRows),
     rateLimitCounters: Number(counters.numDeletedRows),
     phoneChallenges: Number(challenges.numDeletedRows),
     sessions: Number(sessions.numDeletedRows),

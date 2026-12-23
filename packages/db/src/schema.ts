@@ -1470,7 +1470,98 @@ export interface CustomerMessagingProfilesTable {
   updated_at: Timestamp;
 }
 
+// 0017_phase06_consent_devices (owner decision 61; docs/decisions/0022, sections 5 and 7.9)
+
+export type ConsentAction = 'granted' | 'withdrawn';
+export type ConsentSurface = 'brand_page' | 'after_enrollment' | 'claim_result' | 'settings';
+export type DevicePlatform = 'android' | 'ios';
+export type OsPermission = 'granted' | 'denied' | 'unknown' | 'unavailable';
+export type TokenState = 'none' | 'active' | 'invalid';
+export type DetachReason =
+  'sign_out' | 'installation_reassigned' | 'session_replaced' | 'token_moved' | 'device_removed';
+
+export interface ConsentWordingsTable {
+  id: string;
+  wording_key: 'brand_marketing';
+  version: number;
+  language: 'en' | 'ar';
+  body: string;
+  body_sha256: string;
+  legal_status: 'synthetic_v0' | 'approved';
+  delivery_channels: ColumnType<string[], string[], never>;
+  created_at: Generated<Date>;
+}
+
+export interface MarketingConsentEventsTable {
+  id: Generated<string>;
+  customer_id: string;
+  retailer_id: string;
+  brand_id: string;
+  sequence: number;
+  action: ConsentAction;
+  wording_id: string;
+  language: 'en' | 'ar';
+  capture_channel: 'app' | 'web';
+  surface: ConsentSurface;
+  delivery_channels: ColumnType<string[], string[], never>;
+  occurred_at: Timestamp;
+  operation_key: string;
+}
+
+export interface MarketingPreferencesTable {
+  customer_id: string;
+  retailer_id: string;
+  brand_id: string;
+  consented: Generated<boolean>;
+  consent_event_id: OptNull<string>;
+  consented_at: OptNull<Date>;
+  brand_muted: Generated<boolean>;
+  brand_muted_at: OptNull<Date>;
+  created_at: Timestamp;
+  updated_at: Timestamp;
+}
+
+export interface ProgramMutesTable {
+  customer_id: string;
+  retailer_id: string;
+  brand_id: string;
+  program_id: string;
+  muted: boolean;
+  created_at: Timestamp;
+  changed_at: Timestamp;
+}
+
+export interface DeviceBindingsTable {
+  id: Generated<string>;
+  customer_id: string;
+  installation_id: string;
+  session_id: string;
+  platform: DevicePlatform;
+  /** bigint: pg returns it as a string. */
+  registration_seq: ColumnType<string, number | string, number | string>;
+  /** Sensitive: never returned, logged or audited. */
+  push_token: OptNull<string>;
+  push_token_digest: OptNull<string>;
+  token_generation: ColumnType<string, number | string, number | string>;
+  token_state: TokenState;
+  os_permission: OsPermission;
+  reported_time_zone: OptNull<string>;
+  reported_at: OptNull<Date>;
+  reported_language: OptNull<'en' | 'ar'>;
+  app_version: string;
+  attached_at: Timestamp;
+  last_seen_at: Timestamp;
+  updated_at: Timestamp;
+  detached_at: OptNull<Date>;
+  detach_reason: OptNull<DetachReason>;
+}
+
 export interface Database {
+  consent_wordings: ConsentWordingsTable;
+  marketing_consent_events: MarketingConsentEventsTable;
+  marketing_preferences: MarketingPreferencesTable;
+  program_mutes: ProgramMutesTable;
+  device_bindings: DeviceBindingsTable;
   plan_features: PlanFeaturesTable;
   feature_flags: FeatureFlagsTable;
   feature_flag_changes: FeatureFlagChangesTable;

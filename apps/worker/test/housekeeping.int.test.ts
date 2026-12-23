@@ -70,6 +70,7 @@ describe('identity housekeeping', () => {
 
     expect(await runHousekeeping(db, clock)).toEqual({
       checkoutReplayRecords: 0,
+      deviceBindings: 0,
       rateLimitCounters: 1,
       phoneChallenges: 1,
       sessions: 2,
@@ -82,6 +83,7 @@ describe('identity housekeeping', () => {
     expect(retired.rows).toEqual([{ d: '3' }]);
     expect(await runHousekeeping(db, clock)).toEqual({
       checkoutReplayRecords: 0,
+      deviceBindings: 0,
       rateLimitCounters: 0,
       phoneChallenges: 0,
       sessions: 0,
@@ -111,6 +113,42 @@ describe('identity housekeeping', () => {
       'old-billing-key',
       'old-shift-key',
     ]);
+  });
+
+  it('deletes device bindings 30 days after they were detached, never attached ones (phase 06 checkpoint 3)', async () => {
+    const clock = new FakeClock('2027-04-01T00:00:00Z');
+    const now = clock.now().getTime();
+    await insertSession('f', new Date(now - 50 * DAY), new Date(now + 5 * DAY), null);
+    const binding = (installation: string, seq: number, detachedAgoMs: number | null, token: string | null) =>
+      pool
+        .query(
+          `INSERT INTO device_bindings (customer_id, installation_id, session_id, platform, registration_seq, push_token,
+           push_token_digest, token_generation, token_state, os_permission, app_version, attached_at, last_seen_at, updated_at)
+         SELECT $1, $2, s.id, 'android', $3, $4::text, CASE WHEN $4::text IS NULL THEN NULL ELSE encode(sha256(convert_to($4::text, 'UTF8')), 'hex') END,
+                CASE WHEN $4::text IS NULL THEN 0 ELSE 1 END, CASE WHEN $4::text IS NULL THEN 'none' ELSE 'active' END,
+                'unknown', '1.0.0', $5, $5, $5
+           FROM sessions s WHERE left(s.access_token_digest, 1) = 'f'
+         RETURNING id`,
+          [user, installation, seq, token, new Date(now - 45 * DAY)],
+        )
+        .then(async (result) => {
+          const id = result.rows[0].id as string;
+          if (detachedAgoMs !== null)
+            await pool.query(
+              `UPDATE device_bindings SET detached_at = $2, detach_reason = 'session_replaced', updated_at = $2 WHERE id = $1`,
+              [id, new Date(now - detachedAgoMs)],
+            );
+          return id;
+        });
+    const old = await binding('housekeeping-install-1', 1, 31 * DAY, 'synthetic-token-housekeeping-1');
+    const recent = await binding('housekeeping-install-2', 1, 29 * DAY, null);
+    const attached = await binding('housekeeping-install-3', 1, null, 'synthetic-token-housekeeping-3');
+    const result = await runHousekeeping(db, clock);
+    expect(result.deviceBindings).toBe(1);
+    const left = await pool.query('SELECT id FROM device_bindings WHERE id = ANY($1::uuid[]) ORDER BY id', [
+      [old, recent, attached],
+    ]);
+    expect(left.rows.map((row) => row.id).sort()).toEqual([recent, attached].sort());
   });
 
   it('deleting a session deletes its retired refresh-token digests', async () => {

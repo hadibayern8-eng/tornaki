@@ -211,11 +211,15 @@ const NEW_TABLES = [
 ] as const;
 
 describe('0015 install and upgrade', () => {
-  it('installs cleanly from 0001 through 0016 and reruns as a no-op', async () => {
+  it('installs cleanly from 0001 through 0017 and reruns as a no-op', async () => {
     await dropSchema(pool);
     const result = await migrate(pool, MIGRATIONS_DIR);
-    expect(result.applied).toHaveLength(16);
-    expect(result.applied.slice(-2)).toEqual(['0015_phase06_foundations', '0016_plan_feature_validation']);
+    expect(result.applied).toHaveLength(17);
+    expect(result.applied.slice(-3)).toEqual([
+      '0015_phase06_foundations',
+      '0016_plan_feature_validation',
+      '0017_phase06_consent_devices',
+    ]);
     expect((await migrate(pool, MIGRATIONS_DIR)).applied).toEqual([]);
     for (const table of NEW_TABLES)
       expect(
@@ -233,6 +237,7 @@ describe('0015 install and upgrade', () => {
     expect((await migrate(pool, MIGRATIONS_DIR)).applied).toEqual([
       '0015_phase06_foundations',
       '0016_plan_feature_validation',
+      '0017_phase06_consent_devices',
     ]);
     expect((await migrate(pool, MIGRATIONS_DIR)).applied).toEqual([]);
     const after = await snapshot();
@@ -724,8 +729,10 @@ describe('0016 plan-feature validation (P06-06)', () => {
     };
     const before = { rows: await contents(), constraints: await constraints(), triggers: await triggers() };
     expect(await valueCheck()).toBe(VALUE_CHECK_0015);
-    expect((await migrate(pool, MIGRATIONS_DIR)).applied).toEqual(['0016_plan_feature_validation']);
-    expect((await migrate(pool, MIGRATIONS_DIR)).applied).toEqual([]);
+    // Through 0016 only, so that every other constraint and trigger can be compared (0017 adds its own).
+    const through0016 = await migrationsBefore('0017');
+    expect((await migrate(pool, through0016)).applied).toEqual(['0016_plan_feature_validation']);
+    expect((await migrate(pool, through0016)).applied).toEqual([]);
     const after = { rows: await contents(), constraints: await constraints(), triggers: await triggers() };
     expect(after.rows).toEqual(before.rows);
     expect((after.rows.plan_features as unknown[]).length).toBe(23);
