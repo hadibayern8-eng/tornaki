@@ -40,12 +40,18 @@ Proposed in [0022](../decisions/0022-discovery-campaigns-and-reporting.md#62-the
   - `rejected_permanent`: invalid or unregistered token, rejected payload;
   - `rejected_retryable`: the provider says nothing was accepted, such as a refused connection before the request was written, a rate limit or an explicit unavailable;
   - `ambiguous`: a timeout or lost answer after the request may have arrived.
-- **What the worker does with them.** Marketing is retried only after `rejected_retryable`. `ambiguous` becomes `uncertain` and is never resent. The collapse identifier is the dispatch ID, which mitigates a duplicate but does not guarantee one display.
+- **What the worker does with them** (corrected by decision 58; [0022, sections 7.8 and 7.9](../decisions/0022-discovery-campaigns-and-reporting.md#78-provider-calls-late-answers-and-reconciliation-p06-01)):
+  - Every call has its own lease row, with the token generation chosen at the lease. Its answer is written once.
+  - Marketing is retried only after `rejected_retryable`, or after `unregistered` when the same binding already holds a newer token. Retries stay within 3 calls per attempt, never reset by a new token.
+  - `ambiguous` becomes `uncertain` and is never resent.
+  - An answer that arrives after the lease expired still corrects that call's record: `uncertain` becomes `accepted` or `failed`, and nothing is sent. A repeated answer is ignored; a different second answer raises `answer_conflict`.
+  - An `unregistered` answer invalidates the token only at the generation that call used.
+  - The collapse identifier is the dispatch ID, which mitigates a duplicate but does not guarantee one display.
 - **The fake.** `FakePushProvider` (`PUSH_MODE=fake`, refused outside local and test) implements the common failure modes above. Two of them are pinned to observable effects:
   - *timeout before the provider acts*: no delivery recorded;
   - *timeout after the provider acts*: one delivery recorded, the caller told `ambiguous`.
 
-  It also returns an invalid token for chosen synthetic tokens, a quota exhaustion, a duplicate and a slow answer. It records every delivery it would have made, so tests count exact deliveries.
+  It also returns an invalid token for chosen synthetic tokens, a quota exhaustion, a duplicate and a slow answer. For decision 58 it can also hold an answer until the test releases it after the lease expired (a late answer), deliver the same answer twice, deliver a different second answer, and answer `unregistered` for one chosen token generation only. It records every delivery it would have made, with the token generation, so tests count exact deliveries.
 - **Before enabling live** (production-only):
   - FCM and APNs credentials in the secrets manager, and a development build;
   - each real response code mapped to the four outcomes and observed;
