@@ -78,7 +78,10 @@ export type AuditAction =
   | 'outage_evidence.scanned'
   | 'outage_evidence.deleted'
   | 'outage_evidence.deletion_failed'
-  | 'outage_evidence.accessed';
+  | 'outage_evidence.accessed'
+  // Phase 06 checkpoint 2 (owner decision 59): identifiers and states only, never a reason's text in full
+  | 'platform_flag.changed'
+  | 'shop.opening_hours_replaced';
 
 export interface AuditEvent {
   action: AuditAction;

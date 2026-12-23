@@ -764,3 +764,40 @@ export const deletionRequestBody = z.strictObject({
  * P05-18): the cursor names the history and the kind and ID of the last record shown.
  */
 export const historyQuery = listPageQuery;
+
+// ---------------------------------------------------------------------------------------
+// Phase 06 checkpoint 2 (owner decision 59; docs/decisions/0022, section 3.4; data-api.md, Phase 06)
+// ---------------------------------------------------------------------------------------
+
+/**
+ * PUT /v1/platform/flags/{key}/scopes/{scopeKind}/{scopeRef} (platform administrator with MFA;
+ * Idempotency-Key). The reason is checked by the service (10 to 500 characters after trimming), so a missing
+ * or short one gets its own code, `reason_required`.
+ */
+export const flagChangeRequest = z.strictObject({
+  state: z.enum(['on', 'off', 'inherit']),
+  expectedVersion: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+  reason: z.string().max(2000).optional(),
+});
+export type FlagChangeRequest = z.infer<typeof flagChangeRequest>;
+
+/** GET /v1/platform/flags/{key}/changes: newest first, one page. */
+export const flagHistoryQuery = listPageQuery;
+
+/** One weekly opening period: validated by @tornaki/domain/retail, which names each problem. */
+export const openingPeriod = z.strictObject({
+  weekday: z.number().int(),
+  opensAt: z.string().max(5),
+  closesAt: z.string().max(5),
+});
+export type OpeningPeriodInput = z.infer<typeof openingPeriod>;
+
+/**
+ * PUT /v1/retailers/{retailerId}/shops/{shopId}/opening-hours (owner with MFA; Idempotency-Key): the whole
+ * week replaces the stored one, only if `expectedRevision` is still the stored week's revision.
+ */
+export const openingHoursRequest = z.strictObject({
+  expectedRevision: z.string().regex(/^[0-9a-f]{16}$/),
+  periods: z.array(openingPeriod).max(50),
+});
+export type OpeningHoursRequest = z.infer<typeof openingHoursRequest>;

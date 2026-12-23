@@ -48,10 +48,13 @@ import {
 import { InvitationController } from './authorization/invitation.controller.js';
 import { InvitationService } from './authorization/invitation.service.js';
 import { PlatformAuthorizationService } from './platform/platform-authorization.service.js';
+import { FlagsController } from './platform/flags.controller.js';
+import { FlagsService } from './platform/flags.service.js';
 import { PlatformController } from './platform/platform.controller.js';
 import { PlatformStaffService } from './platform/platform-staff.service.js';
 import { ReviewService } from './platform/review.service.js';
 import { CatalogController, RetailController } from './retail/retail.controller.js';
+import { OpeningHoursService } from './retail/opening-hours.service.js';
 import { RetailService } from './retail/retail.service.js';
 import { VerificationService } from './retail/verification.service.js';
 import { AuthController, SessionController } from './auth/auth.controller.js';
@@ -106,6 +109,8 @@ import {
   PHONE_SERVICE,
   PLATFORM_AUTHZ,
   PLATFORM_STAFF_SERVICE,
+  FLAGS_SERVICE,
+  OPENING_HOURS_SERVICE,
   PROGRAMS_SERVICE,
   RATE_LIMITER,
   RECOVERY_ADAPTER,
@@ -175,6 +180,7 @@ export class AppModule {
         WebhookController,
         FakeCheckoutController,
         PlatformController,
+        FlagsController,
         ProgramsController,
         CheckoutController,
         RewardsController,
@@ -357,6 +363,18 @@ export class AppModule {
           useFactory: (db: AnyDb, clock: Clock, platform: PlatformAuthorizationService) =>
             new PlatformStaffService(db, clock, platform),
           inject: [DB, CLOCK, PLATFORM_AUTHZ],
+        },
+        {
+          provide: FLAGS_SERVICE,
+          useFactory: (db: AnyDb, clock: Clock, platform: PlatformAuthorizationService) =>
+            new FlagsService(db, clock, platform, config.APP_ENV),
+          inject: [DB, CLOCK, PLATFORM_AUTHZ],
+        },
+        {
+          provide: OPENING_HOURS_SERVICE,
+          useFactory: (db: AnyDb, clock: Clock, authz: AuthorizationService, sessions: SessionService) =>
+            new OpeningHoursService(db, clock, authz, sessions),
+          inject: [DB, CLOCK, AUTHORIZATION_SERVICE, SESSION_SERVICE],
         },
         {
           provide: PROGRAMS_SERVICE,

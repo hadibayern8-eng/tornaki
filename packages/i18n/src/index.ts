@@ -2,9 +2,10 @@
  * Locale catalogs shared by the web and mobile clients. Launch languages are English and
  * Arabic with full right-to-left support; French is deferred (owner decision, December 10,
  * 2026). Phase 01 covers the sign-in journey; phase 02 adds the landing page, retailer dashboard and
- * platform console (retail.ts); phase 03 adds loyalty programs and cashier tiles (programs.ts); phase 04 adds checkout, claims and outage receipts (checkout.ts); phase 05 adds wallet, collection, returns, complaints, support and deletion intake (rewards.ts). Brand and provider names stay in Latin script.
+ * platform console (retail.ts); phase 03 adds loyalty programs and cashier tiles (programs.ts); phase 04 adds checkout, claims and outage receipts (checkout.ts); phase 05 adds wallet, collection, returns, complaints, support and deletion intake (rewards.ts); phase 06 checkpoint 2 adds feature flags and opening hours (foundations.ts). Brand and provider names stay in Latin script.
  */
 import { checkoutAr, checkoutEn } from './checkout.js';
+import { foundationsAr, foundationsEn } from './foundations.js';
 import { programsAr, programsEn } from './programs.js';
 import { retailAr, retailEn } from './retail.js';
 import { rewardsAr, rewardsEn } from './rewards.js';
@@ -92,7 +93,14 @@ const signInEn = {
   'error.generic': 'Something went wrong. Try again.',
 } as const;
 
-const en = { ...signInEn, ...retailEn, ...programsEn, ...checkoutEn, ...rewardsEn } as const;
+const en = {
+  ...signInEn,
+  ...retailEn,
+  ...programsEn,
+  ...checkoutEn,
+  ...rewardsEn,
+  ...foundationsEn,
+} as const;
 
 export type MessageKey = keyof typeof en;
 
@@ -156,6 +164,7 @@ const ar: Record<MessageKey, string> = {
   ...programsAr,
   ...checkoutAr,
   ...rewardsAr,
+  ...foundationsAr,
 };
 
 export const CATALOGS: Readonly<Record<Locale, Readonly<Record<MessageKey, string>>>> = { en, ar };

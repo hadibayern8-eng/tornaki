@@ -6,9 +6,10 @@ import { saveFile } from '../../lib/save-file';
 import { CaseStatusChip, formatDate } from '../ui/summaries';
 import { useDashboard } from './context';
 import { Finance } from './admin-finance';
+import { AdminFlags } from './admin-flags';
 import { ErrorNote, useAction } from './shell';
 
-type Tab = 'verification' | 'moderation' | 'finance';
+type Tab = 'verification' | 'moderation' | 'finance' | 'flags';
 
 interface QueueCase {
   id: string;
@@ -46,6 +47,14 @@ interface CaseDetail {
   history: { action: string; reason: string | null; at: string | null }[];
 }
 
+const TABS: { id: Tab; cap: string; label: MessageKey }[] = [
+  { id: 'verification', cap: 'verification.queue.read', label: 'admin.verification' },
+  { id: 'moderation', cap: 'moderation.queue.read', label: 'admin.moderation' },
+  { id: 'finance', cap: 'finance.read', label: 'admin.finance' },
+  // Feature flags (owner decisions 58 and 59): platform administrators only.
+  { id: 'flags', cap: 'platform.flags.read', label: 'admin.flags' },
+];
+
 /**
  * Restricted platform console (docs/decisions/0009). What each tab offers follows the user's
  * platform roles; the API enforces every capability and MFA. Evidence downloads only for the
@@ -58,22 +67,15 @@ export function Admin() {
   useEffect(() => {
     void call<{ capabilities: string[]; mfaVerified: boolean }>('GET', '/v1/platform/me').then((value) => {
       setAccess(value);
-      setTab(
-        value.capabilities.includes('verification.queue.read')
-          ? 'verification'
-          : value.capabilities.includes('moderation.queue.read')
-            ? 'moderation'
-            : 'finance',
-      );
+      // The first tab the user's capabilities allow.
+      const first = TABS.find((item) => value.capabilities.includes(item.cap));
+      setTab(first?.id ?? 'finance');
     });
   }, [call]);
   if (!access) return <p className="muted">{text('common.loading')}</p>;
   if (access.capabilities.length === 0) return <p className="card">{text('admin.noAccess')}</p>;
-  const tabs: { id: Tab; cap: string; label: MessageKey }[] = [
-    { id: 'verification', cap: 'verification.queue.read', label: 'admin.verification' },
-    { id: 'moderation', cap: 'moderation.queue.read', label: 'admin.moderation' },
-    { id: 'finance', cap: 'finance.read', label: 'admin.finance' },
-  ];
+  const tabs = TABS;
+
   return (
     <>
       <h1>{text('admin.title')}</h1>
@@ -96,6 +98,7 @@ export function Admin() {
       {tab === 'verification' && <Verification />}
       {tab === 'moderation' && <Moderation />}
       {tab === 'finance' && <Finance capabilities={access.capabilities} />}
+      {tab === 'flags' && access.capabilities.includes('platform.flags.read') && <AdminFlags />}
     </>
   );
 }

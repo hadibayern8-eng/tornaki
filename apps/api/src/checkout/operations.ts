@@ -54,7 +54,10 @@ export type CheckoutCommand =
   | 'complaints.escalate'
   | 'complaints.support_note'
   | 'complaints.support_decide'
-  | 'privacy.deletion_request';
+  | 'privacy.deletion_request'
+  // Phase 06 checkpoint 2 (owner decision 59): the same claim-first records.
+  | 'platform.flag_change'
+  | 'retail.opening_hours_replace';
 
 export const operationKeyReused = () =>
   new ApiError(

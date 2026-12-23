@@ -42,3 +42,6 @@ export const REWARD_CASES_SERVICE = Symbol('REWARD_CASES_SERVICE');
 export const COMPLAINTS_SERVICE = Symbol('COMPLAINTS_SERVICE');
 export const WALLET_SERVICE = Symbol('WALLET_SERVICE');
 export const DELETION_SERVICE = Symbol('DELETION_SERVICE');
+// Phase 06 checkpoint 2
+export const FLAGS_SERVICE = Symbol('FLAGS_SERVICE');
+export const OPENING_HOURS_SERVICE = Symbol('OPENING_HOURS_SERVICE');
