@@ -75,9 +75,23 @@ Defined in `packages/domain/src/platform-permissions.ts` and [0009](../decisions
 | Finance operator | Read reconciliation; propose resolutions, refunds (including adopting a system-suggested refund), adjustments, bank-transfer matches and compensation (the amount is fixed by revision R6) |
 | Finance approver | Read reconciliation; approve or decline proposals made by someone else |
 | Support agent (phase 05, owner decision 51, D13) | Read the escalated reward-complaint queue and cases (masked phone only, audited); add investigation and pickup notes; uphold or reject with a reason. No finance, verification, moderation, staff or outage-receipt powers. The Support Supervisor (revision R19) stays deferred |
-| Platform administrator | Grant and revoke staff roles (never their own, never both finance roles to one person). Approved, **not implemented** (revision R16): declare a platform outage and its restoration, each confirmed by a second, different administrator |
+| Platform administrator | Grant and revoke staff roles (never their own, never both finance roles to one person). Approved, **not implemented** (revision R16): declare a platform outage and its restoration, each confirmed by a second, different administrator. Approved, **not implemented** (revision R26, owner decision 58; phase 06 checkpoint 2): read and change feature flags through the explicit capabilities `platform.flags.read` and `platform.flags.manage` ([below](#feature-flag-administration-decision-58)) |
 
 **Finance flow (review finding 4).** The system only *suggests* a refund or compensation; a suggestion is never a proposal. A named finance operator proposes, and a different finance approver approves or declines. Both roles are rechecked inside the transaction that acts, so a role revoked a moment earlier stops the action. The database refuses a dual-control record that is approved or granted without two different named people ([billing](billing.md#financial-invariants), invariant 13). A cash-only refund with no upgrade credit follows the approved rule automatically and needs neither.
+
+### Feature-flag administration (decision 58)
+
+Approved by owner decision 58 (D6, business-flow revision R26); **not implemented** (phase 06 checkpoint 2). The design is [0022, section 3.4](../decisions/0022-discovery-campaigns-and-reporting.md#34-feature-flags-and-their-administration-p06-05).
+
+| Actor | Feature flags |
+|---|---|
+| Active platform administrator, with an MFA-verified session | Reads (`platform.flags.read`) and changes (`platform.flags.manage`), each change with a mandatory reason, an expected version and an idempotency key; rechecked inside the changing transaction |
+| Customer, cashier, shop manager, retailer owner | None. No retailer role yields a platform capability |
+| Moderator, verification reviewer, support agent, Support Supervisor (deferred) | None |
+| Finance operator or approver | None, unless separately granted the platform administrator role |
+| A platform administrator whose role is revoked or inactive, or whose session lacks MFA | None; the attempt is refused and audited |
+
+The capability is granted through the platform role map and checked by name on the server. It is never inferred from a role name or from `platform.staff.manage`. A flag can only narrow what consent, mutes, OS permissions, subscriptions, plan entitlements, tenant isolation, financial and privacy controls, owner restrictions and release blockers already allow. It can never make available a feature that has not been separately authorized.
 
 ## Customers (phase 05)
 
