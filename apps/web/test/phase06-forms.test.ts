@@ -4,6 +4,8 @@ import {
   explain,
   flagChangeBody,
   flagFormProblems,
+  flagRequest,
+  isFlagChangeAnswer,
   rollbackForm,
   type FlagView,
 } from '../components/dashboard/flags-model';
@@ -132,6 +134,110 @@ describe('feature-flag form', () => {
       reason: 'Rollback of version 2: ',
       confirmed: false,
     });
+  });
+});
+
+/** Owner decision 60, D3 (P06-07): only the complete record of the exact change sent closes it. */
+describe('feature-flag change answers', () => {
+  const ACTOR = '00000000-0000-4000-8000-00000000ad01';
+  const withRow = flag({
+    rows: [
+      { scopeKind: 'market', scopeRef: 'LB', scopeLabel: null, state: 'off', version: 3, updatedAt: '' },
+    ],
+  });
+  const sent = flagRequest(withRow, {
+    scopeKind: 'market',
+    scopeRef: 'LB',
+    state: 'on',
+    reason: ' Pilot in Lebanon only ',
+    confirmed: true,
+  });
+  const answer = () => ({
+    flag: {
+      key: 'proximity.fake_adapter',
+      scopeKind: 'market',
+      scopeRef: 'LB',
+      scopeLabel: null,
+      state: 'on',
+      version: 4,
+      updatedAt: '2026-12-23T10:00:00.000Z',
+    },
+    change: {
+      id: '00000000-0000-4000-8000-00000000c001',
+      key: 'proximity.fake_adapter',
+      scopeKind: 'market',
+      scopeRef: 'LB',
+      previousState: 'off',
+      newState: 'on',
+      previousVersion: 3,
+      newVersion: 4,
+      actor: { id: ACTOR, displayName: 'Synthetic Platform Admin' },
+      reason: 'Pilot in Lebanon only',
+      occurredAt: '2026-12-23T10:00:00.000Z',
+      correlationId: 'corr-1',
+    },
+  });
+
+  it('keeps the whole request: flag, scope, path and the body with the expected version', () => {
+    expect(sent).toEqual({
+      key: 'proximity.fake_adapter',
+      scopeKind: 'market',
+      scopeRef: 'LB',
+      path: '/v1/platform/flags/proximity.fake_adapter/scopes/market/LB',
+      body: { state: 'on', expectedVersion: 3, reason: 'Pilot in Lebanon only' },
+    });
+  });
+
+  it('accepts the record of this change only', () => {
+    expect(isFlagChangeAnswer(answer(), sent, ACTOR)).toBe(true);
+  });
+
+  type Answer = ReturnType<typeof answer>;
+  const variants: [string, (value: Answer) => unknown][] = [
+    ['an empty body (the session client reads it as {})', () => ({})],
+    ['no body', () => null],
+    ['an array', () => []],
+    ['the flag only', (value) => ({ flag: value.flag })],
+    ['the change only', (value) => ({ change: value.change })],
+    [
+      'the right version but another flag',
+      (value) => ({ ...value, flag: { ...value.flag, key: 'discovery.foreground' } }),
+    ],
+    [
+      'another flag in the change',
+      (value) => ({ ...value, change: { ...value.change, key: 'discovery.foreground' } }),
+    ],
+    ['another scope kind', (value) => ({ ...value, flag: { ...value.flag, scopeKind: 'global' } })],
+    ['another scope target', (value) => ({ ...value, flag: { ...value.flag, scopeRef: 'AE' } })],
+    ['another target in the change', (value) => ({ ...value, change: { ...value.change, scopeRef: 'AE' } })],
+    ['another resulting state', (value) => ({ ...value, flag: { ...value.flag, state: 'off' } })],
+    [
+      'another state in the change',
+      (value) => ({ ...value, change: { ...value.change, newState: 'inherit' } }),
+    ],
+    ['a later version', (value) => ({ ...value, flag: { ...value.flag, version: 5 } })],
+    ['the version as text', (value) => ({ ...value, flag: { ...value.flag, version: '4' } })],
+    ['another base version', (value) => ({ ...value, change: { ...value.change, previousVersion: 2 } })],
+    [
+      'another new version in the change',
+      (value) => ({ ...value, change: { ...value.change, newVersion: 5 } }),
+    ],
+    ['another reason', (value) => ({ ...value, change: { ...value.change, reason: 'Someone else' } })],
+    [
+      'another actor',
+      (value) => ({ ...value, change: { ...value.change, actor: { id: 'someone', displayName: null } } }),
+    ],
+    ['no actor', (value) => ({ ...value, change: { ...value.change, actor: null } })],
+    ['no change ID', (value) => ({ ...value, change: { ...value.change, id: '' } })],
+    ['an unchanged state', (value) => ({ ...value, change: { ...value.change, previousState: 'on' } })],
+    [
+      'an unknown earlier state',
+      (value) => ({ ...value, change: { ...value.change, previousState: 'maybe' } }),
+    ],
+    ['no time', (value) => ({ ...value, change: { ...value.change, occurredAt: undefined } })],
+  ];
+  it.each(variants)('refuses %s', (_name, change) => {
+    expect(isFlagChangeAnswer(change(answer()), sent, ACTOR)).toBe(false);
   });
 });
 

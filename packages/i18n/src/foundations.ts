@@ -41,6 +41,8 @@ export const foundationsEn = {
   'flags.uncertain':
     'We could not confirm whether the change was saved. Send it again: it will not be applied twice.',
   'flags.notActivatable': 'This feature is not authorized to be switched on.',
+  'flags.held':
+    "This change has no confirmed result yet. Other flags and the console's other tabs open again once it is confirmed or refused.",
   'flags.explain': 'Effective state for a context',
   'flags.explain.market': 'Market',
   'flags.explain.plan': 'Plan',
@@ -145,6 +147,8 @@ export const foundationsAr: Record<keyof typeof foundationsEn, string> = {
   'flags.stale': 'غيّر أحدهم هذا الإعداد منذ فتحه. حالته الآن {state} في الإصدار {version}. راجعه وقرّر مجددًا.',
   'flags.uncertain': 'تعذّر علينا تأكيد حفظ التغيير. أرسله مجددًا: لن يُطبَّق مرتين.',
   'flags.notActivatable': 'هذه الميزة غير مصرّح بتشغيلها.',
+  'flags.held':
+    'لم تُؤكَّد نتيجة هذا التغيير بعد. تُتاح المفاتيح الأخرى وعلامات التبويب الأخرى في لوحة التحكم مجددًا بعد تأكيده أو رفضه.',
   'flags.explain': 'الحالة الفعلية لسياق محدد',
   'flags.explain.market': 'السوق',
   'flags.explain.plan': 'الخطة',

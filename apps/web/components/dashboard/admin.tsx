@@ -64,6 +64,8 @@ export function Admin() {
   const { text, call } = useDashboard();
   const [access, setAccess] = useState<{ capabilities: string[]; mfaVerified: boolean } | null>(null);
   const [tab, setTab] = useState<Tab>('verification');
+  /** A flag change on its way or without a confirmed result keeps the Flags tab open (decision 60, P06-07). */
+  const [flagHeld, setFlagHeld] = useState(false);
   useEffect(() => {
     void call<{ capabilities: string[]; mfaVerified: boolean }>('GET', '/v1/platform/me').then((value) => {
       setAccess(value);
@@ -89,7 +91,10 @@ export function Admin() {
               type="button"
               role="tab"
               aria-selected={tab === item.id}
-              onClick={() => setTab(item.id)}
+              disabled={flagHeld && item.id !== tab}
+              onClick={() => {
+                if (!flagHeld) setTab(item.id);
+              }}
             >
               {text(item.label)}
             </button>
@@ -98,7 +103,9 @@ export function Admin() {
       {tab === 'verification' && <Verification />}
       {tab === 'moderation' && <Moderation />}
       {tab === 'finance' && <Finance capabilities={access.capabilities} />}
-      {tab === 'flags' && access.capabilities.includes('platform.flags.read') && <AdminFlags />}
+      {tab === 'flags' && access.capabilities.includes('platform.flags.read') && (
+        <AdminFlags onHold={setFlagHeld} />
+      )}
     </>
   );
 }

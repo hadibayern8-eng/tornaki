@@ -35,7 +35,8 @@ const shot = async (page: Page, name: string) => {
 
 const changes = () =>
   rows<{ new_state: string; new_version: string; reason: string }>(
-    `SELECT new_state, new_version, reason FROM feature_flag_changes WHERE key = $1 ORDER BY new_version`,
+    `SELECT new_state, new_version, reason FROM feature_flag_changes
+      WHERE key = $1 AND scope_kind = 'global' ORDER BY new_version`,
     [FAKE],
   );
 
@@ -110,7 +111,8 @@ test('feature flags: an administrator changes, sees history, meets a stale versi
   await page.getByRole('checkbox', { name: /I confirm this change to/ }).check();
   await page.getByRole('button', { name: 'Save the change' }).click();
   await expect(page.getByText(/We could not confirm whether the change was saved/)).toBeVisible();
-  await page.getByRole('button', { name: 'Save the change' }).click();
+  // Unconfirmed: the button now offers Try again, which resends the same change (owner decision 60, D3).
+  await page.getByRole('button', { name: 'Try again' }).click();
   await expect(page.getByText('Saved. The flag is now at version 3.')).toBeVisible();
   expect(sent).toHaveLength(2);
   expect(sent[0]?.key).toBe(sent[1]?.key);
@@ -121,7 +123,9 @@ test('feature flags: an administrator changes, sees history, meets a stale versi
     { new_state: 'on', new_version: '3', reason: 'Rollback of the change at version 2: the pilot continues' },
   ]);
   const audits = await rows<{ n: string }>(
-    `SELECT count(*) AS n FROM audit_events WHERE action = 'platform_flag.changed'`,
+    `SELECT count(*) AS n FROM audit_events WHERE action = 'platform_flag.changed'
+      AND details->>'key' = $1 AND details->>'scopeKind' = 'global'`,
+    [FAKE],
   );
   expect(audits[0]?.n).toBe('3');
 

@@ -96,6 +96,87 @@ export function flagChangeBody(flag: FlagView, form: FlagForm) {
   };
 }
 
+/**
+ * One flag change exactly as it is sent (owner decision 60, D3; P06-07): the flag and scope it targets,
+ * the method's path and the body with the expected version, the state and the reason. Kept whole while
+ * the change is on its way or has no confirmed result, so **Try again** sends this and nothing else,
+ * under its idempotency key (`PendingOperation`), whatever the screen shows meanwhile.
+ */
+export interface FlagRequest {
+  key: string;
+  scopeKind: FlagScopeKind;
+  scopeRef: string;
+  path: string;
+  body: { state: FlagState; expectedVersion: number; reason: string };
+}
+
+/** The change a form describes now, for a form that passed `flagFormProblems`. */
+export function flagRequest(flag: FlagView, form: FlagForm): FlagRequest {
+  const { path, body } = flagChangeBody(flag, form);
+  return { key: flag.key, scopeKind: form.scopeKind, scopeRef: form.scopeRef.trim(), path, body };
+}
+
+export interface FlagChangeAnswer {
+  flag: FlagRowView & { key: string };
+  change: {
+    id: string;
+    key: string;
+    scopeKind: FlagScopeKind;
+    scopeRef: string;
+    previousState: FlagState;
+    newState: FlagState;
+    previousVersion: number;
+    newVersion: number;
+    actor: { id: string; displayName: string | null };
+    reason: string;
+    occurredAt: string;
+  };
+}
+
+const STATES: readonly unknown[] = ['on', 'off', 'inherit'];
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/**
+ * Whether a successful answer is the record of this exact change (owner decision 60, D3; P06-07; the
+ * convention of owner decision 53, P05-16): the same flag and scope, the requested state at the next
+ * version after the expected one, the reason as the server stores it (trimmed), made by the signed-in
+ * account. A replay answers with the change first recorded, so it passes too. Anything else (empty,
+ * malformed, cut off, another flag, scope, version or actor) leaves the outcome unknown: the operation
+ * keeps its request and key.
+ */
+export function isFlagChangeAnswer(
+  value: unknown,
+  sent: FlagRequest,
+  actorId: string,
+): value is FlagChangeAnswer {
+  if (!isRecord(value) || !isRecord(value.flag) || !isRecord(value.change)) return false;
+  const { flag, change } = value;
+  const next = sent.body.expectedVersion + 1;
+  return (
+    flag.key === sent.key &&
+    flag.scopeKind === sent.scopeKind &&
+    flag.scopeRef === sent.scopeRef &&
+    flag.state === sent.body.state &&
+    flag.version === next &&
+    typeof flag.updatedAt === 'string' &&
+    typeof change.id === 'string' &&
+    change.id.length > 0 &&
+    change.key === sent.key &&
+    change.scopeKind === sent.scopeKind &&
+    change.scopeRef === sent.scopeRef &&
+    change.newState === sent.body.state &&
+    STATES.includes(change.previousState) &&
+    change.previousState !== change.newState &&
+    change.previousVersion === sent.body.expectedVersion &&
+    change.newVersion === next &&
+    change.reason === sent.body.reason &&
+    typeof change.occurredAt === 'string' &&
+    isRecord(change.actor) &&
+    change.actor.id === actorId
+  );
+}
+
 /** The effective state for a chosen context, with the same resolver the server uses. */
 export function explain(
   flag: FlagView,

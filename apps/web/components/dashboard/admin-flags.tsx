@@ -1,10 +1,10 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react';
 import { isolateLtr, type MessageKey } from '@tornaki/i18n';
 import type { FlagScopeKind, FlagState } from '@tornaki/domain/flags';
 import { usePagedList } from '../../lib/paged-list';
-import { PendingOperation, operationOutcome } from '../../lib/pending-operation';
+import { PendingOperation, checked, operationOutcome } from '../../lib/pending-operation';
 import type { ApiFailure } from '../../lib/session-client';
 import { PagedFooter } from '../ui/paged-footer';
 import { formatDate } from '../ui/summaries';
@@ -14,13 +14,16 @@ import {
   defaultScopeRef,
   emptyFlagForm,
   explain,
-  flagChangeBody,
   flagFormProblems,
+  flagRequest,
+  isFlagChangeAnswer,
   rollbackForm,
   scopeRow,
   type FlagCatalogView,
+  type FlagChangeAnswer,
   type FlagForm,
   type FlagFormProblem,
+  type FlagRequest,
   type FlagView,
 } from './flags-model';
 import { ErrorNote } from './shell';
@@ -53,23 +56,71 @@ const STATE_CHIP: Record<FlagState, string> = {
 };
 
 /**
+ * The console's one flag change without a confirmed result (owner decision 60, D3; P06-07). It belongs to
+ * `AdminFlags`, which outlives the choice of flag, so choosing another flag can never discard it; and it
+ * belongs to one account, because the whole dashboard starts again for another one (`AccountProvider`).
+ */
+interface FlagOperation {
+  pending: PendingOperation<FlagRequest>;
+  /** The change on its way or without a confirmed result: the only one that may be sent. */
+  held: FlagRequest | null;
+  hold: (request: FlagRequest | null) => void;
+  /** Synchronous guard: one request at a time, whatever the order of clicks and renders. */
+  sending: MutableRefObject<boolean>;
+  /** False once the console has gone (another tab of the console is impossible meanwhile; another account). */
+  live: () => boolean;
+}
+
+/**
  * Feature-flag administration in the platform console (owner decisions 58, D6, and 59, D14; revision R26).
  * Platform administrators with MFA only; the API enforces it. Every change names its scope, sends the
  * version it was based on and a mandatory reason, and asks for confirmation. A stale version is explained
- * and the latest state shown; an unconfirmed outcome is retried under the same key only.
+ * and the latest state shown. While a change is on its way or its outcome is unknown, the flag, the
+ * console's tabs and the form stay as they were and **Try again** resends that exact change under its key
+ * (owner decision 60, D3); leaving the page asks first.
  */
-export function AdminFlags() {
+export function AdminFlags({ onHold }: { onHold?: (held: boolean) => void }) {
   const { text, call, errorText } = useDashboard();
   const [catalog, setCatalog] = useState<FlagCatalogView | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [pending] = useState(() => new PendingOperation<FlagRequest>(newIdempotencyKey));
+  const [held, hold] = useState<FlagRequest | null>(null);
+  const sending = useRef(false);
+  const mounted = useRef(true);
+  /** Only the latest read of the catalog is shown: an earlier one arriving late is dropped. */
+  const latestLoad = useRef(0);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      latestLoad.current += 1;
+    };
+  }, []);
+  useEffect(() => {
+    onHold?.(held !== null);
+  }, [held, onHold]);
+  // The change lives in this page only (as for every dashboard command): leaving asks first.
+  useEffect(() => {
+    if (!held) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [held]);
+
   const load = useCallback(async () => {
+    const at = ++latestLoad.current;
     try {
       const value = await call<FlagCatalogView>('GET', '/v1/platform/flags');
+      if (at !== latestLoad.current) return;
       setCatalog(value);
       setLoadError(null);
       setSelected((current) => current ?? value.flags[0]?.key ?? null);
     } catch (failure) {
+      if (at !== latestLoad.current) return;
       setLoadError(errorText(failure));
     }
   }, [call, errorText]);
@@ -77,25 +128,45 @@ export function AdminFlags() {
     void load();
   }, [load]);
 
+  /** Another flag, never while a change is on its way or without a confirmed result. */
+  function choose(key: string) {
+    if (pending.unresolved || sending.current) return;
+    setSelected(key);
+  }
+
   if (loadError) return <ErrorNote error={loadError} />;
   if (!catalog) return <p className="muted">{text('common.loading')}</p>;
   if (catalog.flags.length === 0) return <p className="muted">{text('flags.empty')}</p>;
-  const flag = catalog.flags.find((entry) => entry.key === selected) ?? (catalog.flags[0] as FlagView);
+  // A held change keeps its own flag on screen, whatever was chosen.
+  const shownKey = held?.key ?? selected;
+  const flag = catalog.flags.find((entry) => entry.key === shownKey) ?? (catalog.flags[0] as FlagView);
+  const operation: FlagOperation = { pending, held, hold, sending, live: () => mounted.current };
   return (
     <div className="stack">
       <p className="small muted">{text('flags.intro')}</p>
       <p className="small">{text('flags.environment', { environment: isolateLtr(catalog.environment) })}</p>
       <div className="field">
         <label htmlFor="flag-key">{text('admin.flags')}</label>
-        <select id="flag-key" value={flag.key} onChange={(event) => setSelected(event.target.value)}>
+        <select
+          id="flag-key"
+          value={flag.key}
+          disabled={held !== null}
+          aria-describedby={held ? 'flag-key-held' : undefined}
+          onChange={(event) => choose(event.target.value)}
+        >
           {catalog.flags.map((entry) => (
             <option key={entry.key} value={entry.key}>
               {text(`flags.feature.${entry.key}` as MessageKey)}
             </option>
           ))}
         </select>
+        {held && (
+          <p id="flag-key-held" className="small muted">
+            {text('flags.held')}
+          </p>
+        )}
       </div>
-      <FlagCard key={flag.key} flag={flag} catalog={catalog} onChanged={load} />
+      <FlagCard key={flag.key} flag={flag} catalog={catalog} onChanged={load} operation={operation} />
     </div>
   );
 }
@@ -104,19 +175,22 @@ function FlagCard({
   flag,
   catalog,
   onChanged,
+  operation,
 }: {
   flag: FlagView;
   catalog: FlagCatalogView;
   onChanged: () => Promise<void>;
+  operation: FlagOperation;
 }) {
-  const { text, call, errorText, locale } = useDashboard();
+  const { text, call, errorText, locale, view } = useDashboard();
   const [form, setForm] = useState<FlagForm>(emptyFlagForm);
   const [attempted, setAttempted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ kind: 'success' | 'error' | 'warning'; message: string } | null>(
     null,
   );
-  const [operation] = useState(() => new PendingOperation<Record<string, unknown>>(newIdempotencyKey));
+  const { pending, held } = operation;
+  const locked = busy || held !== null;
   const [context, setContext] = useState({
     market: catalog.scopes.markets[0] ?? '',
     plan: '',
@@ -156,32 +230,43 @@ function FlagCard({
               : 'flags.explain.none',
         );
 
+  /**
+   * Save, or Try again. While a change is on its way or has no confirmed result, that exact change (flag,
+   * scope, expected version, state, reason, path and key) is the only one sent, whatever the form shows;
+   * otherwise the form makes a new one, with a new key. Only a complete answer for that change closes it.
+   */
   async function submit() {
+    if (operation.sending.current) return;
     setAttempted(true);
     setNotice(null);
-    if (problems.length > 0) return;
-    const { path, body } = flagChangeBody(flag, form);
-    const prepared = operation.prepare({ path, body });
+    const request = pending.unresolved ?? (problems.length === 0 ? flagRequest(flag, form) : null);
+    const actorId = view.account?.id;
+    if (!request || !actorId) return;
+    const prepared = pending.prepare(request);
+    const sent = prepared.request;
+    operation.sending.current = true;
+    operation.hold(sent);
     setBusy(true);
     try {
-      const result = await call<{ flag: { version: number } }>(
-        'PUT',
-        prepared.request.path as string,
-        prepared.request.body,
-        {
-          'idempotency-key': prepared.key,
-        },
+      const answer = checked<FlagChangeAnswer>(
+        await call<unknown>('PUT', sent.path, sent.body, { 'idempotency-key': prepared.key }),
+        (value) => isFlagChangeAnswer(value, sent, actorId),
       );
-      if (typeof result?.flag?.version !== 'number') throw {};
-      operation.close();
-      setNotice({ kind: 'success', message: text('flags.saved', { version: result.flag.version }) });
+      pending.close();
+      operation.hold(null);
+      // An answer for a console that has gone (another account) changes nothing on screen.
+      if (!operation.live()) return;
+      setNotice({ kind: 'success', message: text('flags.saved', { version: answer.flag.version }) });
       setForm(emptyFlagForm());
       setAttempted(false);
       await onChanged();
       await history.reload();
     } catch (failure) {
       const outcome = operationOutcome(failure);
-      operation.failed(outcome);
+      pending.failed(outcome);
+      // A retry stopped before being judged leaves an earlier unknown outcome unknown.
+      operation.hold(pending.unresolved);
+      if (!operation.live()) return;
       const refusal = (failure ?? {}) as ApiFailure;
       if (refusal.code === 'flag_version_stale') {
         const details = (refusal.details ?? {}) as { currentState?: FlagState; currentVersion?: number };
@@ -202,7 +287,8 @@ function FlagCard({
         });
       }
     } finally {
-      setBusy(false);
+      operation.sending.current = false;
+      if (operation.live()) setBusy(false);
     }
   }
 
@@ -310,7 +396,7 @@ function FlagCard({
             <select
               id={`scope-kind-${flag.key}`}
               value={form.scopeKind}
-              disabled={busy || operation.unresolved !== null}
+              disabled={locked}
               onChange={(event) => {
                 const kind = event.target.value as FlagScopeKind;
                 setForm({
@@ -339,14 +425,14 @@ function FlagCard({
                   autoComplete="off"
                   aria-describedby={`scope-ref-hint-${flag.key}`}
                   value={form.scopeRef}
-                  disabled={busy || operation.unresolved !== null}
+                  disabled={locked}
                   onChange={(event) => setForm({ ...form, scopeRef: event.target.value, confirmed: false })}
                 />
               ) : (
                 <select
                   id={`scope-ref-${flag.key}`}
                   value={form.scopeRef}
-                  disabled={busy || operation.unresolved !== null}
+                  disabled={locked}
                   onChange={(event) => setForm({ ...form, scopeRef: event.target.value, confirmed: false })}
                 >
                   {(form.scopeKind === 'market' ? catalog.scopes.markets : catalog.scopes.plans).map(
@@ -377,7 +463,7 @@ function FlagCard({
                   name={`state-${flag.key}`}
                   value={state}
                   checked={form.state === state}
-                  disabled={busy || operation.unresolved !== null || (state === 'on' && !flag.activatable)}
+                  disabled={locked || (state === 'on' && !flag.activatable)}
                   onChange={() => setForm({ ...form, state, confirmed: false })}
                 />
                 <span>{stateName(state)}</span>
@@ -392,7 +478,7 @@ function FlagCard({
             maxLength={600}
             aria-describedby={`reason-hint-${flag.key}`}
             value={form.reason}
-            disabled={busy || operation.unresolved !== null}
+            disabled={locked}
             onChange={(event) => setForm({ ...form, reason: event.target.value })}
           />
           <p id={`reason-hint-${flag.key}`} className="small muted">
@@ -403,12 +489,13 @@ function FlagCard({
           <input
             type="checkbox"
             checked={form.confirmed}
-            disabled={busy}
+            disabled={locked}
             onChange={(event) => setForm({ ...form, confirmed: event.target.checked })}
           />
           <span>{text('flags.confirm', { key: isolateLtr(flag.key) })}</span>
         </label>
         {attempted &&
+          held === null &&
           problems
             .map((problem) => PROBLEM[problem])
             .filter((key): key is MessageKey => key !== null)
@@ -428,9 +515,9 @@ function FlagCard({
         <button
           type="submit"
           className="button button-primary"
-          disabled={busy || (attempted && problems.length > 0)}
+          disabled={busy || (held === null && attempted && problems.length > 0)}
         >
-          {text('flags.submit')}
+          {text(held !== null && pending.unknown ? 'common.retry' : 'flags.submit')}
         </button>
       </form>
 
@@ -460,7 +547,7 @@ function FlagCard({
               <button
                 type="button"
                 className="link-button"
-                disabled={busy || operation.unresolved !== null}
+                disabled={locked}
                 onClick={() => {
                   setNotice(null);
                   setAttempted(false);
