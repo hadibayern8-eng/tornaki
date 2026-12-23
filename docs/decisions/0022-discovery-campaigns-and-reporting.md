@@ -1,7 +1,7 @@
 # 0022 · Discovery, consent, messaging, campaigns and reporting (phase 06)
 
-- **Status:** Proposed. Written for phase 06 checkpoint 1 under owner decision 57. It becomes accepted only after independent GitHub review and the owner's approval (decision 57, D12). Until then nothing here authorizes implementation.
-- **Date:** December 23, 2026.
+- **Status:** Proposed. Written for phase 06 checkpoint 1 under owner decision 57, and corrected in place under owner decision 58 (the checkpoint 1 corrective pass: P06-01 to P06-05, [section 21](#21-decision-58-corrections-and-consistency-matrix)). It becomes accepted only after independent GitHub review and the owner's approval (decision 57, D12; decision 58, D11). Until then nothing here authorizes implementation.
+- **Date:** December 23, 2026 (decision 57); corrected December 23, 2026 (decision 58).
 - **Decider:** the project owner, on Claude's proposal. The technical lead owns the implementation choices marked *routine*.
 - **Baseline:** `54203cb` (decision 56 documents) on the accepted phase 05 code `e9586e7`. Migration `0014_phase05_corrections` is the latest schema.
 
@@ -14,7 +14,7 @@ Every rule or design below carries one of these tags. Nothing tagged **Proposed*
 | Tag | Meaning |
 |---|---|
 | **Rule** | An approved business rule, quoted or cited from the active business flow |
-| **Approved** | A technical decision the owner approved in decision 57 (D1 to D13) |
+| **Approved** | A technical decision the owner approved in decision 57 (D1 to D13) or decision 58 (D1 to D11) |
 | **Routine** | A routine engineering decision inside approved rules; the technical lead may change it without the owner |
 | **Proposed** | A technical design awaiting independent review and owner approval with this record |
 | **Owner** | An unresolved owner decision (P06-Dnn in the [register](../delivery/phase-06-readiness.md#17-owner-decision-register)); the architecture supports each option and chooses none |
@@ -33,23 +33,34 @@ The readiness review proposed an architecture. ChatGPT's verification found four
 | P06-R03 | A `sending` state appeared in recovery but not in the state list; states were duplicated across tables | [Section 7](#7-state-machines-p06-r03) |
 | P06-R04 | A device-level time zone cannot carry one customer-level daily allowance | [Section 8](#8-time-zones-and-several-devices-p06-r04) |
 
+ChatGPT's independent review of this record under decision 57 found five more inconsistencies. Owner decision 58 approved their correction in this record (documentation only; D9). Each was confirmed against the text before it was corrected:
+
+| ID | Finding, as confirmed | Resolved in |
+|---|---|---|
+| P06-01 | The record step updated an attempt only while `sending` with a matching lease, yet `uncertain` could become `accepted` or `failed` on a late answer, and the dispatch outcome was "written once" | [7.2](#72-dispatch-message_dispatches-one-logical-customer-notification), [7.3](#73-attempt-message_attempts-one-device-binding), [7.8](#78-provider-calls-late-answers-and-reconciliation-p06-01) |
+| P06-02 | The lease required the token generation fixed at authorization, yet race 9 and DEV-03 expected a token replaced before the lease to be used | [7.9](#79-devices-installations-and-token-generations-p06-02) |
+| P06-03 | Release restored timers for a `failed` dispatch (7.4), but the restore rule (7.7) covered only `withheld` dispatches and could take a failed dispatch as its baseline | [7.4](#74-exposure-accounting), [7.7](#77-reminder-timers) |
+| P06-04 | Non-overlapping exposure days alone let a change of zone open a very short accounting day with a fresh allowance (Beirut to Paris: one hour) | [8.1](#81-model), [8.4](#84-exposure-day-transitions-p06-04) |
+| P06-05 | Feature-flag administration was proposed for "a platform administrator with MFA" without a capability, scope rules or audit contract | [3.4](#34-feature-flags-and-their-administration-p06-05) |
+
 ## 2. Decision summary
 
 1. **No new infrastructure** (**Approved**, D5, D10). Everything stays in the modular monolith, the worker, PostgreSQL 17 and the existing packages. There is no broker, cache, analytics store, PostGIS, paid map service or new navigation framework.
 2. **One coordination row per customer** (**Proposed**). `customer_messaging_profiles` serializes every change to a customer's marketing eligibility with every dispatch decision for that customer. That covers consent, brand and program mutes, device bindings, the time zone, exposure, timers, reservations and attempts. Retailer-side facts (campaign, program, subscription, progress and reward) are share-locked in a fixed order after it ([section 6](#6-concurrency-and-the-dispatch-commit-point-p06-r02)).
 3. **Three worker transactions around each provider call** (**Proposed**):
    - *authorize*: decide eligibility, priority and grouping, and consume exposure;
-   - *lease*: recheck the late revocations and mark the attempt `sending`;
-   - *record*: store the outcome.
+   - *lease*: recheck the late revocations, choose the device's current token generation, open one provider-call lease and mark the attempt `sending`;
+   - *record*: store the provider's answer on that lease, once, and project it onto the attempt and the dispatch.
 
-   No lock is held during a network call. Marketing is **at most once after an uncertain result**. Exactly-once external delivery is not claimed.
-4. **Three tables with distinct state machines** (**Proposed**):
+   No lock is held during a network call. Marketing is **never resent after an uncertain result**; a later answer for the same lease may refine the record without any new send ([7.8](#78-provider-calls-late-answers-and-reconciliation-p06-01)). Exactly-once external delivery is not claimed.
+4. **Distinct state machines, with immutable evidence under a current projection** (**Proposed**; corrected by decision 58):
    - `message_reservations`: one per source, customer and window. This generalizes C7.
-   - `message_dispatches`: one logical customer notification, which is one daily exposure.
-   - `message_attempts`: one per device binding.
+   - `message_dispatches`: one logical customer notification, which is one daily exposure. Its contents are immutable; its outcome is a reconcilable projection of its attempts, and every change of it is kept in `message_dispatch_revisions`.
+   - `message_attempts`: one per device binding, with its current state.
+   - `message_provider_calls`: one per provider call (the lease), whose answer is written once and never changed.
 
    No state is repeated across them ([section 7](#7-state-machines-p06-r03)).
-5. **An authoritative customer zone and sticky exposure days** (**Proposed**; the selection policy is **Owner**, P06-D06). Exposure days never overlap, so a change of zone or device cannot reopen an allowance. Quiet hours protect each device in its own reported zone ([section 8](#8-time-zones-and-several-devices-p06-r04)).
+5. **An authoritative customer zone and sticky exposure days of at least 23 hours** (**Proposed**; the selection policy is **Owner**, P06-D06). Exposure days never overlap, and a day opened after a change of zone lasts until the first local midnight at least 23 hours after its start, so neither a change of zone nor a change of device can open a short day with a fresh allowance ([8.4](#84-exposure-day-transitions-p06-04)). Quiet hours protect each device in its own reported zone ([section 8](#8-time-zones-and-several-devices-p06-r04)).
 6. **Discovery: a bounding-box B-tree on existing columns and an exact distance in SQL** (**Routine**, within D5). PostGIS stays out. The criteria for reconsidering it are measurable ([section 9](#9-discovery-and-geolocation)).
 7. **Campaigns reuse the phase 04 offer and redemption path** (**Approved**, D4). Authoring creates or withdraws `offers` rows. Checkout eligibility and redemption stay in `apps/api/src/checkout/offers.ts` ([section 11](#11-campaigns-and-offer-authoring)).
 8. **Reports are SQL projections over the ledger, sales, redemptions and the messaging tables.** They are rebuildable per shop and local day and never feed eligibility ([section 12](#12-reporting-and-attribution)).
@@ -80,7 +91,7 @@ The alternative was to duplicate this SQL in the API (sign-out, previews, audien
 | Customer devices | same | Installation bindings, push tokens, OS permission, reported zone and language; detachment on sign-out and on another account | `device_bindings` | `registerDevice`, `detachDevice`, `detachSessionDevices(trx, sessionId)` |
 | Foreground discovery | `apps/api/src/discovery` | Nearby and area search, brand and shop pages, listing programs and live offers | nothing (reads only) | `GET /v1/discovery…` |
 | Reminder scheduling | `apps/worker/src/messaging/planner.ts` + `packages/messaging/planner.ts` | Detects due inactivity, progress, near-completion and collection nudges, and pilot nearby triggers; writes reservations | `message_reservations` (insert only), `reminder_timers` (planner reads; authorization advances) | `planReminder(trx, source)` |
-| Notification reservations and dispatch | `packages/messaging/dispatch.ts`; loop in `apps/worker/src/messaging/dispatcher.ts` | Authorize, lease, record and reconcile; exposure; grouping and priority | `message_reservations` (state), `message_dispatches`, `message_attempts`, `exposure_days`, `brand_exposures`, `reminder_timers` | Worker loop only |
+| Notification reservations and dispatch | `packages/messaging/dispatch.ts`; loop in `apps/worker/src/messaging/dispatcher.ts` | Authorize, lease, record and reconcile; exposure; timers; grouping and priority | `message_reservations` (state), `message_dispatches`, `message_dispatch_revisions`, `message_attempts`, `message_provider_calls`, `message_dispatch_timers`, `exposure_days`, `brand_exposures`, `reminder_timers` | Worker loop only |
 | Provider adapters | `packages/platform/src/push.ts` | `PushProvider` port, `FakePushProvider`; FCM and APNs adapters later (**Deferred**) | nothing | `send(message, token) → accepted \| rejected_permanent \| rejected_retryable \| ambiguous` |
 | Campaigns | `apps/api/src/campaigns` | Drafts, versions, review hand-off, scheduling, cancellation, audience estimate, downgrade clamping | `campaigns`, `campaign_versions`, `campaign_version_shops`, `campaign_runs` | Retailer commands |
 | Promotional offers | `apps/api/src/campaigns/offers.ts` (authoring only) | Platinum offer drafts and publication into `offers` and `offer_branch_allocations`; withdrawal | `offer_drafts`; `offers` and allocations (insert); `offers.withdrawn_at` | Retailer commands. Redemption stays in `apps/api/src/checkout/offers.ts` |
@@ -88,7 +99,7 @@ The alternative was to duplicate this SQL in the API (sign-out, previews, audien
 | Proximity pilot | `apps/api/src/proximity` + `apps/mobile/src/geofence/` (port and fake only) | Flagged intake of shop-level enter and exit events, the shortlist, the 30-minute rule | `proximity_events`, `proximity_presence` | Off unless flagged; the mobile `GeofenceAdapter` has a fake only |
 | Merchant reporting | `apps/api/src/reports`; projector in `apps/worker/src/reports.ts` | Brand- and shop-scoped aggregates, synthetic exclusion, staff-read audit | `report_shop_days`, `brand_first_purchases` (rebuildable) | `GET /v1/retailers/{id}/reports/…` |
 | Attribution | `packages/domain/src/reports/attribution.ts` + the projector | Redemption-linked attribution (**Owner** for the rule, P06-D12) | `campaign_attributions` (rebuildable) | Read through reports |
-| Feature flags | `packages/db/src/flags.ts` (read) + `apps/api/src/platform/flags` (administration) | Versioned flags by market, retailer and plan | `feature_flags`, `feature_flag_changes` | `flagEnabled(trx, key, scope)` |
+| Feature flags | Catalog `packages/domain/src/flags.ts`; reads `packages/db/src/flags.ts`; administration `apps/api/src/platform/flags` | Versioned flags by market, plan and retailer; administration by the explicit platform capability ([3.4](#34-feature-flags-and-their-administration-p06-05)) | `feature_flags`, `feature_flag_changes` | `flagEnabled(trx, key, context)` |
 
 ### 3.2 Dependencies
 
@@ -114,7 +125,7 @@ The alternative was to duplicate this SQL in the API (sign-out, previews, audien
 
 | Module | Transaction boundary | Error handling | Authorization | Future tests |
 |---|---|---|---|---|
-| Plan features, flags | Read inside the caller's transaction; flag changes are one transaction with their history row and audit | Unknown key: fail closed (feature off) | Flags: platform administrator with MFA (**Proposed**); reads are internal | Unit (values per plan), integration (versioned change, audit) |
+| Plan features, flags | Read inside the caller's transaction; flag changes are one transaction with their history row and audit | Unknown key: fail closed (feature off) | Flags: an active platform administrator holding `platform.flags.manage`, with MFA and a reason (**Approved**, decision 58, D6; revision R26); reads by the internal resolver, and by `platform.flags.read` in the console | Unit (values per plan, resolution), integration (versioned change, audit), FLG-01 to FLG-05 |
 | Opening hours | One command replaces the shop's whole week, with audit | `opening_hours_invalid` (422) with per-period problems | Owner with MFA, as every shop setting (**Rule**: owner manages shops) | Unit (overnight, DST), integration, isolation |
 | Consent, mutes, devices | One command: session check → anchor → rows → audit → idempotency record ([section 6.3](#63-lock-order)) | `brand_not_found`, `program_not_found` (same answer for a foreign or missing record), `idempotency_key_reused` | The customer only, for their own record | Integration, isolation (customer B never reads or changes A), races ([section 6.4](#64-race-analysis)) |
 | Discovery | Read-only, one statement for the page | Invalid coordinates or radius: 400 | Public or signed-in (**Owner**, P06-D14) | Integration at seeded density, query plans, boundary tests |
@@ -123,6 +134,48 @@ The alternative was to duplicate this SQL in the API (sign-out, previews, audien
 | Campaigns and offers | One command per transaction, claim-first idempotency ([0017](0017-checkout-transactions.md), section 5) | `campaign_invalid` (422, problems), `draft_stale`, `campaign_not_editable`, `subscription_frozen`, `plan_feature_unavailable`, `beyond_paid_coverage`, `shop_not_covered`, `review_required` | Manager drafts at own shops; owner schedules, publishes and cancels with MFA (**Approved**, D6) | Integration, authorization matrix, browser |
 | Proximity | One event per transaction; unique device event | Flag off: 404 (the feature does not exist for the caller) | The customer's attached device binding | Synthetic events: duplicates, reordering, delays |
 | Reports | Reads are one statement per report; the projector works in idempotent shop-day batches | Range too wide: 422 | Owner: all shops; manager: own shops (**Owner**, with P06-D10); audited staff reads | Isolation, attribution fixtures, synthetic exclusion |
+
+### 3.4 Feature flags and their administration (P06-05)
+
+**Approved** (decision 58, D6; business-flow revision R26): only an **active Tornaki platform administrator** holding the **explicit feature-flag management capability**, signed in with MFA, authorized on the server and giving a mandatory reason, changes a feature flag. Every change is versioned and kept in immutable history. The design below is **Proposed**; the capability name is **Routine**.
+
+**Who may act.** Platform capabilities are already derived from active platform roles in `packages/domain/src/platform-permissions.ts`, and every platform capability needs an MFA-verified session ([0009](0009-platform-staff-and-privileged-access.md)). Flags follow that convention:
+
+- Two new capabilities, `platform.flags.read` and `platform.flags.manage`, held by the `platform_admin` role only. The service checks the capability, never a role name, and `platform.staff.manage` grants nothing here.
+- The actor's active `platform_staff_assignments` rows and session are locked `FOR SHARE` and rechecked inside the changing transaction (the existing `PlatformAuthorizationService` pattern, 0009 point 3), so a role revoked or suspended a moment earlier stops the change.
+- Refused, with the existing platform denial audit: customers, cashiers, shop managers, retailer owners (no retailer role yields a platform capability), moderators, verification reviewers, support agents, the deferred Support Supervisor, finance operators and approvers who do not also hold `platform_admin`, and any administrator whose role is revoked or inactive or whose session lacks MFA.
+
+**Identity and catalog.** A flag's identity is its key, a dotted name such as `proximity.background_alerts`. Keys exist only in a code catalog (`packages/domain/src/flags.ts`). Each catalog entry states:
+
+- the feature it gates and the conditions it can never override (below);
+- its **activation gate**: `available` (an administrator may turn it on), or `blocked` (the feature is not authorized or its prerequisites are not met; no row can make it effective, and the administration API refuses to set it on with `flag_not_activatable`). A gate moves from `blocked` to `available` only in code, by a reviewed change that cites the owner's authorization. **Real background geofencing is `blocked`** until it is separately authorized and its prerequisites (P06-D16, P06-D17) are met. Its fake adapter has its own key, which is `available` in local and test environments only.
+
+A key that is not in the catalog is unknown: the API answers `flag_unknown`, and the resolver treats it as off.
+
+**Scopes, precedence and resolution.** A row sets one key at one scope: `global`, `market` (a market code), `plan` (a plan code) or `retailer` (a retailer ID). Each row's `state` is `on`, `off` or `inherit`. Rows are never deleted; `inherit` behaves as if the row were absent.
+
+1. For a context (market, plan, retailer), take the most specific row that is not `inherit`, in the order **retailer, then plan, then market, then global**. An explicit `off` at a narrower scope therefore overrides a broader `on`.
+2. With no such row the flag is **off**. Everything is off by default, with no seed row.
+3. The flag's result is ANDed with the activation gate. A `blocked` key is off whatever its rows say, so a flag written directly into the database cannot activate an unauthorized pilot feature.
+4. The feature itself is then checked against every condition a flag never overrides: marketing consent; brand and program mutes; the operating system's notification and location permissions; the retailer's subscription state and effective entitlement; plan entitlements and plan features; tenant isolation; financial restrictions; mandatory privacy controls; explicit owner restrictions; and production release blockers ([release readiness](../delivery/release-readiness.md#production-release-blockers)). A flag can only narrow what those already allow.
+
+The resolver runs inside the caller's transaction (authorization or lease), so one decision reads one consistent set of rows.
+
+**Changing a flag.** `PUT /v1/platform/flags/{key}/scopes/{scopeKind}/{scopeRef}` with `{state, expectedVersion, reason}` and an `Idempotency-Key`. One transaction:
+
+1. The command prefix: the MFA session and the actor's active staff rows `FOR SHARE` with `platform.flags.manage` among their capabilities, then the operation claim (claim-first, [0017](0017-checkout-transactions.md), section 5).
+2. The scope row: `INSERT … ON CONFLICT DO NOTHING` at version 0 and state `inherit`, then `FOR UPDATE`.
+3. The version check: `expectedVersion` must equal the row's version, or the answer is `flag_version_stale` (409) with the current version and state, and nothing changes. The client rereads and decides again.
+4. The validation: the key is in the catalog (`flag_unknown`), the scope exists (`flag_scope_unknown`), setting `on` is refused for a `blocked` key (`flag_not_activatable`), and the reason is required (`reason_required`: 10 to 500 characters after trimming, **Routine**). A change to the same state is refused (`flag_unchanged`), so the history never records empty changes.
+5. The row update: `state` and `version + 1`.
+6. One `feature_flag_changes` row: key, scope kind and reference, previous and new state, previous and new version, the actor's user ID, the server time after the locks, the reason, the operation key and the request's correlation ID.
+7. One `audit_events` row, `platform.flag.changed`, naming the change row by ID. Then the operation record.
+
+The change, its history row and its audit event commit together or not at all. A replay with the same key and body returns the stored result. The same key with another body is `idempotency_key_reused`. **Enable, disable and rollback** are all this one command. A rollback is a new audited change to the earlier state, citing the change it reverts in its reason; the history is never edited. `feature_flag_changes` refuses update, delete and truncate (the `audit_events` guard).
+
+**Reading.** `GET /v1/platform/flags` (the catalog with every scope row and its version) and `GET …/flags/{key}/changes` (paged history) need `platform.flags.read` with MFA. No customer- or retailer-facing route reveals a flag. A feature that is off answers as if it did not exist (404), as the proximity routes do.
+
+**Tests:** FLG-01 to FLG-05 in [test strategy](../testing/test-strategy.md#phase-06-acceptance-contract-proposed).
 
 ## 4. Data ownership
 
@@ -225,11 +278,11 @@ The clock is read after the locks (decision 52, P05-06), and worker sweeps lease
 | Step | What happens | Transaction | Guarantee from that point |
 |---|---|---|---|
 | **Planned** | The planner (reminders) or the expansion (campaigns) inserts `message_reservations` rows as `pending`, with `due_at`, `expires_at` (the end of the window) and the unique key `(source_kind, source_id, customer_id, window_key)` | One short transaction per page; no anchor | Deduplication only. Planning is a pre-filter and authorizes nothing |
-| **Authorization**: capacity reserved, eligibility decided | The worker leases a customer (`customer_messaging_profiles` `FOR NO KEY UPDATE SKIP LOCKED`), takes all of that customer's due pending reservations, share-locks the retailer facts, then reads the clock. It evaluates every dimension of [5.1](#51-enforcement-dimensions), plan features, hours and quiet hours, timers and exposure. It chooses by priority and grouping, then inserts one `message_dispatches` row per logical notification. It consumes the exposure, advances the timers, marks the chosen reservations `dispatched` and creates one `message_attempts` row (`ready`) per eligible device binding. Ineligible reservations become `suppressed` with a reason; past their window, `expired`; eligible but deferred ones stay `pending` with a later `due_at` | **A**, one customer | Anything that committed before **A** is honored: nothing is dispatched against it |
-| **Lease**: dispatch authorized for one device | The worker locks the anchor, then the ready attempt, the campaign, the program and the subscription (share), and for reminder sources the progress and reward (share). It reads the clock and rechecks the *late revocations* (*L* in [5.1](#51-enforcement-dimensions)): consent and mutes for every source in the dispatch, the binding still attached with the same token generation, OS permission, device-local quiet hours ([section 8](#8-time-zones-and-several-devices-p06-r04)), the window not ended, the campaign not cancelled and the effective entitlement. If any fails, the attempt becomes `cancelled`; otherwise `sending`, with `lease_until` and a `lease_token` | **L**, one customer | **The last database instant.** A withdrawal, mute, sign-out, cancellation or freeze that committed before **L** prevents this attempt's send |
-| **Provider call** | After **L** commits, the adapter sends with a bounded timeout. Its collapse identifier is the dispatch ID, so a duplicate replaces the visible notification on most devices; this is a mitigation, not a guarantee | No transaction, no lock | **Externally irreversible** from the moment the request may have left the process. The worker treats the start of the call as that moment |
-| **Record** | The worker locks the anchor, then the dispatch and the attempt (the M2 order), and updates the attempt only where `state = 'sending'` and the `lease_token` matches. A definitive pre-acceptance failure becomes `ready` again, with a backoff, while retries and the window remain, and otherwise `failed`. It summarizes the dispatch when the last attempt ends, releases the exposure when nothing could have reached the customer ([7.4](#74-exposure-accounting)) and marks the token invalid only where the generation matches | **R**, one customer | One recorded outcome per lease |
-| **Reconcile** | A sweep turns `sending` attempts whose lease expired into `uncertain` (never `ready`); pending reservations past `expires_at` into `expired`; and ready attempts whose window ended into `cancelled` | Short, one customer, anchor `SKIP LOCKED` | No automatic second send after an uncertain result |
+| **Authorization**: capacity reserved, eligibility decided | The worker leases a customer (`customer_messaging_profiles` `FOR NO KEY UPDATE SKIP LOCKED`), takes all of that customer's due pending reservations, share-locks the retailer facts, then reads the clock. It evaluates every dimension of [5.1](#51-enforcement-dimensions), plan features, hours and quiet hours, timers and exposure. It chooses by priority and grouping, then inserts one `message_dispatches` row per logical notification. It consumes the exposure provisionally (`exposure_state = 'held'`), advances the timers and records each advance in `message_dispatch_timers` ([7.7](#77-reminder-timers)), marks the chosen reservations `dispatched` and creates one `message_attempts` row (`ready`) per eligible device binding attached at that moment. Ineligible reservations become `suppressed` with a reason; past their window, `expired`; eligible but deferred ones stay `pending` with a later `due_at`. Within the last 2 minutes of the open exposure day (**Routine**), nothing is authorized: due reservations are deferred to the day's end ([8.4](#84-exposure-day-transitions-p06-04)) | **A**, one customer | Anything that committed before **A** is honored: nothing is dispatched against it |
+| **Lease**: one provider call authorized for one device | The worker locks the anchor, then the binding, the ready attempt, the campaign, the program and the subscription (share), and for reminder sources the progress and reward (share). It reads the clock and rechecks the *late revocations* (*L* in [5.1](#51-enforcement-dimensions)): consent and mutes for every source in the dispatch; the binding still attached, owned by the dispatch's customer, with an active session, an active token and OS permission ([7.9](#79-devices-installations-and-token-generations-p06-02)); device-local quiet hours ([section 8](#8-time-zones-and-several-devices-p06-r04)); the window and the dispatch's exposure day not ended; the campaign not cancelled; the effective entitlement. If any fails, the attempt becomes `cancelled`, or `failed` if an earlier call of it was already rejected ([7.3](#73-attempt-message_attempts-one-device-binding)). Otherwise it inserts one `message_provider_calls` row (the lease: its ID is the lease token) with the binding's **current** token generation, and marks the attempt `sending` with `current_call_id` and `lease_until` | **L**, one customer | **The last database instant.** A withdrawal, mute, sign-out, cancellation or freeze that committed before **L** prevents this call |
+| **Provider call** | After **L** commits, the adapter sends to the token of the call's generation with a bounded timeout. Its collapse identifier is the dispatch ID, so a duplicate replaces the visible notification on most devices; this is a mitigation, not a guarantee | No transaction, no lock | **Externally irreversible** from the moment the request may have left the process. The worker treats the start of the call as that moment |
+| **Record** | The worker locks the anchor, then the rows it may change in the M2 order ([6.3](#63-lock-order)). It writes the answer onto **its own call row only while that row has no answer**, then projects it onto the attempt only while the call is still the attempt's current call, by the conditional transitions of [7.8](#78-provider-calls-late-answers-and-reconciliation-p06-01). It revises the dispatch outcome, releases the exposure and restores the timers exactly once when the outcome becomes `failed` or `withheld` ([7.4](#74-exposure-accounting)), and marks the token invalid only at the call's generation | **R**, one customer | One answer per call, recorded once; a late answer of the same call refines the record, an answer of another call changes nothing |
+| **Reconcile** | A sweep turns `sending` attempts whose lease expired into `uncertain` (never `ready`) and stamps the call `expired_at`; pending reservations past `expires_at` into `expired`; and ready attempts whose window or exposure day ended into `cancelled` (or `failed` after an earlier rejected call). It revises dispatch outcomes in the same transaction | Short, one customer, anchor `SKIP LOCKED` | No automatic second send after an uncertain result |
 
 **Realistic guarantees** (**Proposed**):
 
@@ -256,7 +309,9 @@ M1  customer_messaging_profiles (the anchor)       FOR NO KEY UPDATE
        two anchors (a device moving between accounts): ascending customer_id
 M2  that customer's messaging rows                 FOR UPDATE, in this order:
        device_bindings → message_reservations → reminder_timers
-       → exposure_days → message_dispatches → message_attempts
+       → message_dispatch_timers → exposure_days → brand_exposures
+       → message_dispatches → message_attempts → message_provider_calls
+       (several rows of one table: ascending id)
 M3  campaigns (by id)                              FOR SHARE   (campaign_versions are immutable: no lock)
 M4  programs (by id)                               FOR SHARE
 M5  subscriptions (by retailer_id)                 FOR SHARE   (slots and plan features read under it)
@@ -264,7 +319,7 @@ M6  program_progress, then program_rewards         FOR SHARE   (by program_id; r
     → read the clock
 ```
 
-Rows at M2 are touched only by transactions that already hold their customer's anchor, so M1 alone serializes them. Their sub-order is still fixed, so a future path that touched them without the anchor would not deadlock among them. No such path is proposed.
+Rows at M2 are touched only by transactions that already hold their customer's anchor, so M1 alone serializes them. Their sub-order is still fixed, so a future path that touched them without the anchor would not deadlock among them. No such path is proposed. Because nothing changes them without the anchor, a record or reconcile transaction may read them plainly after taking M1 to decide which ones it needs (for example, whether a release is due), and then lock exactly those in this order. `message_dispatch_revisions` and `feature_flag_changes` are insert-only and take no lock.
 
 **Retailer-side commands** (campaign draft, schedule and cancel, offer publication and withdrawal, opening hours) use the command prefix, then:
 
@@ -296,14 +351,19 @@ Every scenario is staged in a PostgreSQL integration test with a held lock or a 
 | 5 | Purchase while an inactivity reminder is prepared | P (claim: program share → progress `FOR UPDATE` → ledger), A, L | Progress `FOR SHARE` at A and L (inactivity sources) | P first: `suppressed (purchased)` and the timer is rearmed from the new purchase. A first and P before L: `cancelled (purchased)`. L first: one reminder, then the purchase. The purchase never waits more than one dispatch transaction | A reminder leased after the purchase committed | None | REM-02 |
 | 6 | Reward completion while a progress reminder is queued | Ledger completion (progress → reward), A, L | Progress, then reward, share | `suppressed` or `cancelled (completed)`; a collection nudge becomes a separate source the planner may reserve later | A progress reminder leased after completion committed | None | REM-03 |
 | 7 | Two branches trigger the same reminder | Two planner transactions (shop 1, shop 2) | The unique reservation key; the timer read at A | Exactly one reservation for the program, customer and window; one dispatch at most | Two reservations, two dispatches, two timer advances | The losing insert does nothing | MSG-01 |
-| 8 | Two workers on the same delivery | Two worker loops | M1 `SKIP LOCKED`; the attempt locked under it; record conditional on `lease_token` | One worker processes the customer; the other skips it this pass | Two provider calls for one attempt row | None | OPS-03 |
-| 9 | Device token replaced during dispatch | D (registration: session → M1 → binding, token generation + 1), L, R | M1; `token_generation` stored on the attempt | D before L: the new token is used. L before D: the old token is used; an `unregistered` answer invalidates only generation n, and the retry (pre-acceptance) uses n + 1 | Invalidating the new token; resending after an uncertain or accepted result | Retry only after a definitive pre-acceptance failure | DEV-03 |
+| 8 | Two workers on the same delivery | Two worker loops | M1 `SKIP LOCKED`; the attempt locked under it; **L** only from `ready`; record conditional on the call row ([7.8](#78-provider-calls-late-answers-and-reconciliation-p06-01)) | One worker processes the customer; the other skips it this pass | Two provider calls for one attempt row | None | OPS-03 |
+| 9 | Device token replaced during dispatch (corrected by decision 58) | D (registration: session → M1 → binding, token generation n → n + 1), L, R | M1; the generation is chosen at **L** and stored on the call, not on the attempt ([7.9](#79-devices-installations-and-token-generations-p06-02)) | D before L: the ready attempt adopts n + 1 at L (same binding, so the same customer, installation and session). L before D: the call uses n. Its answer: accepted → `accepted`; ambiguous → `uncertain`; `rejected_retryable` or `unregistered` → back to `ready` (one call of the 3 used) and the next L uses n + 1; the invalidation touches generation n only, a no-op once n + 1 exists | Invalidating n + 1; resending after an uncertain or accepted result; resetting `call_count`; a new dispatch or exposure for the new token | Retry only after a definitive pre-acceptance answer | DEV-03, DEV-06 |
 | 10 | Sign-out, then another account on the device | S (sign-out: session → M1(A) → detach), B's sign-in and registration (session → M1(A), M1(B) ascending → bindings), L for A | M1 of each customer; attempts are bound to a binding, and L requires `binding.customer_id = dispatch.customer_id` and attached | A's attempts after S: `cancelled (device_detached)`. B's registration of the same installation detaches any binding A still had | Any attempt of A's dispatch delivered through B's binding | If A's sign-out never reached the server, the binding stays attached until B registers the installation, A's session ends, or the app deletes its push token at local termination (client requirement, [section 13](#13-security-privacy-retention-and-recovery)) | DEV-04 |
 | 11 | Worker crash before authorization | A rolled back | — | Reservations stay `pending`; the next pass authorizes once | Any partial exposure, timer advance or attempt | Automatic | OPS-01 CP1 and CP2 |
-| 12 | Worker crash after authorization, before the provider's answer | A committed; L or the call interrupted | `lease_token`, `lease_until` | After A, before L: attempts `ready`, leased and sent once later. After L: lease expiry → `uncertain`, never resent; reported as uncertain | A second call for one attempt after a possible send | Reconciler | OPS-01 CP3 to CP6 |
+| 12 | Worker crash after authorization, before the provider's answer | A committed; L or the call interrupted | The call row (lease token), `lease_until` | After A, before L: attempts `ready`, leased and sent once later. After L: lease expiry → `uncertain`, never resent; reported as uncertain | A second call for one attempt after a possible send | Reconciler | OPS-01 CP3 to CP6 |
 | 13 | Several campaigns compete for the last daily allowance | One A per customer | M1 `SKIP LOCKED` (one worker per customer); `exposure_days.count ≤ 3` check; unique `brand_exposures` | Exactly the remaining allowance is dispatched, by the priority order ([7.4](#74-exposure-accounting)); the rest stay `pending` (deferred, P06-D07) or end `suppressed (daily_cap \| brand_cap)` at their window's end | A fourth marketing dispatch in one exposure day; two for one brand in one day | None | CAP-01 |
 | 14 | A preference record that does not exist yet | G (first grant: `INSERT` anchor `ON CONFLICT DO NOTHING` → M1 → rows), A | The anchor insert, then M1 | G before A: consent seen. A before G: `suppressed (no_consent)`; consent applies from the next window. A waits at most for G's insert | Treating an absent row as consent | None | MSG-06 |
-| 15 | An expired reservation or worker lease is recovered | Reconciler, a late R | M1 `SKIP LOCKED`; R conditional on `state = 'sending'` and the `lease_token` | `pending` past `expires_at` → `expired`; `sending` past `lease_until` → `uncertain`; a late R of the same lease may refine `uncertain` to `accepted` or `failed` (better evidence, no new send) | `uncertain` → `ready`; any resend | Automatic | OPS-04 |
+| 15 | An expired reservation or worker lease is recovered (corrected by decision 58) | Reconciler, a late R | M1 (reconciler `SKIP LOCKED`, R blocking); the call's `answer IS NULL`; the attempt's `current_call_id` | `pending` past `expires_at` → `expired`; `sending` past `lease_until` → `uncertain`; a late R of the **same call** writes the call's answer once and refines `uncertain` to `accepted` or `failed` (better evidence, no new send) by [7.8](#78-provider-calls-late-answers-and-reconciliation-p06-01) | `uncertain` → `ready`; any resend; an answer of another call changing the attempt | Automatic | OPS-04, OPS-06 |
+| 16 | Late answer and reconciler at the same moment | Reconciler K, a late R of call c | M1: whichever commits first; both conditional | K then R: `sending` → `uncertain` → (`accepted` or `failed`), two dispatch revisions. R then K: `sending` → `accepted` or `failed`; K's condition (`state = 'sending'`) matches nothing | Both writing an answer; a lost answer; exposure released twice | None | OPS-06 |
+| 17 | The same answer delivered twice, or two answers for one call | Two R of call c | M1; `answer IS NULL` on the call | The first is recorded; an identical repeat is a no-op; a different answer is not applied and raises `answer_conflict` (alert and one audit event) | A second accounting effect (exposure, timer, revision, invalidation) | None | OPS-07 |
+| 18 | Two registrations of one installation race | D1, D2 (session → M1 → binding) | M1; `registration_seq` on the binding | Serialized; the higher sequence wins; an older sequence changes nothing (an idempotent replay if identical). The generation rises only when the token value changes | A token moving backwards; a generation reused for another token | None | DEV-06 |
+| 19 | An invalidation for generation n after n + 1 is registered | R of a call at n, D | M1; `WHERE token_generation = n AND token_state = 'active'` | n + 1 stays active; the attempt retries on it if it may ([7.9](#79-devices-installations-and-token-generations-p06-02)) | n + 1 marked invalid | None | DEV-03 |
+| 20 | Two releases of one dispatch (a late failure and the reconciler, or two late answers) | Any two of R, K | M1; `exposure_state = 'held'` → `released` conditional; `message_dispatch_timers.released_at IS NULL` | Exactly one release and one timer restoration | A count decremented twice; a timer restored twice or over a newer write | None | CAP-04, TMR-01 |
 
 The readiness review's 17 scenarios map onto these and onto [test strategy](../testing/test-strategy.md#phase-06-acceptance-contract-proposed). Its scenario 16 (late, repeated or reordered location events) and scenario 17 (program or shop ineligible after an event) are covered in [section 10](#10-background-proximity-pilot-interfaces) and by the authorization rechecks.
 
@@ -324,53 +384,80 @@ The readiness review's single `message_reservations` state list (`reserved`, `se
 
 ### 7.2 Dispatch (`message_dispatches`): one logical customer notification
 
-A dispatch is created at **A**, never changes its contents, and is **not a state machine**. It stores `authorized_at`, its exposure day, its brands and sources (through its reservations), whether it is grouped, and a summary written once when its last attempt ends:
+A dispatch is created at **A**. Its **contents are immutable**: `authorized_at`, its exposure day, its brands and sources (through its reservations), whether it is grouped, and the timers it advanced. Its **outcome is a reconcilable projection** of its attempts (corrected by decision 58, P06-01; the decision 57 text said "written once", which contradicted the late answers of 7.3):
 
-- `closed_at`;
-- `outcome`, one of:
-  - `accepted`: at least one attempt was accepted;
-  - `uncertain`: none was accepted and at least one is uncertain;
-  - `failed`: every attempt that reached a provider failed definitively;
-  - `withheld`: no attempt ever reached `sending`.
+| Outcome | Derived when | Can change to |
+|---|---|---|
+| none (open) | Some attempt is `ready` or `sending` | Any of the four below, when the last attempt leaves `ready` and `sending` |
+| `accepted` | At least one attempt is `accepted` | Nothing: an accepted attempt is final |
+| `uncertain` | None is accepted, and at least one is `uncertain` | `accepted` (a late acceptance), or `failed` (every uncertain attempt later answered as not accepted) |
+| `failed` | None is accepted or uncertain, and at least one provider call was made | Nothing |
+| `withheld` | No provider call was ever made for any attempt | Nothing |
 
-The outcome is derived from the attempts and stored for reporting only. A dispatch is one daily exposure and one exposure per included brand ([7.4](#74-exposure-accounting)); `opened_at` records the first reported open ([7.5](#75-measurement-vocabulary)).
+- `closed_at` is set once, when the dispatch first gets an outcome.
+- Every write of the outcome (the first and each refinement) adds one row to `message_dispatch_revisions` (`dispatch_id`, `revision`, from, to, the call or reconciler run that caused it, the time). That table is append-only; it is the history that reports correct themselves from ([section 12](#12-reporting-and-attribution)).
+- `exposure_state` is `held` from **A** and becomes `released` once, when the outcome becomes `failed` or `withheld` ([7.4](#74-exposure-accounting)). Neither of those can change again, so a released exposure is never taken back.
+
+A dispatch is one daily exposure and one exposure per included brand ([7.4](#74-exposure-accounting)); `opened_at` records the first reported open ([7.5](#75-measurement-vocabulary)).
 
 ### 7.3 Attempt (`message_attempts`): one device binding
 
+Corrected by decision 58 (P06-01, P06-02). The attempt is the **current state** of one device binding's delivery. Each provider call it makes is a separate `message_provider_calls` row (the lease, [7.8](#78-provider-calls-late-answers-and-reconciliation-p06-01)); the attempt points at its current call.
+
 ```
-            lease (L)                    provider accepted (R)
-  ready ─────────────────▶ sending ─────────────────────────▶ accepted
-    ▲  │                     │  │  definitive rejection, no retries left (R) ──▶ failed
-    │  │ recheck fails (L),  │  │  timeout or lost answer after possible acceptance (R) ──▶ uncertain
-    │  │ window closed       │  └─ lease expired (reconciler) ──▶ uncertain
-    │  ▼                     │
-    │ cancelled              │ definitive pre-acceptance failure, retries and window left (R)
-    └────────────────────────┘ (attempt_count + 1, not_before = backoff)
-  uncertain ──(late R of the same lease only)──▶ accepted | failed
+            lease (L): new call row          answer of the current call (R)
+  ready ──────────────────────────▶ sending ── accepted ─────────────────────▶ accepted
+    ▲  │                              │  │ ── rejected_permanent ───────────────▶ failed
+    │  │ recheck fails (L) or         │  │ ── ambiguous ────────────────────────▶ uncertain
+    │  │ window or exposure day       │  └─ lease expired (reconciler) ─────────▶ uncertain
+    │  │ ended (L, reconciler):       │
+    │  ▼ cancelled if no call made,   │ rejected_retryable, or unregistered with a newer
+    │    failed otherwise             │ active generation (7.9), with calls and window left (R)
+    └─────────────────────────────────┘ (call_count stays, not_before = backoff)
+  uncertain ── a late answer of its current call (R) ──▶ accepted (accepted)
+                                                       ▶ failed (rejected_permanent, rejected_retryable)
 ```
 
 | State | Meaning | From | To | Transaction | Retry | Expiry | Exposure effect | Reporting |
 |---|---|---|---|---|---|---|---|---|
-| `ready` | Authorized for this device; not handed to a provider now. With `attempt_count > 0` it is a scheduled retry | (insert at **A**), `sending` (retry) | `sending`, `cancelled` | **A**, **R** | Leased when `not_before ≤ now` | Dispatch window end → `cancelled (window_closed)` | Holds the dispatch's exposure | — |
-| `sending` | Leased; the provider call may be in progress | `ready` | `accepted`, `failed`, `ready`, `uncertain` | **L** | — | `lease_until` → `uncertain` | Holds | "Attempted" |
-| `accepted` | The provider accepted (FCM message name, APNs `apns-id`). **Not** confirmed delivery to the device | `sending`, `uncertain` (late answer) | — | **R** | No | — | Keeps | "Provider accepted" |
-| `failed` | The provider definitively did not accept: an invalid or unregistered token, a rejected payload, or retries exhausted | `sending`, `uncertain` (late answer) | — | **R** | No | — | Released if no sibling attempt could have reached the customer | "Failed" by reason; an invalid token marks the binding |
-| `uncertain` | The request may have been accepted; the answer is unknown | `sending` | `accepted` or `failed` (only a late answer for the same lease) | **R**, reconciler | **Never** for marketing | — | Keeps (it may have been shown) | Reported separately; an alert above a threshold |
-| `cancelled` | Never handed to a provider in this row: a late revocation at **L**, device detached, window closed, device in quiet hours | `ready` | — | **L**, reconciler | No | — | Released if no sibling attempt reached `sending` | "Withheld" by reason |
+| `ready` | Authorized for this device; no call in progress. With `call_count > 0` it is a scheduled retry after a definitive non-acceptance | (insert at **A**), `sending` (retry) | `sending`, `cancelled`, `failed` | **A**, **R** | Leased when `not_before ≤ now` | Window or exposure-day end → `cancelled`, or `failed` when `call_count > 0` | Holds the dispatch's exposure | — |
+| `sending` | Leased: its current call may be in progress | `ready` | `accepted`, `failed`, `ready`, `uncertain` | **L** | — | `lease_until` → `uncertain` | Holds | "Attempted" |
+| `accepted` | The provider accepted (FCM message name, APNs `apns-id`). **Not** confirmed delivery to the device | `sending`, `uncertain` (a late answer of the same call) | — | **R** | No | — | Keeps | "Provider accepted" |
+| `failed` | Definitively not accepted by any call: an invalid or unregistered token with no newer one, a rejected payload, the calls exhausted, or a retry that could not be leased | `sending`, `uncertain` (a late answer of the same call), `ready` (retry not leasable) | — | **R**, **L**, reconciler | No | — | Released if no sibling attempt is accepted or uncertain | "Failed" by reason; an invalid token marks the binding at that generation |
+| `uncertain` | Its current call may have been accepted; the answer is unknown | `sending` | `accepted`, `failed` (only the answer of its current call) | **R**, reconciler | **Never** for marketing | — | Keeps (it may have been shown) | Reported separately; an alert above a threshold |
+| `cancelled` | No provider call was ever made for it: a late revocation at **L**, device detached, session ended, window or exposure day ended, device in quiet hours | `ready` with `call_count = 0` | — | **L**, reconciler | No | — | Released if no sibling attempt is accepted or uncertain | "Withheld" by reason |
 
-**Retry eligibility** (**Routine** defaults, changeable): only `rejected_retryable` (the provider says nothing was accepted: a refused connection before the request was written, HTTP 429, or an explicit "unavailable, not sent"), at most 3 sends per attempt with exponential backoff, and never past the dispatch window. The mapping of real FCM and APNs codes to these four outcomes is qualified with the providers (**Deferred**, P06-D20). The fake implements every class ([integrations](../architecture/integrations.md#push-provider-phase-06-proposed)).
+**Retry eligibility** (**Routine** defaults, changeable): only after an answer that proves the call was not accepted, `rejected_retryable` (a refused connection before the request was written, HTTP 429, or an explicit "unavailable, not sent"), or `unregistered` when the binding already has a newer active generation ([7.9](#79-devices-installations-and-token-generations-p06-02)). At most 3 calls per attempt (`call_count`, counted across token generations and never reset), with exponential backoff, never past the dispatch window or its exposure day, and **never from `uncertain`**. The mapping of real FCM and APNs codes to these outcomes is qualified with the providers (**Deferred**, P06-D20). The fake implements every class ([integrations](../architecture/integrations.md#push-provider-phase-06-proposed)).
 
-**Several devices.** One dispatch has one attempt per eligible binding. Partial success (one `accepted`, one `failed`) is an `accepted` dispatch. An `unregistered` answer invalidates that binding's token, at that generation only. Exposure is never counted per device.
+**Several devices.** One dispatch has one attempt per binding attached at **A**; a binding attached later gets nothing for that dispatch. Partial success (one `accepted`, one `failed`) is an `accepted` dispatch. An `unregistered` answer invalidates that binding's token at that generation only. Exposure and timers are never counted per device ([7.4](#74-exposure-accounting)).
 
 ### 7.4 Exposure accounting
 
 **Rule:** three marketing notifications per shopper local day across retailers (a pilot ceiling) and one per brand per day. A grouped notification counts once, with exposure recorded for every included brand (answer 5). Every-visit and collection nudges consume slots (prior answer 4).
 
-**Proposed model.** `exposure_days` holds one row per customer and exposure day: `[starts_at, ends_at)`, the zone it was opened in, `local_date` and `count`, with `count BETWEEN 0 AND 3`. `brand_exposures` is unique per exposure day and brand. Both are written only at **A**, or released at **L**, **R** or by the reconciler, under the anchor.
+**Proposed model.** `exposure_days` holds one row per customer and exposure day: `[starts_at, ends_at)`, the zone it was opened in, `local_date` and `count`, with `count BETWEEN 0 AND 3` ([section 8](#8-time-zones-and-several-devices-p06-r04) sets the boundaries). `brand_exposures` holds one row per dispatch and included brand, with `released_at`, and is unique per exposure day and brand among unreleased rows. Both are written only at **A**, or released at **L**, **R** or by the reconciler, under the anchor.
 
-**Consumption.** A dispatch consumes one daily count and inserts one `brand_exposures` row per included brand. Whether a grouped dispatch consumes **each included brand's daily slot** (option a) or only the daily count (option b) is **Owner**, P06-D07. The schema supports both: under (b), brand rows are recorded with `consumes_slot = false`.
+**Consumption.** A dispatch consumes one daily count and inserts one `brand_exposures` row per included brand, on the exposure day open at **A**. Whether a grouped dispatch consumes **each included brand's daily slot** (option a) or only the daily count (option b) is **Owner**, P06-D07. The schema supports both: under (b), brand rows are recorded with `consumes_slot = false`.
 
-**Release** (**Proposed**; confirm with P06-D07). When a dispatch closes as `withheld`, or `failed` with no attempt `accepted` or `uncertain`, its daily count and brand rows are released in the same transaction, and its timers are restored ([7.7](#77-reminder-timers)). A notification no device could have shown is not a "delivery" under prior answer 4. An `uncertain` dispatch keeps its exposure and timers.
+**Accounting outcomes** (**Approved** principles, decision 58, D4 and D5; the mechanics are **Proposed**). Consumption at **A** is provisional (`exposure_state = 'held'`); the dispatch outcome of [7.2](#72-dispatch-message_dispatches-one-logical-customer-notification) decides whether it stays.
+
+| Case | Dispatch outcome | Daily count and brand slots | Reminder timers | Resend |
+|---|---|---|---|---|
+| A. Provider accepted on some device | `accepted` | Kept | Kept advanced | — |
+| B. Uncertain delivery | `uncertain` | Kept (conservative) | Kept advanced (conservative) | Never |
+| C. Definitively failed on every device that was called | `failed` | Released | Restored | — |
+| D. Suppressed before dispatch | No dispatch (reservation `suppressed`) | Never consumed | Never advanced | — |
+| E. Withheld before any device could receive it | `withheld` | Released | Restored | — |
+| F. Partial multi-device success | `accepted` | One daily count, one row per brand; never per device | One advance per timer; never per device | — |
+| G. Mixed failure and uncertainty | `uncertain` while any attempt is uncertain | Kept until definitive evidence: released only if a late answer turns the outcome into `failed` | Kept; restored with the release | Never |
+
+**Release, exactly once.** When a dispatch's outcome first becomes `failed` or `withheld` (at **L**, **R** or by the reconciler, possibly long after **A** through a late answer), the same transaction:
+
+1. updates `message_dispatches SET exposure_state = 'released' WHERE id = … AND exposure_state = 'held'`, and continues only if that changed one row, so a duplicate answer or a concurrent reconciler releases nothing twice;
+2. decrements `count` on the dispatch's own exposure day and sets `released_at` on its brand rows;
+3. restores its timers ([7.7](#77-reminder-timers)).
+
+Released capacity belongs only to the exposure day it was taken from. A release after that day has ended corrects the record but opens no allowance in any other day ([8.4](#84-exposure-day-transitions-p06-04), example 17). A notification no device could have shown is not a "delivery" under prior answer 4. The release rules stay subject to P06-D07 for grouped slots.
 
 **Priority** (**Rule**, answer 5; tie-breakers **Routine**):
 
@@ -418,13 +505,148 @@ draft ──submit──▶ in_review ──approve──▶ approved ──sche
 
 ### 7.7 Reminder timers
 
-`reminder_timers` has the primary key `(customer_id, program_id, kind)`. This is the cross-branch timer (**Rule**: "one timer per customer and program across all participating locations"). It holds:
+`reminder_timers` has the primary key `(customer_id, program_id, kind)`. This is the cross-branch timer (**Rule**: "one timer per customer and program across all participating locations"). The kinds are `nearby` (pilot), `inactivity`, `progress`, `near_completion` and `collection`. Window keys are listed in [data and API](../architecture/data-api.md#phase-06-data-model-and-api-proposed). A timer holds:
 
-- `last_dispatched_at` and `next_eligible_at`;
-- for inactivity, `anchor_entry_id`: the earn entry whose inactive period was reminded (one reminder per inactive period, **Owner**, P06-D08);
-- `generation`.
+- `last_dispatch_id`, `last_dispatched_at` and `next_eligible_at`;
+- `epoch_key`: the event that the timer's current period belongs to. For inactivity it is the earn entry whose inactive period is reminded (one reminder per inactive period, **Owner**, P06-D08); for progress and near-completion, the threshold step of the current reward cycle; for collection, the reward; for nearby, none;
+- `version`, increased by every write of the row.
 
-A timer is advanced **only at A**, by an authorized dispatch, and records that dispatch (`last_dispatch_id`). A suppressed or withheld notification is not "the last nearby alert" and must not hold a timer. When a dispatch closes `withheld`, the transaction that releases its exposure also recomputes each of its timers from the latest earlier dispatch of the same customer, program and kind that was not withheld (or clears it). Both happen under the anchor. This corrects the readiness review's MSG-01 expectation of "one timer advance" for a suppressed message. The kinds are `nearby` (pilot), `inactivity`, `progress`, `near_completion` and `collection`. Window keys are listed in [data and API](../architecture/data-api.md#phase-06-data-model-and-api-proposed).
+**Advance.** A timer is advanced **only at A**, by an authorized dispatch. The same transaction inserts one `message_dispatch_timers` row per timer the dispatch advanced: the dispatch, the timer key, the `epoch_key`, and the `last_dispatched_at` and `next_eligible_at` that this dispatch set. A suppressed reservation advances nothing. Each grouped source advances its own program's timer once; several devices never advance a timer more than once.
+
+**Timers are never written by checkout.** A newer qualifying purchase, a completed reward or a new threshold changes the *derived* epoch of a timer. The planner and **A** read it from the ledger, progress and reward rows they already share-lock, and the dispatch that serves the new epoch writes the timer. So no purchase ever waits for a messaging row ([6.3](#63-lock-order)). Eligibility compares the derived epoch first: a timer whose `epoch_key` is older than the derived one never blocks, whatever its `next_eligible_at`. A restored timer can therefore never undo a newer purchase, completion or threshold.
+
+**Restore** (corrected by decision 58, P06-03; the decision 57 text covered only `withheld` dispatches and could take a failed dispatch as the baseline). In the release transaction of [7.4](#74-exposure-accounting), for each `message_dispatch_timers` row of the released dispatch:
+
+1. Set its `released_at`, conditionally on `released_at IS NULL`, so a duplicate reconciliation restores nothing twice.
+2. Lock the timer (M2). If `last_dispatch_id` is not this dispatch, or `epoch_key` differs from the row's, **change nothing more**: a newer legitimate dispatch, a newer epoch (a purchase, completion or new threshold) or a newer generation of the timer owns it.
+3. Otherwise set the timer from its **baseline**: the latest `message_dispatch_timers` row with the same timer key and `epoch_key`, `released_at IS NULL`, other than this dispatch's, ordered by `last_dispatched_at` then dispatch ID. Copy that row's `last_dispatch_id`, `last_dispatched_at` and `next_eligible_at`. With no baseline, return to the epoch's start: no last dispatch, and `next_eligible_at` as the epoch defines it (for inactivity, the earn entry's time plus the program's interval; for nearby, null). Write `version + 1`.
+
+A failed or withheld dispatch can never become a baseline, because its row is released before any later restoration reads the table. Uncertain and accepted dispatches remain baselines. The order of late answers does not matter. If dispatch 2 (advanced over dispatch 1) is released while dispatch 1 is still uncertain, the timer returns to dispatch 1's values. If dispatch 1 is released later, that release finds itself as `last_dispatch_id` and recomputes past it.
+
+The restore runs under the anchor in the same transaction as the exposure release. Concurrent finalizations of two dispatches are therefore serialized, and each sees the other's committed `released_at`. This corrects the readiness review's MSG-01 expectation of "one timer advance" for a suppressed message. Business choices about grouping and slot allocation (P06-D07) do not change this mechanism.
+
+### 7.8 Provider calls, late answers and reconciliation (P06-01)
+
+Added by decision 58. **Proposed.**
+
+**The conflict.** Decision 57's record step was conditional on `state = 'sending'` and a matching lease, so it could never apply the late answer that 7.3 allowed for an `uncertain` attempt. The dispatch outcome was also "written once", so a legitimate late answer could not correct it.
+
+**The choice: immutable evidence under a current projection.** Three options were weighed:
+
+| Option | Assessment |
+|---|---|
+| Mutable attempt and dispatch fields only (decision 57) | Rejected. A late or repeated answer either cannot be applied, or overwrites the only record of what happened |
+| Fully event-sourced outcomes, with every state derived from an event log | Correct, but every eligibility, report and recovery query would have to fold the log. Nothing in the codebase works this way |
+| **Write-once evidence per provider call, with the attempt and dispatch as conditional projections (chosen)** | Each provider call has its own row, whose answer is written once and never changed. The attempt's state and the dispatch's outcome are current projections that move only along allowed refinements, and every change of the dispatch outcome is kept. This is the smallest model that keeps the evidence and allows correction. It reuses the conditional-update and lease patterns of the outbox and checkout |
+
+**Identities.**
+
+- **Dispatch**: one logical notification (`message_dispatches.id`).
+- **Attempt**: one per dispatch and binding (unique `(dispatch_id, binding_id)`).
+- **Provider call**: one per lease. `message_provider_calls.id` is the lease token, unique `(attempt_id, call_number)`. The row records the binding, the token generation used, `leased_at`, `lease_until`, and once each: `answer` (`accepted`, `rejected_permanent`, `rejected_retryable`, `ambiguous`), its reason (for example `unregistered`), the provider's message ID, `answered_at` and `expired_at`.
+
+A trigger makes the answer columns and `expired_at` write-once and every other column immutable after insert. `message_attempts.current_call_id` names the call that may still change the attempt.
+
+**Recording an answer (R).** Under M1, the worker first writes the answer to its call: `UPDATE message_provider_calls SET answer = … WHERE id = :call AND answer IS NULL`. Then:
+
+- **No row changed.** The call already has an answer: an identical answer is a duplicate, and nothing else happens. A different answer is an `answer_conflict`: it is not applied, raises the alert and writes one `messaging.answer_conflict` audit event with identifiers only.
+- **One row changed.** The answer is new evidence, and it is projected onto the attempt by exactly one conditional update, from this table:
+
+| Answer of call *c* | Attempt is `sending`, current call *c* | Attempt is `uncertain`, current call *c* |
+|---|---|---|
+| `accepted` | → `accepted` | → `accepted` (late acceptance) |
+| `rejected_permanent` (also `unregistered` with no newer active generation) | → `failed` | → `failed` (late definitive failure) |
+| `rejected_retryable`, or `unregistered` with a newer active generation ([7.9](#79-devices-installations-and-token-generations-p06-02)) | → `ready` with a backoff, if calls, window and exposure day remain; otherwise → `failed` | → `failed`: the call proved non-acceptance, but nothing is resent after an uncertain result |
+| `ambiguous` | → `uncertain` | No change: still uncertain |
+
+Every update carries its condition: `WHERE id = :attempt AND current_call_id = :c AND state IN (…)`.
+
+**Superseded calls cannot change anything.** The current call changes only at **L**, and **L** leases only a `ready` attempt. An attempt returns to `ready` only after its current call has an answer. So every superseded call already has an answer, and any later answer for it changes no row: it is a duplicate or a conflict as above. The same holds for an answer that names an attempt of another dispatch or binding: the call row belongs to its own attempt only.
+
+**The reconciler (K).** Under M1 `SKIP LOCKED`:
+
+- `UPDATE message_attempts SET state = 'uncertain' WHERE id = … AND state = 'sending' AND current_call_id = :c AND lease_until < now`;
+- `UPDATE message_provider_calls SET expired_at = now WHERE id = :c AND answer IS NULL AND expired_at IS NULL`.
+
+**K** never writes an answer, so a late answer can still be written to that call afterwards.
+
+**Concurrency** (races 15 to 17 and 20 in [6.4](#64-race-analysis)). **R** and **K** both hold M1, so they are serialized. Whichever commits first, the second sees its result and its condition decides. Late acceptance gives `sending → accepted`, or `sending → uncertain → accepted`. Neither order loses the answer or applies it twice.
+
+**Transaction boundary.** One **R** or **K** transaction for one customer does all of this:
+
+- the call's answer or expiry;
+- the attempt's projection;
+- the token invalidation at the call's generation;
+- the dispatch's derived outcome, and its `message_dispatch_revisions` row if it changed;
+- the release and timer restoration, if the outcome became `failed` or `withheld`;
+- an outbox event `message.dispatch_revised` (identifiers only), which the report projector uses.
+
+**Locks.** M1, then in the M2 order: the binding (only when invalidating), the dispatch's `reminder_timers` and `message_dispatch_timers` (only when releasing), `exposure_days` and `brand_exposures` (only when releasing), the dispatch, the attempt, the call.
+
+**Reporting corrections.** Reports count the current attempt states and dispatch outcomes, label them "as of" the projector's watermark, and rebuild the shop-days a revision touches. Moving a dispatch from `uncertain` to `accepted` or `failed` changes counts after the fact. That is intended: the earlier figure was the best evidence at the time, and the revision rows say when and why it changed.
+
+**Exposure and timers.** These follow [7.4](#74-exposure-accounting) and [7.7](#77-reminder-timers): a late acceptance keeps what an uncertain result kept, and a late failure releases and restores exactly once.
+
+**Audit.** Message transitions are not copied into `audit_events`, which would add one row per notification. The write-once call rows and append-only revision rows are their evidence, and they carry no token or payload. Only `answer_conflict` writes an audit event.
+
+**Lost answers.** A lost answer is `ambiguous` (the adapter's timeout) or a lease expiry. Both give `uncertain`. There is no lookup API at FCM or APNs, so a late answer can come only from the worker that made the call, recording after its lease expired. **No path leads from `uncertain` back to `ready`**, so an uncertain marketing attempt is never resent.
+
+### 7.9 Devices, installations and token generations (P06-02)
+
+Added by decision 58. **Proposed.**
+
+**The conflict.** Decision 57 required the token generation fixed at **A** to match at **L**, so a token replaced before the lease cancelled the attempt. Race 9 and DEV-03 expected the new token to be used. The correction separates the identities involved:
+
+| Identity | Meaning | Where | Changes |
+|---|---|---|---|
+| Customer | The account | `users.id` | Never |
+| Installation | One install of the app on one device, a random ID the app creates on first start | `device_bindings.installation_id` | A reinstall creates a new one |
+| Device binding | One installation signed into one customer account through one session | `device_bindings.id`; `customer_id`, `installation_id` and `session_id` are immutable | Ends (`detached_at`) at sign-out, when another account or session registers the installation, or when its token moves to another binding; unusable once its session has ended (read at **L**; other revocation paths do not take M1, [6.3](#63-lock-order)) |
+| Authenticated session | The platform session the binding was registered from | `device_bindings.session_id` → `sessions` | Revocable; the binding cannot outlive it |
+| Provider token | The FCM or APNs token currently held by the binding | `device_bindings.push_token`, `token_state` | Replaced by registration; invalidated by a provider answer |
+| Token generation | The version of the binding's token: +1 whenever the stored token value changes | `device_bindings.token_generation` | Only upward |
+| Logical dispatch | One notification to the customer | `message_dispatches` | Contents never |
+| Device attempt | That notification for one binding | `message_attempts`, bound to `binding_id` forever | State only |
+| Provider call (lease) | One call to the provider, with one generation | `message_provider_calls` | Answer once |
+
+**The rule.** An attempt is tied to its binding, never to a token. The generation is chosen **at each lease** and recorded on the call. An unsent attempt therefore "adopts" a newer generation simply by being leased after the replacement. There is no successor attempt and no change to the attempt row's identity, so the unique `(dispatch_id, binding_id)` and the limit of 3 calls per attempt hold unchanged. **L** leases a `ready` attempt with the binding's current token only when all of these hold:
+
+- the binding is attached and its `customer_id` is the dispatch's customer (immutable on both rows, so the same customer and installation are proven, not inferred);
+- its session is active;
+- its token is `active` and its generation is not lower than the last call's;
+- the attempt is `ready`, so no earlier call could have been accepted or be uncertain;
+- consent, mutes, eligibility, OS permission and device quiet hours pass as in [6.2](#62-the-dispatch-commit-point);
+- the dispatch window and its exposure day are open.
+
+If any condition fails, the attempt ends `cancelled`, or `failed` after an earlier call. Its exposure follows [7.4](#74-exposure-accounting). An accepted or uncertain attempt is never redirected to another token, binding or account.
+
+**Registration** (`POST /v1/me/devices`). The command prefix, then M1 of the customer. If the installation, or the token, is held by an attached binding of another customer, both anchors are taken in ascending customer ID. Then every binding matching the installation or the token is taken `FOR UPDATE`, in ascending ID:
+
+- The app sends `registrationSequence`, a counter it keeps per installation. A request whose sequence is lower than the binding's stored one changes nothing (stale); an equal one with the same contents is an idempotent replay.
+- The same installation, customer and session: update the binding in place. The token, permission, zone and language are updated, and `token_generation + 1` only if the token value changed.
+- The same installation, but another customer or another session: detach the earlier binding (`installation_reassigned` or `session_replaced`) and insert a new binding. A pending marketing attempt of the earlier binding is never moved: it is cancelled or failed at its next lease or reconciliation.
+- The same token on another attached binding (a reinstall that kept its token): detach that binding (`token_moved`).
+
+**Invalidation** after `unregistered` or `invalid token`, at the call's generation *n*: `UPDATE device_bindings SET token_state = 'invalid' WHERE id = :binding AND token_generation = :n AND token_state = 'active'`. A newer generation is never touched.
+
+**The cases.**
+
+| # | Situation | Outcome |
+|---|---|---|
+| 1 | Token rotates before **A** | The attempt is created for the binding, and **L** uses the current generation |
+| 2 | Token rotates after **A**, before **L** | **L** adopts generation n + 1, recorded on the call. Nothing else changes: no new dispatch, attempt or exposure |
+| 3 | Token rotates after **L**, before the answer | The call used n. `accepted` → `accepted`, and no second send to n + 1. `ambiguous` → `uncertain`, never resent. `rejected_retryable` or `unregistered` → `ready`, invalidation of n (a no-op), and the next **L** uses n + 1, counting one of the 3 calls |
+| 4 | The old token is rejected as unregistered, and no newer token exists | n becomes `invalid`, and the attempt `failed (token_unregistered)` |
+| 5 | The old token's call is accepted late | Applied to that call only ([7.8](#78-provider-calls-late-answers-and-reconciliation-p06-01)): `uncertain → accepted`. Nothing is sent to n + 1 |
+| 6 | The old token's call is uncertain | Stays uncertain; never resent to n + 1 |
+| 7 | Reinstall | A new installation means a new binding, which gets no attempt for dispatches authorized before it. The old binding's token is usually dead (`unregistered` → `failed`). If the platform kept the token, its registration detaches the old binding (`token_moved`), and the old attempt is cancelled at **L** |
+| 8 | Sign-out | The sign-out transaction detaches the binding under M1. Ready attempts are cancelled at **L** or by the reconciler. A call already in flight may still reach this customer's own device ([race 10](#64-race-analysis)) |
+| 9 | Another customer signs in on the same installation | B's registration detaches A's binding under both anchors. A's attempts stay bound to A's binding and are cancelled. Nothing of A's ever goes to B's binding, even with an identical token |
+| 10 | Several devices of one customer | One attempt per binding, each with its own calls and generations. One exposure for the dispatch ([7.4](#74-exposure-accounting)) |
+| 11 | Two registrations race | Serialized at M1. The higher `registrationSequence` wins, and the generation rises only on a changed token ([race 18](#64-race-analysis)) |
+| 12 | An invalidation for n arrives after n + 1 is registered | It matches no row; n + 1 stays active ([race 19](#64-race-analysis)) |
+
+**Limits that never reset.** A generation change never resets `call_count`, never creates a new dispatch or exposure, and never reopens a window or exposure day.
 
 ## 8. Time zones and several devices (P06-R04)
 
@@ -436,7 +658,7 @@ A timer is advanced **only at A**, by an authorized dispatch, and records that d
 - **The customer zone.** `customer_messaging_profiles.time_zone` is the customer-level zone for daily exposure accounting, with `time_zone_source` (`device`, `manual`, `fallback`) and `time_zone_observed_at`.
 - **The device zone.** `device_bindings.reported_time_zone` and `reported_at` are each device's own zone, used for that device's quiet-hours protection.
 - **Other zones.** Shop opening hours use `shops.time_zone`; program sending windows use `programs.time_zone`; campaign schedules use the campaign version's zone, which defaults to the brand's first shop zone.
-- **Exposure days never overlap.** Each `exposure_days` row fixes its zone when it is opened. The next row starts at the later of the previous row's end and the start of the local date in the then-authoritative zone, and ends at the start of the next local date. A change of zone therefore takes effect at the next exposure day, and **no instant belongs to two exposure days**. Switching devices or zones can never reopen an allowance. A day can be shorter or longer than 24 hours, as local days are under DST or travel.
+- **Exposure days never overlap, and none is shorter than 23 hours** (corrected by decision 58, P06-04). Each `exposure_days` row fixes its zone when it is opened. The next row starts at the later of the previous row's end and the start of the current local date in the then-authoritative zone. It ends at the **first start of a local date in its zone that is at least 23 hours after its own start**. A change of zone therefore takes effect at the next exposure day, and **no instant belongs to two exposure days**. A short remainder left by a change of zone is absorbed into the following local date instead of becoming a day of its own. Switching devices or zones can never reopen an allowance early. An ordinary day is 24 hours, and a DST day 23 or 25; after a change of zone a day lasts from 23 to 47 hours ([8.4](#84-exposure-day-transitions-p06-04)).
 - **The start of a local date** is its first instant, not 00:00. On Asia/Beirut's spring-forward day, 00:00 does not exist and the date starts at 01:00.
 
 ### 8.2 Selecting the authoritative customer zone
@@ -460,13 +682,81 @@ These use recommended option (a) and P06-D09 option (a), as proposals.
 | # | Situation | Outcome |
 |---|---|---|
 | 1 | A phone in Dubai and a tablet in Beirut | One exposure day, in the authoritative zone (the most recent report). Each device's quiet hours are checked in its own zone: at 21:30 Dubai (20:30 Beirut), the phone's attempt is cancelled (`quiet_hours`) and the tablet's proceeds. If every device is in quiet hours, the dispatch is withheld and its exposure released. Whether the dispatch should wait or be sent to the devices outside quiet hours is part of **Owner**, P06-D06 |
-| 2 | Beirut to Paris after two marketing alerts | The Beirut exposure day stays open until Beirut's next local date (23:00 Paris). One alert remains that day; the Paris zone applies from 23:00 Paris |
-| 3 | Device zone changed several times in one day | Each report may update the authoritative zone, but the open exposure day keeps its zone: still three in total |
+| 2 | Beirut to Paris after two marketing alerts | The Beirut exposure day stays open until Beirut's next local date (23:00 Paris), with one alert left. The next day uses the Paris zone and lasts at least 23 hours, so the hour from 23:00 to 00:00 Paris never becomes a day of its own ([8.4](#84-exposure-day-transitions-p06-04), example 1) |
+| 3 | Device zone changed several times in one day | Each report may update the authoritative zone, but the open exposure day keeps its zone: still three in total. The next day lasts at least 23 hours whatever zone it opens in |
 | 4 | No active device reports a reliable zone | Fallback chain. A device without a zone uses the authoritative zone for its quiet hours |
 | 5 | The shop is open but the customer is in quiet hours | Not sent while quiet hours last. Quiet hours apply to all marketing (**Rule**). The reservation stays pending until 09:00 if its window allows, and is otherwise suppressed (`quiet_hours_window_closed`) |
 | 6 | The customer is outside quiet hours but the shop is closed | Basic and Growth reminders are not sent (opening hours, **Rule**); they wait for opening if the window allows. A Platinum campaign: **Owner**, P06-D09 |
 | 7 | A campaign window spans a DST change | Windows are evaluated on local wall-clock times per instant. A scheduled local time that does not exist is refused at authoring; an ambiguous one takes the earlier instant (**Routine**). The exposure day is 23 or 25 hours long |
 | 8 | A grouped alert with several brands | Each included source passes its own shop's opening hours and its brand's consent and mutes. A source that fails is left out of the group, and the others are sent. One daily count; brand slots per P06-D07 |
+
+### 8.4 Exposure-day transitions (P06-04)
+
+Added by decision 58. **Proposed**, except where tagged.
+
+**The gap.** Under decision 57 a day opened after a change of zone ended at the next local midnight of the new zone, however soon that was. Travelling from Beirut to Paris left a one-hour day (23:00 to 00:00 Paris) with a fresh allowance of three. Beirut to Los Angeles left a ten-hour day, seven of its hours outside quiet hours. Repeated switching between two zones could do this every day.
+
+**What must hold whatever P06-D06 decides** (the invariants, implementable now):
+
+1. **One customer-level exposure day at a time.** Rows never overlap. This is enforced by the exclusion constraint and by the anchor (M1), so two workers cannot open competing days.
+2. **No exposure day is shorter than 23 hours,** the shortest legitimate local day under a one-hour DST change. A 23-hour or 25-hour DST day is an ordinary day; only remainders created by a change of zone are merged. Validated by the scratch sweep in [status](../delivery/status.md#phase-06-checkpoint-1-corrective-pass--december-23-2026): 38,160 zone pairs through 2027, including Lord Howe's 30-minute DST and Kathmandu's +05:45 offset.
+3. **A row's zone is fixed when it opens.** A device, a zone report or a manual change affects only the next row, so no device switch or zone change can reset an open allowance.
+4. **Consumption belongs to the row open at A,** and is never moved, duplicated or carried forward. A release corrects only that row.
+5. **Instants are UTC; zones are IANA identifiers;** shops, programs and campaigns keep their own zones for opening hours and schedules. Quiet hours are checked per device in its own reported zone, which the exposure day does not affect.
+
+**Consequence of invariant 2.** In any period of length *T*, a customer has at most ⌈*T* / 23 h⌉ + 1 exposure days. That is the same bound as for a stationary customer in a zone with DST, so travel and zone changes never yield more allowances than staying put. The cost is the other way: a customer who changes zone can get fewer marketing messages for one day, because a 23-to-47-hour transition day carries one allowance of three. That direction is the conservative one for marketing.
+
+**Approaches evaluated** (decision 58 asked for at least these):
+
+| # | Approach | Advantages | Disadvantages | Verdict |
+|---|---|---|---|---|
+| 1 | **Sticky customer-local days with a controlled transition: a day opened after a zone change absorbs the remainder and lasts at least 23 hours** | Keeps the approved *shopper local day*; DST days unchanged; deterministic from (previous end, zone, clock); one rule covers travel, the date line and manual changes; no new state beyond `exposure_days` | A transition day can last up to 47 hours (one allowance for it); labels can repeat after crossing the date line eastward | **Recommended** as the invariant |
+| 2 | A stable home zone chosen by the customer; device-local quiet hours | Predictable; zone changes become rare and deliberate | One more setting; wrong after relocation until changed; a *selection* policy, not a protection, so a manual change still needs approach 1's minimum | Kept as option (b) of **P06-D06**; compatible with 1 |
+| 3 | Customer-local days plus a second, rolling-24-hour cap of three as an anti-reset safeguard | Simple to state | Changes the approved rule: three at 20:00 and three after 09:00 the next morning would be refused. It silently replaces the shopper-local-day rule with a rolling one, which decision 58 forbids | Rejected |
+| 4 | A zone-change cooldown (at most one change of authoritative zone per N days) | Limits repeated switching | Still allows one short day per change; delays legitimate travel; needs its own timer | Rejected: approach 1 already bounds every case |
+| 5 | Fixed UTC or market days | Trivial | Not the shopper's local day | Rejected |
+
+**The rule** (approach 1). Under M1, **A** finds the row containing its clock instant `now`. If there is none, it opens one in the authoritative zone *z*:
+
+```
+start = max(previous_row.ends_at, first instant of the local date of now in z)
+end   = the first start of a local date in z that is ≥ start + 23 h
+label = the local date (in z) of the instant just before end
+```
+
+"The first instant of a local date" is not always 00:00. On Asia/Beirut's spring-forward day, 00:00 does not exist and the date starts at 01:00. A date with no instants at all (Pacific/Apia skipped 30 December 2011) is skipped. Rows are opened lazily, so a stretch with no dispatch belongs to no row. `local_date` is a label for reports, not a key: after crossing the date line eastward (Auckland to Honolulu, example 6) the same label can occur twice, each on a row of at least 23 hours.
+
+**Authorization, lease, retry and reconciliation** (corrected by decision 58):
+
+- **A** consumes on the row containing its instant. Within the **last 2 minutes** of a row (**Routine**), **A** authorizes nothing and defers due reservations to the row's end. A dispatch is therefore rarely authorized just before a boundary.
+- **L** requires `now < exposure_day.ends_at`, as well as the dispatch window. A call can never be leased after its day ended, so an earlier dispatch cannot take a call into the next day's hours without consuming that day's allowance. An attempt that misses its day ends `cancelled`, or `failed` after an earlier call, with reason `exposure_day_ended`. Its dispatch then releases on the old row. The message is missed, not moved: a miss is preferred to a bypass.
+- **A retry** is scheduled only if its `not_before` falls before both the window end and the row end; otherwise **R** ends the attempt `failed (exposure_day_ended)`.
+- **Reconciliation and late answers** never consume. A release decrements only the original row, which may already have ended.
+
+**Owner decision P06-D06 still decides** which zone is authoritative: option (a), the newest device report; option (b), a home zone the customer sets; or option (c), the market zone. It also decides the multi-device questions of [8.3](#83-examples), example 1. The invariants above hold under every option, so **P06-D06 is not needed before checkpoint 2**. Checkpoint 2 stores the zone fields and implements the pure rule. P06-D06 is needed before checkpoint 5, when the engine first selects a zone.
+
+**Examples.** Every instant was computed with the runtime's IANA database (scratch script, recorded in [status](../delivery/status.md#phase-06-checkpoint-1-corrective-pass--december-23-2026)). January 2027 offsets: Beirut +02:00, Paris +01:00, Dubai +04:00, New York −05:00, Los Angeles −08:00, Auckland +13:00, Honolulu −10:00. Quiet hours are 21:00 to 09:00 on each device. The allowance is 3 per day and 1 per brand. P06-D06 option (a) is used as the example policy (the newest device report becomes authoritative), and P06-D07 does not arise. "Decision 57 rule" is the corrected-away behavior, shown as the negative control.
+
+| # | Situation and zones | UTC instants and local times | Already consumed | Outcome and next boundary | Brand limits | Quiet hours |
+|---|---|---|---|---|---|---|
+| 1 | Beirut → Paris | Beirut day [2027-01-11T22:00Z, 2027-01-12T22:00Z) = 00:00 to 00:00 Beirut. The phone reports Paris at 19:30Z (20:30 Paris). A row opened at 22:30Z: [22:00Z Jan 12, 23:00Z Jan 13) = 23:00 Paris Jan 12 to 00:00 Paris Jan 14, 25 h, label Jan 13. Opened at 08:00Z Jan 13 instead: [23:00Z Jan 12, 23:00Z Jan 13), 24 h | 2 by 18:00 Beirut | 1 more until 22:00Z, then 3 in the next row. Next boundary 23:00Z Jan 13 (00:00 Paris Jan 14) either way. Decision 57 rule: [22:00Z, 23:00Z Jan 12), a 1-hour day with 3 fresh slots | Brand rows belong to their own day; Cedar Cup used in Beirut stays used until 22:00Z | Paris device quiet from 21:00 Paris (20:00Z), so the remaining slot is usable only until 20:00Z |
+| 2 | Paris → Beirut | Paris day [2027-01-11T23:00Z, 2027-01-12T23:00Z). Next row opened at 23:30Z (01:30 Beirut Jan 13): [23:00Z Jan 12, 22:00Z Jan 13) = 01:00 to 00:00 Beirut, 23 h, label Jan 13 | 3 in Paris | Nothing more until 23:00Z; then 3 until 22:00Z Jan 13. 23 h is not merged (the rule's minimum) | Same | Beirut device quiet 21:00 to 09:00 Beirut (19:00Z to 07:00Z) |
+| 3 | Beirut → Dubai | Beirut day ends 22:00Z Jan 12 = 02:00 Dubai Jan 13. Next row opened at 05:00Z Jan 13 (09:00 Dubai): [22:00Z Jan 12, 20:00Z Jan 14) = 02:00 Dubai Jan 13 to 00:00 Dubai Jan 15, 46 h, label Jan 14 | 1 in Beirut | 3 for the 46-hour transition day; boundary 20:00Z Jan 14. Decision 57 rule: a 22-hour day, then normal days (this direction never produced a short remainder; the 22-hour day is merged because it is under 23 h) | One slot per brand for the whole transition day | Dubai device quiet 21:00 to 09:00 Dubai (17:00Z to 05:00Z) |
+| 4 | Large eastward: New York → Dubai | New York day [05:00Z Jan 12, 05:00Z Jan 13). Next row opened at 06:00Z Jan 13 (10:00 Dubai): [05:00Z Jan 13, 20:00Z Jan 14) = 09:00 Dubai Jan 13 to 00:00 Dubai Jan 15, 39 h, label Jan 14 | 3 in New York | 3 for the transition day; boundary 20:00Z Jan 14. Decision 57 rule: a 15-hour day with 3 fresh slots | Same | Dubai quiet hours apply from arrival |
+| 5 | Large westward: Beirut → Los Angeles | Beirut day ends 22:00Z Jan 12 = 14:00 LA Jan 12. Row opened at 23:00Z: [22:00Z Jan 12, 08:00Z Jan 14) = 14:00 LA Jan 12 to 00:00 LA Jan 14, 34 h, label Jan 13 | 3 in Beirut | 3 for the transition day; boundary 08:00Z Jan 14. Decision 57 rule: [22:00Z Jan 12, 08:00Z Jan 13), a 10-hour day with 7 non-quiet hours and 3 fresh slots, so up to 6 in one local day | Same | LA quiet 21:00 to 09:00 LA (05:00Z to 17:00Z) |
+| 6 | Crossing the date line: Auckland → Honolulu (eastward, the date repeats), and back | Auckland day [11:00Z Jan 11, 11:00Z Jan 12). Honolulu row opened at 19:00Z Jan 12: [11:00Z Jan 12, 10:00Z Jan 13) = 01:00 to 00:00 Honolulu, 23 h, label Jan 12 (the label repeats). Back to Auckland, row opened at 10:30Z Jan 13: [10:00Z Jan 13, 11:00Z Jan 14) = 23:00 Auckland Jan 13 to 00:00 Jan 15, 25 h, label Jan 14 | 3 in each | Each row ≥ 23 h. Decision 57 rule on the way back: [10:00Z, 11:00Z Jan 13), a 1-hour day | Per row | Per device zone |
+| 7 | Repeated switching, a row opened at every boundary | Beirut ↔ Dubai daily: rows of 24, 46, 26, 46, 26, 46, 26, 46 h (minimum 24, mean 35.75). Beirut ↔ Los Angeles: 24, 34, 38, 34, 38, 34 h | Full each day | Never more than one allowance per 23 h. Decision 57 rule: Beirut ↔ Dubai gave 24, 22, 2, 22, 2, … h (a fresh allowance every 2 hours on alternate days); Beirut ↔ LA gave 10-hour and 14-hour days | Per row | Per device zone |
+| 8 | Two devices in two countries | Phone in Dubai (newest report, authoritative), tablet in Beirut. At 17:30Z (21:30 Dubai, 19:30 Beirut) one dispatch is authorized | 0 | One row in Dubai's zone; one count for the dispatch. The phone's attempt is `cancelled (quiet_hours)`; the tablet's proceeds | One slot for the brand | Per device: Dubai quiet, Beirut not. If every device were quiet, the reservation would stay pending (deferred) |
+| 9 | Zone change after all three slots | As example 1, with 3 consumed in Beirut by 18:00 Beirut (16:00Z) | 3 | Nothing until 22:00Z (reservations deferred, or `daily_cap` at window end). The next row is at least 23 h; boundary 23:00Z Jan 13 | — | — |
+| 10 | Zone change after a brand's slot | Cedar Cup consumed at 08:00Z Jan 12 on the Beirut row; zone becomes Paris at 19:30Z | 1 (Cedar Cup) | Cedar Cup refused (`brand_cap`, or deferred) until 22:00Z; other brands can take the remaining 2 slots. In the next row Cedar Cup has one slot again | One per brand per row | — |
+| 11 | Shortened DST day | Asia/Beirut 28 March 2027: [2027-03-27T22:00Z, 2027-03-28T21:00Z) = 01:00 to 00:00, 23 h. Europe/Paris the same day: [23:00Z Mar 27, 22:00Z Mar 28), 23 h | — | An ordinary day of 23 h, not merged | One per brand | Quiet hours at local wall-clock times |
+| 12 | Extended DST day | Europe/Paris 31 October 2027: [2027-10-30T22:00Z, 2027-10-31T23:00Z), 25 h. Asia/Beirut 30 October 2027 (clocks back at 00:00): [2027-10-29T21:00Z, 2027-10-30T22:00Z), 25 h | — | An ordinary day of 25 h, 3 slots | One per brand | The repeated hour is quiet in both copies |
+| 13 | A date whose midnight does not exist | Beirut 27 March 2027: 23:59 local is 21:59Z, and the next instant 22:00Z is 01:00 on 28 March. Row for 27 March: [2027-03-26T22:00Z, 2027-03-27T22:00Z); 28 March starts at 01:00 local. (Apia had no 30 December 2011 at all; the rule skips such a date) | — | Start-of-date is the first existing instant | — | — |
+| 14 | Unknown or stale zone | No profile zone; the only device report is 40 days old, so it is ignored | — | Fallback chain ([8.2](#82-selecting-the-authoritative-customer-zone)): the zone of the shop or program messaged, then the market zone (Asia/Beirut), recorded as `time_zone_source = 'fallback'`. Rows follow the same rule; a later real zone gives a transition row of at least 23 h | Unchanged | A device with no zone uses the authoritative (here fallback) zone |
+| 15 | Authorized before a boundary, leased after it | Beirut row ends 22:00Z Jan 12; a tablet in New York (17:00, not quiet). **A** at 21:57:00Z (2nd slot); the worker stalls; **L** at 22:00:05Z. A reservation due at 21:58:30Z is in the 2-minute guard and is deferred to 22:00:00Z | 1 | The stalled attempt is `cancelled (exposure_day_ended)`; the dispatch is `withheld`, and the Beirut row returns to 1. The deferred reservation is authorized in the next row and consumes that row's allowance | Released with the dispatch | Checked at the next **L** only |
+| 16 | A retry after the date changes | Call 1 at 21:57:10Z answered `rejected_retryable`; the backoff puts `not_before` at 22:02:10Z, after the row's end at 22:00Z | 1 | **R** ends the attempt `failed (exposure_day_ended)`; the dispatch is `failed` and releases on the old row. No call in the new day without that day's authorization | Released | — |
+| 17 | A provisional exposure released after its day ended | A dispatch authorized at 19:00Z Jan 12 is `uncertain`; at 22:30Z a late `rejected_permanent` answer of the same call arrives | 3 (the third was this one) | Outcome `uncertain → failed`; the Beirut row's count goes 3 → 2 and its brand row is released, but the row has ended, so no allowance reopens. The new row is untouched. Nothing is resent | Corrected on the old row only | — |
+| 18 | Concurrent workers opening the next day | Two workers reach the same customer at 22:00:01Z | 3 on the ended row | M1 `SKIP LOCKED`: one worker opens the row and authorizes; the other skips the customer. If a future path bypassed the anchor, the exclusion constraint refuses the overlapping row | — | — |
 
 ## 9. Discovery and geolocation
 
@@ -574,7 +864,7 @@ These use recommended option (a) and P06-D09 option (a), as proposals.
   - `sales` and `claims`, `outage_claims` (approved), `purchase_changes`;
   - `program_progress`, `program_rewards` (completion, collection, expiry), `redemptions`;
   - `message_*` for campaign activity.
-- **Projections.** `report_shop_days` holds `(retailer_id, brand_id, shop_id, local_date, metric, value)`, with `local_date` in the shop's zone. It is rebuilt idempotently per shop and day by the worker. An outbox event from a return, correction or delayed outage approval names the shop and the purchase's business date, so later changes reach the past day they belong to. Projections lag the ledger by at most one projector pass, and are labeled with their freshness.
+- **Projections.** `report_shop_days` holds `(retailer_id, brand_id, shop_id, local_date, metric, value)`, with `local_date` in the shop's zone. It is rebuilt idempotently per shop and day by the worker. An outbox event from a return, correction or delayed outage approval names the shop and the purchase's business date, so later changes reach the past day they belong to. Projections lag the ledger by at most one projector pass, and are labeled with their freshness. Delivery outcomes can be refined by a late provider answer, so campaign activity is also rebuilt when a `message.dispatch_revised` event names one of the campaign's dispatches ([7.8](#78-provider-calls-late-answers-and-reconciliation-p06-01)).
 - **Counting once across branches.** Brand-level customer metrics (members, repeat purchasers, first purchasers) are computed as distinct customers per brand and period from the ledger, **never as a sum of shop rows**. Shop rows sum only additive counts (purchases, redemptions).
 - **Isolation.** Every report filters by retailer and brand. A multi-brand retailer sees brands separately, and cross-retailer activity is never exposed (**Rule**).
 - **First recorded brand purchase** (**Rule**: "a first recorded purchase for the relevant brand"). `brand_first_purchases` is unique per `(customer_id, brand_id)`, with the source (sale or approved outage claim), the purchase instant and the time recorded. A delayed outage approval with an earlier purchase instant, and a later full return, are the edge cases of **Owner**, P06-D11. The projection is rebuildable either way.
@@ -616,8 +906,10 @@ These use recommended option (a) and P06-D09 option (a), as proposals.
 
 - consent grant and withdrawal (the event itself is the record);
 - mutes, device attach and detach;
-- campaign and offer commands, moderation decisions, flag changes;
-- report reads by staff.
+- campaign and offer commands, moderation decisions;
+- flag changes, each with its immutable `feature_flag_changes` row and mandatory reason ([3.4](#34-feature-flags-and-their-administration-p06-05));
+- report reads by staff;
+- a conflicting second provider answer for one call (`messaging.answer_conflict`). Ordinary delivery transitions are evidenced by the write-once call rows and append-only revision rows instead ([7.8](#78-provider-calls-late-answers-and-reconciliation-p06-01)).
 
 **Abuse and limits:**
 
@@ -628,7 +920,7 @@ These use recommended option (a) and P06-D09 option (a), as proposals.
 
 **Recovery:**
 
-- Leases expire into `uncertain`; reservations past their window into `expired`.
+- Leases expire into `uncertain`; reservations past their window into `expired`. A late answer of the same provider call refines an uncertain record once, without any send; an answer of a superseded call changes nothing ([7.8](#78-provider-calls-late-answers-and-reconciliation-p06-01)).
 - Campaign expansion resumes from its cursor.
 - The breaker per push provider follows [0007](0007-provider-failure-handling.md).
 - An attempt whose retries are exhausted ends `failed` and raises the existing `outbox_dead_letter`-style alert.
@@ -662,7 +954,7 @@ Nothing here is measured. All volumes are hypothetical until checkpoint tests re
 
 ## 15. Testing strategy
 
-[Test strategy: phase 06](../testing/test-strategy.md#phase-06-acceptance-contract-proposed) defines the deterministic tests for MSG-01, OPS-01 and every scenario of [section 6.4](#64-race-analysis), the 17 readiness scenarios, P06-R01 to P06-R04, attribution, synthetic exclusion and English and Arabic behavior. It also sets the verification classes A to F. No test is implemented in checkpoint 1.
+[Test strategy: phase 06](../testing/test-strategy.md#phase-06-acceptance-contract-proposed) defines the deterministic tests for MSG-01, OPS-01 and every scenario of [section 6.4](#64-race-analysis), the 17 readiness scenarios, P06-R01 to P06-R04, attribution, synthetic exclusion and English and Arabic behavior. It also sets the verification classes A to F. Decision 58 added the tests for P06-01 to P06-05: OPS-06 and OPS-07 (late and repeated answers), DEV-06 and DEV-07 (registration races, reinstalls and account changes), CAP-04 (the accounting outcomes A to G), TMR-01 and TMR-02 (timer restoration), TZ-04 (the 18 transition examples of [8.4](#84-exposure-day-transitions-p06-04)) and FLG-01 to FLG-05 (flag administration). It also revised OPS-01, OPS-04, DEV-03, DEV-05 and TZ-01. No test is implemented in checkpoint 1.
 
 ## 16. Implementation sequence
 
@@ -671,7 +963,7 @@ Nothing here is measured. All volumes are hypothetical until checkpoint tests re
 | CP | Scope | Depends on | Migration (proposed) | Owner decisions needed first |
 |---|---|---|---|---|
 | 1 | This record and the contracts | — | none | — |
-| 2 | Plan features, feature flags, shop opening hours (with the shop form), the customer messaging profile with its zone and language, the pure time rules (exposure day, quiet hours, opening hours, DST) | 1, accepted (D12) | `0015_phase06_foundations` | None mandatory. Seed only approved plan values; Growth and Platinum inactivity choices wait for **P06-D08** (or the owner answers it with the checkpoint 2 approval) |
+| 2 | Plan features, feature flags (catalog, resolver, versioned scopes, administration with `platform.flags.*`, [3.4](#34-feature-flags-and-their-administration-p06-05)), shop opening hours (with the shop form), the customer messaging profile with its zone and language, the pure time rules (exposure-day boundaries with the 23-hour minimum, quiet hours, opening hours, DST) | 1, accepted (decision 57, D12; decision 58, D11) | `0015_phase06_foundations` | None mandatory ([16.1](#161-checkpoint-2-prerequisite-review-decision-58)). Seed only approved plan values; Growth and Platinum inactivity choices wait for **P06-D08** (or the owner answers it with the checkpoint 2 approval) |
 | 3 | Consent, wordings (synthetic v0), brand and program mutes, device bindings, sign-out detachment, the preference screens (app and web) | 2 | `0016_phase06_consent_devices` | **P06-D05** (follow versus consent), **P06-D15** (marketing channels) |
 | 4 | Foreground discovery API and screens, the tab shell, `expo-location` (foreground), the coordinate index, density plans | 2 | `0017_phase06_discovery` (index only) | **P06-D14** |
 | 5 | The messaging engine: reservations, dispatches, attempts, exposure, timers, the push port and fake, MSG-01, OPS-01, the race suite | 2, 3 | `0018_phase06_messaging` | **P06-D06**, **P06-D07**, **P06-D09** (the engine takes each as a parameter; tests cover every option, but the default needs an answer before 6) |
@@ -681,6 +973,38 @@ Nothing here is measured. All volumes are hypothetical until checkpoint tests re
 | 9 | Reports, attribution, synthetic exclusion, phase acceptance evidence | 6, 7 | `0021_phase06_reporting` | **P06-D10**, **P06-D11**, **P06-D12** |
 
 Migration numbers are indicative; each checkpoint takes the next free number. Each migration is forward-only and additive, and is verified upgrading from a populated previous schema (the phase 05 practice).
+
+### 16.1 Checkpoint 2 prerequisite review (decision 58)
+
+Reassessed after the P06-01 to P06-05 corrections. This review approves no pending decision.
+
+| Checkpoint 2 item | Architecture settled? | Can proceed without more owner decisions? | Pending decisions affecting its database structure | Pending decisions affecting later behavior only | Conservative schema |
+|---|---|---|---|---|---|
+| Plan feature definitions (catalog, `plan_features`) | Yes | Yes | None: every value is validated `jsonb` per feature | P06-D08 (inactivity choices), P06-D10 (report sets) | One row per plan version and feature; a later answer adds values, not columns |
+| Approved plan feature values (seed) | Yes for the approved values (radii, nearby intervals, sending-hours mode, Basic's 30-day inactivity, Platinum campaigns and offer authoring) | Yes, seeding approved values only | None | P06-D08 and P06-D10 values are not seeded until answered | Absent values mean the feature is unavailable (fail closed) |
+| Versioned feature flags | Yes ([3.4](#34-feature-flags-and-their-administration-p06-05)) | Yes | None | None | Scope rows with versions; append-only history |
+| Flag administration | Yes: approved by decision 58, D6 (revision R26) | Yes | None | None | — |
+| Shop opening hours | Yes | Yes | None | P06-D09 (how hours combine with quiet hours and campaign schedules, at checkpoints 5 and 6) | Weekly periods in the shop zone; the precedence is applied later by separate predicates |
+| Customer messaging profile (the anchor) | Yes | Yes | None. P06-D05 and P06-D15 shape the consent tables of checkpoint 3, not the profile | P06-D05, P06-D15 | Created lazily; no backfill |
+| Customer zone and language foundations | Yes: zone, source (`device`, `manual`, `fallback`), observation time, language | Yes | None. The source values support each P06-D06 option, and the nullable language supports each P06-D24 option | P06-D06 (which zone becomes authoritative, from checkpoint 3 reports and checkpoint 5 dispatch), P06-D24 (copy fallback, checkpoint 7) | Every option fits the same columns |
+| Pure time and scheduling rules | Yes: the [8.4](#84-exposure-day-transitions-p06-04) invariants, quiet hours per zone, opening hours with overnight periods and DST, start of a local date | Yes | None | P06-D06 (zone selection), P06-D07 (the reserved third slot's hour, a dispatch parameter), P06-D09 | Pure functions with the zone and policy as parameters |
+| Migration `0015_phase06_foundations` | Yes: `plan_features`, `feature_flags`, `feature_flag_changes`, `shop_opening_hours`, `customer_messaging_profiles`. Exposure, timer and messaging tables are not in it (checkpoint 5) | Yes | None | — | Forward-only, additive, upgrade-tested |
+| Future tests | Yes: FLG-01 to FLG-05, the pure parts of TZ-01 to TZ-04, opening-hours and plan-feature tests, an upgrade test from a populated 0014 database | Yes | — | — | — |
+
+**The named decisions, for checkpoint 2:**
+
+| Decision | Affects checkpoint 2? | First needed |
+|---|---|---|
+| P06-D05 | No | Checkpoint 3 (consent model) and 7 (audience) |
+| P06-D06 | No: the columns and invariants serve every option | Checkpoint 5 (the engine selects a zone). Checkpoint 3 records device reports either way |
+| P06-D07 | No | Checkpoint 5 (`brand_exposures.consumes_slot` supports both options) |
+| P06-D08 | Only if its values are to be seeded | Checkpoint 6, or with checkpoint 2 if the owner wants the values seeded then |
+| P06-D09 | No | Checkpoints 5 and 6 |
+| P06-D15 | No | Checkpoint 3 (consent delivery channels) |
+| P06-D23 | No | Checkpoint 7 |
+| P06-D24 | No | Checkpoint 7 |
+
+**Conclusion.** No owner decision is mandatory before checkpoint 2. Checkpoint 2 still needs the independent acceptance of checkpoint 1 as corrected and the owner's explicit authorization (decision 57, D12; decision 58, D11). No further owner question was found.
 
 ## 17. Alternatives considered
 
@@ -694,6 +1018,11 @@ Migration numbers are indicative; each checkpoint takes the next free number. Ea
 - **PostGIS now:** rejected (D5, availability unverified).
 - **Separate offer and redemption logic for campaigns:** rejected (D4: reuse).
 - **Releasing exposure only at day end:** rejected. A withheld notification would then block the allowance for the rest of the day.
+- **A dispatch outcome written once, or an attempt changed only while `sending`:** rejected by decision 58 (P06-01). A late answer could then never correct the record. Write-once call evidence with conditional projections is used instead ([7.8](#78-provider-calls-late-answers-and-reconciliation-p06-01)).
+- **A token generation fixed at authorization, or a successor attempt per new token:** rejected by decision 58 (P06-02). The generation is chosen per call on the same binding ([7.9](#79-devices-installations-and-token-generations-p06-02)).
+- **Restoring a timer from the latest earlier dispatch that was not withheld:** rejected by decision 58 (P06-03). A failed dispatch could become the baseline ([7.7](#77-reminder-timers)).
+- **Exposure days ending at the next local midnight of a new zone, a rolling 24-hour cap, or a zone-change cooldown:** rejected by decision 58 (P06-04) ([8.4](#84-exposure-day-transitions-p06-04)).
+- **Flag administration by role name or by `platform.staff.manage`:** rejected by decision 58 (P06-05) ([3.4](#34-feature-flags-and-their-administration-p06-05)).
 - **Clamping campaigns inside the billing renewal transaction:** rejected (lock inversion).
 
 ## 18. Evidence
@@ -703,6 +1032,8 @@ Pending. Checkpoint 1 is documentation only. Each checkpoint records its tests, 
 ## 19. Consequences
 
 Documents updated in checkpoint 1: [notifications](../product/notifications.md), [roles and permissions](../product/roles-permissions.md), [business flow](../product/business-flow.md) (revision R25, roles only), [baseline](../product/baseline.md), [data and API](../architecture/data-api.md), [overview](../architecture/overview.md), [integrations](../architecture/integrations.md), [security and privacy](../security/security-privacy.md), [test strategy](../testing/test-strategy.md), [screens](../ux/screens.md), [0001](0001-technology-baseline.md), [status](../delivery/status.md), [handover](../delivery/handover.md), [release readiness](../delivery/release-readiness.md), the [phase 06 brief](../delivery/phases/06-campaigns.md) and an addendum to the [readiness review](../delivery/phase-06-readiness.md#21-decision-57-addendum).
+
+Documents updated in the decision 58 corrective pass: this record (sections 1 to 3.4, 6 to 8.4, 12, 13, 15 to 21), [notifications](../product/notifications.md), [roles and permissions](../product/roles-permissions.md), [business flow](../product/business-flow.md) (revision R26, the flag-administration permission only), [baseline](../product/baseline.md), [data and API](../architecture/data-api.md), [integrations](../architecture/integrations.md), [security and privacy](../security/security-privacy.md), [test strategy](../testing/test-strategy.md), the [decision index](README.md), [status](../delivery/status.md), [handover](../delivery/handover.md), the [phase 06 brief](../delivery/phases/06-campaigns.md) and a second addendum to the [readiness review](../delivery/phase-06-readiness.md#22-decision-58-addendum).
 
 Code, tests, migrations, dependencies and configuration change only in checkpoints 2 to 9, each separately authorized.
 
@@ -719,5 +1050,49 @@ Code, tests, migrations, dependencies and configuration change only in checkpoin
 | Documents describe a "durable PostgreSQL queue"; the worker uses loops and the outbox, and `jobs` is unused | `apps/worker/src/*.ts`; no `jobs` query | Informational | Recorded here ([3.2](#32-dependencies)) |
 | `offers` has no lifecycle, withdrawal, campaign link or review state; it holds synthetic fixtures only | `0009_checkout.sql` | Expected (D1 of decision 41) | Checkpoint 7 |
 | Shop weekly opening hours and the customer zone and language were never collected | `shops` and `users` columns | Earlier-phase gap (readiness section 19) | Checkpoint 2 |
+| P06-01 to P06-05 (ChatGPT's review of this record) | Sections 6.2, 7.2 to 7.4, 7.7, 8.1 and 3.3 of the decision 57 text, and `data-api.md` ("the outcome is written once") | Design, before any migration | Corrected under decision 58 ([section 21](#21-decision-58-corrections-and-consistency-matrix)) |
 
-No implementation defect was found in the existing code during this review.
+No implementation defect was found in the existing code during this review, or during the decision 58 pass, which changed documents only. The existing worker, push code and database were not modified.
+
+## 21. Decision 58 corrections and consistency matrix
+
+Owner decision 58 (December 23, 2026) approved, after ChatGPT's independent GitHub review of decision 57:
+
+- **D1:** the decision 57 documentation, subject to these corrections;
+- **D2 to D5:** the corrections P06-01 to P06-04, with the accounting principles of [7.4](#74-exposure-accounting);
+- **D6:** P06-05, feature-flag administration by an explicit platform-administrator capability with MFA, a mandatory reason and immutable history (business-flow revision R26);
+- **D7:** consistent state machines, contracts and future regression tests;
+- **D8:** P06-D23, P06-D24 and every other pending decision kept pending;
+- **D9:** documentation corrections only;
+- **D10:** zero expenditure, the stack, privacy and testing restrictions;
+- **D11:** checkpoint 2 and every later checkpoint not authorized.
+
+**What each finding became:**
+
+| Finding | Approved owner decision | Architectural correction (**Proposed**) | Future acceptance tests | Still unresolved |
+|---|---|---|---|---|
+| P06-01 | D2 | Write-once provider-call evidence; attempt and dispatch as conditional projections; revisions kept ([7.8](#78-provider-calls-late-answers-and-reconciliation-p06-01)) | OPS-01 (CP6), OPS-04, OPS-06, OPS-07, DEV-05 | The real FCM and APNs code mapping (P06-D20, production) |
+| P06-02 | D3 | Attempts bound to bindings; the generation chosen per call; registration sequence; invalidation by generation ([7.9](#79-devices-installations-and-token-generations-p06-02)) | DEV-03, DEV-06, DEV-07 | Real token rotation on devices (class D and E) |
+| P06-03 | D4 | Exactly-once release; timer restore from released-aware history with version and epoch guards ([7.4](#74-exposure-accounting), [7.7](#77-reminder-timers)) | CAP-03, CAP-04, TMR-01, TMR-02, MSG-01 B | Grouped slot allocation (P06-D07) |
+| P06-04 | D5 | The 23-hour minimum and the A, L and retry rules around a day's end ([8.4](#84-exposure-day-transitions-p06-04)) | TZ-01, TZ-02, TZ-04 | Which zone is authoritative (P06-D06) |
+| P06-05 | D6 (approved, R26) | Capabilities `platform.flags.read` and `platform.flags.manage`; catalog with activation gates; scope precedence; versioned, idempotent, audited changes ([3.4](#34-feature-flags-and-their-administration-p06-05)) | FLG-01 to FLG-05 | None |
+
+**Consistency matrix.** Each subject has one authoritative section; the other documents link to it rather than restate it.
+
+| Subject | Authoritative | Consistent with |
+|---|---|---|
+| Reservation states | [7.1](#71-reservation-message_reservations-one-source-one-customer-one-window) | [data and API](../architecture/data-api.md#tables) `message_reservations` |
+| Dispatch outcomes and revisions | [7.2](#72-dispatch-message_dispatches-one-logical-customer-notification) | data and API `message_dispatches`, `message_dispatch_revisions`; test strategy CAP-03, DEV-05 |
+| Attempt states | [7.3](#73-attempt-message_attempts-one-device-binding) | data and API `message_attempts`; race table [6.4](#64-race-analysis) |
+| Provider-call (lease) identity and answers | [7.8](#78-provider-calls-late-answers-and-reconciliation-p06-01) | [6.2](#62-the-dispatch-commit-point) L and R; [integrations](../architecture/integrations.md#push-provider-phase-06-proposed); OPS-01, OPS-04, OPS-06, OPS-07 |
+| Token generations and device identity | [7.9](#79-devices-installations-and-token-generations-p06-02) | data and API `device_bindings`, `POST /v1/me/devices`; [security](../security/security-privacy.md); DEV-01 to DEV-07 |
+| Late-answer reconciliation | [7.8](#78-provider-calls-late-answers-and-reconciliation-p06-01) | races 15 to 17 |
+| Exposure consumption and release | [7.4](#74-exposure-accounting) | [notifications](../product/notifications.md#delivery-accounting-decision-58); data and API `exposure_days`, `brand_exposures`; race 20; CAP-03, CAP-04 |
+| Reminder timer restoration | [7.7](#77-reminder-timers) | data and API `reminder_timers`, `message_dispatch_timers`; TMR-01, TMR-02 |
+| Daily allowance transitions | [8.1](#81-model), [8.4](#84-exposure-day-transitions-p06-04) | notifications; data and API `exposure_days`; TZ-01 to TZ-04 |
+| Brand-level limits | [7.4](#74-exposure-accounting) (slot allocation: P06-D07) | 8.4 examples 9 and 10; CAP-01, CAP-02 |
+| Lock order | [6.3](#63-lock-order) | 6.2, 7.8, 7.9, [3.4](#34-feature-flags-and-their-administration-p06-05) |
+| Feature-flag administration | [3.4](#34-feature-flags-and-their-administration-p06-05); the rule in the [business flow](../product/business-flow.md) (R26) | [roles](../product/roles-permissions.md#feature-flag-administration-decision-58); data and API flag routes; security; FLG-01 to FLG-05 |
+| Customer and tenant isolation | [section 4](#4-data-ownership), [section 13](#13-security-privacy-retention-and-recovery); 7.9 for devices | security; CMP-01, DEV-04, DEV-07 |
+| Pending owner decisions | [readiness register](../delivery/phase-06-readiness.md#17-owner-decision-register) and its addenda | [16](#16-implementation-sequence), [16.1](#161-checkpoint-2-prerequisite-review-decision-58); [handover](../delivery/handover.md) |
+| Checkpoint authorization | [phase 06 brief](../delivery/phases/06-campaigns.md) | [status](../delivery/status.md), handover |
