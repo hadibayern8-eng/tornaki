@@ -812,14 +812,18 @@ export const marketingQuery = listPageQuery;
 
 /**
  * POST /v1/me/brands/{brandId}/marketing-consent (Idempotency-Key): the explicit desired state, never a
- * toggle. `wordingId` is the wording the customer was shown; its language is recorded as the one displayed.
- * Only the `settings` surface exists in checkpoint 3 (the others need discovery, checkpoint 4).
+ * toggle. Giving consent names the wording the customer was shown; its language is recorded as the one
+ * displayed. A withdrawal needs no wording (owner decision 62, P06-09): one sent by an earlier client is
+ * accepted, ignored and never recorded. Only the `settings` surface exists in checkpoint 3.
  */
-export const marketingConsentRequest = z.strictObject({
-  granted: z.boolean(),
-  wordingId: z.uuid(),
-  surface: z.enum(['settings']),
-});
+export const marketingConsentRequest = z.discriminatedUnion('granted', [
+  z.strictObject({ granted: z.literal(true), wordingId: z.uuid(), surface: z.enum(['settings']) }),
+  z.strictObject({
+    granted: z.literal(false),
+    wordingId: z.uuid().optional(),
+    surface: z.enum(['settings']),
+  }),
+]);
 export type MarketingConsentRequest = z.infer<typeof marketingConsentRequest>;
 
 /** POST /v1/me/brands/{brandId}/mute and /v1/me/programs/{programId}/mute (Idempotency-Key). */
@@ -828,7 +832,8 @@ export type MuteRequest = z.infer<typeof muteRequest>;
 
 /**
  * POST /v1/me/devices, from the app's own (mobile) session. Idempotent per installation and sequence; a
- * lower sequence than the installation already stored changes nothing (`stale: true`). The zone is the
+ * session older than another one stored for the installation, or a sequence not above the stored one, changes
+ * nothing (`stale: true` with its reason). The zone is the
  * device's configured IANA zone, validated by the server: an invalid one is ignored, never stored. The
  * device's clock is never sent: the server stamps every observation.
  */

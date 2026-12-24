@@ -1,15 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import {
   MARKETING_CHANNELS,
+  NOTHING_CONFIRMED,
   bindingDeliverable,
+  confirmPreferences,
   consentChange,
   isBrandMuteAnswer,
   isConsentAnswer,
   isDeviceAnswer,
   isMarketingPage,
   isProgramMuteAnswer,
+  latestPreference,
   marketingPermission,
   nextTokenGeneration,
+  preferenceAccepted,
+  preferenceRequest,
+  preferenceResult,
   registrationOutcome,
   tokenStateAfter,
   wordingUsable,
@@ -74,7 +80,15 @@ const attached = (overrides: Record<string, unknown> = {}) => ({
 });
 
 describe('registration outcome (DEV-01, DEV-06, DEV-07; 0022, section 7.9)', () => {
-  const base = { customerId: 'customer-a', sessionId: 'session-1', content: content() };
+  const base = {
+    customerId: 'customer-a',
+    sessionId: 'session-1',
+    startedAt: 1_000,
+    others: [],
+    content: content(),
+  };
+  const behind = { kind: 'stale', reason: 'sequence_behind' };
+  const superseded = { kind: 'stale', reason: 'superseded' };
 
   it('first registration of an installation attaches', () => {
     expect(
@@ -88,9 +102,7 @@ describe('registration outcome (DEV-01, DEV-06, DEV-07; 0022, section 7.9)', () 
   it('a lower sequence is stale, whatever the account; the high-water mark covers detached bindings too', () => {
     expect(
       registrationOutcome({ ...base, registrationSequence: 4, highWaterMark: 5, attached: attached() }),
-    ).toEqual({
-      kind: 'stale',
-    });
+    ).toEqual(behind);
     expect(
       registrationOutcome({
         ...base,
@@ -99,7 +111,56 @@ describe('registration outcome (DEV-01, DEV-06, DEV-07; 0022, section 7.9)', () 
         highWaterMark: 5,
         attached: null,
       }),
-    ).toEqual({ kind: 'stale' });
+    ).toEqual(behind);
+  });
+
+  it('a session older than another recorded one is superseded whatever its sequence (decision 62, P06-10)', () => {
+    const later = { customerId: 'customer-b', startedAt: 1_001 };
+    for (const registrationSequence of [4, 5, 6, Number.MAX_SAFE_INTEGER])
+      for (const stored of [attached({ customerId: 'customer-b', sessionId: 'session-9' }), attached(), null])
+        expect(
+          registrationOutcome({
+            ...base,
+            others: [later],
+            registrationSequence,
+            highWaterMark: 5,
+            attached: stored,
+          }),
+        ).toEqual(superseded);
+    // Also a later session of the same customer, and one among several.
+    expect(
+      registrationOutcome({
+        ...base,
+        others: [
+          { customerId: 'customer-b', startedAt: 1 },
+          { customerId: 'customer-a', startedAt: 1_001 },
+        ],
+        registrationSequence: 6,
+        highWaterMark: 5,
+        attached: null,
+      }),
+    ).toEqual(superseded);
+    // Earlier sessions never hold a newer one back.
+    expect(
+      registrationOutcome({
+        ...base,
+        others: [{ customerId: 'customer-b', startedAt: 999 }],
+        registrationSequence: 6,
+        highWaterMark: 5,
+        attached: attached({ customerId: 'customer-b', sessionId: 'session-0' }),
+      }),
+    ).toMatchObject({ kind: 'attach', detach: { reason: 'installation_reassigned' } });
+    // Begun at the same instant: another customer's recorded session stays; the same customer's gives way.
+    const tie = (customerId: string) =>
+      registrationOutcome({
+        ...base,
+        others: [{ customerId, startedAt: 1_000 }],
+        registrationSequence: 6,
+        highWaterMark: 5,
+        attached: null,
+      });
+    expect(tie('customer-b')).toEqual(superseded);
+    expect(tie('customer-a')).toEqual({ kind: 'attach', detach: null });
   });
 
   it('an identical replay is a replay; equal but different, or another account or session, is stale', () => {
@@ -229,9 +290,15 @@ describe('client answer validation (section 13)', () => {
   };
 
   it('accepts a confirmation only for the requested brand and state', () => {
-    expect(isConsentAnswer({ brand, changed: true, eventId: 'x' }, BRAND, true)).toBe(true);
-    expect(isConsentAnswer({ brand, changed: true }, BRAND, false)).toBe(false);
-    expect(isConsentAnswer({ brand: { ...brand, brandId: OTHER }, changed: true }, BRAND, true)).toBe(false);
+    const saved = { changed: true, superseded: false };
+    expect(isConsentAnswer({ brand, ...saved, eventId: 'x' }, BRAND, true)).toBe(true);
+    expect(isConsentAnswer({ brand, ...saved }, BRAND, false)).toBe(false);
+    expect(isConsentAnswer({ brand: { ...brand, brandId: OTHER }, ...saved }, BRAND, true)).toBe(false);
+    // Replaced by a newer change: the other state, and the answer says so. A contradiction confirms nothing.
+    expect(isConsentAnswer({ brand, changed: true, superseded: true }, BRAND, false)).toBe(true);
+    expect(isConsentAnswer({ brand, changed: true, superseded: true }, BRAND, true)).toBe(false);
+    expect(isConsentAnswer({ brand, changed: true }, BRAND, true)).toBe(false);
+    expect(isConsentAnswer({ brand, changed: true, superseded: 'no' }, BRAND, true)).toBe(false);
     for (const bad of [
       {},
       null,
@@ -239,21 +306,24 @@ describe('client answer validation (section 13)', () => {
       '',
       [],
       { brand },
-      { brand: { ...brand, consentedAt: null }, changed: true },
+      { brand: { ...brand, consentedAt: null }, ...saved },
     ])
       expect(isConsentAnswer(bad, BRAND, true)).toBe(false);
-    expect(isBrandMuteAnswer({ brand: { ...brand, brandMuted: true }, changed: false }, BRAND, true)).toBe(
-      true,
-    );
-    expect(isBrandMuteAnswer({ brand, changed: false }, BRAND, true)).toBe(false);
+    const same = { changed: false, superseded: false };
+    expect(isBrandMuteAnswer({ brand: { ...brand, brandMuted: true }, ...same }, BRAND, true)).toBe(true);
+    expect(isBrandMuteAnswer({ brand, ...same }, BRAND, true)).toBe(false);
   });
 
   it('a program answer must name the program and its state', () => {
     const program = { programId: PROGRAM, brandId: BRAND, name: 'Coffee card', muted: true };
-    expect(isProgramMuteAnswer({ program, changed: true }, PROGRAM, true)).toBe(true);
-    expect(isProgramMuteAnswer({ program, changed: true }, PROGRAM, false)).toBe(false);
+    expect(isProgramMuteAnswer({ program, changed: true, superseded: false }, PROGRAM, true)).toBe(true);
+    expect(isProgramMuteAnswer({ program, changed: true, superseded: false }, PROGRAM, false)).toBe(false);
     expect(
-      isProgramMuteAnswer({ program: { ...program, programId: BRAND }, changed: true }, PROGRAM, true),
+      isProgramMuteAnswer(
+        { program: { ...program, programId: BRAND }, changed: true, superseded: false },
+        PROGRAM,
+        true,
+      ),
     ).toBe(false);
   });
 
@@ -283,14 +353,121 @@ describe('client answer validation (section 13)', () => {
     const answer = {
       installationId: 'install-1',
       stale: false,
+      staleReason: null,
       registrationSequence: 3,
       zone: 'accepted',
-      binding: null,
+      binding: { id: 'binding-1' },
     };
     expect(isDeviceAnswer(answer, 'install-1', 3)).toBe(true);
     expect(isDeviceAnswer(answer, 'install-2', 3)).toBe(false);
     expect(isDeviceAnswer({ ...answer, registrationSequence: 2 }, 'install-1', 3)).toBe(false);
-    expect(isDeviceAnswer({ ...answer, stale: true, registrationSequence: 9 }, 'install-1', 3)).toBe(true);
     expect(isDeviceAnswer({ ...answer, pushToken: 'x' }, 'install-1', 3)).toBe(false);
+    expect(isDeviceAnswer({ ...answer, binding: { pushToken: 'x' } }, 'install-1', 3)).toBe(false);
+    for (const broken of [
+      { binding: null },
+      { staleReason: 'superseded' },
+      { zone: 'ignored' },
+      { stale: 0 },
+    ])
+      expect(isDeviceAnswer({ ...answer, ...broken }, 'install-1', 3)).toBe(false);
+  });
+
+  it('a stale device answer must agree with its own reason, or it is no answer (decision 62, P06-10)', () => {
+    const stale = {
+      installationId: 'install-1',
+      stale: true,
+      staleReason: 'sequence_behind',
+      registrationSequence: 9,
+      zone: 'ignored',
+      binding: null,
+    };
+    const check = (overrides: Record<string, unknown>) =>
+      isDeviceAnswer({ ...stale, ...overrides }, 'install-1', 3);
+    expect(check({})).toBe(true);
+    expect(check({ registrationSequence: 3 })).toBe(true);
+    expect(check({ staleReason: 'superseded', registrationSequence: 3 })).toBe(true);
+    for (const misleading of [
+      { staleReason: 'superseded' }, // another registration's number
+      { staleReason: undefined },
+      { staleReason: null },
+      { staleReason: 'other' },
+      { registrationSequence: 2 },
+      { registrationSequence: Number.MAX_SAFE_INTEGER },
+      { registrationSequence: 9.5 },
+      { registrationSequence: '9' },
+      { binding: { id: 'binding-1' } },
+      { binding: undefined },
+      { zone: 'accepted' },
+      { installationId: 'install-2' },
+      { pushToken: 'x' },
+    ])
+      expect(check(misleading)).toBe(false);
+  });
+});
+
+describe('the newest known preference is shown (decision 62, P06-11)', () => {
+  const programs = [{ programId: PROGRAM, brandId: BRAND, name: 'Coffee card', muted: false }];
+  const view = (consented: boolean, brandMuted = false) => ({
+    brandId: BRAND,
+    brandName: 'Cedar Cup',
+    consented,
+    consentedAt: consented ? '2027-01-12T08:00:00.000Z' : null,
+    brandMuted,
+  });
+
+  it('a read begun before an answer never overwrites it; one begun after it wins, in either arrival order', () => {
+    const known = confirmPreferences(NOTHING_CONFIRMED, { brand: view(false) }, 5);
+    const listed = { ...view(true), programs };
+    expect(latestPreference(listed, 4, known).consented).toBe(false);
+    expect(latestPreference(listed, 6, known).consented).toBe(true);
+    // An older answer never replaces a newer one.
+    const late = confirmPreferences(known, { brand: view(true) }, 3);
+    expect(latestPreference(listed, 1, late).consented).toBe(false);
+  });
+
+  it('a program answer and a brand answer never hide newer news about each other', () => {
+    const known = confirmPreferences(
+      NOTHING_CONFIRMED,
+      { programs: [{ programId: PROGRAM, brandId: BRAND, name: 'Coffee card', muted: true }] },
+      5,
+    );
+    const shown = latestPreference({ ...view(true, true), programs }, 4, known);
+    expect(shown).toMatchObject({ consented: true, brandMuted: true, programs: [{ muted: true }] });
+    const both = confirmPreferences(known, { brand: view(false) }, 6);
+    expect(latestPreference({ ...view(true), programs }, 5, both)).toMatchObject({
+      consented: false,
+      programs: [{ muted: false }],
+    });
+  });
+
+  it('names the state now and how the command ended; a withdrawal never sends a wording', () => {
+    const on = {
+      kind: 'consent',
+      brandId: BRAND,
+      brandName: 'C',
+      granted: true,
+      wordingId: PROGRAM,
+    } as const;
+    const off = { kind: 'consent', brandId: BRAND, brandName: 'C', granted: false } as const;
+    const mute = { kind: 'brandMute', brandId: BRAND, brandName: 'C', muted: true } as const;
+    const program = {
+      kind: 'programMute',
+      programId: PROGRAM,
+      programName: 'P',
+      brandId: BRAND,
+      muted: false,
+    } as const;
+    const replaced = { changed: true, superseded: true };
+    const saved = { changed: true, superseded: false };
+    expect(preferenceResult(on, saved)).toEqual({ outcome: 'saved', state: 'consentOn' });
+    expect(preferenceResult(on, replaced)).toEqual({ outcome: 'superseded', state: 'consentOff' });
+    expect(preferenceResult(off, replaced)).toEqual({ outcome: 'superseded', state: 'consentOn' });
+    expect(preferenceResult(mute, replaced)).toEqual({ outcome: 'superseded', state: 'brandUnmuted' });
+    expect(preferenceResult(program, replaced)).toEqual({ outcome: 'superseded', state: 'programMuted' });
+    expect(preferenceResult(off, { changed: false, superseded: false }).outcome).toBe('unchanged');
+    expect(preferenceRequest(on).body).toEqual({ granted: true, wordingId: PROGRAM, surface: 'settings' });
+    expect(preferenceRequest(off).body).toEqual({ granted: false, surface: 'settings' });
+    expect(preferenceAccepted(off, { brand: view(true), ...replaced })).toBe(true);
+    expect(preferenceAccepted(off, { brand: view(true), ...saved })).toBe(false);
   });
 });

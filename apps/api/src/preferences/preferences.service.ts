@@ -33,6 +33,8 @@ const programNotFound = () => new ApiError(HttpStatus.NOT_FOUND, 'program_not_fo
  * 6.3 and 13). Every command is the customer's own explicit desired state for one brand or program, in one
  * transaction: the operation claim, the session, the customer's anchor, the rows, the audit event and the
  * operation record. Consent changes append one event and update the current state together, or neither.
+ * Withdrawing and muting depend only on the customer's own relationship with the brand, never on whether it
+ * still trades or on any wording; only giving consent has conditions (owner decision 62, P06-09).
  * Nothing here is visible to a retailer; retailers will only ever see suppressed counts (checkpoint 7).
  */
 export class PreferencesService {
@@ -44,14 +46,45 @@ export class PreferencesService {
     private readonly environment: AppEnvironment,
   ) {}
 
-  /** A brand a customer may see and choose: it has an active shop or a published program. */
-  async #brand(reader: Reader, brandId: string) {
+  /**
+   * A brand this customer may act on. `visible` (required to give consent): it has an active shop or a
+   * published program. `known` (enough to withdraw or mute): visible, or the customer already has a
+   * preference, a program mute or a membership there. Anything else is unknown to them, whether or not it
+   * exists, so a closed brand is never revealed to somebody without a relationship.
+   */
+  async #brand(reader: Reader, brandId: string, scope: { visible: true } | { knownTo: string }) {
     return reader
       .selectFrom('brands as b')
       .select(['b.id', 'b.retailer_id', 'b.name'])
       .where('b.id', '=', brandId)
       .where((eb) =>
         eb.or([
+          ...('knownTo' in scope
+            ? [
+                eb.exists(
+                  eb
+                    .selectFrom('marketing_preferences as mp')
+                    .select('mp.brand_id')
+                    .whereRef('mp.brand_id', '=', 'b.id')
+                    .where('mp.customer_id', '=', scope.knownTo),
+                ),
+                eb.exists(
+                  eb
+                    .selectFrom('program_mutes as pm')
+                    .select('pm.brand_id')
+                    .whereRef('pm.brand_id', '=', 'b.id')
+                    .where('pm.customer_id', '=', scope.knownTo),
+                ),
+                eb.exists(
+                  eb
+                    .selectFrom('program_progress as g')
+                    .innerJoin('programs as gp', 'gp.id', 'g.program_id')
+                    .select('g.program_id')
+                    .whereRef('gp.brand_id', '=', 'b.id')
+                    .where('g.customer_id', '=', scope.knownTo),
+                ),
+              ]
+            : []),
           eb.exists(
             eb
               .selectFrom('shops as s')
@@ -113,7 +146,9 @@ export class PreferencesService {
   /**
    * GET /v1/me/marketing: the brands the customer has a relationship with (a program membership, a
    * preference or a program mute), newest brand first, one page, with the customer's programs of each brand
-   * and the wording to show. Three queries per page whatever its size: no request or query per brand.
+   * and the wording to show. Queries (measured, phase06-corrections.int.test.ts): 3 for the first page, 4 for
+   * a later one (its cursor is checked against this customer's list first), 2 for an empty list; the same
+   * whatever the number of brands or programs. A brand's programs are not paged: all of the customer's own.
    */
   async marketing(principal: Principal, page: PageQuery & { cursor?: string }) {
     const customer = principal.userId;
@@ -234,6 +269,9 @@ export class PreferencesService {
   /**
    * POST /v1/me/brands/{brandId}/marketing-consent: the customer's explicit consent to one brand's marketing
    * through the approved channels (D7, D9), or its withdrawal. Never implied by anything else (D8).
+   *
+   * Evidence: a grant records the current wording the customer was shown. A withdrawal shows none; its event
+   * carries the wording and language of the grant it ends, which says which consent ended and nothing more.
    */
   async consent(principal: Principal, brandId: string, key: string, input: MarketingConsentRequest) {
     await this.#limit(principal);
@@ -242,29 +280,22 @@ export class PreferencesService {
         brandId,
         body: input,
       });
-      const brand = await this.#brand(trx, brandId);
+      // First of all, whatever became of the brand since: the committed command, with the current state.
+      if (claimed.kind === 'replay')
+        return this.#replay(
+          trx,
+          principal.userId,
+          brandId,
+          claimed.body,
+          (now) => now.consented === input.granted,
+        );
+      const brand = await this.#brand(
+        trx,
+        brandId,
+        input.granted ? { visible: true } : { knownTo: principal.userId },
+      );
       if (!brand) throw brandNotFound();
-      // A replay answers with what the command recorded, read again for this customer only.
-      if (claimed.kind === 'replay') return this.#replay(trx, principal.userId, brand, claimed.body);
-
-      const wording = await trx
-        .selectFrom('consent_wordings')
-        .select(['id', 'language', 'legal_status'])
-        .where('id', '=', input.wordingId)
-        .executeTakeFirst();
-      if (!wording)
-        throw new ApiError(
-          HttpStatus.UNPROCESSABLE_ENTITY,
-          'wording_unknown',
-          'This consent wording is unknown',
-        );
-      const current = (await this.#wordings(trx)).find((usable) => usable.language === wording.language);
-      if (!wordingUsable(wording.legal_status, this.environment) || current?.id !== wording.id)
-        throw new ApiError(
-          HttpStatus.UNPROCESSABLE_ENTITY,
-          'wording_not_approved',
-          'This consent wording cannot be used here. Read the current wording and try again.',
-        );
+      const shown = input.granted ? await this.#grantWording(trx, input.wordingId) : null;
 
       await lockCustomerMessaging(trx, principal.userId, this.clock.now());
       const now = this.clock.now(); // after the locks
@@ -280,10 +311,15 @@ export class PreferencesService {
       if (change !== 'unchanged') {
         const last = await trx
           .selectFrom('marketing_consent_events')
-          .select((eb) => eb.fn.max('sequence').as('sequence'))
+          .select(['sequence', 'wording_id', 'language'])
           .where('customer_id', '=', principal.userId)
           .where('brand_id', '=', brand.id)
+          .orderBy('sequence', 'desc')
+          .limit(1)
           .executeTakeFirst();
+        // Consent is on only after a grant, so a withdrawal always follows the grant that it ends.
+        const wording = shown ?? (last && { id: last.wording_id, language: last.language });
+        if (!wording) throw new Error('A consent without its granting event cannot be withdrawn');
         const event = await trx
           .insertInto('marketing_consent_events')
           .values({
@@ -354,9 +390,16 @@ export class PreferencesService {
         brandId,
         body: input,
       });
-      const brand = await this.#brand(trx, brandId);
+      if (claimed.kind === 'replay')
+        return this.#replay(
+          trx,
+          principal.userId,
+          brandId,
+          claimed.body,
+          (now) => now.brandMuted === input.muted,
+        );
+      const brand = await this.#brand(trx, brandId, { knownTo: principal.userId });
       if (!brand) throw brandNotFound();
-      if (claimed.kind === 'replay') return this.#replay(trx, principal.userId, brand, claimed.body);
       await lockCustomerMessaging(trx, principal.userId, this.clock.now());
       const now = this.clock.now();
       const preference = await trx
@@ -405,7 +448,8 @@ export class PreferencesService {
 
   /**
    * POST /v1/me/programs/{programId}/mute: one program only; the brand's other programs and the consent are
-   * unchanged. A draft or unknown program is `program_not_found`, the same answer for both.
+   * unchanged. A draft or unknown program is `program_not_found`, the same answer for both. A published
+   * program never leaves that status, so one that has ended can still be muted and unmuted.
    */
   async programMute(principal: Principal, programId: string, key: string, input: MuteRequest) {
     await this.#limit(principal);
@@ -436,16 +480,11 @@ export class PreferencesService {
             muted: row?.muted ?? false,
           } satisfies ProgramPreferenceView,
           changed,
+          superseded: (row?.muted ?? false) !== input.muted,
         };
       };
-      if (claimed.kind === 'replay') {
-        const recorded = claimed.body as { muted?: boolean; changed?: boolean };
-        const current = await view(recorded.changed === true);
-        return {
-          ...current,
-          program: { ...current.program, muted: recorded.muted ?? current.program.muted },
-        };
-      }
+      // As #replay: what the command did, with the current state.
+      if (claimed.kind === 'replay') return view(claimed.body.changed === true);
       await lockCustomerMessaging(trx, principal.userId, this.clock.now());
       const now = this.clock.now();
       const existing = await trx
@@ -525,26 +564,64 @@ export class PreferencesService {
         eventId,
       },
     });
-    return { brand: view, changed, eventId };
+    return { brand: view, changed, eventId, superseded: false };
   }
 
-  /** A replay: the state the original command left, as it recorded it. */
-  #replay(
-    _trx: Trx,
-    _customerId: string,
-    brand: { id: string; name: string },
+  /** The current wording a grant names, or the refusal. */
+  async #grantWording(trx: Trx, wordingId: string): Promise<{ id: string; language: 'en' | 'ar' }> {
+    const wording = await trx
+      .selectFrom('consent_wordings')
+      .select(['id', 'language', 'legal_status'])
+      .where('id', '=', wordingId)
+      .executeTakeFirst();
+    if (!wording)
+      throw new ApiError(
+        HttpStatus.UNPROCESSABLE_ENTITY,
+        'wording_unknown',
+        'This consent wording is unknown',
+      );
+    const current = (await this.#wordings(trx)).find((usable) => usable.language === wording.language);
+    if (!wordingUsable(wording.legal_status, this.environment) || current?.id !== wording.id)
+      throw new ApiError(
+        HttpStatus.UNPROCESSABLE_ENTITY,
+        'wording_not_approved',
+        'This consent wording cannot be used here. Read the current wording and try again.',
+      );
+    return { id: wording.id, language: wording.language };
+  }
+
+  /**
+   * A replay (owner decision 62, P06-11): `changed` and `eventId` say what the original command did, as it
+   * recorded it; `brand` is the state now, and `superseded` says that a newer change replaced what this
+   * command asked for. Nothing is applied again. The caller's own committed command names the brand, so it is
+   * read whether or not it still trades.
+   */
+  async #replay(
+    trx: Trx,
+    customerId: string,
+    brandId: string,
     recorded: Record<string, unknown>,
+    asRequested: (now: BrandPreferenceView) => boolean,
   ) {
+    const row = await trx
+      .selectFrom('brands as b')
+      .leftJoin('marketing_preferences as mp', (join) =>
+        join.onRef('mp.brand_id', '=', 'b.id').on('mp.customer_id', '=', customerId),
+      )
+      .select(['b.id', 'b.name', 'mp.consented', 'mp.consented_at', 'mp.brand_muted'])
+      .where('b.id', '=', brandId)
+      .executeTakeFirst();
+    if (!row) throw brandNotFound();
+    const brand = this.#brandView(row, {
+      consented: row.consented ?? false,
+      consented_at: row.consented_at,
+      brand_muted: row.brand_muted ?? false,
+    });
     return {
-      brand: {
-        brandId: brand.id,
-        brandName: brand.name,
-        consented: recorded.consented === true,
-        consentedAt: typeof recorded.consentedAt === 'string' ? recorded.consentedAt : null,
-        brandMuted: recorded.brandMuted === true,
-      } satisfies BrandPreferenceView,
+      brand,
       changed: recorded.changed === true,
       eventId: typeof recorded.eventId === 'string' ? recorded.eventId : null,
+      superseded: !asRequested(brand),
     };
   }
 }

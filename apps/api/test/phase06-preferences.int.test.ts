@@ -64,7 +64,12 @@ const webSession = async (userId: string): Promise<Principal> => {
   return result.principal;
 };
 const grant = (who: Principal, brandId: string = CEDAR, granted = true, key = opKey(), wordingId = EN) =>
-  preferences.consent(who, brandId, key, { granted, wordingId, surface: 'settings' });
+  preferences.consent(
+    who,
+    brandId,
+    key,
+    granted ? { granted, wordingId, surface: 'settings' } : { granted, surface: 'settings' },
+  );
 const events = (customer: string = CUSTOMER_1) =>
   db
     .selectFrom('marketing_consent_events')
@@ -189,6 +194,7 @@ describe('consent is explicit, per brand and off by default (D7, D8; MSG-02 for 
         brandMuted: false,
       },
       changed: true,
+      superseded: false,
       eventId: expect.any(String),
     });
     const [event] = await events(CUSTOMER_2);
@@ -253,8 +259,13 @@ describe('consent is explicit, per brand and off by default (D7, D8; MSG-02 for 
     const withdrawn = await grant(customer, CEDAR, false, 'consent-key-0002');
     expect(withdrawn).toMatchObject({ brand: { consented: false, consentedAt: null }, changed: true });
     expect(await grant(customer, CEDAR, false)).toMatchObject({ changed: false });
-    // The replay of the earlier grant still answers what it did, and never grants again.
-    expect(await grant(customer, CEDAR, true, 'consent-key-0001')).toEqual(first);
+    // The replay of the earlier grant never grants again: it says what the grant did, that a newer change
+    // replaced it, and the state now (decision 62, P06-11; it used to answer that consent was on).
+    expect(await grant(customer, CEDAR, true, 'consent-key-0001')).toEqual({
+      ...first,
+      brand: { ...first.brand, consented: false, consentedAt: null },
+      superseded: true,
+    });
     expect((await events()).map((row) => [row.sequence, row.action])).toEqual([
       [1, 'granted'],
       [2, 'withdrawn'],
@@ -369,6 +380,7 @@ describe('brand and program mutes (section 7)', () => {
     expect(muted).toEqual({
       program: { programId: first, brandId: CEDAR, name: 'Coffee card', muted: true },
       changed: true,
+      superseded: false,
     });
     const page = await preferences.marketing(customer, { limit: 20 });
     expect(page.brands[0]).toMatchObject({ consented: true, brandMuted: false });
@@ -520,6 +532,7 @@ describe('device registration (DEV-01, DEV-06, DEV-07; 0022, section 7.9)', () =
     expect(await register(app, { installationId, registrationSequence: 4, pushToken: token(2) })).toEqual({
       installationId,
       stale: true,
+      staleReason: 'sequence_behind',
       registrationSequence: 5,
       zone: 'ignored',
       binding: null,
@@ -558,6 +571,7 @@ describe('device registration (DEV-01, DEV-06, DEV-07; 0022, section 7.9)', () =
       pushToken: token('shared'),
       osPermission: 'granted',
     });
+    h.clock.advance(60_000); // one signs in after the other: the later session takes the phone
     const b = await t.sessionFor(CUSTOMER_2);
     const answer = await register(b, {
       installationId,
@@ -847,7 +861,8 @@ describe('reported time zones (decision 59, R27; section 10)', () => {
 });
 
 describe('paging and query bounds (section 15.6)', () => {
-  it('pages brands to the end with a list-named cursor and three queries per page', async () => {
+  it('pages 25 brands, 10 at a time, to the end with a list-named cursor', async () => {
+    // Query counts are measured in phase06-corrections.int.test.ts.
     const customer = await t.sessionFor(CUSTOMER_1);
     // 25 synthetic brands of retailer A, each with an active shop and the customer's consent.
     const brandIds: string[] = [];

@@ -7,9 +7,15 @@
  * advertising or telephone identifier, and never a credential), the binding (one installation signed into
  * one customer through one session; all three fixed for its life), the provider token and its generation.
  *
- * Order: the app numbers its registrations per installation (`registrationSequence`). The installation's
- * highest stored number is its high-water mark across every binding it ever had, so a delayed or replayed
- * registration from an earlier account or session can never change, create or reattach anything.
+ * Ownership (owner decision 62, P06-10): one app holds one session at a time, so an installation's owner only
+ * moves forward in the order in which its sessions began, by the server's clock. A session that began before
+ * another one recorded for the installation is superseded: it can change, create or reattach nothing,
+ * whatever sequence it sends. The app's number (`registrationSequence`) only orders the requests of
+ * sessions that may still register; a higher number is never proof of ownership.
+ *
+ * Both rest on stored bindings. Housekeeping deletes a detached binding after 30 days and a session's
+ * bindings with the session, 30 days after it ended. That is never earlier than the absolute lifetime of every
+ * session that began before it, so no older session is left that could use the gap (0022, section 7.9).
  */
 
 export interface RegistrationContent {
@@ -31,9 +37,22 @@ export interface AttachedBinding {
   content: RegistrationContent;
 }
 
+/** Another session recorded for the installation (attached or detached), or holding the request's token. */
+export interface RecordedSession {
+  customerId: string;
+  /** When the session began, by the server's clock, in milliseconds. */
+  startedAt: number;
+}
+
+/**
+ * Why a registration changed nothing. `superseded`: a session that began later owns, or owned, this
+ * installation or token; the app stops registering for this session. `sequence_behind`: this session may
+ * still register, but its number is not above the installation's highest one; the app continues above it.
+ */
+export type StaleReason = 'superseded' | 'sequence_behind';
+
 export type RegistrationOutcome =
-  /** Older than what the installation already stored (or equal with other contents): nothing changes. */
-  | { kind: 'stale' }
+  | { kind: 'stale'; reason: StaleReason }
   /** The same sequence and contents already applied: nothing changes, the stored binding is the answer. */
   | { kind: 'replay'; bindingId: string }
   /** Same installation, customer and session: the binding is updated in place. */
@@ -62,20 +81,35 @@ function sameContent(stored: RegistrationContent, request: RegistrationContent):
 /**
  * What one registration does to its installation's bindings.
  *
- * @param highWaterMark the highest registration sequence stored for the installation on any binding,
- *   attached or detached; null if the installation was never seen.
+ * @param startedAt when the acting session began (server time, milliseconds).
+ * @param others every other session on the installation's stored bindings, attached or detached, and the one
+ *   holding the request's token on another attached binding. Two sessions of different customers that began
+ *   at the same instant have no order: the one already recorded keeps the installation.
+ * @param highWaterMark the highest registration sequence on the installation's stored bindings, attached or
+ *   detached; null if none is stored.
  * @param attached the installation's attached binding, if any (at most one, by the unique key).
  */
 export function registrationOutcome(input: {
   customerId: string;
   sessionId: string;
+  startedAt: number;
+  others: readonly RecordedSession[];
   registrationSequence: number;
   content: RegistrationContent;
   highWaterMark: number | null;
   attached: AttachedBinding | null;
 }): RegistrationOutcome {
   const { attached, highWaterMark } = input;
-  if (highWaterMark !== null && input.registrationSequence < highWaterMark) return { kind: 'stale' };
+  if (
+    input.others.some(
+      (other) =>
+        other.startedAt > input.startedAt ||
+        (other.startedAt === input.startedAt && other.customerId !== input.customerId),
+    )
+  )
+    return { kind: 'stale', reason: 'superseded' };
+  if (highWaterMark !== null && input.registrationSequence < highWaterMark)
+    return { kind: 'stale', reason: 'sequence_behind' };
   if (highWaterMark !== null && input.registrationSequence === highWaterMark) {
     // The same request again (a lost answer or a resend) is a replay of what it already did, but only on the
     // binding it created or updated: same customer, session and contents.
@@ -87,7 +121,7 @@ export function registrationOutcome(input: {
       sameContent(attached.content, input.content)
     )
       return { kind: 'replay', bindingId: attached.id };
-    return { kind: 'stale' };
+    return { kind: 'stale', reason: 'sequence_behind' };
   }
   if (!attached) return { kind: 'attach', detach: null };
   if (attached.customerId !== input.customerId)

@@ -2,8 +2,10 @@
  * Validation of the preference API's answers before a client shows them as confirmed (owner decision 61,
  * section 13 of the assignment; the decision 53 lesson, P05-16): an empty, cut-off or malformed body, or one
  * about another brand, program or installation, is not a confirmation. A command's answer is accepted only
- * if it names the requested record and shows the requested state. Shared by the web and the app.
+ * if it names the requested record and shows either the requested state, or the current state together with
+ * the statement that a newer change replaced it (owner decision 62, P06-11). Shared by the web and the app.
  */
+import type { StaleReason } from './devices.js';
 
 export interface BrandPreferenceView {
   brandId: string;
@@ -31,7 +33,7 @@ export interface MarketingWordingView {
 export interface MarketingPageView {
   brands: (BrandPreferenceView & { programs: ProgramPreferenceView[] })[];
   wordings: MarketingWordingView[];
-  /** False when no wording may be used here (none approved outside local and test): consent cannot be changed. */
+  /** False when no wording may be used here (none approved outside local and test): consent cannot be given. */
   consentAvailable: boolean;
   channels: string[];
   nextCursor: string | null;
@@ -96,14 +98,22 @@ export function isMarketingPage(value: unknown): value is MarketingPageView {
   return true;
 }
 
-/** The answer to `POST …/brands/{brandId}/marketing-consent {granted}`: this brand, in the requested state. */
+/**
+ * Whether the state an answer shows agrees with what it says about the command: the requested state, or
+ * another one because a newer change replaced it. An answer that contradicts itself confirms nothing.
+ */
+const consistent = (value: Record<string, unknown>, asRequested: boolean): boolean =>
+  typeof value.changed === 'boolean' &&
+  typeof value.superseded === 'boolean' &&
+  asRequested !== value.superseded;
+
+/** The answer to `POST …/brands/{brandId}/marketing-consent {granted}`: this brand's current state. */
 export function isConsentAnswer(value: unknown, brandId: string, granted: boolean): boolean {
   return (
     isObject(value) &&
     isBrandPreference(value.brand) &&
     value.brand.brandId === brandId &&
-    value.brand.consented === granted &&
-    typeof value.changed === 'boolean'
+    consistent(value, value.brand.consented === granted)
   );
 }
 
@@ -113,8 +123,7 @@ export function isBrandMuteAnswer(value: unknown, brandId: string, muted: boolea
     isObject(value) &&
     isBrandPreference(value.brand) &&
     value.brand.brandId === brandId &&
-    value.brand.brandMuted === muted &&
-    typeof value.changed === 'boolean'
+    consistent(value, value.brand.brandMuted === muted)
   );
 }
 
@@ -124,18 +133,19 @@ export function isProgramMuteAnswer(value: unknown, programId: string, muted: bo
     isObject(value) &&
     isProgramPreference(value.program) &&
     value.program.programId === programId &&
-    value.program.muted === muted &&
-    typeof value.changed === 'boolean'
+    consistent(value, value.program.muted === muted)
   );
 }
 
 /**
  * One explicit desired-state preference command, as both clients send it (section 13 of the assignment). It is
  * never a toggle: a retry of an uncertain command sends the same desired state, so it can never become the
- * opposite instruction. `applied` reconciles it with an authoritative read.
+ * opposite instruction. `applied` reconciles it with an authoritative read. Only giving consent names the
+ * wording shown; a withdrawal never needs one (owner decision 62, P06-09).
  */
 export type PreferenceCommand =
-  | { kind: 'consent'; brandId: string; brandName: string; granted: boolean; wordingId: string }
+  | { kind: 'consent'; brandId: string; brandName: string; granted: true; wordingId: string }
+  | { kind: 'consent'; brandId: string; brandName: string; granted: false }
   | { kind: 'brandMute'; brandId: string; brandName: string; muted: boolean }
   | { kind: 'programMute'; programId: string; programName: string; brandId: string; muted: boolean };
 
@@ -147,7 +157,9 @@ export function preferenceRequest(command: PreferenceCommand): {
     case 'consent':
       return {
         path: `/v1/me/brands/${command.brandId}/marketing-consent`,
-        body: { granted: command.granted, wordingId: command.wordingId, surface: 'settings' },
+        body: command.granted
+          ? { granted: true, wordingId: command.wordingId, surface: 'settings' }
+          : { granted: false, surface: 'settings' },
       };
     case 'brandMute':
       return { path: `/v1/me/brands/${command.brandId}/mute`, body: { muted: command.muted } };
@@ -156,7 +168,7 @@ export function preferenceRequest(command: PreferenceCommand): {
   }
 }
 
-/** Whether an answer confirms this command (the requested record, in the requested state). */
+/** Whether an answer confirms that this command was completed (see `consistent`). */
 export function preferenceAccepted(command: PreferenceCommand, value: unknown): boolean {
   switch (command.kind) {
     case 'consent':
@@ -170,7 +182,8 @@ export function preferenceAccepted(command: PreferenceCommand, value: unknown): 
 
 /**
  * Whether an authoritative read shows the command's desired state: true or false, or null when the read does
- * not contain the record (it is then neither confirmed nor refuted).
+ * not contain the record. It compares states only: a match does not prove that this command was saved, and a
+ * difference does not prove that it was not, because a newer change may have followed it.
  */
 export function preferenceApplied(
   command: PreferenceCommand,
@@ -184,14 +197,17 @@ export function preferenceApplied(
   return program ? program.muted === command.muted : null;
 }
 
-export interface DeviceAnswer {
-  installationId: string;
-  stale: boolean;
-  registrationSequence: number;
-  zone: 'accepted' | 'invalid' | 'absent' | 'ignored';
-}
+export type DeviceAnswer = { installationId: string; registrationSequence: number } & (
+  | { stale: false; staleReason: null; zone: 'accepted' | 'invalid' | 'absent' }
+  | { stale: true; staleReason: StaleReason; zone: 'ignored' }
+);
 
-/** The answer to `POST /v1/me/devices`: this installation, the sequence sent or a newer one stored. */
+/**
+ * The answer to `POST /v1/me/devices` for this installation and the sequence sent. A stale answer must say
+ * why, hold no binding, and carry the sequence its reason allows: the request's own when superseded (the
+ * owner's is never told), the installation's highest one, not below the request's, when the number was behind.
+ * Anything else is no answer: the app then neither recovers nor counts itself registered.
+ */
 export function isDeviceAnswer(
   value: unknown,
   installationId: string,
@@ -200,15 +216,20 @@ export function isDeviceAnswer(
   if (!isObject(value)) return false;
   return (
     value.installationId === installationId &&
-    typeof value.stale === 'boolean' &&
     Number.isSafeInteger(value.registrationSequence) &&
-    (value.stale
-      ? (value.registrationSequence as number) >= sequence
-      : value.registrationSequence === sequence) &&
-    (value.zone === 'accepted' ||
-      value.zone === 'invalid' ||
-      value.zone === 'absent' ||
-      value.zone === 'ignored') &&
-    !('pushToken' in value)
+    !('pushToken' in value) &&
+    (value.stale === true
+      ? value.binding === null &&
+        value.zone === 'ignored' &&
+        ((value.staleReason === 'superseded' && value.registrationSequence === sequence) ||
+          (value.staleReason === 'sequence_behind' &&
+            (value.registrationSequence as number) >= sequence &&
+            (value.registrationSequence as number) < Number.MAX_SAFE_INTEGER))
+      : value.stale === false &&
+        value.staleReason === null &&
+        isObject(value.binding) &&
+        !('pushToken' in value.binding) &&
+        value.registrationSequence === sequence &&
+        (value.zone === 'accepted' || value.zone === 'invalid' || value.zone === 'absent'))
   );
 }

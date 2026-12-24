@@ -7,3 +7,4 @@ export * from './zone-selection.js';
 export * from './consent.js';
 export * from './devices.js';
 export * from './answers.js';
+export * from './preference-view.js';

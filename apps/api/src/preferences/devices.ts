@@ -9,6 +9,7 @@ import {
   selectCustomerZone,
   tokenStateAfter,
   type RegistrationContent,
+  type StaleReason,
 } from '@tornaki/domain';
 import type { Clock } from '@tornaki/platform';
 import { writeAudit } from '../audit.js';
@@ -23,7 +24,9 @@ type Trx = Transaction<Database>;
 export interface DeviceView {
   installationId: string;
   stale: boolean;
-  /** The sequence stored for the installation (the request's own, or a newer one when stale). */
+  /** Why nothing changed; null when not stale. */
+  staleReason: StaleReason | null;
+  /** The request's own sequence; the installation's highest one only for `sequence_behind`. */
   registrationSequence: number;
   /** What happened to the reported zone: stored, refused as invalid, not sent, or ignored (stale). */
   zone: 'accepted' | 'invalid' | 'absent' | 'ignored';
@@ -159,6 +162,12 @@ export class DevicesService {
   ): Promise<DeviceView> {
     // The command prefix: the acting session, then the anchors.
     if (!(await this.sessions.lockActive(trx, principal.sessionId))) throw unauthenticated();
+    // One registration per installation at a time, from reading its sessions to storing the outcome: without
+    // it, a newer session could register and sign out between this one's reads and its insert, unseen by both.
+    // Only registrations take this lock, one each, always between the session and the anchors.
+    await sql`SELECT pg_advisory_xact_lock(hashtextextended(${`device-installation:${input.installationId}`}, 0))`.execute(
+      trx,
+    );
     const related = () =>
       trx
         .selectFrom('device_bindings')
@@ -187,17 +196,46 @@ export class DevicesService {
           .execute()
       : [];
     const attached = bindings.find((row) => row.installation_id === input.installationId) ?? null;
-    const highWater = await trx
-      .selectFrom('device_bindings')
-      .select((eb) => eb.fn.max('registration_seq').as('seq'))
-      .where('installation_id', '=', input.installationId)
-      .executeTakeFirst();
-    const highWaterMark =
-      highWater?.seq === null || highWater?.seq === undefined ? null : Number(highWater.seq);
+    // The sessions this installation is recorded with, attached or detached, and the token's current holder.
+    const recorded = await trx
+      .selectFrom('device_bindings as b')
+      .innerJoin('sessions as s', 's.id', 'b.session_id')
+      .select(['b.installation_id', 'b.registration_seq', 'b.customer_id', 'b.session_id', 's.created_at'])
+      .where((eb) =>
+        eb.or([
+          eb('b.installation_id', '=', input.installationId),
+          ...(locked.length
+            ? [
+                eb(
+                  'b.id',
+                  'in',
+                  locked.map((row) => row.id),
+                ),
+              ]
+            : []),
+        ]),
+      )
+      .execute();
+    const acting = await trx
+      .selectFrom('sessions')
+      .select('created_at')
+      .where('id', '=', principal.sessionId)
+      .executeTakeFirstOrThrow();
+    const highWaterMark = recorded.reduce<number | null>(
+      (highest, row) =>
+        row.installation_id === input.installationId
+          ? Math.max(highest ?? 0, Number(row.registration_seq))
+          : highest,
+      null,
+    );
 
     const outcome = registrationOutcome({
       customerId: principal.userId,
       sessionId: principal.sessionId,
+      startedAt: acting.created_at.getTime(),
+      others: recorded
+        .filter((row) => row.session_id !== principal.sessionId)
+        .map((row) => ({ customerId: row.customer_id, startedAt: row.created_at.getTime() })),
       registrationSequence: input.registrationSequence,
       content,
       highWaterMark,
@@ -223,7 +261,12 @@ export class DevicesService {
       return {
         installationId: input.installationId,
         stale: true,
-        registrationSequence: Math.max(highWaterMark ?? 0, input.registrationSequence),
+        staleReason: outcome.reason,
+        // A superseded session learns nothing about the installation's newer owner, not even its number.
+        registrationSequence:
+          outcome.reason === 'superseded'
+            ? input.registrationSequence
+            : Math.max(highWaterMark ?? 0, input.registrationSequence),
         zone: 'ignored',
         binding: null,
       };
@@ -411,6 +454,7 @@ export class DevicesService {
     return {
       installationId: row.installation_id,
       stale: false,
+      staleReason: null,
       registrationSequence: Number(row.registration_seq),
       zone,
       binding: {
