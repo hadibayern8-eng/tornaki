@@ -1,6 +1,6 @@
 # 0022 · Discovery, consent, messaging, campaigns and reporting (phase 06)
 
-- **Status:** **Accepted** by owner decision 59 (December 23, 2026; D1, D10, D11), with the time-zone refinements of [sections 8.2, 8.5 and 8.6](#85-three-coordinated-allowance-checks-p06-tz01-decision-59) ([section 22](#22-decision-59-acceptance-and-time-zone-refinements)). Written for phase 06 checkpoint 1 under owner decision 57 and corrected in place under owner decision 58 (P06-01 to P06-05, [section 21](#21-decision-58-corrections-and-consistency-matrix)). Acceptance approves the architecture; each later checkpoint still needs its own authorization. Checkpoint 2 is accepted and closed and checkpoint 3 authorized and implemented under decision 61 ([section 24](#24-decision-61-checkpoint-3-consent-preferences-and-devices)); checkpoints 4 to 9 are not authorized (decision 61, D16). Items tagged **Owner** below stay pending unless section 22 says otherwise.
+- **Status:** **Accepted** by owner decision 59 (December 23, 2026; D1, D10, D11), with the time-zone refinements of [sections 8.2, 8.5 and 8.6](#85-three-coordinated-allowance-checks-p06-tz01-decision-59) ([section 22](#22-decision-59-acceptance-and-time-zone-refinements)). Written for phase 06 checkpoint 1 under owner decision 57 and corrected in place under owner decision 58 (P06-01 to P06-05, [section 21](#21-decision-58-corrections-and-consistency-matrix)). Acceptance approves the architecture; each later checkpoint still needs its own authorization. Checkpoint 2 is accepted and closed and checkpoint 3 authorized and implemented under decision 61 ([section 24](#24-decision-61-checkpoint-3-consent-preferences-and-devices)); checkpoint 3 was corrected under decisions 62 ([section 25](#25-decision-62-checkpoint-3-corrections)) and 62A ([section 26](#26-decision-62a-token-ownership-and-the-consent-moment)); checkpoints 4 to 9 are not authorized (decision 62A, D15). Items tagged **Owner** below stay pending unless section 22 says otherwise.
 - **Date:** December 23, 2026 (decision 57); corrected December 23, 2026 (decision 58); accepted December 23, 2026 (decision 59).
 - **Decider:** the project owner, on Claude's proposal. The technical lead owns the implementation choices marked *routine*.
 - **Baseline:** `54203cb` (decision 56 documents) on the accepted phase 05 code `e9586e7`. Migration `0014_phase05_corrections` is the latest schema.
@@ -319,6 +319,8 @@ M6  program_progress, then program_rewards         FOR SHARE   (by program_id; r
     → read the clock
 ```
 
+A device registration also takes two transaction-scoped advisory locks between the session and M1: its installation, then its push token ([section 26](#26-decision-62a-token-ownership-and-the-consent-moment)). No other command takes either.
+
 Rows at M2 are touched only by transactions that already hold their customer's anchor, so M1 alone serializes them. Their sub-order is still fixed, so a future path that touched them without the anchor would not deadlock among them. No such path is proposed. Because nothing changes them without the anchor, a record or reconcile transaction may read them plainly after taking M1 to decide which ones it needs (for example, whether a release is due), and then lock exactly those in this order. `message_dispatch_revisions` and `feature_flag_changes` are insert-only and take no lock.
 
 **Retailer-side commands** (campaign draft, schedule and cancel, offer publication and withdrawal, opening hours) use the command prefix, then:
@@ -622,7 +624,7 @@ If any condition fails, the attempt ends `cancelled`, or `failed` after an earli
 
 **Registration** (`POST /v1/me/devices`). The command prefix, then M1 of the customer. If the installation, or the token, is held by an attached binding of another customer, both anchors are taken in ascending customer ID. Then every binding matching the installation or the token is taken `FOR UPDATE`, in ascending ID:
 
-- **Ownership first (owner decision 62, P06-10).** An installation's owner only moves forward in the order in which its sessions began, by the server's clock (`sessions.created_at`). If another session on the installation's stored bindings, attached or detached, or holding the token on another attached binding, began later than the acting one, the request changes nothing (`stale`, `superseded`), whatever its sequence.
+- **Ownership first (owner decision 62, P06-10; decision 62A, P06-13).** The owner of an installation, and of a push token, only moves forward in the order in which sessions began, by the server's clock (`sessions.created_at`). If another session recorded for the installation, or for the token on any installation, whether it still holds them or not, began later than the acting one, the request changes nothing (`stale`, `superseded`), whatever its sequence ([section 26](#26-decision-62a-token-ownership-and-the-consent-moment)).
 - The app sends `registrationSequence`, a counter it keeps per installation. It only orders the requests of a session that may still register; a higher number is never proof of ownership. A sequence lower than the installation's stored one changes nothing (`stale`, `sequence_behind`); an equal one with the same contents is an idempotent replay.
 - The same installation, customer and session: update the binding in place. The token, permission, zone and language are updated, and `token_generation + 1` only if the token value changed.
 - The same installation, but another customer or another session: detach the earlier binding (`installation_reassigned` or `session_replaced`) and insert a new binding. A pending marketing attempt of the earlier binding is never moved: it is cancelled or failed at its next lease or reconciliation.
@@ -644,7 +646,7 @@ If any condition fails, the attempt ends `cancelled`, or `failed` after an earli
 | 8 | Sign-out | The sign-out transaction detaches the binding under M1. Ready attempts are cancelled at **L** or by the reconciler. A call already in flight may still reach this customer's own device ([race 10](#64-race-analysis)) |
 | 9 | Another customer signs in on the same installation | B's registration detaches A's binding under both anchors. A's attempts stay bound to A's binding and are cancelled. Nothing of A's ever goes to B's binding, even with an identical token |
 | 10 | Several devices of one customer | One attempt per binding, each with its own calls and generations. One exposure for the dispatch ([7.4](#74-exposure-accounting)) |
-| 11 | Two registrations race | Serialized per installation, then at M1. The later sign-in wins; within one session, the higher `registrationSequence`. The generation rises only on a changed token ([race 18](#64-race-analysis)) |
+| 11 | Two registrations race | Serialized per installation, then per token, then at M1. The later sign-in wins; within one session, the higher `registrationSequence`. The generation rises only on a changed token ([race 18](#64-race-analysis)) |
 | 12 | An invalidation for n arrives after n + 1 is registered | It matches no row; n + 1 stays active ([race 19](#64-race-analysis)) |
 
 **Limits that never reset.** A generation change never resets `call_count`, never creates a new dispatch or exposure, and never reopens a window or exposure day.
@@ -988,19 +990,19 @@ Nothing here is measured. All volumes are hypothetical until checkpoint tests re
 
 ## 16. Implementation sequence
 
-**Approved** sequence (D3, D11). Proposed contents. The planned migration numbers moved up by one when owner decision 60 (D2) took `0016_plan_feature_validation` for the checkpoint 2 correction ([section 23](#23-decision-60-checkpoint-2-corrective-pass)); the names are unchanged and nothing is created before its checkpoint is authorized:
+**Approved** sequence (D3, D11). Proposed contents. The planned migration numbers moved up by one when owner decision 60 (D2) took `0016_plan_feature_validation` for the checkpoint 2 correction ([section 23](#23-decision-60-checkpoint-2-corrective-pass)); the names are unchanged and nothing is created before its checkpoint is authorized. They moved up by one again when owner decision 62A (D11) used `0018_phase06_token_ownership` for the checkpoint 3 correction ([section 26](#26-decision-62a-token-ownership-and-the-consent-moment)):
 
 | CP | Scope | Depends on | Migration (proposed) | Owner decisions needed first |
 |---|---|---|---|---|
 | 1 | This record and the contracts | — | none | — |
 | 2 | Plan features, feature flags (catalog, resolver, versioned scopes, administration with `platform.flags.*`, [3.4](#34-feature-flags-and-their-administration-p06-05)), shop opening hours (with the shop form), the customer messaging profile with its zone and language, the pure time rules (exposure-day boundaries with the 23-hour minimum, quiet hours, opening hours, DST) | 1, accepted (decision 57, D12; decision 58, D11) | `0015_phase06_foundations` | None mandatory ([16.1](#161-checkpoint-2-prerequisite-review-decision-58)). Seed only approved plan values; Growth and Platinum inactivity choices wait for **P06-D08** (or the owner answers it with the checkpoint 2 approval) |
-| 3 | Consent, wordings (synthetic v0), brand and program mutes, device bindings, sign-out detachment, the preference screens (app and web) | 2 | `0017_phase06_consent_devices` | **P06-D05** (follow versus consent), **P06-D15** (marketing channels): both answered by decision 61 ([section 24](#24-decision-61-checkpoint-3-consent-preferences-and-devices)); implemented, awaiting verification |
-| 4 | Foreground discovery API and screens, the tab shell, `expo-location` (foreground), the coordinate index, density plans | 2 | `0018_phase06_discovery` (index only) | **P06-D14** |
-| 5 | The messaging engine: reservations, dispatches, attempts, exposure, timers, the push port and fake, MSG-01, OPS-01, the race suite | 2, 3 | `0019_phase06_messaging` | **P06-D06**, **P06-D07**, **P06-D09** (the engine takes each as a parameter; tests cover every option, but the default needs an answer before 6) |
+| 3 | Consent, wordings (synthetic v0), brand and program mutes, device bindings, sign-out detachment, the preference screens (app and web) | 2 | `0017_phase06_consent_devices`; `0018_phase06_token_ownership` (decision 62A) | **P06-D05** (follow versus consent), **P06-D15** (marketing channels): both answered by decision 61 ([section 24](#24-decision-61-checkpoint-3-consent-preferences-and-devices)); implemented, awaiting verification |
+| 4 | Foreground discovery API and screens, the tab shell, `expo-location` (foreground), the coordinate index, density plans; consent on the brand page and on the claim result of a first enrollment (decision 62A, D9) | 2 | `0019_phase06_discovery` (index only) | **P06-D14** |
+| 5 | The messaging engine: reservations, dispatches, attempts, exposure, timers, the push port and fake, MSG-01, OPS-01, the race suite | 2, 3 | `0020_phase06_messaging` | **P06-D06**, **P06-D07**, **P06-D09** (the engine takes each as a parameter; tests cover every option, but the default needs an answer before 6) |
 | 6 | Reminders: inactivity, progress, near-completion, collection nudge | 5 | none expected | **P06-D08** |
-| 7 | Campaigns, offer authoring, moderation, cancellation, downgrade clamp, offer withdrawal in checkout | 5 | `0020_phase06_campaigns` | **P06-D13**, **P06-D23**, **P06-D24** |
-| 8 | Fake proximity adapter and server rules behind flags (off) | 5 | `0021_phase06_proximity` | None (the pilot decisions P06-D16 and P06-D17 are not needed for a fake) |
-| 9 | Reports, attribution, synthetic exclusion, phase acceptance evidence | 6, 7 | `0022_phase06_reporting` | **P06-D10**, **P06-D11**, **P06-D12** |
+| 7 | Campaigns, offer authoring, moderation, cancellation, downgrade clamp, offer withdrawal in checkout | 5 | `0021_phase06_campaigns` | **P06-D13**, **P06-D23**, **P06-D24** |
+| 8 | Fake proximity adapter and server rules behind flags (off) | 5 | `0022_phase06_proximity` | None (the pilot decisions P06-D16 and P06-D17 are not needed for a fake) |
+| 9 | Reports, attribution, synthetic exclusion, phase acceptance evidence | 6, 7 | `0023_phase06_reporting` | **P06-D10**, **P06-D11**, **P06-D12** |
 
 Migration numbers are indicative; each checkpoint takes the next free number. Each migration is forward-only and additive, and is verified upgrading from a populated previous schema (the phase 05 practice).
 
@@ -1192,7 +1194,7 @@ Owner decision 62 (December 24, 2026) authorized one corrective pass of checkpoi
 
 **The installation identity (P06-12).** `uuid.v4()` exported by `expo` (already installed; no new dependency): 122 random bits from the platform's generator, through the native module (Android `UUID.randomUUID()`, iOS `UUID()`), which throws when the module is absent. There is no fallback: without it nothing is stored or sent, registration fails until the next lifecycle event, and the rest of the app works. A stored valid identity is kept, including those created earlier by `Math.random`: they exist only on development devices (no build was released), authenticate nobody, and a collision or guess gives no ownership beyond the rule above. Operation keys (`operation-id.ts`) are unchanged.
 
-**Accepted limits.** The order of two sign-ins is the API hosts' clocks; hosts with skewed clocks could misorder two sign-ins on one phone closer together than the skew. Two phones carrying one copied identity share an owner: the later sign-in. A detached binding's token is not remembered as evidence, only an attached holder's is. A request that never reached the server takes effect when the customer presses Retry, even if a different choice was saved meanwhile; it is their explicit press, and the screen then shows the result. Delivery to devices does not exist before checkpoint 5, so none of this is evidence about notifications received.
+**Accepted limits.** The order of two sign-ins is the API hosts' clocks; hosts with skewed clocks could misorder two sign-ins on one phone closer together than the skew. Two phones carrying one copied identity share an owner: the later sign-in. (Decision 62A corrected one listed here: a token is now remembered after its holder let it go, [section 26](#26-decision-62a-token-ownership-and-the-consent-moment).) A request that never reached the server takes effect when the customer presses Retry, even if a different choice was saved meanwhile; it is their explicit press, and the screen then shows the result. Delivery to devices does not exist before checkpoint 5, so none of this is evidence about notifications received.
 
 ### 25.1 Where consent may be asked (D11)
 
@@ -1205,8 +1207,70 @@ Business flow: "on the brand page or immediately after enrollment, with the swit
 | After enrollment (`after_enrollment`) | Business flow: "immediately after enrollment" | Enrollment is a customer's first credited purchase; it has no screen of its own. The app has no claim screen: it shows the new program in the wallet | Not named in any checkpoint's scope | **Not implemented** | A place in the app, or the decision that the claim result is that place | The database accepts it; the API refuses it | **Owner decision** (below) |
 | Purchase claim result (`claim_result`) | C9 (Proposed) | Web claim result (`apps/web/components/claim/claim.tsx`, phase 04) | Not named in any checkpoint's scope | **Not implemented** | The brand in the claim answer, an unselected switch with the wording, its own unconfirmed-change handling beside the claim's, tests | The database accepts it; the API refuses it | **Owner decision** (below) |
 
-**Open for the owner (nothing is chosen here):** (1) whether the claim result satisfies "immediately after enrollment", as C9 proposes, or the app needs a prompt too; (2) in which checkpoint it is delivered. Recommendation: accept C9, and deliver the claim result switch with the brand page in checkpoint 4, because both need the same switch outside the settings; a prompt in the app is then unnecessary for launch.
+**Answered by owner decision 62A (D8, D9): both as recommended** ([section 26.3](#263-the-moment-after-enrollment-d8-d9)). The questions as asked: (1) whether the claim result satisfies "immediately after enrollment", as C9 proposes, or the app needs a prompt too; (2) in which checkpoint it is delivered. Recommendation: accept C9, and deliver the claim result switch with the brand page in checkpoint 4, because both need the same switch outside the settings; a prompt in the app is then unnecessary for launch.
 
 ### 25.2 Durable recovery of preference changes (D10)
 
 A production requirement, **not implemented** by the decision. Conditions of acceptance: [release readiness](../delivery/release-readiness.md#phase-06-production-requirements-owner-decision-59). Today an unconfirmed change lives in its page or app session.
+
+## 26. Decision 62A: token ownership and the consent moment
+
+Owner decision 62A (December 24, 2026) authorized a second, focused corrective pass of checkpoint 3: P06-13 here, and P06-R07 in the web session client ([0005, section 5](0005-identity-sessions-and-phone-verification.md)). Evidence: [status](../delivery/status.md#phase-06-checkpoint-3-second-corrective-pass--december-24-2026).
+
+### 26.1 Who may register a push token (P06-13)
+
+**The defect.** Decision 62 compared the acting session with every session recorded for the *installation*, but for the *token* only with its attached holder. After a reinstall that kept token T, the newer owner's binding is on another installation. Once that owner let T go, nothing named them any more, and a delayed registration of the earlier account attached T again.
+
+**The rule** is the first bullet of the registration in [7.9](#79-devices-installations-and-token-generations-p06-02): every session that ever held the token counts, not only its present holder.
+
+| How the newer owner let T go | Where the evidence is |
+|---|---|
+| Sign-out, device removal, the token moved, another account or session on the installation | The detached binding, which keeps the digest of its last token |
+| Every session revoked, refresh replay, expiry | The binding is still attached |
+| T replaced by U, or cleared (permission lost) | `device_token_history`: the binding's own row was overwritten |
+
+**Migration `0018_phase06_token_ownership`.** The first two rows needed no schema. The third did: an update in place destroys the only record of T, and no query can bring it back. The alternative, a new binding at every rotation, would break the approved rule that a rotation keeps its binding and raises its generation. The table holds the token's SHA-256, the session and an expiry; no token, installation or customer. A trigger writes it, so no writer can forget to, including the 0017 release. The migration also adds an index on the digest of every binding.
+
+**Nobody is barred.** The rule only compares sign-ins: the same account, or another one, that signs in again registers T at once.
+
+**Concurrency.** Two installations can present one token, and the installation lock does not serialize them. A registration therefore takes, in this order: its session (`FOR SHARE`); the advisory lock of its installation; the advisory lock of its token, if it sends one; the anchors, by ascending customer; the bindings (`FOR UPDATE`), by ascending ID. Only registrations take the advisory locks, at most one of each, always in that order, so they cannot form a cycle, and registrations that share neither an installation, a token nor a customer never wait for each other. A sign-out or rotation does not take the lock of the token it gives up. It does not need to: whether it commits before or after, one statement reads the bindings and the history in one snapshot and finds the token in one or the other. The existing limit of 4 rounds on a unique-key conflict is unchanged.
+
+**Retention.** The evidence matters only while a session that began earlier could still register.
+
+| Evidence | Deleted by housekeeping | Why no older session is left |
+|---|---|---|
+| Detached binding | More than 30 days after detachment (unchanged) | It was detached after the older session began, and a session lives 30 days at most |
+| Binding of an ended session | With the session, more than 30 days after it ended (unchanged) | The same |
+| `device_token_history` | Once the absolute end of the session that held the token has passed, or earlier with that session | Every session that began earlier ended no later |
+
+A history row therefore lives less than 30 days. No retention period changed, and the binding's raw token is still overwritten at rotation. A registration that waited for a lock past its session's own end is refused when it resumes, so housekeeping running meanwhile opens no gap.
+
+**Provider assumptions and Tornaki's guarantee.** Whether a push provider keeps honouring a replaced token, or gives a token to another device, is the provider's behavior and is not verified. Tornaki does not rely on it: whatever the provider does, an older session cannot attach the token. If a provider ever moved a token to a phone whose session is *older* than the token's last holder, that phone would stay without push until its next sign-in.
+
+**Limits.** A token replaced before 0018 left no evidence. The order of sign-ins is the API hosts' clocks. Two sessions of different customers that began in the same millisecond have no order: the one recorded keeps the token. Two such sessions of *one* customer may exchange it, which crosses no account. While instances of the 0017 release still serve registrations beside the new one, the old rule applies on them.
+
+### 26.2 The web session client (P06-R07)
+
+Recorded in [0005, section 5](0005-identity-sessions-and-phone-verification.md) (*A late notice of a given-up refresh*).
+
+### 26.3 The moment after enrollment (D8, D9)
+
+**Approved (business-flow revision R31); not implemented.** The result of a successful purchase claim that creates the customer's first enrollment is the "immediately after enrollment" moment of the business flow. It is **scheduled for checkpoint 4**, with the brand page, and checkpoint 4 is not authorized.
+
+Contract for that implementation:
+
+- The success of the purchase and enrollment is shown first, naming the brand; the invitation comes after it and changes nothing about the purchase, enrollment, progress or reward.
+- An unticked opt-in with the approved wording. Ignoring or declining it costs nothing and records no consent.
+- Its own operation key and its own recovery, separate from the claim's.
+- Recorded with the surface `claim_result` (`brand_page` on the brand page). The database already accepts both; the API refuses them until then.
+- Shown for a first enrollment only, not after every purchase, and not to a customer who already has a preference for the brand, granted or withdrawn.
+
+**Other ways to be enrolled**, to assess at checkpoint 4. Every enrollment is a first credited purchase, but not always one the customer is watching:
+
+| Route | Result screen | To decide |
+|---|---|---|
+| Claim on the web | Yes: the claim result | Covered by D8 |
+| Outage claim approved later by a manager or support | None: the customer is away | Nothing asks at that moment. Proposed: the brand page and the settings are enough |
+| A credit seen in the app | The wallet shows the program; the app has no claim screen | Whether the app needs its own prompt. Proposed: no, not for launch |
+
+**Open for the owner before checkpoint 4 is built:** "first enrollment in a brand or applicable loyalty relationship" can mean once per brand or once per program. Proposed: once per **brand**, because consent is per brand; a second program of the same brand would not ask again.

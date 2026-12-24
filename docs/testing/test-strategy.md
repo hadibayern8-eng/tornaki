@@ -264,6 +264,16 @@ Evidence and counts: [status](../delivery/status.md#phase-06-checkpoint-3-correc
 | Installation identity (P06-12) | Generator missing, unusable, later available; storage read and write failures; first use at once; restart; another account; a kept earlier identity. The native generator itself only on the emulator | `apps/mobile/test/preferences-devices.test.ts`; emulator |
 | Query counts (P06-R05) | Every statement counted for an empty list, first, middle and last pages, refused cursors, 25, 100 and 500 brands, 1,000 programs. The browser journeys count requests, not queries | `apps/api/test/phase06-corrections.int.test.ts` |
 
+### Checkpoint 3 second corrections (owner decision 62A)
+
+Evidence and counts: [status](../delivery/status.md#phase-06-checkpoint-3-second-corrective-pass--december-24-2026).
+
+| Row | Implemented as | Where |
+|---|---|---|
+| Ownership of a push token (P06-13) | The app's registration code and the real service, sessions, housekeeping and PostgreSQL: a delayed older account after the newer one, on another installation, signs out, removes the device, is revoked, rotates or loses the token; several owners; equal sign-in times; two phones of one customer; races with registration, sign-out, rotation and housekeeping; the last and first milliseconds of retention | `apps/mobile/test/device-token-ownership.int.test.ts` (shared helpers: `test/support/device-harness.ts`) |
+| Migration 0018 | Populated upgrade from 0017, rerun, failed run, what the trigger records under the 0017 release's own update, cascade, index use on 20,000 devices | `packages/db/test/phase06-token-schema.int.test.ts` |
+| Late notices of a given-up refresh (P06-R07) | Every order made by hand, no waiting: before, during and after Try again; repeated; out of order; a newer give-up by marker or notice; no storage; no BroadcastChannel; an earlier release's notice; sign-out, another account, an ended session, a late rotation | `apps/web/test/session-late-notices.test.ts` (shared: `test/support/session-browser.ts`); one hand-ordered journey in `apps/web/e2e/refresh.spec.ts` |
+
 ### Common fixtures and mechanisms
 
 - **Retailers.** One **non-synthetic disposable retailer**, created per test, with a Platinum and a Growth variant: brand Cedar Cup, shops 1 and 2 in one program, a second brand Olive Crumb. Beside it, the **synthetic seed retailers**, whose activity must never appear in reports or receive a real send.
