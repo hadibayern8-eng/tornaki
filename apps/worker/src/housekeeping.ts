@@ -38,6 +38,7 @@ export interface HousekeepingResult {
   retiredRefreshTokens: number;
   checkoutReplayRecords: number;
   deviceBindings: number;
+  replacedDeviceTokens: number;
 }
 
 export async function runHousekeeping(db: Kysely<Database>, clock: Clock): Promise<HousekeepingResult> {
@@ -66,6 +67,12 @@ export async function runHousekeeping(db: Kysely<Database>, clock: Clock): Promi
     .deleteFrom('device_bindings')
     .where('detached_at', '<', new Date(now - RETENTION.detachedDeviceBindingsMs))
     .executeTakeFirst();
+  // Which session held a replaced push token matters only while an earlier one could still register: none can
+  // past this session's own absolute end (owner decision 62A, P06-13; docs/decisions/0022, section 26).
+  const replacedTokens = await db
+    .deleteFrom('device_token_history')
+    .where('expires_at', '<', new Date(now))
+    .executeTakeFirst();
   const sessionCutoff = new Date(now - RETENTION.endedSessionsMs);
   const sessions = await db
     .deleteFrom('sessions')
@@ -79,6 +86,7 @@ export async function runHousekeeping(db: Kysely<Database>, clock: Clock): Promi
   return {
     checkoutReplayRecords: Number(replay.numDeletedRows),
     deviceBindings: Number(bindings.numDeletedRows),
+    replacedDeviceTokens: Number(replacedTokens.numDeletedRows),
     rateLimitCounters: Number(counters.numDeletedRows),
     phoneChallenges: Number(challenges.numDeletedRows),
     sessions: Number(sessions.numDeletedRows),

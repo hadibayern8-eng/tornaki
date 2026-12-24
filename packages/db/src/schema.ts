@@ -1556,12 +1556,22 @@ export interface DeviceBindingsTable {
   detach_reason: OptNull<DetachReason>;
 }
 
+// 0018_phase06_token_ownership (owner decision 62A; docs/decisions/0022, section 26)
+
+/** A push token its binding no longer stores, by digest, and the session that held it. Written by a trigger. */
+export interface DeviceTokenHistoryTable {
+  token_digest: string;
+  session_id: string;
+  expires_at: Timestamp;
+}
+
 export interface Database {
   consent_wordings: ConsentWordingsTable;
   marketing_consent_events: MarketingConsentEventsTable;
   marketing_preferences: MarketingPreferencesTable;
   program_mutes: ProgramMutesTable;
   device_bindings: DeviceBindingsTable;
+  device_token_history: DeviceTokenHistoryTable;
   plan_features: PlanFeaturesTable;
   feature_flags: FeatureFlagsTable;
   feature_flag_changes: FeatureFlagChangesTable;

@@ -98,10 +98,13 @@ async function contents() {
 }
 
 describe('0017 install, upgrade, rerun and rollback', () => {
-  it('installs cleanly from 0001 through 0017, reruns as a no-op, and the seed adds only the synthetic wordings', async () => {
+  it('installs cleanly from 0001 through 0018, reruns as a no-op, and the seed adds only the synthetic wordings', async () => {
     await dropSchema(pool);
     const result = await migrate(pool, MIGRATIONS_DIR);
-    expect(result.applied.at(-1)).toBe('0017_phase06_consent_devices');
+    expect(result.applied.slice(-2)).toEqual([
+      '0017_phase06_consent_devices',
+      '0018_phase06_token_ownership',
+    ]);
     expect((await migrate(pool, MIGRATIONS_DIR)).applied).toEqual([]);
     for (const table of NEW_TABLES)
       expect((await q(`SELECT count(*)::int AS n FROM ${table}`)).rows[0].n).toBe(0);
@@ -147,7 +150,10 @@ describe('0017 install, upgrade, rerun and rollback', () => {
       `INSERT INTO audit_events (occurred_at, action, details) VALUES (now(), 'session.created', '{}')`,
     );
     const before = await contents();
-    expect((await migrate(pool, MIGRATIONS_DIR)).applied).toEqual(['0017_phase06_consent_devices']);
+    expect((await migrate(pool, MIGRATIONS_DIR)).applied).toEqual([
+      '0017_phase06_consent_devices',
+      '0018_phase06_token_ownership',
+    ]);
     expect((await migrate(pool, MIGRATIONS_DIR)).applied).toEqual([]);
     expect(await contents()).toEqual(before);
     for (const table of NEW_TABLES)

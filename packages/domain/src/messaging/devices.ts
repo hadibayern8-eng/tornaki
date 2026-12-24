@@ -7,14 +7,17 @@
  * advertising or telephone identifier, and never a credential), the binding (one installation signed into
  * one customer through one session; all three fixed for its life), the provider token and its generation.
  *
- * Ownership (owner decision 62, P06-10): one app holds one session at a time, so an installation's owner only
- * moves forward in the order in which its sessions began, by the server's clock. A session that began before
- * another one recorded for the installation is superseded: it can change, create or reattach nothing,
- * whatever sequence it sends. The app's number (`registrationSequence`) only orders the requests of
- * sessions that may still register; a higher number is never proof of ownership.
+ * Ownership (owner decision 62, P06-10; decision 62A, P06-13): one app holds one session at a time, so the owner
+ * of an installation, and of a push token, only moves forward in the order in which sessions began, by the
+ * server's clock. A session that began before another one recorded for the installation or the token, even
+ * one that has let it go (sign-out, removal, a replaced token), is superseded: it can change, create or
+ * reattach nothing with it, whatever sequence it sends. A newer session always can: no token is barred. The
+ * app's number (`registrationSequence`) only orders the requests of sessions that may still register; a higher
+ * number is never proof of ownership.
  *
- * Both rest on stored bindings. Housekeeping deletes a detached binding after 30 days and a session's
- * bindings with the session, 30 days after it ended. That is never earlier than the absolute lifetime of every
+ * Both rest on stored bindings and on the record of replaced tokens. Housekeeping deletes a detached binding
+ * after 30 days, a session's bindings with the session, 30 days after it ended, and a replaced token's record
+ * at the absolute end of the session that held it. That is never earlier than the absolute lifetime of every
  * session that began before it, so no older session is left that could use the gap (0022, section 7.9).
  */
 
@@ -37,7 +40,7 @@ export interface AttachedBinding {
   content: RegistrationContent;
 }
 
-/** Another session recorded for the installation (attached or detached), or holding the request's token. */
+/** Another session recorded for the installation or for the request's push token, now or earlier. */
 export interface RecordedSession {
   customerId: string;
   /** When the session began, by the server's clock, in milliseconds. */
@@ -82,9 +85,9 @@ function sameContent(stored: RegistrationContent, request: RegistrationContent):
  * What one registration does to its installation's bindings.
  *
  * @param startedAt when the acting session began (server time, milliseconds).
- * @param others every other session on the installation's stored bindings, attached or detached, and the one
- *   holding the request's token on another attached binding. Two sessions of different customers that began
- *   at the same instant have no order: the one already recorded keeps the installation.
+ * @param others every other session recorded for the installation or for the request's token on any
+ *   installation, whether or not it still holds them. Two sessions of different customers that began at the
+ *   same instant have no order: the one already recorded keeps the installation or token.
  * @param highWaterMark the highest registration sequence on the installation's stored bindings, attached or
  *   detached; null if none is stored.
  * @param attached the installation's attached binding, if any (at most one, by the unique key).

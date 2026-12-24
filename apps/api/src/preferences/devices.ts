@@ -164,10 +164,11 @@ export class DevicesService {
     if (!(await this.sessions.lockActive(trx, principal.sessionId))) throw unauthenticated();
     // One registration per installation at a time, from reading its sessions to storing the outcome: without
     // it, a newer session could register and sign out between this one's reads and its insert, unseen by both.
-    // Only registrations take this lock, one each, always between the session and the anchors.
-    await sql`SELECT pg_advisory_xact_lock(hashtextextended(${`device-installation:${input.installationId}`}, 0))`.execute(
-      trx,
-    );
+    // Then one registration per push token at a time, for the same reason: the same token can arrive from two
+    // installations (P06-13). Only registrations take these locks, at most one of each, always the installation
+    // before the token and both between the session and the anchors, so they cannot wait in a circle.
+    await this.#oneAtATime(trx, `device-installation:${input.installationId}`);
+    if (digest !== null) await this.#oneAtATime(trx, `device-token:${digest}`);
     const related = () =>
       trx
         .selectFrom('device_bindings')
@@ -182,8 +183,6 @@ export class DevicesService {
     await lockCustomersMessaging(trx, [...owners], this.clock.now());
     const locked = await related().orderBy('id').forUpdate().execute();
     if (locked.some((row) => !owners.has(row.customer_id))) throw new OwnersChanged();
-    const now = this.clock.now(); // after the locks
-
     const bindings = locked.length
       ? await trx
           .selectFrom('device_bindings')
@@ -196,36 +195,19 @@ export class DevicesService {
           .execute()
       : [];
     const attached = bindings.find((row) => row.installation_id === input.installationId) ?? null;
-    // The sessions this installation is recorded with, attached or detached, and the token's current holder.
-    const recorded = await trx
-      .selectFrom('device_bindings as b')
-      .innerJoin('sessions as s', 's.id', 'b.session_id')
-      .select(['b.installation_id', 'b.registration_seq', 'b.customer_id', 'b.session_id', 's.created_at'])
-      .where((eb) =>
-        eb.or([
-          eb('b.installation_id', '=', input.installationId),
-          ...(locked.length
-            ? [
-                eb(
-                  'b.id',
-                  'in',
-                  locked.map((row) => row.id),
-                ),
-              ]
-            : []),
-        ]),
-      )
-      .execute();
+    const recorded = await this.#recordedSessions(trx, input.installationId, digest);
     const acting = await trx
       .selectFrom('sessions')
-      .select('created_at')
+      .select(['created_at', 'expires_at'])
       .where('id', '=', principal.sessionId)
       .executeTakeFirstOrThrow();
+    // After the locks and the reads. The session may have reached its end while this waited, and housekeeping
+    // may then have deleted what it needed to know: it registers nothing any more.
+    const now = this.clock.now();
+    if (acting.expires_at <= now) throw unauthenticated();
     const highWaterMark = recorded.reduce<number | null>(
       (highest, row) =>
-        row.installation_id === input.installationId
-          ? Math.max(highest ?? 0, Number(row.registration_seq))
-          : highest,
+        row.installation_seq === null ? highest : Math.max(highest ?? 0, Number(row.installation_seq)),
       null,
     );
 
@@ -370,6 +352,35 @@ export class DevicesService {
     for (const customerId of [...affected].sort()) await bumpEligibility(trx, customerId, now);
     await this.#profileZone(trx, principal.userId, input.language ?? null, now);
     return this.#view(trx, bindingId, zoneOutcome);
+  }
+
+  /** Held to the end of the transaction. */
+  async #oneAtATime(trx: Trx, name: string): Promise<void> {
+    await sql`SELECT pg_advisory_xact_lock(hashtextextended(${name}, 0))`.execute(trx);
+  }
+
+  /**
+   * Every session recorded with this installation or this push token, now or earlier (P06-10, P06-13): the
+   * bindings of either, attached or detached, and the sessions whose binding has since replaced the token.
+   * One statement, so one snapshot: a token being replaced meanwhile is found in one place or the other.
+   */
+  async #recordedSessions(trx: Trx, installationId: string, digest: string | null) {
+    const { rows } = await sql<{
+      session_id: string;
+      customer_id: string;
+      created_at: Date;
+      /** The registration sequence, for this installation's own bindings only. */
+      installation_seq: string | null;
+    }>`
+      SELECT s.id AS session_id, s.user_id AS customer_id, s.created_at, held.installation_seq
+        FROM (SELECT session_id, registration_seq AS installation_seq
+                FROM device_bindings WHERE installation_id = ${installationId}
+              UNION ALL
+              SELECT session_id, NULL FROM device_bindings WHERE push_token_digest = ${digest}::text
+              UNION ALL
+              SELECT session_id, NULL FROM device_token_history WHERE token_digest = ${digest}::text) held
+        JOIN sessions s ON s.id = held.session_id`.execute(trx);
+    return rows;
   }
 
   /**

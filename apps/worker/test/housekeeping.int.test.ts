@@ -71,6 +71,7 @@ describe('identity housekeeping', () => {
     expect(await runHousekeeping(db, clock)).toEqual({
       checkoutReplayRecords: 0,
       deviceBindings: 0,
+      replacedDeviceTokens: 0,
       rateLimitCounters: 1,
       phoneChallenges: 1,
       sessions: 2,
@@ -84,6 +85,7 @@ describe('identity housekeeping', () => {
     expect(await runHousekeeping(db, clock)).toEqual({
       checkoutReplayRecords: 0,
       deviceBindings: 0,
+      replacedDeviceTokens: 0,
       rateLimitCounters: 0,
       phoneChallenges: 0,
       sessions: 0,

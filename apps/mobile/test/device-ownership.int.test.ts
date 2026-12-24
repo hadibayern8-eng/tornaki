@@ -1,17 +1,9 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import {
-  CUSTOMER_1,
-  CUSTOMER_2,
-  code,
-  createCheckoutHarness,
-} from '../../api/test/support/checkout-harness.js';
-import { SESSION_POLICY, type Principal } from '../../api/src/auth/session.service.js';
-import { DevicesService } from '../../api/src/preferences/devices.js';
-import { PostgresRateLimiter } from '../../api/src/rate-limit.js';
+import { CUSTOMER_1, CUSTOMER_2, code } from '../../api/test/support/checkout-harness.js';
+import { SESSION_POLICY } from '../../api/src/auth/session.service.js';
 import { RETENTION, runHousekeeping } from '../../worker/src/housekeeping.js';
-import { createDeviceRegistration } from '../src/device-registration';
-import { createInstallation, INSTALLATION_KEY, type KeyValueStore } from '../src/installation';
 import { FakeNotificationAdapter } from '../src/notifications';
+import { createDeviceHarness, gate, settle } from './support/device-harness';
 
 /**
  * Owner decision 62, P06-10 and D9: the app's own device registration and installation identity against the
@@ -19,126 +11,15 @@ import { FakeNotificationAdapter } from '../src/notifications';
  * timing). `A` and `B` are two synthetic customers on one phone. Unless a test closes it, A's registration is
  * deliberately left running, the worst case: the server alone must then protect the newer owner.
  */
-const t = createCheckoutHarness(12);
-const { db, h } = t;
+const { t, db, h, reset, phone, app, bindings, owner, detachments, signIn, register, remove } =
+  createDeviceHarness();
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
-let devices: DevicesService;
-let made = 0;
 
-beforeEach(async () => {
-  await t.reset('2027-01-12T08:00:00.000Z');
-  devices = new DevicesService(db, h.clock, h.sessions, new PostgresRateLimiter(db, h.clock));
-});
+beforeEach(reset);
 afterAll(async () => {
   await t.pool.end();
 });
-
-function gate() {
-  let open: () => void = () => undefined;
-  const until = new Promise<void>((resolve) => (open = resolve));
-  return { until, open };
-}
-/** Let everything that can run without a gate or the database run. */
-const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
-
-/** One phone's secure storage; `hold` stops the next read of the installation until opened. */
-class PhoneStore implements KeyValueStore {
-  values = new Map<string, string>();
-  hold: Promise<void> | null = null;
-  async getItemAsync(key: string) {
-    const held = this.hold;
-    this.hold = null;
-    if (held) await held;
-    return this.values.get(key) ?? null;
-  }
-  async setItemAsync(key: string, value: string) {
-    this.values.set(key, value);
-  }
-  sequence() {
-    return (JSON.parse(this.values.get(INSTALLATION_KEY) ?? '{"sequence":0}') as { sequence: number })
-      .sequence;
-  }
-}
-
-function phone(sequence = 0) {
-  const store = new PhoneStore();
-  const installationId = `i-synthetic-phone-${process.pid}-${(made += 1)}`;
-  store.values.set(INSTALLATION_KEY, JSON.stringify({ id: installationId, sequence }));
-  return { store, installationId, installation: createInstallation(store, () => installationId) };
-}
-
-type Body = Parameters<DevicesService['register']>[1];
-interface Wire {
-  /** The request has left the app and has not reached the server yet. */
-  beforeServer?: Promise<void>;
-  /** The server has answered and the app has not received it yet. */
-  beforeAnswer?: Promise<void>;
-}
-
-/** The app's registration for one signed-in session on a phone, calling the real service. */
-function app(
-  who: Principal,
-  on: ReturnType<typeof phone>,
-  options: { token?: string | null; wires?: Wire[]; adapter?: FakeNotificationAdapter } = {},
-) {
-  const sent: number[] = [];
-  const answers: { stale: boolean; registrationSequence: number }[] = [];
-  const wires = options.wires ?? [];
-  const registration = createDeviceRegistration({
-    call: async <T>(_method: string, _path: string, _headers?: Record<string, string>, body?: unknown) => {
-      const request = body as Body;
-      sent.push(request.registrationSequence);
-      const wire = wires.shift();
-      await wire?.beforeServer;
-      const answer = await devices.register(who, request);
-      answers.push(answer);
-      await wire?.beforeAnswer;
-      return JSON.parse(JSON.stringify(answer)) as T;
-    },
-    installation: on.installation,
-    notifications: options.adapter ?? new FakeNotificationAdapter('granted', options.token ?? null),
-    platform: 'android',
-    appVersion: '1.0.0',
-    language: () => 'en',
-    timeZone: () => 'Asia/Beirut',
-    now: () => h.clock.now().getTime(),
-  });
-  return { registration, sent, answers };
-}
-
-const bindings = (installationId: string) =>
-  db
-    .selectFrom('device_bindings')
-    .selectAll()
-    .where('installation_id', '=', installationId)
-    .orderBy('registration_seq')
-    .execute();
-const owner = async (installationId: string) => {
-  const attached = (await bindings(installationId)).filter((row) => row.detached_at === null);
-  expect(attached.length).toBeLessThanOrEqual(1);
-  return attached[0]
-    ? {
-        customer: attached[0].customer_id,
-        session: attached[0].session_id,
-        seq: Number(attached[0].registration_seq),
-      }
-    : null;
-};
-const detachments = async () =>
-  (
-    await db
-      .selectFrom('audit_events')
-      .select(['subject_user_id', 'details'])
-      .where('action', '=', 'device_binding.detached')
-      .orderBy('occurred_at')
-      .execute()
-  ).map((row) => [row.subject_user_id, (row.details as { reason: string }).reason]);
-/** Sign in on the phone, a minute after whatever happened before (people sign in one after another). */
-const signIn = async (userId: string) => {
-  h.clock.advance(60_000);
-  return t.sessionFor(userId);
-};
 
 describe('a delayed registration of an earlier account never takes the phone back (P06-10)', () => {
   it('A at 4 arrives after B at 5: A is told it was superseded, sends nothing more, and B keeps the phone', async () => {
@@ -190,7 +71,7 @@ describe('a delayed registration of an earlier account never takes the phone bac
       'sent',
     );
     for (const registrationSequence of [0, 1, 2, 6, 1_000, Number.MAX_SAFE_INTEGER]) {
-      const answer = await devices.register(a, {
+      const answer = await register(a, {
         installationId: shared.installationId,
         registrationSequence,
         platform: 'android',
@@ -231,7 +112,7 @@ describe('a delayed registration of an earlier account never takes the phone bac
     const shared = phone(7);
     const a = await signIn(CUSTOMER_1);
     // The installation already holds a higher number of A's own session: a sequence_behind answer.
-    await devices.register(a, {
+    await register(a, {
       installationId: shared.installationId,
       registrationSequence: 40,
       platform: 'android',
@@ -379,7 +260,7 @@ describe('legitimate changes of owner keep working', () => {
   it('a counter that fell behind recovers within the same session, once', async () => {
     const shared = phone(2);
     const a = await signIn(CUSTOMER_1);
-    await devices.register(a, {
+    await register(a, {
       installationId: shared.installationId,
       registrationSequence: 9,
       platform: 'android',
@@ -475,7 +356,7 @@ describe('simultaneous registrations: the newer sign-in owns the phone, in eithe
       'SELECT 1 FROM customer_messaging_profiles WHERE customer_id = $1 FOR NO KEY UPDATE',
       [CUSTOMER_1],
     );
-    const late = devices.register(a, {
+    const late = register(a, {
       installationId: shared.installationId,
       registrationSequence: 90,
       platform: 'android',
@@ -508,16 +389,16 @@ describe('the guarantee after housekeeping (D9)', () => {
     const aStarted = h.clock.now().getTime();
     h.clock.advance(1); // the closest possible newer sign-in
     const b = await t.sessionFor(CUSTOMER_2);
-    await devices.register(b, {
+    await register(b, {
       installationId: shared.installationId,
       registrationSequence: 50,
       platform: 'android',
       osPermission: 'unknown',
       appVersion: '1.0.0',
     });
-    await devices.remove(b, shared.installationId); // detached at once: the earliest possible deletion
+    await remove(b, shared.installationId); // detached at once: the earliest possible deletion
     const late = (registrationSequence: number) =>
-      devices.register(a, {
+      register(a, {
         installationId: shared.installationId,
         registrationSequence,
         platform: 'android',
