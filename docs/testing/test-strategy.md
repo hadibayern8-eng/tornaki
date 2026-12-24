@@ -251,6 +251,19 @@ Implemented and run in checkpoint 3 (evidence and counts in [status](../delivery
 | Class C, Android emulator | Grant, a lost withdrawal across background and foreground, Arabic, a zone change reported after a restart, another account on one installation, with the database checked | `apps/mobile/e2e/phase06/*.yaml` |
 | Migration 0017 | Clean install and rerun, populated upgrade from 0016, a failed run that leaves nothing and reruns | `packages/db/test/phase06-consent-schema.int.test.ts` |
 
+### Checkpoint 3 corrections (owner decision 62)
+
+Evidence and counts: [status](../delivery/status.md#phase-06-checkpoint-3-corrective-pass--december-24-2026).
+
+| Row | Implemented as | Where |
+|---|---|---|
+| Withdrawal and suppression (P06-09) | Closed brand, ended program, newer wording, no usable wording, retry after closure, reopening, unrelated brand, another customer; events, rows and audits read from PostgreSQL | `apps/api/test/phase06-corrections.int.test.ts`; browser and component in English and Arabic; emulator |
+| Ownership of an installation (P06-10) | The app's own registration code against the real service, sessions and PostgreSQL, with gates: a delayed older account, any sequence, a held token, closing during each wait, simultaneous first registrations, legitimate changes | `apps/mobile/test/device-ownership.int.test.ts`; rule and answer validation in `packages/domain/test/consent-devices.test.ts`; closing and misleading answers in `apps/mobile/test/preferences-devices.test.ts` |
+| Retention (D9) | Real housekeeping at the last millisecond of the older session and the first of deletion, by detachment and by session; the constants tied together | `apps/mobile/test/device-ownership.int.test.ts` |
+| Current state after a retry (P06-11) | Grant, withdrawal, brand and program mute each replaced elsewhere; independent fields; reads and answers in both orders; Check on a later page, failed, malformed, not found, interrupted by an account change | the same API, unit, component and browser files; emulator |
+| Installation identity (P06-12) | Generator missing, unusable, later available; storage read and write failures; first use at once; restart; another account; a kept earlier identity. The native generator itself only on the emulator | `apps/mobile/test/preferences-devices.test.ts`; emulator |
+| Query counts (P06-R05) | Every statement counted for an empty list, first, middle and last pages, refused cursors, 25, 100 and 500 brands, 1,000 programs. The browser journeys count requests, not queries | `apps/api/test/phase06-corrections.int.test.ts` |
+
 ### Common fixtures and mechanisms
 
 - **Retailers.** One **non-synthetic disposable retailer**, created per test, with a Platinum and a Growth variant: brand Cedar Cup, shops 1 and 2 in one program, a second brand Olive Crumb. Beside it, the **synthetic seed retailers**, whose activity must never appear in reports or receive a real send.

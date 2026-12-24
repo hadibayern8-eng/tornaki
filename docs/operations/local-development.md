@@ -372,12 +372,14 @@ Synthetic data only; no message is ever sent. With the local stack (`pnpm local:
 1. Make a brand visible and related to a customer: `TEST_DATABASE_URL=… node scripts/mobile/phase06-preferences-setup.mjs` (Cedar Cup and Olive Crumb for Synthetic Customer 2, marketing off; `tornaki_test` only).
 2. Web: sign in as Synthetic Customer 2 (Apple) at `/en/account/`, open **Preferences**, turn a brand's marketing on and off, mute a brand and a program. The database holds one `marketing_consent_events` row per change of consent and none for mutes.
 3. App on the Android emulator: start the API on 4200 in test mode with the fake providers, `node scripts/mobile/fault-proxy.mjs 4201 http://127.0.0.1:4200 .local/p61/rules.json`, Metro with `EXPO_PUBLIC_API_BASE_URL=http://10.0.2.2:4201`, then `node scripts/mobile/run-maestro.mjs android apps/mobile/e2e/phase06/preferences-grant-p61.yaml`; with the rules `{"loseOnce":[{"method":"POST","pathEndsWith":"/marketing-consent"}]}`, `preferences-lost-p61.yaml`; with `{}`, `preferences-ar-p61.yaml` and `preferences-switch-p61.yaml`. Change the emulator's zone with `adb shell cmd alarm set-timezone Europe/Paris` and reopen the app to see the next registration report it (restore with `Asia/Beirut`).
+   Decision 62: `preferences-hold-p62.yaml` with `MAESTRO_ENV_ACTION=off` or `on` and the `loseOnce` rule holds a change; change the brand or the preference elsewhere; `preferences-settle-p62.yaml` (`MAESTRO_ENV_NOTICE`, `MAESTRO_ENV_STATE`, `MAESTRO_ENV_SHOT`) retries it. In Arabic: `preferences-superseded-ar-p62.yaml`, a withdrawal elsewhere, `preferences-settle-ar-p62.yaml`. After clearing Expo Go's data, close its developer menu once by hand. Start the emulator with `-read-only` to leave the virtual device unchanged.
 4. Check `device_bindings` (one attached binding per installation; `os_permission = unavailable`, no token, in Expo Go) and `customer_messaging_profiles` (the zone, `device`, the server's observation time).
 
 The consent wording seeded here is synthetic and marked as not legally approved; the API refuses it outside `local` and `test`.
 
 ## Troubleshooting
 
+- **`apps/web/AGENTS.md` appears as untracked.** `next dev` writes it. Leave it uncommitted (owner decision 62, D7): stage files by name, not whole folders, and look at `git status` before committing.
 - **"ports are not available" on 15432 or 3000.** Something else holds the port. Set `POSTGRES_HOST_PORT` or `API_HOST_PORT` in your shell or in a `.env` file, and update `TEST_DATABASE_URL` to match.
 - **`TEST_DATABASE_URL is not set`.** Integration tests never skip silently. Run `pnpm local:up` and export `TEST_DATABASE_URL` from `.env.example`.
 - **Integration tests start a stale API.** They run the built `dist/` entry points, so run `pnpm build:server` first.

@@ -74,8 +74,8 @@ Implemented in phase 06 checkpoint 3 (owner decision 61; revisions R29 and R30).
 
 | Control | Who changes it | What it does | What it never does |
 |---|---|---|---|
-| Brand marketing consent | The customer only, explicitly, per brand (Account · Preferences on the web, Profile · Preferences in the app) | Records one consent event (wording, its language, web or app, screen, the two approved channels, server time, operation) and the current state | Granted by anything else; changed by a mute; bundled into sign-in, purchase, enrollment, collection or terms |
-| Brand mute | The customer | Suppresses that brand's marketing while consent stays as it is | Creates or removes consent |
+| Brand marketing consent | The customer only, explicitly, per brand (Account · Preferences on the web, Profile · Preferences in the app). Turning it off always works, also when the brand has closed or no wording is available (owner decision 62) | Records one consent event (wording, its language, web or app, screen, the two approved channels, server time, operation) and the current state | Granted by anything else; changed by a mute; bundled into sign-in, purchase, enrollment, collection or terms |
+| Brand mute | The customer, also for a closed brand they already know | Suppresses that brand's marketing while consent stays as it is | Creates or removes consent |
 | Program mute | The customer | Suppresses marketing about that one program | Affects the brand's other programs or its consent |
 | Device notification permission | The device's operating system | Shown on the device; a binding without a granted (or unknown, with a token) permission never receives push | Grants marketing consent. In this Expo Go build the app cannot read or request it and reports unavailable honestly |
 | Device binding | The app's own registration from the customer's session; sign-out | One installation per account and session; a new account, a new session or a moved token detaches the earlier binding | Moves to another account; outlives its session for delivery |
