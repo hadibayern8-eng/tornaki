@@ -1,7 +1,7 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { SYNTHETIC_PERSONAS } from '@tornaki/db';
-import { expect, test, type BrowserContext, type Page, type Request } from '@playwright/test';
+import { expect, test, type BrowserContext, type Locator, type Page, type Request } from '@playwright/test';
 import {
   API,
   after,
@@ -455,6 +455,74 @@ for (const delivery of ['late', 'never'] as const)
     expect((await session(MANAGER_ID)).replays).toBe(0);
     expect((await session(MANAGER_ID)).reason).toBeNull();
   });
+
+/**
+ * Owner decision 62A, P06-R07: CI run 51546205690, made by hand instead of by timing. The second tab holds every
+ * notification until told; the first tab's give-up reaches it while its own Try again waits for the answer to
+ * its session question. That notice is older than the click, so the refresh is sent: one for this Try again.
+ */
+test('a give-up notice that arrives during a later Try again does not cancel it (P06-R07)', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== 'desktop-chromium', 'Two tabs on desktop');
+  test.slow();
+  await openAs(page, MANAGER, REVIEW);
+  const other = await context.newPage();
+  await other.addInitScript(() => {
+    const held: (() => void)[] = [];
+    const hold = { on: false, held };
+    (window as unknown as { tornakiHeld: typeof hold }).tornakiHeld = hold;
+    const Original = window.BroadcastChannel;
+    window.BroadcastChannel = class extends Original {
+      addEventListener(type: string, listener: EventListenerOrEventListenerObject) {
+        super.addEventListener(type, (event: Event) => {
+          const hear = () => (typeof listener === 'function' ? listener(event) : listener.handleEvent(event));
+          if (hold.on) held.push(hear);
+          else hear();
+        });
+      }
+    };
+  });
+  await other.goto(REVIEW);
+  const names = [page, other].map((tab) => tab.locator('.workspace-top').getByText(MANAGER.name));
+  for (const name of names) await expect(name).toBeVisible();
+  for (const tab of [page, other]) await tab.waitForLoadState('networkidle');
+  const holdNotices = (on: boolean) =>
+    other.evaluate((next) => {
+      const hold = (window as unknown as { tornakiHeld: { on: boolean; held: (() => void)[] } }).tornakiHeld;
+      hold.on = next;
+      const heard = next ? 0 : hold.held.length;
+      if (!next) for (const hear of hold.held.splice(0)) hear();
+      return heard;
+    }, on);
+  await holdNotices(true);
+  await expireAccess(MANAGER_ID);
+  const refreshes = await fates(context, 'POST', REFRESH, [silent]);
+  const before = await session(MANAGER_ID);
+  await setVisible(page, 'hidden');
+  await setVisible(page, 'visible');
+  await expect.poll(() => refreshes.length).toBe(1);
+  await setVisible(other, 'hidden');
+  await setVisible(other, 'visible');
+  for (const tab of [page, other]) await expect(unconfirmed(tab)).toBeVisible({ timeout: 25_000 });
+  await expect.poll(() => lockState(page)).toEqual({ held: 0, waiting: 0 });
+  expect(refreshes).toHaveLength(1);
+
+  const question = gate();
+  const probes = await fates(other, 'GET', `${API}/v1/session`, [after(question.until)]);
+  await retry(other).first().click();
+  await expect.poll(() => probes.length).toBe(1);
+  expect(await holdNotices(false)).toBeGreaterThan(0); // the old notice is heard now
+  question.open();
+  await expect(names[1] as Locator).toBeVisible();
+  expect(refreshes).toHaveLength(2);
+  expect(await session(MANAGER_ID)).toEqual({ ...before, refreshes: before.refreshes + 1 });
+  await retry(page).first().click();
+  await expect(names[0] as Locator).toBeVisible();
+  expect(await session(MANAGER_ID)).toMatchObject({ reason: null, replays: 0 });
+  console.log(`late notice: ${refreshes.length} refresh requests in all, session kept, 0 replays`);
+});
 
 test('a lock another tab never frees is waited for only so long (P04-20)', async ({
   page,

@@ -24,7 +24,10 @@
  *   53, P04-21): before it frees the lock, the tab writes a marker to the origin's shared storage (a
  *   random ID and the time, nothing else). A tab compares the marker when it asks for a refresh and again
  *   once it holds the lock; a different marker means a refresh was given up meanwhile, so it sends nothing.
- *   The notification still serves tabs where storage is unavailable. The marker only ever stops a refresh
+ *   The notification still serves tabs where storage is unavailable. It names its marker and the one that
+ *   marker replaced, so a tab that hears it late can tell a give-up from before its own call, which changes
+ *   nothing, from one after it (owner decision 62A, P06-R07; CI run 51546205690: a late notice cancelled a
+ *   Try again). One it cannot place stops that call, once. The marker only ever stops a refresh
  *   that was already waiting when it was written, so it cannot lock anyone out; it is removed at sign-in
  *   and sign-out, and the server, not the marker, decides every session.
  * - After a reload the page restores the CSRF token from another open tab, or else by
@@ -109,8 +112,17 @@ type Message =
   | { type: 'session'; state: SessionState }
   | { type: 'signed-out' }
   | { type: 'who-has-session' }
-  /** A refresh was given up without an answer. Tabs waiting for their turn must not send the same token. */
-  | { type: 'refresh-unanswered' };
+  /**
+   * A refresh was given up without an answer. Tabs waiting for their turn must not send the same token. `id`
+   * and `replaced` are marker IDs (random, not secret); a tab of an earlier release sends neither.
+   */
+  | { type: 'refresh-unanswered'; id?: unknown; replaced?: unknown };
+
+/** What a call knew of given-up refreshes when it began: the shared marker, and the IDs heard or read. */
+interface GivenUp {
+  marker: string | null;
+  ids: ReadonlySet<string>;
+}
 
 export const REFRESH_LOCK = 'tornaki-session-refresh';
 export const SESSION_CHANNEL = 'tornaki-session';
@@ -174,8 +186,8 @@ export class SessionClient {
   #restored = false;
   /** Cancels the refresh request on its way, if there is one. */
   #attempting: AbortController | null = null;
-  /** Counts the refreshes given up, here or in another tab. */
-  #unanswered = 0;
+  /** Refreshes given up, here or in another tab: the marker's ID, and the ID of the marker it replaced. */
+  readonly #giveUps = new Map<string, string | null>();
   /** Whether the rotation under way gave up a request. */
   #gaveUp = false;
   readonly #transport: Transport;
@@ -212,7 +224,9 @@ export class SessionClient {
   adopt(state: SessionState): void {
     // An earlier session's late answer would put its cookies back over the new ones.
     this.#attempting?.abort();
-    // A new sign-in begins with no given-up refresh of the earlier session on record (P04-21).
+    // A new sign-in begins with no given-up refresh of the earlier session on record (P04-21). Its ID stays
+    // known here, so that a late notice of it does not stop the new session's refresh (P06-R07).
+    this.#givenUp();
     this.#store(null);
     this.#restored = true;
     this.#set(state, true);
@@ -283,25 +297,43 @@ export class SessionClient {
     return this.#refresh(this.#givenUp());
   }
 
-  /** What is known now of refreshes other tabs gave up: the notification count and the shared marker. */
-  #givenUp(): { unanswered: number; marker: string | null } {
-    return { unanswered: this.#unanswered, marker: this.#marker() };
+  /** What is known now of refreshes given up: the shared marker, and every ID heard or read so far. */
+  #givenUp(): GivenUp {
+    const marker = this.#marker();
+    const id = markerId(marker);
+    if (id !== null && !this.#giveUps.has(id)) this.#giveUps.set(id, null);
+    return { marker, ids: new Set(this.#giveUps.keys()) };
+  }
+
+  /**
+   * Whether a refresh was given up after `since`, by either channel. The marker changes at each give-up. A
+   * notice may come late or out of order, so hearing one now does not mean it happened now: one that was
+   * known at `since`, or that a marker known at `since` replaced (directly or through others), came before.
+   */
+  #givenUpAfter(since: GivenUp): boolean {
+    if (this.#marker() !== since.marker) return true;
+    const before = new Set(since.ids);
+    // A Set visits what is added while it is walked, so this follows each chain to its end.
+    for (const id of before) {
+      const replaced = this.#giveUps.get(id);
+      if (replaced) before.add(replaced);
+    }
+    return [...this.#giveUps.keys()].some((id) => !before.has(id));
   }
 
   /**
    * The single flight, for a call that began when `since` was current: a refresh given up after that
    * (heard of by either channel) stops it, because that request may still reach the server (P04-21).
    */
-  #refresh(since: { unanswered: number; marker: string | null }): Promise<SessionState | null> {
+  #refresh(since: GivenUp): Promise<SessionState | null> {
     if (!this.#inflight) {
       const seen = this.#generation;
-      const { unanswered, marker } = since;
       this.#inflight = this.#withLock(async () => {
         // Another tab refreshed while this one waited for the lock: use its result.
         if (this.#generation !== seen) return this.#state;
         // It got no answer instead: its request may still arrive, so the same token is not sent again now.
         // Known from the shared marker, or else from the notification (P04-21).
-        if (this.#unanswered !== unanswered || this.#marker() !== marker) throw new NetworkError();
+        if (this.#givenUpAfter(since)) throw new NetworkError();
         return this.#rotate();
       }).finally(() => {
         this.#inflight = null;
@@ -441,10 +473,12 @@ export class SessionClient {
 
   #giveUp(): void {
     this.#gaveUp = true;
-    this.#unanswered += 1;
+    const id = nonce();
+    const replaced = markerId(this.#marker());
+    this.#giveUps.set(id, replaced);
     // First where every tab reads it under the lock, then the notification (P04-21).
-    this.#store(JSON.stringify({ id: nonce(), at: new Date().toISOString() }));
-    this.#post({ type: 'refresh-unanswered' });
+    this.#store(JSON.stringify({ id, at: new Date().toISOString() }));
+    this.#post({ type: 'refresh-unanswered', id, replaced });
   }
 
   /** The shared given-up marker as it is now; null when there is none or storage is unavailable. */
@@ -558,7 +592,10 @@ export class SessionClient {
       return;
     }
     if (message?.type === 'refresh-unanswered') {
-      this.#unanswered += 1;
+      // Without an ID (an earlier release) it cannot be placed, so it counts as a give-up of its own.
+      const id = typeof message.id === 'string' ? message.id : nonce();
+      const replaced = typeof message.replaced === 'string' ? message.replaced : null;
+      this.#giveUps.set(id, replaced ?? this.#giveUps.get(id) ?? null);
       return;
     }
     if (message?.type === 'session' && isSessionState(message.state)) {
@@ -586,6 +623,13 @@ export class SessionClient {
     for (const listener of [...this.#listeners]) listener(state);
     return state;
   }
+}
+
+/** The ID in a stored marker; null without a marker or a readable one. */
+function markerId(marker: string | null): string | null {
+  if (marker === null) return null;
+  const id = (parsed(marker) as { id?: unknown } | null)?.id;
+  return typeof id === 'string' ? id : null;
 }
 
 /** A random, non-secret ID for the given-up marker. */
