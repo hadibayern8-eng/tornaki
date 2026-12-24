@@ -2,9 +2,11 @@ import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 import { SYNTHETIC_PERSONAS, SYNTHETIC_TENANTS } from '@tornaki/db';
+import { isolateLtr, t, type MessageKey } from '@tornaki/i18n';
 import {
   answered,
   altered,
+  apiAs,
   closeDb,
   committedThenLost,
   fates,
@@ -18,11 +20,13 @@ import {
 import { stampCard } from './returns-fixtures';
 
 /**
- * Phase 06 checkpoint 3 (owner decision 61) on the real static export, the built API and PostgreSQL: the
+ * Phase 06 checkpoint 3 (owner decisions 61 and 62) on the real static export, the built API and PostgreSQL: the
  * customer's Account · Preferences. Consent is off by default and changed only by an explicit desired state;
  * brand and program mutes never touch it; an answer that is lost, refused by a gateway or malformed is never
  * shown as confirmed, its exact request is retried under its key or checked against what is saved; another
- * account in the same browser never receives it; the brand list is paged with one read per page. English on
+ * account in the same browser never receives it; the brand list is paged with one request per page (the
+ * database queries behind it are counted in phase06-corrections.int.test.ts). A closed brand can still be left
+ * and muted; a retry that a newer change replaced shows the newer state. English on
  * a desktop and Arabic on a phone-sized screen. Synthetic data only. Set CAPTURE_P06_CP3=1 to refresh the
  * screenshots in docs/ux/screenshots/preferences/.
  */
@@ -192,7 +196,7 @@ test('a withdrawal committed with its answer lost is retried as the same withdra
   await expect(page.getByTestId('prefs-uncertain')).toBeVisible();
   await page.getByRole('button', { name: 'Check what is saved' }).click();
   await expect(
-    page.getByText('Checked: your change is not saved yet. Retry it, or dismiss it and choose again.'),
+    page.getByText('Checked: what is saved now is different. Your change was not saved, or a newer change'),
   ).toBeVisible();
   await page.getByRole('button', { name: 'Dismiss' }).click();
   await expect(card).toHaveAttribute('data-muted', 'false');
@@ -205,12 +209,18 @@ test('a withdrawal committed with its answer lost is retried as the same withdra
   await card.getByRole('button', { name: `Mute ${brand.name}` }).click();
   await expect(page.getByTestId('prefs-uncertain')).toBeVisible();
   await page.getByRole('button', { name: 'Check what is saved' }).click();
-  await expect(page.getByText('Checked: your change is saved.')).toBeVisible();
+  await expect(page.getByText('Checked: what is saved now matches your change.')).toBeVisible();
   await expect(card).toHaveAttribute('data-muted', 'true');
   expect((await preference(C1, brand.id))?.brand_muted).toBe(true);
   expect((await preference(C1, other.id))?.brand_muted).toBe(false);
   // One mute request per fault: the 502 (never resent: dismissed) and the altered one (settled by Check).
   expect([mutes.length, second.length]).toEqual([1, 1]);
+
+  // Too many changes: not sent, nothing is held, and the message says how long to wait (decision 62).
+  await fates(page, 'POST', MUTE, [answered(page, 429, { code: 'rate_limited', retryAfterSeconds: 42 })]);
+  await card.getByRole('button', { name: `Unmute ${brand.name}` }).click();
+  await expect(page.getByTestId('prefs-notice')).toContainText('42');
+  await expect(page.getByTestId('prefs-uncertain')).toHaveCount(0);
 });
 
 test('another account signs in during an unresolved change: nothing is resent or shown to it', async ({
@@ -291,4 +301,205 @@ test('English on a phone-sized screen and many brands: pages of 20 with one read
     .evaluateAll((cards) => cards.map((card) => card.getAttribute('data-brand-id')));
   for (const id of created) expect(shown).toContain(id);
   expect(new Set(shown).size).toBe(shown.length);
+});
+
+const setShops = (brandId: string, status: 'active' | 'removed') =>
+  rows('UPDATE shops SET lifecycle_status = $2 WHERE brand_id = $1', [brandId, status]);
+const MARKETING = /\/v1\/me\/marketing\?/;
+
+for (const locale of ['en', 'ar'] as const) {
+  const project = locale === 'en' ? 'desktop-chromium' : 'narrow-mobile-chromium';
+  const screenName = locale === 'en' ? 'en-desktop' : 'ar-narrow';
+  const say = (key: MessageKey, names: Record<string, string> = {}) =>
+    t(
+      locale,
+      key,
+      Object.fromEntries(
+        Object.entries(names).map(([name, value]) => [name, locale === 'ar' ? isolateLtr(value) : value]),
+      ),
+    );
+
+  test(`${locale}: a brand that closed, with no usable wording: marketing is turned off, confirmed by a retry, muted, and stays off (P06-09)`, async ({
+    page,
+  }, info) => {
+    test.skip(info.project.name !== project, `${locale} journey on ${project}`);
+    test.slow();
+    const brand = await freshBrand(C1, 'Closed Corner');
+    const names = { brand: brand.name };
+    const app = await apiAs('synthetic-customer-1');
+    const [wording] = await rows<{ id: string }>(
+      'SELECT id FROM consent_wordings WHERE language = $1 ORDER BY version DESC LIMIT 1',
+      [locale],
+    );
+    await app(`/v1/me/brands/${brand.id}/marketing-consent`, {
+      granted: true,
+      wordingId: wording?.id,
+      surface: 'settings',
+    });
+    await setShops(brand.id, 'removed');
+    // As the server answers where no wording is approved.
+    await page.route(MARKETING, async (route) => {
+      const response = await route.fetch();
+      const body = (await response.json()) as object;
+      await route.fulfill({ response, json: { ...body, wordings: [], consentAvailable: false } });
+    });
+    await openPreferences(page, CUSTOMER_1, locale);
+    const card = brandCard(page, brand.id);
+    await expect(card).toHaveAttribute('data-consented', 'true');
+    await expect(page.getByText(say('prefs.wording.unavailable'))).toBeVisible();
+    const sent = await fates(page, 'POST', CONSENT, [committedThenLost]);
+    await card.getByRole('button', { name: say('prefs.consent.turnOff', names) }).click();
+    await expect(page.getByTestId('prefs-uncertain')).toBeVisible();
+    await page.getByRole('button', { name: say('prefs.retry') }).click();
+    await expect(page.getByTestId('prefs-notice')).toHaveText(say('prefs.saved.consentOff', names));
+    await expect(card).toHaveAttribute('data-consented', 'false');
+    expect(sent.map((one) => [one.key, JSON.parse(one.body)])).toEqual(
+      Array.from({ length: 2 }, () => [sent[0]?.key, { granted: false, surface: 'settings' }]),
+    );
+    await expect(card.getByRole('button', { name: say('prefs.consent.turnOn', names) })).toBeDisabled();
+    await card.getByRole('button', { name: say('prefs.brand.mute', names) }).click();
+    await expect(card).toHaveAttribute('data-muted', 'true');
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+    ).toBeLessThanOrEqual(0);
+    await shot(page, `${screenName}-closed-brand`);
+    await setShops(brand.id, 'active');
+    await page.reload();
+    await page.getByRole('tab', { name: locale === 'en' ? 'Preferences' : 'التفضيلات' }).click();
+    await expect(card).toHaveAttribute('data-consented', 'false');
+    await expect(card).toHaveAttribute('data-muted', 'true');
+    expect((await events(C1, brand.id)).map((row) => row.action)).toEqual(['granted', 'withdrawn']);
+    expect(await preference(C1, brand.id)).toEqual({ consented: false, brand_muted: true });
+  });
+
+  test(`${locale}: a lost answer, then the opposite change in the app: the retry shows the newer state and says so (P06-11)`, async ({
+    page,
+  }, info) => {
+    test.skip(info.project.name !== project, `${locale} journey on ${project}`);
+    test.slow();
+    // One customer per language: the unchanged limit is 30 changes in 10 minutes for each customer.
+    const [customer, person, persona] =
+      locale === 'en'
+        ? ([C2, CUSTOMER_2, 'synthetic-customer-2'] as const)
+        : ([C1, CUSTOMER_1, 'synthetic-customer-1'] as const);
+    const brand = await freshBrand(customer, 'Changed Twice');
+    const program = await membership(customer);
+    const app = await apiAs(persona);
+    await openPreferences(page, person, locale);
+    const card = brandCard(page, brand.id);
+    const programRow = page.locator(`[data-testid="program-preference"][data-program-id="${program.id}"]`);
+    const wordingId = await page.getByTestId('consent-wording').getAttribute('data-wording-id');
+    const elsewhere = (granted: boolean) =>
+      app(`/v1/me/brands/${brand.id}/marketing-consent`, {
+        granted,
+        ...(granted ? { wordingId } : {}),
+        surface: 'settings',
+      });
+    const replaced = async (
+      button: MessageKey,
+      url: RegExp,
+      change: () => Promise<unknown>,
+      notice: MessageKey,
+    ) => {
+      const names = { brand: brand.name, program: program.name };
+      await fates(page, 'POST', url, [committedThenLost]);
+      await page.getByRole('button', { name: say(button, names), exact: true }).click();
+      await expect(page.getByTestId('prefs-uncertain')).toBeVisible();
+      await change();
+      await page.getByRole('button', { name: say('prefs.retry') }).click();
+      await expect(page.getByTestId('prefs-notice')).toHaveText(say(notice, names));
+      await expect(page.getByTestId('prefs-uncertain')).toHaveCount(0);
+      await page.unroute(url);
+    };
+    // A: turned on here, turned off in the app.
+    await replaced('prefs.consent.turnOn', CONSENT, () => elsewhere(false), 'prefs.superseded.consentOff');
+    await expect(card).toHaveAttribute('data-consented', 'false');
+    await shot(page, `${screenName}-superseded`);
+    // B: turned off here, turned on in the app.
+    await card.getByRole('button', { name: say('prefs.consent.turnOn', { brand: brand.name }) }).click();
+    await expect(card).toHaveAttribute('data-consented', 'true');
+    await replaced('prefs.consent.turnOff', CONSENT, () => elsewhere(true), 'prefs.superseded.consentOn');
+    await expect(card).toHaveAttribute('data-consented', 'true');
+    // The brand's mute and one program's mute, which never touch the consent.
+    // (Harbor Pages is older than this customer's other brands, so it can be on a later page.)
+    while ((await programRow.count()) === 0) {
+      const before = await page.getByTestId('brand-preference').count();
+      await page.getByRole('button', { name: locale === 'en' ? 'Show more' : 'عرض المزيد' }).click();
+      await expect.poll(() => page.getByTestId('brand-preference').count()).toBeGreaterThan(before);
+    }
+    await replaced(
+      'prefs.brand.mute',
+      MUTE,
+      () => app(`/v1/me/brands/${brand.id}/mute`, { muted: false }),
+      'prefs.superseded.brandUnmuted',
+    );
+    await expect(card).toHaveAttribute('data-muted', 'false');
+    await replaced(
+      'prefs.program.mute',
+      /\/v1\/me\/programs\/[0-9a-f-]+\/mute$/,
+      () => app(`/v1/me/programs/${program.id}/mute`, { muted: false }),
+      'prefs.superseded.programUnmuted',
+    );
+    await expect(programRow).toHaveAttribute('data-muted', 'false');
+    expect((await events(customer, brand.id)).map((row) => [row.action, row.capture_channel])).toEqual([
+      ['granted', 'web'],
+      ['withdrawn', 'app'],
+      ['granted', 'web'],
+      ['withdrawn', 'web'],
+      ['granted', 'app'],
+    ]);
+    expect(await preference(customer, brand.id)).toEqual({ consented: true, brand_muted: false });
+    await page.reload();
+    await page.getByRole('tab', { name: locale === 'en' ? 'Preferences' : 'التفضيلات' }).click();
+    await expect(card).toHaveAttribute('data-consented', 'true');
+    await expect(card).toHaveAttribute('data-muted', 'false');
+  });
+}
+
+test('Check reads on to a later page, shows the newer state there without reloading the list, and a malformed read settles nothing', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'narrow-mobile-chromium', 'Paging on a phone-sized screen');
+  test.slow();
+  const target = await freshBrand(C1, 'Last Page');
+  await rows(`UPDATE brands SET created_at = '2020-01-01' WHERE id = $1`, [target.id]);
+  for (let i = 0; i < 21; i += 1) await freshBrand(C1, `Ahead ${String(i).padStart(2, '0')}`);
+  const app = await apiAs('synthetic-customer-1');
+  await openPreferences(page, CUSTOMER_1);
+  const card = brandCard(page, target.id);
+  await expect(page.getByTestId('brand-preference').first()).toBeVisible();
+  let pages = 1;
+  while ((await card.count()) === 0) {
+    await page.getByRole('button', { name: 'Show more' }).click();
+    pages += 1;
+    await expect.poll(() => page.getByTestId('brand-preference').count()).toBeGreaterThan(20 * (pages - 1));
+  }
+  expect(pages).toBeGreaterThan(1);
+  const shownBefore = await page.getByTestId('brand-preference').count();
+  await fates(page, 'POST', MUTE, [committedThenLost]);
+  await card.getByRole('button', { name: `Mute ${target.name}` }).click();
+  await expect(page.getByTestId('prefs-uncertain')).toBeVisible();
+  // Unmuted in the app, with marketing turned on there: neither is this change, and both are shown.
+  const wordingId = await page.getByTestId('consent-wording').getAttribute('data-wording-id');
+  await app(`/v1/me/brands/${target.id}/mute`, { muted: false });
+  await app(`/v1/me/brands/${target.id}/marketing-consent`, {
+    granted: true,
+    wordingId,
+    surface: 'settings',
+  });
+  const broken = await fates(page, 'GET', MARKETING, [altered(() => '{"brands":')]);
+  await page.getByRole('button', { name: 'Check what is saved' }).click();
+  await expect(page.getByTestId('prefs-notice')).toHaveAttribute('role', 'alert');
+  await expect(page.getByTestId('prefs-uncertain')).toBeVisible();
+  expect(broken).toHaveLength(1);
+  await page.getByRole('button', { name: 'Check what is saved' }).click();
+  await expect(page.getByTestId('prefs-notice')).toContainText('what is saved now is different');
+  await expect(card).toHaveAttribute('data-consented', 'true');
+  await expect(card).toHaveAttribute('data-muted', 'false');
+  // One request per page up to the brand's, and the list keeps every page it had.
+  expect(broken).toHaveLength(1 + pages);
+  await expect(page.getByTestId('brand-preference')).toHaveCount(shownBefore);
+  await page.getByRole('button', { name: 'Retry the same change' }).click();
+  await expect(page.getByTestId('prefs-notice')).toContainText('a newer change replaced it');
+  expect(await preference(C1, target.id)).toEqual({ consented: true, brand_muted: false });
 });

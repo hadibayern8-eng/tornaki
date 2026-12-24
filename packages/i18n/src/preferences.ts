@@ -25,7 +25,7 @@ export const preferencesEn = {
   'prefs.wording.title': 'What turning it on means',
   'prefs.wording.synthetic': 'Draft wording for development and testing. It is not legally approved.',
   'prefs.wording.unavailable':
-    'Marketing cannot be switched on or off here yet: its wording is not approved. You can still mute brands and programs.',
+    'No approved wording is available here yet, so marketing cannot be turned on. You can still turn it off or mute a brand.',
   'prefs.brand.muted': 'Muted',
   'prefs.brand.mute': 'Mute {brand}',
   'prefs.brand.unmute': 'Unmute {brand}',
@@ -54,9 +54,23 @@ export const preferencesEn = {
   'prefs.retry': 'Retry the same change',
   'prefs.check': 'Check what is saved',
   'prefs.dismiss': 'Dismiss',
-  'prefs.checked.applied': 'Checked: your change is saved.',
+  'prefs.superseded.consentOn':
+    'Your earlier change was completed, but a newer change replaced it. Marketing from {brand} is now on.',
+  'prefs.superseded.consentOff':
+    'Your earlier change was completed, but a newer change replaced it. Marketing from {brand} is now off.',
+  'prefs.superseded.brandMuted':
+    'Your earlier change was completed, but a newer change replaced it. {brand} is now muted.',
+  'prefs.superseded.brandUnmuted':
+    'Your earlier change was completed, but a newer change replaced it. {brand} is now unmuted.',
+  'prefs.superseded.programMuted':
+    'Your earlier change was completed, but a newer change replaced it. {program} is now muted.',
+  'prefs.superseded.programUnmuted':
+    'Your earlier change was completed, but a newer change replaced it. {program} is now unmuted.',
+  'prefs.checked.applied': 'Checked: what is saved now matches your change.',
   'prefs.checked.notApplied':
-    'Checked: your change is not saved yet. Retry it, or dismiss it and choose again.',
+    'Checked: what is saved now is different. Your change was not saved, or a newer change replaced it. Retry it, or dismiss it to keep what is saved.',
+  'prefs.checked.notFound':
+    'Checked: this brand or program was not found in your list, so it is not known whether your change was saved. Retry it or dismiss it.',
   'prefs.locked': 'Finish or dismiss the unconfirmed change first.',
   'prefs.refused': 'Not saved: {reason}',
   'prefs.device.title': 'Notifications on this device',
@@ -97,7 +111,7 @@ export const preferencesAr: Record<keyof typeof preferencesEn, string> = {
   'prefs.wording.title': 'ماذا يعني التفعيل',
   'prefs.wording.synthetic': 'صياغة تجريبية للتطوير والاختبار. ليست معتمدة قانونيًا.',
   'prefs.wording.unavailable':
-    'لا يمكن تفعيل التسويق أو إيقافه هنا بعد: صياغته غير معتمدة. لا يزال بإمكانك كتم العلامات التجارية والبرامج.',
+    'لا توجد صياغة معتمدة متاحة هنا بعد، لذلك لا يمكن تفعيل التسويق. ما زال بإمكانك إيقافه أو كتم أي علامة تجارية.',
   'prefs.brand.muted': 'مكتومة',
   'prefs.brand.mute': 'كتم {brand}',
   'prefs.brand.unmute': 'إلغاء كتم {brand}',
@@ -126,8 +140,19 @@ export const preferencesAr: Record<keyof typeof preferencesEn, string> = {
   'prefs.retry': 'إعادة محاولة التغيير نفسه',
   'prefs.check': 'التحقق مما هو محفوظ',
   'prefs.dismiss': 'تجاهل',
-  'prefs.checked.applied': 'تم التحقق: تغييرك محفوظ.',
-  'prefs.checked.notApplied': 'تم التحقق: تغييرك غير محفوظ بعد. أعد المحاولة، أو تجاهله واختر من جديد.',
+  'prefs.superseded.consentOn': 'اكتمل تغييرك السابق، لكن تغييرًا أحدث حلّ محله. التسويق من {brand} مفعّل الآن.',
+  'prefs.superseded.consentOff':
+    'اكتمل تغييرك السابق، لكن تغييرًا أحدث حلّ محله. التسويق من {brand} متوقف الآن.',
+  'prefs.superseded.brandMuted': 'اكتمل تغييرك السابق، لكن تغييرًا أحدث حلّ محله. {brand} مكتومة الآن.',
+  'prefs.superseded.brandUnmuted': 'اكتمل تغييرك السابق، لكن تغييرًا أحدث حلّ محله. {brand} غير مكتومة الآن.',
+  'prefs.superseded.programMuted': 'اكتمل تغييرك السابق، لكن تغييرًا أحدث حلّ محله. {program} مكتوم الآن.',
+  'prefs.superseded.programUnmuted':
+    'اكتمل تغييرك السابق، لكن تغييرًا أحدث حلّ محله. {program} غير مكتوم الآن.',
+  'prefs.checked.applied': 'تم التحقق: ما هو محفوظ الآن يطابق تغييرك.',
+  'prefs.checked.notApplied':
+    'تم التحقق: ما هو محفوظ الآن مختلف. لم يُحفظ تغييرك، أو حلّ محله تغيير أحدث. أعد المحاولة، أو تجاهله للإبقاء على ما هو محفوظ.',
+  'prefs.checked.notFound':
+    'تم التحقق: لم نجد هذه العلامة التجارية أو هذا البرنامج في قائمتك، لذلك لا يُعرف إن كان تغييرك قد حُفظ. أعد المحاولة أو تجاهله.',
   'prefs.locked': 'أكمل التغيير غير المؤكد أو تجاهله أولًا.',
   'prefs.refused': 'لم يُحفظ: {reason}',
   'prefs.device.title': 'الإشعارات على هذا الجهاز',
