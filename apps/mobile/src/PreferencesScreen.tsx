@@ -60,6 +60,8 @@ export function PreferencesScreen({
       ? text(`prefs.error.${error.code}` as MessageKey)
       : describeError(locale, error);
   const wording = state.wordings.find((candidate) => candidate.language === locale) ?? null;
+  /** Turning marketing on needs the wording it agrees to; turning it off never does. */
+  const canConsent = state.consentAvailable && wording !== null;
   const busy = state.pending !== null;
   const action = (command: PreferenceCommand) => {
     if (command.kind === 'consent')
@@ -199,21 +201,16 @@ export function PreferencesScreen({
           {brand.brandMuted && <Text style={[styles.muted, align]}>{text('prefs.brand.mutedNote')}</Text>}
           <Pressable
             accessibilityRole="button"
-            accessibilityState={{ disabled: busy || !state.consentAvailable || !wording }}
-            disabled={busy || !state.consentAvailable || !wording}
-            onPress={() =>
-              wording &&
-              void flow.send({
-                kind: 'consent',
-                brandId: brand.brandId,
-                brandName: brand.brandName,
-                granted: !brand.consented,
-                wordingId: wording.id,
-              })
-            }
+            accessibilityState={{ disabled: busy || (!brand.consented && !canConsent) }}
+            disabled={busy || (!brand.consented && !canConsent)}
+            onPress={() => {
+              const about = { kind: 'consent', brandId: brand.brandId, brandName: brand.brandName } as const;
+              if (brand.consented) void flow.send({ ...about, granted: false });
+              else if (wording) void flow.send({ ...about, granted: true, wordingId: wording.id });
+            }}
             style={[
               brand.consented ? styles.secondary : styles.primary,
-              (busy || !state.consentAvailable || !wording) && styles.disabled,
+              (busy || (!brand.consented && !canConsent)) && styles.disabled,
             ]}
           >
             <Text style={brand.consented ? styles.secondaryText : styles.primaryText}>

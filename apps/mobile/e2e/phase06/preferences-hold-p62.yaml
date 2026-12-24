@@ -1,0 +1,23 @@
+# Owner decision 62 evidence, first half (P06-09, P06-11): with the proxy rules
+# {"loseOnce":[{"method":"POST","pathEndsWith":"/marketing-consent"}]} the API records a change of Cedar Cup's
+# marketing and the app never gets the answer, so it holds the change. ACTION is "off" or "on".
+appId: ${APP_ID}
+name: Decision 62 change of consent held without an answer
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: Development servers|Enter URL
+    timeout: 60000
+- openLink: ${APP_URL}
+- extendedWaitUntil:
+    visible: Your loyalty wallet
+    timeout: 480000
+- tapOn: Preferences
+- scrollUntilVisible:
+    element: .*Turn ${ACTION} marketing from.*Cedar Cup.*
+- tapOn: .*Turn ${ACTION} marketing from.*Cedar Cup.*
+- extendedWaitUntil:
+    visible: .*We could not confirm your change.*turn ${ACTION} marketing from.*
+    timeout: 60000
+- pressKey: Home

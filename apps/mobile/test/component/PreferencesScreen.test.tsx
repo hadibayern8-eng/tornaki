@@ -15,7 +15,13 @@ import { PreferencesScreen } from '../../src/PreferencesScreen';
 const BRAND = '00000000-0000-4000-8000-00000000b001';
 const PROGRAM = '00000000-0000-4000-8000-00000000c001';
 
-function api(options: { consented: boolean; loseFirstPost: boolean }) {
+function api(options: {
+  consented: boolean;
+  loseFirstPost: boolean;
+  noWording?: boolean;
+  /** Another device changes consent back after this one's change was committed. */
+  replaced?: boolean;
+}) {
   const posts: { path: string; key?: string; body: unknown }[] = [];
   let consented = options.consented;
   let lose = options.loseFirstPost;
@@ -39,29 +45,32 @@ function api(options: { consented: boolean; loseFirstPost: boolean }) {
         lose = false;
         throw { code: 'bad_gateway', status: 502 };
       }
-      return { brand: brand(), changed: true, eventId: null } as T;
+      if (options.replaced) consented = !consented;
+      return { brand: brand(), changed: true, eventId: null, superseded: options.replaced === true } as T;
     }
     return {
       brands: [
         { ...brand(), programs: [{ programId: PROGRAM, brandId: BRAND, name: 'Coffee card', muted: false }] },
       ],
-      wordings: [
-        {
-          id: '00000000-0000-4000-8000-0000000c0001',
-          language: 'en',
-          version: 0,
-          body: 'Synthetic English wording',
-          legalStatus: 'synthetic_v0',
-        },
-        {
-          id: '00000000-0000-4000-8000-0000000c0002',
-          language: 'ar',
-          version: 0,
-          body: 'صياغة عربية تجريبية',
-          legalStatus: 'synthetic_v0',
-        },
-      ],
-      consentAvailable: true,
+      wordings: options.noWording
+        ? []
+        : [
+            {
+              id: '00000000-0000-4000-8000-0000000c0001',
+              language: 'en',
+              version: 0,
+              body: 'Synthetic English wording',
+              legalStatus: 'synthetic_v0',
+            },
+            {
+              id: '00000000-0000-4000-8000-0000000c0002',
+              language: 'ar',
+              version: 0,
+              body: 'صياغة عربية تجريبية',
+              legalStatus: 'synthetic_v0',
+            },
+          ],
+      consentAvailable: !options.noWording,
       channels: ['push', 'in_app_list'],
       nextCursor: null,
     } as T;
@@ -121,5 +130,47 @@ describe('PreferencesScreen (owner decision 61)', () => {
         [second.posts[0]?.key, false],
         [second.posts[0]?.key, false],
       ]);
+    });
+
+  for (const locale of ['en', 'ar'] as const)
+    it(`${locale}: without a usable wording marketing can be turned off and not on (decision 62, P06-09)`, async () => {
+      const server = api({ consented: true, loseFirstPost: false, noWording: true });
+      await render(
+        <PreferencesScreen
+          locale={locale}
+          flow={createPreferencesFlow({ call: server.call })}
+          notifications={new FakeNotificationAdapter('unavailable')}
+        />,
+      );
+      const button = (key: 'prefs.consent.turnOff' | 'prefs.consent.turnOn') =>
+        new RegExp(t(locale, key, { brand: '.*' }));
+      expect(await screen.findByText(t(locale, 'prefs.wording.unavailable'))).toBeTruthy();
+      fireEvent.press(await screen.findByText(button('prefs.consent.turnOff')));
+      expect(await screen.findByText(t(locale, 'prefs.consent.off'))).toBeTruthy();
+      expect(server.posts.map((post) => post.body)).toEqual([{ granted: false, surface: 'settings' }]);
+      fireEvent.press(screen.getByText(button('prefs.consent.turnOn')));
+      expect(server.posts).toHaveLength(1);
+    });
+
+  for (const locale of ['en', 'ar'] as const)
+    it(`${locale}: a retry that a newer change replaced shows the newer state and explains it (P06-11)`, async () => {
+      const server = api({ consented: true, loseFirstPost: true, replaced: true });
+      await render(
+        <PreferencesScreen
+          locale={locale}
+          flow={createPreferencesFlow({ call: server.call })}
+          notifications={new FakeNotificationAdapter('unavailable')}
+        />,
+      );
+      fireEvent.press(
+        await screen.findByText(new RegExp(t(locale, 'prefs.consent.turnOff', { brand: '.*' }))),
+      );
+      expect(await screen.findByTestId('prefs-uncertain')).toBeTruthy();
+      fireEvent.press(screen.getByText(t(locale, 'prefs.retry')));
+      expect(
+        await screen.findByText(new RegExp(t(locale, 'prefs.superseded.consentOn', { brand: '.*' }))),
+      ).toBeTruthy();
+      expect(screen.getByText(t(locale, 'prefs.consent.on'))).toBeTruthy();
+      await waitFor(() => expect(screen.queryByTestId('prefs-uncertain')).toBeNull());
     });
 });

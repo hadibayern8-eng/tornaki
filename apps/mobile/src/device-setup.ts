@@ -1,3 +1,4 @@
+import { uuid } from 'expo';
 import { Linking, Platform } from 'react-native';
 import appConfig from '../app.json';
 import type { CheckoutCall } from './checkout-flow';
@@ -16,7 +17,12 @@ const installationStore: KeyValueStore = {
   setItemAsync: (key, value) => secureStorage.set(key, value),
 };
 
-export const appInstallation = createInstallation(installationStore);
+/**
+ * `uuid.v4` is Expo's native version 4 UUID, 122 random bits from the platform's secure generator (Android
+ * `UUID.randomUUID()`, which uses SecureRandom; iOS `UUID()`). It throws where the native module is missing
+ * and never falls back to `Math.random` (owner decision 62, P06-12).
+ */
+export const appInstallation = createInstallation(installationStore, () => `i-${uuid.v4()}`);
 
 export const appNotifications: NotificationAdapter = unavailableNotifications(() => Linking.openSettings());
 

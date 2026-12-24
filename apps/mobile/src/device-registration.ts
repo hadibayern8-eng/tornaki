@@ -7,7 +7,8 @@ import type { NotificationAdapter } from './notifications';
 export const REGISTRATION_HEARTBEAT_MS = 24 * 3_600_000;
 
 export type RegistrationReason = 'sign_in' | 'start' | 'resume';
-export type RegistrationResult = 'sent' | 'skipped' | 'failed' | 'closed';
+/** `superseded`: a later sign-in owns this installation; nothing more is sent for this session. */
+export type RegistrationResult = 'sent' | 'skipped' | 'failed' | 'closed' | 'superseded';
 
 /** The device's configured IANA zone, read now (never cached, never from an offline queue). */
 export function deviceTimeZone(): string | undefined {
@@ -28,7 +29,10 @@ export function deviceTimeZone(): string | undefined {
  * queued: the next lifecycle event reads everything again, so an obsolete zone is never replayed as new.
  * One registration at a time; a lifecycle event during one sends once more after it, if needed.
  *
- * The customer, session and retailer come from the session on the server, never from here.
+ * The customer, session and retailer come from the session on the server, never from here. The server alone
+ * decides who owns the installation (owner decision 62, P06-10): this side only stops early. Once closed, no
+ * wait that ends later starts a request. An answer of `sequence_behind` (this session's own counter fell
+ * behind) is continued above once; one of `superseded` ends this registration for good.
  */
 export function createDeviceRegistration(input: {
   call: CheckoutCall;
@@ -46,12 +50,16 @@ export function createDeviceRegistration(input: {
   let running: Promise<RegistrationResult> | null = null;
   let again = false;
   let closed = false;
+  let superseded = false;
+  // Closing also abandons a request in flight. It may still have reached the server, which judges it alone.
+  const abort = new AbortController();
 
-  async function once(): Promise<RegistrationResult> {
+  async function once(): Promise<RegistrationResult | 'behind'> {
     const [osPermission, pushToken] = await Promise.all([
       input.notifications.permission(),
       input.notifications.token(),
     ]);
+    if (closed) return 'closed';
     const timeZone = zoneOf();
     const content = {
       platform: input.platform,
@@ -64,40 +72,48 @@ export function createDeviceRegistration(input: {
     const snapshot = JSON.stringify(content);
     if (confirmed && confirmed.snapshot === snapshot && now() - confirmed.at < REGISTRATION_HEARTBEAT_MS)
       return 'skipped';
-    if (closed) return 'closed';
     const identity = await input.installation.next();
-    const answer = await input.call<unknown>('POST', '/v1/me/devices', {}, { ...identity, ...content });
-    if (!isDeviceAnswer(answer, identity.installationId, identity.registrationSequence)) throw {};
+    if (closed) return 'closed';
+    const answer = await input.call<unknown>(
+      'POST',
+      '/v1/me/devices',
+      {},
+      { ...identity, ...content },
+      abort.signal,
+    );
+    if (closed) return 'closed';
+    if (!isDeviceAnswer(answer, identity.installationId, identity.registrationSequence)) return 'failed';
     if (answer.stale) {
-      // The server already holds a newer registration of this installation: continue above it, once.
+      if (answer.staleReason === 'superseded') {
+        superseded = true;
+        return 'superseded';
+      }
       await input.installation.atLeast(answer.registrationSequence);
-      throw { stale: true };
+      return 'behind';
     }
-    if (!closed) confirmed = { snapshot, at: now() };
+    confirmed = { snapshot, at: now() };
     return 'sent';
   }
 
   async function run(): Promise<RegistrationResult> {
     let result: RegistrationResult;
-    let staleRetries = 0;
+    let recovered = false;
     do {
       again = false;
-      try {
-        result = await once();
-      } catch (failure) {
+      const outcome = await once().catch(() => 'failed' as const);
+      if (outcome === 'behind') {
         result = 'failed';
-        if ((failure as { stale?: boolean })?.stale && staleRetries < 1) {
-          staleRetries += 1;
-          again = true;
-        }
-      }
-    } while (again && !closed);
+        if (!recovered) again = true;
+        recovered = true;
+      } else result = outcome;
+    } while (again && !closed && !superseded);
     return closed ? 'closed' : result;
   }
 
   return {
     report(_reason: RegistrationReason): Promise<RegistrationResult> {
       if (closed) return Promise.resolve('closed');
+      if (superseded) return Promise.resolve('superseded');
       if (running) {
         again = true;
         return running;
@@ -110,6 +126,7 @@ export function createDeviceRegistration(input: {
     /** The session ended or another account signed in: nothing more is sent for it. */
     close() {
       closed = true;
+      abort.abort();
     },
   };
 }

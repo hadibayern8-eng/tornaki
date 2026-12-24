@@ -1,0 +1,17 @@
+# Owner decision 62 evidence, second half: something changed on the server while the app was in the background
+# (the brand closed, or the customer chose the opposite on the web). Back in the app, the change is still held;
+# Retry the same change ends with NOTICE, and the brand reads STATE. SHOT names the screenshot.
+appId: ${APP_ID}
+name: Decision 62 held change retried after a change elsewhere
+---
+- openLink: ${APP_URL}
+- extendedWaitUntil:
+    visible: .*We could not confirm your change.*
+    timeout: 60000
+- tapOn: Retry the same change
+- extendedWaitUntil:
+    visible: ${NOTICE}
+    timeout: 30000
+- takeScreenshot: ${SHOT}
+- scrollUntilVisible:
+    element: ${STATE}

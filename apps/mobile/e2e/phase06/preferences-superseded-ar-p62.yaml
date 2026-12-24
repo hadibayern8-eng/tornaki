@@ -1,0 +1,27 @@
+# Owner decision 62 evidence in Arabic (P06-11), with the proxy rules of preferences-hold-p62.yaml and marketing
+# off: turning Olive Crumb's marketing on is recorded, its answer lost, and the change held.
+appId: ${APP_ID}
+name: Decision 62 change held in Arabic
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: Development servers|Enter URL
+    timeout: 60000
+- openLink: ${APP_URL}
+- extendedWaitUntil:
+    visible: Your loyalty wallet
+    timeout: 480000
+- tapOn: العربية
+- extendedWaitUntil:
+    visible: التفضيلات
+    timeout: 30000
+- tapOn: التفضيلات
+- scrollUntilVisible:
+    element: تفعيل التسويق من .*Olive Crumb.*
+- tapOn: تفعيل التسويق من .*Olive Crumb.*
+- extendedWaitUntil:
+    visible: .*لم نتمكن من تأكيد تغييرك.*
+    timeout: 60000
+- takeScreenshot: p62-held-ar
+- pressKey: Home

@@ -1,0 +1,23 @@
+# Owner decision 62 evidence in Arabic, second half: marketing was turned off on the web meanwhile. Retry shows
+# that the earlier change was completed and that a newer one replaced it; then back to English.
+appId: ${APP_ID}
+name: Decision 62 superseded change explained in Arabic
+---
+- openLink: ${APP_URL}
+- extendedWaitUntil:
+    visible: .*لم نتمكن من تأكيد تغييرك.*
+    timeout: 60000
+- scrollUntilVisible:
+    element: إعادة محاولة التغيير نفسه
+- tapOn: إعادة محاولة التغيير نفسه
+- extendedWaitUntil:
+    visible: .*تغييرًا أحدث حلّ محله.*متوقف الآن.*
+    timeout: 30000
+- takeScreenshot: p62-superseded-ar
+- scrollUntilVisible:
+    element: English
+    direction: UP
+- tapOn: English
+- extendedWaitUntil:
+    visible: Marketing preferences
+    timeout: 30000

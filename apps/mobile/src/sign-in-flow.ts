@@ -377,6 +377,8 @@ export function createSignInFlow(deps: SignInDeps) {
         }
         if (outcome.kind !== 'ok') throw failure;
         update({ step: { kind: 'done', session: outcome.session } });
+        // Abandoned while the tokens were refreshed: the new tokens are kept, the request is not sent again.
+        if (signal?.aborted) throw failure;
         return deps.call<T>(method, path, body, outcome.session.accessToken, headers, signal);
       }
     },
