@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LTR_FIELD, ltrField, startAligned } from '../src/text-direction';
+import { LTR_FIELD, fieldValue, startAligned } from '../src/text-direction';
 
 /**
  * Arabic RTL runtime correction (December 15, 2026). React Native resolves 'left' and 'right'
@@ -17,7 +17,16 @@ describe('text direction styles', () => {
   });
 
   it('puts the value of a shared field under its label, with the digits still left to right', () => {
-    expect(ltrField('en')).toEqual(LTR_FIELD);
-    expect(ltrField('ar')).toEqual({ ...LTR_FIELD, textAlign: 'right' });
+    expect(fieldValue('en', true)).toEqual(LTR_FIELD);
+    expect(fieldValue('ar', true)).toEqual({ ...LTR_FIELD, textAlign: 'right' });
+  });
+
+  it('keeps free text under its Arabic label even when it starts with Latin letters', () => {
+    expect(fieldValue('ar', false)).toEqual({
+      direction: 'ltr',
+      writingDirection: 'rtl',
+      textAlign: 'right',
+    });
+    expect(fieldValue('en', false)).toEqual(LTR_FIELD);
   });
 });

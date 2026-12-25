@@ -8,7 +8,7 @@ import {
   type TextInputInstance,
   type TextInputProps,
 } from 'react-native';
-import { startAligned, ltrField } from '../text-direction';
+import { fieldValue } from '../text-direction';
 import { AppText } from './AppText';
 import { useLocale } from './locale';
 import { color, focusRing, radius, size, space, typeStyle } from './theme';
@@ -89,7 +89,7 @@ export function TextField({
           selectionColor={color['action.primary.background']}
           style={[
             styles.input,
-            leftToRight ? ltrField(locale) : startAligned(locale),
+            fieldValue(locale, leftToRight),
             { ...inputType, minHeight: (lineHeight ?? 0) * fontScale },
             { color: disabled ? color['control.disabled.text'] : color['field.value'] },
             spaced && styles.spaced,

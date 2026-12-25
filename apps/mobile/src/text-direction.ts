@@ -21,13 +21,14 @@ export function startAligned(locale: Locale) {
 export const LTR_FIELD = { direction: 'ltr', writingDirection: 'ltr', textAlign: 'left' } as const;
 
 /**
- * The same island for a field of the shared design, whose value sits under its label: at the left
- * in English and at the right in Arabic, with the digits still in left-to-right order.
+ * The value of a shared field, under its label: at the left in English and at the right in Arabic.
+ * The same left-to-right island, because Android aligns 'start' by the first letter of the value: a
+ * Latin name in an Arabic form stood at the left. A number or code also reads left to right.
  */
-export function ltrField(locale: Locale) {
+export function fieldValue(locale: Locale, leftToRight: boolean) {
   return {
     direction: 'ltr',
-    writingDirection: 'ltr',
+    writingDirection: leftToRight ? 'ltr' : direction(locale),
     textAlign: direction(locale) === 'rtl' ? 'right' : 'left',
   } as const;
 }
