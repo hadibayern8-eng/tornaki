@@ -40,6 +40,8 @@ Start every task here. Then read the [current status](delivery/status.md), the [
 | Mobile design foundations (decision 64) | [ux/audits/decision-64/README.md](ux/audits/decision-64/README.md) | The app's shared tokens and components, the fonts, the sign-in pilot with emulator comparisons, the remaining differences, and the corrections to the decision 63 audit. |
 | Sign-in corrections (decision 64A) | [ux/audits/decision-64a/README.md](ux/audits/decision-64a/README.md) | The six corrected findings MDA-049 to MDA-054, their tests and emulator comparisons, and the visual deviations the owner approved. |
 | Final sign-in corrections (decision 64B) | [ux/audits/decision-64b/README.md](ux/audits/decision-64b/README.md) | MDA-055 (messages hidden above the keyboard), the abandoned phone number, their evidence, and two more approved differences from Astra. |
+| Mobile application structure (decision 65) | [ux/audits/decision-65/README.md](ux/audits/decision-65/README.md) | Stage B: every screen owns its page, Back works everywhere, a temporary bottom bar; seven findings, their evidence and what still differs from Astra. |
+| Mobile navigation | [architecture/mobile-navigation.md](architecture/mobile-navigation.md) | Where Back leads from every screen of the app, who owns that state, when a screen is held, and how later destinations join. |
 | Landing page design | [landing/design.md](landing/design.md) | The approved (owner decision 6) editorial direction, hero copy, sections as implemented, deliberate deviations from the [concept image](landing/landing-concept.png), and screenshots. Behavior comes from the business flow, screens from [screens](ux/screens.md), and colors from [colors](ux/colors.md). |
 
 ## Security

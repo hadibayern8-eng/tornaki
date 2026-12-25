@@ -1,5 +1,7 @@
 # Navigation
 
+> This page describes the app at `c0b93cb`. Since [decision 65](../decision-65/README.md) the current description is [mobile navigation](../../../architecture/mobile-navigation.md).
+
 ## Today
 
 ```text

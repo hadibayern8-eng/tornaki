@@ -142,6 +142,7 @@ Decision 53 adds two proxy rules that forward the request, so the API commits it
 ### Limits of Expo Go and simulators
 
 - Expo Go only runs JavaScript and the Expo SDK modules it bundles. Custom native code, the app's own icon, splash, permissions text and URL scheme need a development build. `app.json` configures the Logo A launcher and adaptive icons (owner decision 34), so they take effect only in such a build; no native splash is configured. Push, background limits, geofencing and the camera scanner need physical devices.
+- Since decision 65 there is no "You are signed in" panel. A flow recognizes a signed-in person by the wallet, the shop choice or the programs, and signs out with `apps/mobile/e2e/phase05/signout.yaml` (customers: Account; staff: end of the screen).
 - The flow uses visible text as selectors until phase 04 adds `testID`s. `adb shell input text` is ASCII only; Maestro `inputText` typed Arabic-Indic digits on Android.
 
 ### Mobile troubleshooting

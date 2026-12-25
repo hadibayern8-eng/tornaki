@@ -56,8 +56,8 @@ Status of the decision 63 findings the foundations were meant to answer. *Provid
 | MDA-012 No pressed sign | Provided; corrected on sign-in |
 | MDA-014 Plain loading, empty and error states | Provided; loading and error are used on sign-in |
 | MDA-015 Type sizes | Provided; corrected on sign-in |
-| MDA-019 First tap lost with the keyboard open | Corrected on sign-in; still open elsewhere |
-| MDA-048 Field and button share a name | Corrected on sign-in |
+| MDA-019 First tap lost with the keyboard open | Corrected on sign-in; everywhere else since [decision 65](../decision-65/README.md) |
+| MDA-048 Field and button share a name | Corrected on sign-in; everywhere else since decision 65 |
 
 ## Packages
 

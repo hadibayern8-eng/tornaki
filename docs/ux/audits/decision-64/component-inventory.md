@@ -32,9 +32,23 @@ All in `apps/mobile/src/ui`. Each works in English and Arabic, grows with its te
 | Keyboard | The page ends at the keyboard and scrolls to its buttons, but never past the field in use, nor past a message marked with `ScreenMessage` (decision 64B). A page scrolled by hand stays there until the keyboard opens again or a message appears. Where both do not fit, the rest is reached by scrolling. A tap on a button works the first time (decision 64A) |
 | Field while a request is pending | The screen disables it: grey, and it keeps its value (decision 64A) |
 
+## Added by decision 65
+
+Used by every signed-in screen. How they work together: [mobile navigation](../../../architecture/mobile-navigation.md).
+
+| Component | Astra | What it does |
+|---|---|---|
+| `BottomBar` | C01 | Up to four areas, one selected: tint pill, bold label, announced as tabs. Keeps clear of the system edge. Hidden while the keyboard is open |
+| `BackProvider`, `useBack` | C05 | One way back for the arrow and Android's own Back; held, or the platform's on a first screen |
+| `Screen` with `rows`, `bar`, `surface` | Frame | A long list draws only the rows near the visible part. Cream for customers, grey for staff |
+| `ScreenHeader` | C04, C05 | The arrow can be disabled with a spoken reason |
+| `Button` with `name` | — | A longer spoken name where the same label appears several times |
+
+`CustomerScreen` and `StaffScreen` (`apps/mobile/src/AppScreen.tsx`) are the two frames built from them. They know the session, so they are not part of the shared set.
+
 ## Not built
 
-Bottom bar, loyalty card, reward ticket, stamp row, stepper, sheet, dialog, toast, camera frame, QR card and program tile. They belong to later assignments.
+Loyalty card, reward ticket, stamp row, stepper, sheet, dialog, toast, camera frame, QR card and program tile. They belong to later assignments.
 
 ## Compared with Astra's component sheet
 

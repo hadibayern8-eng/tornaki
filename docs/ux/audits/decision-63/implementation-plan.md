@@ -1,6 +1,6 @@
 # Implementation plan (proposal)
 
-**Not authorized.** Work starts only after independent verification and the owner's approval (decision 63, D18).
+**State.** Stage A: delivered and accepted (decisions 64 to 65, [record](../decision-64/README.md)). Stage B: [delivered under decision 65](../decision-65/README.md), awaiting independent verification and the owner's acceptance. **Stages C to F are not authorized.** The text below is the original proposal.
 
 Effort is relative: S small, M medium, L large.
 
