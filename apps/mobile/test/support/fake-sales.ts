@@ -55,7 +55,7 @@ export class FakeSales {
   sales = new Map<string, SaleView>();
   /** One entry per purchase created or command applied, never per request. */
   effects: string[] = [];
-  requests: { method: string; path: string; key?: string }[] = [];
+  requests: { method: string; path: string; key?: string; body?: unknown }[] = [];
   private applied = new Map<string, string>();
   private failures = new Map<string, Failure[]>();
   private holds = new Map<string, ReturnType<typeof gate>>();
@@ -97,7 +97,7 @@ export class FakeSales {
     body?: unknown,
   ) => {
     const key = headers?.['idempotency-key'];
-    this.requests.push({ method, path, ...(key ? { key } : {}) });
+    this.requests.push({ method, path, ...(key ? { key } : {}), body });
     if (path.endsWith('/offers')) return { offers: [] } as T;
     // The long poll answers only through a change the test makes and a new read.
     if (path.includes('/status?since=')) return new Promise<T>(() => undefined);
