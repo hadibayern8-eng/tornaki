@@ -154,7 +154,8 @@ describe('sign-in flow: language switching keeps the authentication state', () =
     await flow.sendCode('en');
     expect(flow.getState().error).toEqual({ code: 'invalid_phone' });
     flow.back();
-    expect(flow.getState()).toMatchObject({ step: { kind: 'start' }, error: null, phone: '12' });
+    // Leaving the number entry abandons the number too (decision 64B, D2).
+    expect(flow.getState()).toMatchObject({ step: { kind: 'start' }, error: null, phone: '' });
   });
 
   it('switching language while signing out sends nothing and keeps the sign-out going', async () => {
@@ -319,6 +320,53 @@ describe('sign-in flow: a code belongs to its challenge, and what was entered to
     await flow.signInAs(CASHIER_A);
     expect(flow.getState().step.kind).toBe('done');
     expect(entered(flow)).toEqual({ phone: '', code: '' });
+  });
+
+  it('Back from the code keeps the number for correction; Back from the number clears it (decision 64B)', async () => {
+    const { api, flow } = await atCode('000000');
+    await flow.verify();
+    expect(flow.getState().error).toMatchObject({ code: 'invalid_code' });
+    flow.back();
+    expect(flow.getState()).toMatchObject({ step: { kind: 'start' }, phone: A, code: '', error: null });
+    flow.back();
+    expect(flow.getState()).toMatchObject({ step: { kind: 'start' }, phone: '', code: '', error: null });
+    // Nothing is asked of the server, and the next customer's number goes out alone.
+    expect(api.count(SEND)).toBe(1);
+    flow.setPhone(B);
+    await flow.sendCode('en');
+    expect(flow.getState()).toMatchObject({ step: { kind: 'code' }, phone: B, code: '', error: null });
+  });
+
+  it('an abandoned number does not return through another sign-in method', async () => {
+    const { flow } = setup();
+    await flow.start();
+    flow.setPhone(A);
+    flow.back();
+    await flow.choose('google');
+    flow.back();
+    expect(entered(flow)).toEqual({ phone: '', code: '' });
+  });
+
+  it.each([
+    ['accepted', () => {}, { step: { kind: 'code' }, phone: A }],
+    [
+      'refused',
+      (api: FakeApi) => api.answer(SEND, 400, { code: 'invalid_phone' }),
+      { step: { kind: 'start' }, phone: A, error: { code: 'invalid_phone' } },
+    ],
+  ])('Back while a number is being sent does nothing; it is then %s', async (_, prepare, expected) => {
+    const { api, flow } = setup();
+    await flow.start();
+    flow.setPhone(A);
+    prepare(api);
+    const held = api.hold(SEND);
+    const pending = flow.sendCode('en');
+    flow.back();
+    flow.setPhone(B);
+    expect(flow.getState()).toMatchObject({ phone: A, busy: true });
+    held.release();
+    await pending;
+    expect(flow.getState()).toMatchObject(expected);
   });
 
   it('a session the server ends leaves nothing of its customer', async () => {

@@ -295,6 +295,37 @@ describe('a code belongs to its challenge, and what was entered to its customer 
   });
 });
 
+describe('an abandoned number (decision 64B)', () => {
+  const numberShown = async (label = 'Mobile number') => (await screen.findByLabelText(label)).props.value;
+
+  it('is gone when the number entry is opened again, and so is its refusal', async () => {
+    api.answer(SEND, 400, { code: 'invalid_phone' });
+    await render(<SignInScreen />);
+    await press('Mobile number');
+    await type('Mobile number', '12');
+    await press('Send code on WhatsApp');
+    await screen.findByRole('alert');
+    await press('Back');
+    await press('Mobile number');
+    expect(await numberShown()).toBe('');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(await isDisabled('Send code on WhatsApp')).toBe(true);
+  });
+
+  it('stays while it is corrected from the code, and goes with the way back to the first screen', async () => {
+    await openCodeStep();
+    await type('WhatsApp code', '123');
+    await press('Use a different number');
+    expect(await numberShown()).toBe(PHONE);
+    await press('العربية');
+    await press('رجوع');
+    await title('تسجيل الدخول إلى Tornaki');
+    await press('رقم الهاتف المحمول');
+    expect(await numberShown('رقم الهاتف المحمول')).toBe('');
+    expect(api.count(SEND)).toBe(1);
+  });
+});
+
 describe('the language', () => {
   it('switches at any step, asks for the code in it and keeps what was entered', async () => {
     await render(<SignInScreen />);

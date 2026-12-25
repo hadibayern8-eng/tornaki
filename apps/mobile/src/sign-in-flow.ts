@@ -121,8 +121,9 @@ export interface SignInDeps {
 }
 
 /**
- * No number and no code. Both belong to the customer signing in: they end with the sign-in, and
- * with the session on this device, so the next person never sees them (owner decision 64A).
+ * No number and no code. Both belong to the customer signing in: they end with the sign-in, with
+ * the session on this device and when the number entry is left, so the next person never sees them
+ * (owner decisions 64A and 64B).
  */
 const NOTHING_ENTERED = { phone: '', code: '' } satisfies Partial<SignInState>;
 
@@ -328,10 +329,18 @@ export function createSignInFlow(deps: SignInDeps) {
     /**
      * Back to the start step; not while an action is pending, so its result cannot land later. The
      * failure of the step that is left stays behind with it (owner decision 64), and so does a code:
-     * its challenge is abandoned. The number stays, for correction.
+     * its challenge is abandoned. From the code the number stays, for correction; from anywhere else
+     * it is abandoned too, so the next person never sees it (owner decision 64B, D2).
      */
     back() {
-      if (!state().busy) update({ step: { kind: 'start' }, code: '', error: null });
+      const { step, busy, phone } = state();
+      if (busy) return;
+      update({
+        ...NOTHING_ENTERED,
+        phone: step.kind === 'code' ? phone : '',
+        step: { kind: 'start' },
+        error: null,
+      });
     },
 
     /**
