@@ -1,0 +1,73 @@
+import { Pressable, StyleSheet, View } from 'react-native';
+import { AppText } from './AppText';
+import { Icon } from './Icon';
+import type { IconName } from './icon-paths';
+import { color, focusRing, radius, size, space } from './theme';
+import { useFocus } from './use-focus';
+
+interface ListRowProps {
+  title: string;
+  icon: IconName;
+  supporting?: string;
+  onPress: () => void;
+  /** One of several choices, currently chosen: shown by tint and a check, and announced. */
+  selected?: boolean;
+  disabled?: boolean;
+}
+
+/** A row that opens or chooses something (components C69 and C74). The whole row is the target. */
+export function ListRow({ title, icon, supporting, onPress, selected, disabled = false }: ListRowProps) {
+  const { focused, focusHandlers } = useFocus();
+  const tint = disabled ? color['control.disabled.text'] : color['icon.default'];
+  return (
+    <Pressable
+      {...focusHandlers}
+      accessibilityRole="button"
+      accessibilityLabel={supporting ? `${title}, ${supporting}` : title}
+      accessibilityState={selected === undefined ? { disabled } : { disabled, selected }}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.row,
+        selected && styles.selected,
+        pressed && styles.pressed,
+        disabled && styles.disabled,
+        focused && focusRing,
+      ]}
+    >
+      <Icon name={selected ? 'check' : icon} tint={tint} />
+      <View style={styles.text}>
+        <AppText variant="row" tone={disabled ? 'muted' : 'primary'}>
+          {title}
+        </AppText>
+        {supporting !== undefined && (
+          <AppText variant="supporting" tone="muted">
+            {supporting}
+          </AppText>
+        )}
+      </View>
+      {selected === undefined && <Icon name="next" size={size.icon.chevron} tint={tint} />}
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  row: {
+    minHeight: size.row,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space[4],
+    // Puts the icon 30 from the row's edge and the title 56, as drawn.
+    paddingStart: space[4] + size.border + 1,
+    paddingEnd: space[3] + size.border + 1,
+    paddingVertical: space[2],
+    borderRadius: radius.medium,
+    borderWidth: size.border,
+    borderColor: color['border.decorative'],
+    backgroundColor: color['surface.card'],
+  },
+  text: { flex: 1 },
+  selected: { backgroundColor: color['surface.tint'], borderColor: color['surface.tint'] },
+  pressed: { backgroundColor: color['action.secondary.hover'] },
+  disabled: { backgroundColor: color['control.disabled'], borderColor: color['control.disabled'] },
+});

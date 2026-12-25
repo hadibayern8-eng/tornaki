@@ -1,0 +1,310 @@
+import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { StyleSheet, type TextStyle, type ViewStyle } from 'react-native';
+import { mobileSizes, mobileType } from '@tornaki/tokens';
+import {
+  AppText,
+  Banner,
+  Button,
+  Card,
+  EmptyState,
+  ErrorState,
+  FontProvider,
+  Icon,
+  ListRow,
+  LoadingRows,
+  LoadingState,
+  LocaleArea,
+  ScreenHeader,
+  TextField,
+} from '../../src/ui';
+import { FONT_DEADLINE_MS } from '../../src/ui/fonts';
+import { ICON_PATHS, type IconName } from '../../src/ui/icon-paths';
+import { color, focusRing } from '../../src/ui/theme';
+import { contrast } from '../support/contrast';
+
+/**
+ * The shared presentation components (owner decision 64), as rendered. What only a device can show
+ * (glyph shapes, real pressed feedback, keyboard) is in docs/ux/audits/decision-64.
+ */
+const mockLoad = jest.fn<() => Promise<void>>();
+jest.mock('expo-font', () => ({ loadAsync: () => mockLoad() }));
+
+const nothing = () => {};
+const styleOf = (element: { props: Record<string, unknown> }) =>
+  StyleSheet.flatten(element.props.style as ViewStyle) as ViewStyle & TextStyle;
+const inArabic = (children: React.ReactNode) => <LocaleArea locale="ar">{children}</LocaleArea>;
+
+describe('Button', () => {
+  it('runs its action once per press', async () => {
+    const onPress = jest.fn();
+    await render(<Button label="Send code" onPress={onPress} />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Send code' }));
+    expect(onPress).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['disabled', { disabled: true }],
+    ['busy', { busy: true }],
+  ])('does nothing while %s, and says so', async (_, state) => {
+    const onPress = jest.fn();
+    await render(<Button label="Send code" onPress={onPress} {...state} />);
+    const button = screen.getByRole('button', { name: 'Send code' });
+    await fireEvent.press(button);
+    expect(onPress).not.toHaveBeenCalled();
+    expect(button.props.accessibilityState).toMatchObject({ disabled: true });
+  });
+
+  it('keeps its label and size while busy, and announces the wait', async () => {
+    await render(<Button label="Send code" onPress={nothing} busy busyLabel="Please wait…" />);
+    const button = screen.getByRole('button', { name: 'Send code' });
+    expect(screen.getByText('Send code')).toBeTruthy();
+    expect(button.props.accessibilityState).toMatchObject({ busy: true });
+    expect(button.props.accessibilityValue).toMatchObject({ text: 'Please wait…' });
+    expect(styleOf(button).minHeight).toBe(mobileSizes.button);
+  });
+
+  it('explains why it is disabled, only while it is', async () => {
+    const props = { label: 'Send code', onPress: nothing, disabledReason: 'Enter a number' };
+    const view = await render(<Button {...props} disabled />);
+    expect(screen.getByRole('button').props.accessibilityHint).toBe('Enter a number');
+    await view.rerender(<Button {...props} />);
+    expect(screen.getByRole('button').props.accessibilityHint).toBeUndefined();
+  });
+
+  it.each(['primary', 'secondary', 'danger'] as const)(
+    'keeps a readable %s label when enabled, and when disabled',
+    async (variant) => {
+      const view = await render(<Button label="Label" variant={variant} onPress={nothing} />);
+      for (const disabled of [false, true]) {
+        await view.rerender(<Button label="Label" variant={variant} onPress={nothing} disabled={disabled} />);
+        const text = styleOf(screen.getByText('Label')).color as string;
+        const background = styleOf(screen.getByRole('button')).backgroundColor as string;
+        expect(contrast(text, background)).toBeGreaterThanOrEqual(4.5);
+      }
+    },
+  );
+
+  it('wraps a long label and grows instead of cutting it', async () => {
+    const long = 'Verify the code and sign in to your Tornaki account on this device';
+    await render(<Button label={long} onPress={nothing} />);
+    expect(screen.getByText(long).props.numberOfLines).toBeUndefined();
+    const { height, minHeight } = styleOf(screen.getByRole('button'));
+    expect(height).toBeUndefined();
+    expect(minHeight).toBe(56);
+  });
+});
+
+describe('TextField', () => {
+  it('has the label as its name and passes on what is typed', async () => {
+    const onChangeText = jest.fn();
+    await render(
+      <TextField label="Mobile number" hint="Include the country code" onChangeText={onChangeText} />,
+    );
+    const input = screen.getByLabelText('Mobile number');
+    await fireEvent.changeText(input, '+9613');
+    expect(onChangeText).toHaveBeenCalledWith('+9613');
+    expect(input.props.accessibilityHint).toBe('Include the country code');
+    expect(screen.getByText('Include the country code')).toBeTruthy();
+  });
+
+  it('shows and announces the reason instead of the hint when the value is refused', async () => {
+    await render(<TextField label="Code" hint="Six digits" error="That code is not correct" />);
+    expect(screen.queryByText('Six digits')).toBeNull();
+    expect(screen.getByRole('alert')).toHaveTextContent('That code is not correct');
+    expect(screen.getByLabelText('Code').props.accessibilityHint).toBe('That code is not correct');
+  });
+
+  it('cannot be edited while disabled, and says so', async () => {
+    await render(<TextField label="Code" disabled value="123" />);
+    const input = screen.getByLabelText('Code');
+    expect(input.props.editable).toBe(false);
+    expect(input.props.accessibilityState).toMatchObject({ disabled: true });
+  });
+
+  it('shows the focus ring only while it has the focus', async () => {
+    await render(<TextField label="Code" />);
+    const input = screen.getByLabelText('Code');
+    const ring = () => JSON.stringify(screen.toJSON()).includes(focusRing.boxShadow);
+    expect(ring()).toBe(false);
+    await fireEvent(input, 'focus', {});
+    expect(ring()).toBe(true);
+    await fireEvent(input, 'blur', {});
+    expect(ring()).toBe(false);
+  });
+
+  it('keeps a least height for the value, so Android never measures the input as empty', async () => {
+    await render(<TextField label="Code" />);
+    const style = styleOf(screen.getByLabelText('Code'));
+    expect(style.minHeight).toBeGreaterThanOrEqual(mobileType.input.line.en);
+    expect(style.lineHeight).toBeUndefined();
+  });
+
+  it('puts a number under its Arabic label with the digits left to right', async () => {
+    await render(inArabic(<TextField label="رقم الهاتف المحمول" leftToRight />));
+    expect(styleOf(screen.getByLabelText('رقم الهاتف المحمول'))).toMatchObject({
+      textAlign: 'right',
+      writingDirection: 'ltr',
+    });
+  });
+});
+
+describe('ListRow', () => {
+  it('is one target, named by its title and supporting text', async () => {
+    const onPress = jest.fn();
+    await render(<ListRow icon="profile" title="Harbor Pages" supporting="Shop 1" onPress={onPress} />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Harbor Pages, Shop 1' }));
+    expect(onPress).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('icon-next', { includeHiddenElements: true })).toBeTruthy();
+  });
+
+  it('shows a choice with a check, not only a color, and announces it', async () => {
+    await render(<ListRow icon="store" title="Shop 1" selected onPress={nothing} />);
+    expect(screen.getByRole('button').props.accessibilityState).toMatchObject({ selected: true });
+    expect(screen.getByTestId('icon-check', { includeHiddenElements: true })).toBeTruthy();
+    expect(screen.queryByTestId('icon-next', { includeHiddenElements: true })).toBeNull();
+  });
+
+  it('does nothing while disabled and stays readable', async () => {
+    const onPress = jest.fn();
+    await render(<ListRow icon="profile" title="Continue with Google" disabled onPress={onPress} />);
+    await fireEvent.press(screen.getByRole('button'));
+    expect(onPress).not.toHaveBeenCalled();
+    expect(
+      contrast(styleOf(screen.getByText('Continue with Google')).color as string, color['control.disabled']),
+    ).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+describe('messages and waiting', () => {
+  it('announces an error at once, and a notice only when asked', async () => {
+    const view = await render(<Banner tone="error" message="No connection" />);
+    expect(screen.getByRole('alert')).toHaveTextContent('No connection');
+    await view.rerender(<Banner tone="info" message="Signed out" />);
+    expect(screen.queryByRole('alert')).toBeNull();
+    await view.rerender(<Banner tone="info" alert message="Signed out" />);
+    expect(screen.getByRole('alert')).toBeTruthy();
+  });
+
+  it.each(['error', 'warning', 'info', 'success'] as const)('keeps a %s message readable', async (tone) => {
+    await render(<Banner tone={tone} message="Message" />);
+    expect(
+      contrast(styleOf(screen.getByText('Message')).color as string, color[`status.${tone}.background`]),
+    ).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('says what it is waiting for', async () => {
+    const view = await render(<LoadingState label="Please wait…" />);
+    expect(screen.getByLabelText('Please wait…')).toBeTruthy();
+    await view.rerender(<LoadingRows label="Please wait…" rows={3} />);
+    expect(screen.getByLabelText('Please wait…').props.accessibilityState).toMatchObject({ busy: true });
+  });
+
+  it('offers the next step of an empty or failed area', async () => {
+    const onRetry = jest.fn();
+    const view = await render(
+      <ErrorState message="No connection" retryLabel="Try again" onRetry={onRetry} />,
+    );
+    await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+    await view.rerender(
+      <Card>
+        <EmptyState
+          title="No rewards yet"
+          body="They appear here."
+          action={<Button label="Find" onPress={nothing} />}
+        />
+      </Card>,
+    );
+    expect(screen.getByRole('header', { name: 'No rewards yet' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Find' })).toBeTruthy();
+  });
+});
+
+describe('Arabic and right to left', () => {
+  const hidden = { includeHiddenElements: true };
+
+  it('turns only the icons that point forward', async () => {
+    const all = Object.keys(ICON_PATHS) as IconName[];
+    await render(inArabic(all.map((name) => <Icon key={name} name={name} />)));
+    const flipped = all.filter((name) => screen.queryByTestId(`icon-${name}-flipped`, hidden));
+    expect(flipped).toEqual(['arrow', 'next']);
+  });
+
+  it('points Back against the reading direction in both languages', async () => {
+    const header = <ScreenHeader logoLabel="Tornaki" back={{ label: 'Back', onPress: nothing }} />;
+    const view = await render(<LocaleArea locale="en">{header}</LocaleArea>);
+    expect(screen.getByTestId('icon-arrow-flipped', hidden)).toBeTruthy();
+    await view.rerender(<LocaleArea locale="ar">{header}</LocaleArea>);
+    expect(screen.getByTestId('icon-arrow', hidden)).toBeTruthy();
+  });
+
+  it('never mirrors the logo', async () => {
+    await render(inArabic(<ScreenHeader logoLabel="Tornaki" />));
+    expect(styleOf(screen.getByRole('image', { name: 'Tornaki' })).transform).toBeUndefined();
+  });
+
+  it('sets the reading direction and the Arabic line height without an app restart', async () => {
+    await render(inArabic(<AppText>نص</AppText>));
+    expect(styleOf(screen.getByText('نص'))).toMatchObject({
+      textAlign: 'start',
+      writingDirection: 'rtl',
+      lineHeight: mobileType.body.line.ar,
+    });
+  });
+});
+
+describe('editorial fonts', () => {
+  const heading = (
+    <FontProvider>
+      <AppText variant="display">Heading</AppText>
+      <AppText>Body</AppText>
+    </FontProvider>
+  );
+  const shown = () => styleOf(screen.getByText('Heading', { includeHiddenElements: true }));
+
+  beforeEach(() => {
+    mockLoad.mockReset();
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('uses the English and Arabic faces once they are loaded, for editorial headings only', async () => {
+    mockLoad.mockResolvedValue(undefined);
+    const view = await render(heading);
+    await act(async () => {});
+    // A true Bold cut: no weight is asked for, or the system could embolden it again.
+    expect(shown().fontFamily).toBe('LibreBaskerville-Bold');
+    expect(shown().fontWeight).toBeUndefined();
+    expect(styleOf(screen.getByText('Body')).fontFamily).toBeUndefined();
+    await view.rerender(
+      <FontProvider>{inArabic(<AppText variant="display">Heading</AppText>)}</FontProvider>,
+    );
+    await act(async () => {});
+    expect(shown().fontFamily).toBe('NotoNaskhArabic-Bold');
+  });
+
+  it('shows the system bold face when the files cannot be loaded', async () => {
+    mockLoad.mockRejectedValue(new Error('font file damaged'));
+    await render(heading);
+    await act(async () => {});
+    expect(shown()).toMatchObject({ fontWeight: '700' });
+    expect(shown().fontFamily).toBeUndefined();
+    expect(shown().opacity).toBeUndefined();
+  });
+
+  it('stops waiting after the deadline and never changes the face afterwards', async () => {
+    jest.useFakeTimers();
+    let finish = nothing;
+    mockLoad.mockReturnValue(new Promise<void>((resolve) => (finish = resolve)));
+    await render(heading);
+    // Its place is kept while it waits; ordinary text never waits.
+    expect(shown().opacity).toBe(0);
+    expect(styleOf(screen.getByText('Body')).opacity).toBeUndefined();
+    await act(async () => jest.advanceTimersByTime(FONT_DEADLINE_MS));
+    expect(shown().opacity).toBeUndefined();
+    await act(async () => finish());
+    expect(shown().fontFamily).toBeUndefined();
+  });
+});

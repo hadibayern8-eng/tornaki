@@ -235,6 +235,7 @@ The migration also inserts the provisional plan catalog (version 1) and the mark
 | `HOUSEKEEPING_INTERVAL_MS` | worker | 60000 to 86400000 | `3600000` |
 | `NEXT_PUBLIC_API_BASE_URL` | web build | API base URL | `http://localhost:3000` |
 | `EXPO_PUBLIC_API_BASE_URL` | mobile | API base URL | `http://127.0.0.1:3000` |
+| `EXPO_PUBLIC_UI_SPECIMEN` | mobile, development server only | `1` opens the page of shared components (`apps/mobile/src/dev/Specimen.tsx`) instead of the app, for design evidence. It makes no request, and no production bundle contains it | unset |
 | `EMAIL_MODE` | worker; API since phase 03 (contact-email codes, which need `VERIFICATION_CODE_KEYS`) | `local` (local and test only), `disabled` | `disabled` |
 | `LOCAL_MAILBOX_DIR` | worker, API | folder (Compose: the shared `mailbox` volume) | `.local/mailbox` |
 | `MIGRATIONS_DIR`, `SEEDS_DIR` | db CLI | folder | `db/migrations`, `db/seeds` (set to `/app/db/...` in the image) |

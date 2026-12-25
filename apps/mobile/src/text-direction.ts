@@ -19,3 +19,15 @@ export function startAligned(locale: Locale) {
  * LTR layout direction makes 'left' the physical left on both platforms.
  */
 export const LTR_FIELD = { direction: 'ltr', writingDirection: 'ltr', textAlign: 'left' } as const;
+
+/**
+ * The same island for a field of the shared design, whose value sits under its label: at the left
+ * in English and at the right in Arabic, with the digits still in left-to-right order.
+ */
+export function ltrField(locale: Locale) {
+  return {
+    direction: 'ltr',
+    writingDirection: 'ltr',
+    textAlign: direction(locale) === 'rtl' ? 'right' : 'left',
+  } as const;
+}

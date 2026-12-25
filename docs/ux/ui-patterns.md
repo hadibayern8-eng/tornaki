@@ -39,6 +39,10 @@ During Phase 0, import this file and link it from the documentation index. When 
 | Neon Pulse | Skip | Use a legible expiry date or time for a one-time offer. Continuous pulsing adds little at checkout. |
 | Glitch | Skip | Stable controls help staff recognize genuine scan and payment failures. |
 
+### Mobile components
+
+Since owner decision 64 the app's buttons, fields, rows, banners, icons, loading, empty and error states come from `apps/mobile/src/ui`. What each one does in every state, and the Astra component it follows, is in the [component inventory](audits/decision-64/component-inventory.md). They hold no business rule and make no request. Only the sign-in screens use them so far; the signed-in screens keep their earlier styles until their own assignment.
+
 ## 3. In-app messages and rewards
 
 A toast appears while the app is open. Nearby offers and inactivity reminders use the separate push-notification flow with its audience, consent and timing rules. A toast can acknowledge a saved result. A receipt, wallet entry or case record lets someone find that result again.
