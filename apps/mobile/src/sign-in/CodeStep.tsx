@@ -35,7 +35,7 @@ export function CodeStep({
         <>
           {before}
           <Text style={{ writingDirection: 'ltr' }}>{isolateLtr(challenge.maskedPhone)}</Text>
-          {after}
+          {after} {t(locale, 'signIn.code.neverShare')}
         </>
       }
       back={{ onPress: onChangeNumber, disabled: busy }}
@@ -58,7 +58,7 @@ export function CodeStep({
       }
     >
       {challenge.delivery === 'uncertain' && (
-        <Banner tone="info" message={t(locale, 'signIn.code.uncertain')} />
+        <Banner tone="info" message={t(locale, 'signIn.code.uncertain.app')} />
       )}
       <TextField
         label={t(locale, 'signIn.code.field')}

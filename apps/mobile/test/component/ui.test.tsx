@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { StyleSheet, type TextStyle, type ViewStyle } from 'react-native';
+import { DeviceEventEmitter, StyleSheet, Text, type TextStyle, type ViewStyle } from 'react-native';
 import { mobileSizes, mobileType } from '@tornaki/tokens';
 import {
   AppText,
@@ -15,10 +15,12 @@ import {
   LoadingRows,
   LoadingState,
   LocaleArea,
+  Screen,
   ScreenHeader,
   TextField,
 } from '../../src/ui';
 import { FONT_DEADLINE_MS } from '../../src/ui/fonts';
+import { keyboardScroll } from '../../src/ui/Screen';
 import { ICON_PATHS, type IconName } from '../../src/ui/icon-paths';
 import { color, focusRing } from '../../src/ui/theme';
 import { contrast } from '../support/contrast';
@@ -29,6 +31,10 @@ import { contrast } from '../support/contrast';
  */
 const mockLoad = jest.fn<() => Promise<void>>();
 jest.mock('expo-font', () => ({ loadAsync: () => mockLoad() }));
+jest.mock(
+  'react-native-safe-area-context',
+  () => (jest.requireActual('react-native-safe-area-context/jest/mock') as { default: object }).default,
+);
 
 const nothing = () => {};
 const styleOf = (element: { props: Record<string, unknown> }) =>
@@ -124,6 +130,11 @@ describe('TextField', () => {
     expect(input.props.accessibilityState).toMatchObject({ disabled: true });
   });
 
+  it('can be edited unless a screen disables it', async () => {
+    await render(<TextField label="Code" value="123" />);
+    expect(screen.getByLabelText('Code').props.editable).toBe(true);
+  });
+
   it('shows the focus ring only while it has the focus', async () => {
     await render(<TextField label="Code" />);
     const input = screen.getByLabelText('Code');
@@ -148,6 +159,47 @@ describe('TextField', () => {
       textAlign: 'right',
       writingDirection: 'ltr',
     });
+  });
+});
+
+describe('Screen and the keyboard (decision 64A)', () => {
+  const keyboard = (event: 'keyboardWillShow' | 'keyboardWillHide') =>
+    act(async () => {
+      DeviceEventEmitter.emit(event, {
+        duration: 0,
+        endCoordinates: { screenX: 0, screenY: 400, width: 360, height: 240 },
+      });
+    });
+
+  it('scrolls to the actions, and no further than the field in use', () => {
+    // Everything fits: nothing moves.
+    expect(keyboardScroll({ content: 300, viewport: 300 }, 120)).toBe(0);
+    // A small phone: to the end of the page, where the actions are.
+    expect(keyboardScroll({ content: 330, viewport: 300 }, 120)).toBe(30);
+    // Enlarged text or a very short screen: the field stays, the rest is reached by scrolling.
+    expect(keyboardScroll({ content: 700, viewport: 200 }, 120)).toBe(120);
+    expect(keyboardScroll({ content: 700, viewport: 200 }, -10)).toBe(0);
+  });
+
+  it('leaves out the room for the gesture area while the keyboard covers it, and restores it', async () => {
+    await render(
+      <Screen header={<Text>Header</Text>} actions={<Button label="Send" onPress={nothing} />}>
+        <TextField label="Code" />
+      </Screen>,
+    );
+    const padding = () => {
+      let found: ViewStyle | null | undefined;
+      JSON.stringify(screen.toJSON(), (key, value: unknown) => {
+        if (key === 'contentContainerStyle') found = StyleSheet.flatten(value as ViewStyle);
+        return value;
+      });
+      return found?.paddingBottom as number;
+    };
+    const closed = padding();
+    await keyboard('keyboardWillShow');
+    expect(padding()).toBeLessThan(closed);
+    await keyboard('keyboardWillHide');
+    expect(padding()).toBe(closed);
   });
 });
 

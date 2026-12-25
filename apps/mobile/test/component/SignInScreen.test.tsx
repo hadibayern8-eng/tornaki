@@ -207,6 +207,29 @@ describe('the mobile number and code', () => {
     });
     await openCodeStep();
     expect(screen.getByText(/has not confirmed delivery yet/)).toBeTruthy();
+    // Only steps this screen has: no Resend button and no promised time (decision 64A).
+    expect(screen.getByText(/go back and send it again/)).toBeTruthy();
+    expect(screen.queryByText(/resend|in a minute/i)).toBeNull();
+    await press('العربية');
+    expect(screen.getByText(/ارجع إلى الخطوة السابقة وأرسله مجددًا/)).toBeTruthy();
+    expect(screen.queryByText(/بعد دقيقة/)).toBeNull();
+    // The code can still be entered, and the described way on leads to a new request.
+    await type('رمز واتساب', '123');
+    await press('رجوع');
+    await press('إرسال الرمز عبر واتساب');
+    await title('تحقق من واتساب');
+    expect(api.count(SEND)).toBe(2);
+  });
+
+  it('warns against sharing the code, in both languages, beside the masked number', async () => {
+    await openCodeStep();
+    expect(screen.getByText(/to .*\. Never share your verification code with anyone\.$/)).toBeTruthy();
+    await press('العربية');
+    expect(screen.getByText(/لا تشارك رمز التحقق مع أي شخص\.$/)).toBeTruthy();
+    // The masked number keeps its order inside the Arabic sentence.
+    expect(screen.getByText(/^\u2066\+961•••••01\u2069$/).props.style).toMatchObject({
+      writingDirection: 'ltr',
+    });
   });
 });
 
