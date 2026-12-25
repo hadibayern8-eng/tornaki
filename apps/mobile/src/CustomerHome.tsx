@@ -9,6 +9,7 @@ import { clock, secondsLeft } from './collection-flow';
 import {
   createCustomerFlow,
   customerCanGoBack,
+  reportChanged,
   type ComplaintView,
   type CustomerFlow,
   type CustomerState,
@@ -18,6 +19,7 @@ import {
 } from './customer-flow';
 import { appNotifications } from './device-setup';
 import { describeError } from './error-info';
+import { useLeaveGuard } from './leave-guard';
 import { createPreferencesFlow } from './preferences-flow';
 import { PreferencesScreen } from './PreferencesScreen';
 import { startAligned } from './text-direction';
@@ -122,8 +124,16 @@ function Page<Row>({
   title,
   rows,
   actions,
+  onBack = flow.back,
   children,
-}: ViewProps & { title?: string; rows?: ScreenRows<Row>; actions?: ReactNode; children?: ReactNode }) {
+}: ViewProps & {
+  title?: string;
+  rows?: ScreenRows<Row>;
+  actions?: ReactNode;
+  /** Back from a screen that asks first. */
+  onBack?: () => void;
+  children?: ReactNode;
+}) {
   const area = state.screen.kind === 'tabs' ? AREAS.find(({ key }) => key === state.tab) : undefined;
   // The wallet is the first screen of the app: Back on another area returns to it, as Android expects.
   useBack(area && customerCanGoBack(state) ? { onPress: flow.back } : undefined);
@@ -131,7 +141,7 @@ function Page<Row>({
     <CustomerScreen
       locale={ui.locale}
       title={title}
-      back={area ? undefined : { onPress: flow.back }}
+      back={area ? undefined : { onPress: onBack }}
       bar={
         area && (
           <BottomBar
@@ -490,49 +500,54 @@ function ComplaintForm({ flow, state, ui }: ViewProps) {
   // A report already sent is shown as it was sent and cannot be edited until it is confirmed (P05-15).
   const held = state.held.some((item) => item.name === 'complaint');
   const blocked = held || state.busy !== null || !state.form.shopId || !state.form.description.trim();
+  const { guard, dialog } = useLeaveGuard(ui.locale, !held && state.busy === null && reportChanged(state));
   return (
-    <Page
-      flow={flow}
-      state={state}
-      ui={ui}
-      title={ui.text('complaint.title')}
-      actions={
-        !held && (
-          <Button
-            label={ui.text('complaint.submit')}
-            busy={state.busy !== null}
-            busyLabel={ui.text('signIn.loading')}
-            disabled={blocked && state.busy === null}
-            onPress={() => void flow.fileComplaint()}
-          />
-        )
-      }
-    >
-      {held && <Text style={[styles.alert, styles.info, ui.align]}>{ui.text('complaint.held')}</Text>}
-      <Text style={[styles.label, ui.align]}>{ui.text('complaint.shop')}</Text>
-      {shops.map((shop) => (
-        <Pressable
-          key={shop.id}
-          accessibilityRole="radio"
-          accessibilityState={{ checked: state.form.shopId === shop.id, disabled: held }}
-          disabled={held}
-          onPress={() => flow.setForm({ shopId: shop.id })}
-          style={[styles.choice, state.form.shopId === shop.id && styles.choiceSelected]}
-        >
-          <Text style={[styles.body, ui.align]}>{shop.name}</Text>
-        </Pressable>
-      ))}
-      <Text style={[styles.label, ui.align]}>{ui.text('complaint.description')}</Text>
-      <TextInput
-        accessibilityLabel={ui.text('complaint.description')}
-        value={state.form.description}
-        editable={!held}
-        onChangeText={(description) => flow.setForm({ description: description.slice(0, 1000) })}
-        multiline
-        style={[styles.input, styles.multiline, ui.align]}
-      />
-      <Text style={[styles.muted, ui.align]}>{ui.text('complaint.textOnly')}</Text>
-    </Page>
+    <>
+      <Page
+        flow={flow}
+        state={state}
+        ui={ui}
+        onBack={guard(flow.back)}
+        title={ui.text('complaint.title')}
+        actions={
+          !held && (
+            <Button
+              label={ui.text('complaint.submit')}
+              busy={state.busy !== null}
+              busyLabel={ui.text('signIn.loading')}
+              disabled={blocked && state.busy === null}
+              onPress={() => void flow.fileComplaint()}
+            />
+          )
+        }
+      >
+        {held && <Text style={[styles.alert, styles.info, ui.align]}>{ui.text('complaint.held')}</Text>}
+        <Text style={[styles.label, ui.align]}>{ui.text('complaint.shop')}</Text>
+        {shops.map((shop) => (
+          <Pressable
+            key={shop.id}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: state.form.shopId === shop.id, disabled: held }}
+            disabled={held}
+            onPress={() => flow.setForm({ shopId: shop.id })}
+            style={[styles.choice, state.form.shopId === shop.id && styles.choiceSelected]}
+          >
+            <Text style={[styles.body, ui.align]}>{shop.name}</Text>
+          </Pressable>
+        ))}
+        <Text style={[styles.label, ui.align]}>{ui.text('complaint.description')}</Text>
+        <TextInput
+          accessibilityLabel={ui.text('complaint.description')}
+          value={state.form.description}
+          editable={!held}
+          onChangeText={(description) => flow.setForm({ description: description.slice(0, 1000) })}
+          multiline
+          style={[styles.input, styles.multiline, ui.align]}
+        />
+        <Text style={[styles.muted, ui.align]}>{ui.text('complaint.textOnly')}</Text>
+      </Page>
+      {dialog}
+    </>
   );
 }
 

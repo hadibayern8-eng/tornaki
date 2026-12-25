@@ -338,7 +338,9 @@ describe('the customer’s area', () => {
     await view.rerender(signedIn(<CustomerHome locale="ar" call={counted} />));
     expect(screen.getByDisplayValue('Refused')).toBeTruthy();
     expect(requests).toBe(before);
+    // A typed report is not lost without a question (owner decision 65A).
     await headerBack(t('ar', 'signIn.cancel'));
+    await press(t('ar', 'discard.confirm'));
     expect(await screen.findByRole('button', { name: t('ar', 'reward.code.show') })).toBeTruthy();
   });
 });

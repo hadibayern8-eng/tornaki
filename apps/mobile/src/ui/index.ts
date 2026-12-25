@@ -5,6 +5,7 @@ export { Banner } from './Banner';
 export { BottomBar, type Destination } from './BottomBar';
 export { Button } from './Button';
 export { Card } from './Card';
+export { ConfirmDialog } from './ConfirmDialog';
 export { FontProvider } from './fonts';
 export { Icon } from './Icon';
 export { ListRow } from './ListRow';

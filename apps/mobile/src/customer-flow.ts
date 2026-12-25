@@ -6,6 +6,7 @@ import {
 } from '@tornaki/domain/rewards';
 import { errorInfo, operationOutcome, type ErrorInfo } from './error-info';
 import { newOperationId } from './operation-id';
+import { REQUEST_MS, withDeadline } from './request-deadline';
 import { createStore } from './store';
 import type { CheckoutCall } from './checkout-flow';
 
@@ -210,7 +211,13 @@ export interface CustomerState {
   /** Shown after a command succeeded (a sent report, a released hold, a received request). */
   done: CommandName | null;
   form: { shopId: string; description: string };
+  /** The report form as it opened: only a difference from it can be lost (owner decision 65A). */
+  formStart: { shopId: string; description: string };
 }
+
+/** Whether the report form holds something typed or chosen that leaving would lose. */
+export const reportChanged = ({ form, formStart }: CustomerState): boolean =>
+  form.shopId !== formStart.shopId || form.description.trim() !== formStart.description.trim();
 
 export type CustomerFlow = ReturnType<typeof createCustomerFlow>;
 
@@ -247,9 +254,6 @@ interface Operation {
   unknown: boolean;
 }
 
-/** How long a request may take to its last byte: past it, it is aborted and its answer counts as lost. */
-const REQUEST_MS = 15_000;
-
 const PAGE = 20;
 const withCursor = (path: string, cursor: string | null) =>
   `${path}${path.includes('?') ? '&' : '?'}limit=${PAGE}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`;
@@ -262,35 +266,7 @@ export function createCustomerFlow(input: {
   /** Per request (default 15 s). */
   deadlineMs?: number;
 }) {
-  const deadlineMs = input.deadlineMs ?? REQUEST_MS;
-  /**
-   * Every request has a deadline, as in the cashier's flows: React Native's fetch has none, and a request
-   * that never ends would leave its command busy for ever. Past it the request is aborted and its answer
-   * counts as lost (`network`): a command becomes uncertain, never a success or a failure.
-   */
-  const call: CheckoutCall = <T>(
-    method: string,
-    path: string,
-    headers?: Record<string, string>,
-    body?: unknown,
-  ) =>
-    new Promise<T>((resolve, reject) => {
-      const abort = typeof AbortController === 'function' ? new AbortController() : null;
-      const timer = setTimeout(() => {
-        abort?.abort();
-        reject({ code: 'network' });
-      }, deadlineMs);
-      input.call<T>(method, path, headers, body, abort?.signal).then(
-        (value) => {
-          clearTimeout(timer);
-          resolve(value);
-        },
-        (error: unknown) => {
-          clearTimeout(timer);
-          reject(error);
-        },
-      );
-    });
+  const call = withDeadline(input.call, () => input.deadlineMs ?? REQUEST_MS);
   const newId = input.newId ?? newOperationId;
   const now = input.now ?? (() => Date.now());
   const store = createStore<CustomerState>({
@@ -310,6 +286,7 @@ export function createCustomerFlow(input: {
     held: [],
     done: null,
     form: { shopId: '', description: '' },
+    formStart: { shopId: '', description: '' },
   });
   let closed = false;
   /** Incremented by every read and navigation: a read answered after another one started is dropped. */
@@ -758,13 +735,13 @@ export function createCustomerFlow(input: {
       if (!rewardId || state().reward?.status !== 'ready') return;
       const reward = (state().reward as { value: RewardDetail }).value;
       const held = heldIn(`complaint:${rewardId}`);
+      const blank = { shopId: reward.shops[0]?.id ?? '', description: '' };
       leave();
       patch({
         screen: { kind: 'complaintForm', rewardId },
         // A report whose outcome is unknown is shown as it was sent, and cannot be edited (P05-15).
-        form: held
-          ? { shopId: held.shopId ?? '', description: held.description ?? '' }
-          : { shopId: reward.shops[0]?.id ?? '', description: '' },
+        form: held ? { shopId: held.shopId ?? '', description: held.description ?? '' } : blank,
+        formStart: blank,
         error: null,
         done: null,
       });
