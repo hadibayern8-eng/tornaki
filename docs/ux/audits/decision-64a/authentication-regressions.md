@@ -27,4 +27,6 @@ Secure storage, session restore, token rotation, revocation, replay protection, 
 
 ## One case for the owner
 
+**Answered by decision 64B, D2: the number is now cleared** ([record](../decision-64b/README.md#d2--abandoned-phone-number)). As delivered:
+
 Someone types a number, does **not** sign in, goes back to the first screen and hands the phone over. The number is still there when *Mobile number* is opened again, until the app is closed. No session ended, so this is outside MDA-050, and an existing test expects it. Clearing it on Back would be a small change, at the cost of typing it again after a wrong tap.

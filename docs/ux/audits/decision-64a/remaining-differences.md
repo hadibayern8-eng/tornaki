@@ -31,6 +31,8 @@ Not on the owner's list, so reported here for the acceptance:
 
 ## Known from decision 64 and still open
 
+**The two rows marked *For the owner* were approved by decision 64B, D3** ([record](../decision-64b/remaining-differences.md)). The table is kept as delivered.
+
 | Item | State |
 |---|---|
 | **Delivery not confirmed.** Astra: title *Delivery not confirmed*, a red banner and *Try again*. App: title *Check WhatsApp*, a blue information banner, and the code can still be entered ([board](evidence/comparisons/signin-code-uncertain-411-en.png)) | **For the owner.** The app looked like this in decision 64, but its list of differences did not name it. Nothing has failed at this point, so the calmer form is recommended |

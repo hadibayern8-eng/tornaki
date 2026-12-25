@@ -29,7 +29,7 @@ All in `apps/mobile/src/ui`. Each works in English and Arabic, grows with its te
 | Value in Arabic | Under its label, at the right, also when it starts with Latin letters. Numbers and codes keep their order |
 | Field name | The label inside the field is its name. A button with the same words is a separate control |
 | Focus | A white and plum ring, for a keyboard or switch as well |
-| Keyboard | The page ends at the keyboard and scrolls to its buttons, but never past the field in use. Where both do not fit, the rest is reached by scrolling. A tap on a button works the first time (decision 64A) |
+| Keyboard | The page ends at the keyboard and scrolls to its buttons, but never past the field in use, nor past a message marked with `ScreenMessage` (decision 64B). A page scrolled by hand stays there until the keyboard opens again or a message appears. Where both do not fit, the rest is reached by scrolling. A tap on a button works the first time (decision 64A) |
 | Field while a request is pending | The screen disables it: grey, and it keeps its value (decision 64A) |
 
 ## Not built
