@@ -50,9 +50,5 @@ name: Phase 05 cashier expiry, reissue and handover report (Arabic)
     element: English
     direction: UP
 - tapOn: English
-- scrollUntilVisible:
-    element: Sign out
-- tapOn: Sign out
-- extendedWaitUntil:
-    visible: Continue with Google
-    timeout: 60000
+- runFlow:
+    file: signout.yaml

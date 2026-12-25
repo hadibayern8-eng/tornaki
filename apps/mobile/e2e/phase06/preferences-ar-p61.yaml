@@ -14,8 +14,9 @@ name: Decision 61 preferences in Arabic
     timeout: 480000
 - tapOn: العربية
 - extendedWaitUntil:
-    visible: التفضيلات
+    visible: الحساب
     timeout: 30000
+- tapOn: الحساب
 - tapOn: التفضيلات
 - extendedWaitUntil:
     visible: تفضيلات التسويق

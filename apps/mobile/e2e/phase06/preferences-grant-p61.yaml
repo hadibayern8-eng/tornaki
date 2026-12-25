@@ -11,7 +11,7 @@ name: Decision 61 preferences, consent granted (English)
     timeout: 60000
 - openLink: ${APP_URL}
 - extendedWaitUntil:
-    visible: Sign in to Tornaki|You are signed in
+    visible: Sign in to Tornaki|Your loyalty wallet|Choose your shop for this shift|Programs at .*
     timeout: 480000
 - waitForAnimationToEnd
 - runFlow:
@@ -22,6 +22,7 @@ name: Decision 61 preferences, consent granted (English)
 - extendedWaitUntil:
     visible: Your loyalty wallet
     timeout: 60000
+- tapOn: Account
 - tapOn: Preferences
 - extendedWaitUntil:
     visible: Marketing preferences

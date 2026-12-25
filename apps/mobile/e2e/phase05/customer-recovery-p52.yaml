@@ -11,7 +11,7 @@ name: Decision 52 customer recovery, deadline and notices (English)
     stopApp: true
 - openLink: ${APP_URL}
 - extendedWaitUntil:
-    visible: Sign in to Tornaki|You are signed in
+    visible: Sign in to Tornaki|Your loyalty wallet|Choose your shop for this shift|Programs at .*
     timeout: 480000
 - runFlow:
     file: signin.yaml
@@ -89,9 +89,5 @@ name: Decision 52 customer recovery, deadline and notices (English)
     element: That is everything.
     timeout: 60000
 - takeScreenshot: p52-notices-end-en
-- scrollUntilVisible:
-    element: Sign out
-- tapOn: Sign out
-- extendedWaitUntil:
-    visible: Continue with Google
-    timeout: 60000
+- runFlow:
+    file: signout.yaml

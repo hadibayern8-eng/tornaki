@@ -11,7 +11,7 @@ name: Decision 53 code, report and history (English)
     stopApp: true
 - openLink: ${APP_URL}
 - extendedWaitUntil:
-    visible: Sign in to Tornaki|You are signed in
+    visible: Sign in to Tornaki|Your loyalty wallet|Choose your shop for this shift|Programs at .*
     timeout: 480000
 # A restored session: let the wallet finish loading, so the shared sign-out taps a settled screen.
 - extendedWaitUntil:
@@ -58,7 +58,7 @@ name: Decision 53 code, report and history (English)
     text: What happened?
     index: 1
 - inputText: Refused at the till
-# Close the keyboard by tapping the form's own label (Back would leave the app when no keyboard shows).
+# Close the keyboard by tapping the form's own label (with no keyboard open, Back goes to the previous screen).
 - tapOn: Shop where it was refused
 - scrollUntilVisible:
     element: Send report
@@ -81,6 +81,11 @@ name: Decision 53 code, report and history (English)
     timeout: 30000
 - takeScreenshot: p53-report-confirmed-en
 # P05-14: a history of one source (purchases) over several pages, to its end.
+# Back returns to the reward the report was opened from, then to the wallet (decision 65).
+- tapOn: Back
+- extendedWaitUntil:
+    visible: Report a refused reward
+    timeout: 30000
 - tapOn: Back
 - extendedWaitUntil:
     visible: Your loyalty wallet
@@ -103,9 +108,5 @@ name: Decision 53 code, report and history (English)
             - tapOn: Show more
             - waitForAnimationToEnd
 - takeScreenshot: p53-history-end-en
-- scrollUntilVisible:
-    element: Sign out
-- tapOn: Sign out
-- extendedWaitUntil:
-    visible: Continue with Google
-    timeout: 60000
+- runFlow:
+    file: signout.yaml

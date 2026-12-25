@@ -10,7 +10,7 @@ name: Decision 52 paused reward and the current review (Arabic)
     stopApp: true
 - openLink: ${APP_URL}
 - extendedWaitUntil:
-    visible: Sign in to Tornaki|You are signed in
+    visible: Sign in to Tornaki|Your loyalty wallet|Choose your shop for this shift|Programs at .*
     timeout: 480000
 - runFlow:
     file: signin.yaml
@@ -70,9 +70,5 @@ name: Decision 52 paused reward and the current review (Arabic)
     element: English
     direction: UP
 - tapOn: English
-- scrollUntilVisible:
-    element: Sign out
-- tapOn: Sign out
-- extendedWaitUntil:
-    visible: Continue with Google
-    timeout: 60000
+- runFlow:
+    file: signout.yaml

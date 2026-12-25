@@ -21,6 +21,7 @@ name: Decision 61 account switch on one installation
 - extendedWaitUntil:
     visible: Your loyalty wallet
     timeout: 60000
+- tapOn: Account
 - tapOn: Preferences
 - extendedWaitUntil:
     visible: Marketing preferences

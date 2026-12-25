@@ -1,0 +1,26 @@
+# Shared by the evidence flows: sign out from wherever a signed-in person is (decision 65).
+# A customer signs out from Account, the last tab of the bar; staff find Sign out at the end of the screen.
+# English only: a flow that ran in Arabic switches the language back first.
+appId: ${APP_ID}
+---
+# From a screen inside another one, Back first returns to where the bar or the programs are.
+- repeat:
+    times: 4
+    while:
+      visible: Back
+    commands:
+      - tapOn: Back
+      - waitForAnimationToEnd
+- runFlow:
+    when:
+      visible: Account
+    commands:
+      - tapOn: Account
+- scrollUntilVisible:
+    element: Sign out
+    timeout: 60000
+    speed: 60
+- tapOn: Sign out
+- extendedWaitUntil:
+    visible: Continue with Google
+    timeout: 60000

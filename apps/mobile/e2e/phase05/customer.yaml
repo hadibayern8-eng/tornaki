@@ -9,7 +9,7 @@ name: Phase 05 customer area (wallet, reward, code, history, deletion request)
     stopApp: true
 - openLink: ${APP_URL}
 - extendedWaitUntil:
-    visible: Sign in to Tornaki|You are signed in
+    visible: Sign in to Tornaki|Your loyalty wallet|Choose your shop for this shift|Programs at .*
     timeout: 480000
 - runFlow:
     file: signin.yaml
@@ -57,6 +57,8 @@ name: Phase 05 customer area (wallet, reward, code, history, deletion request)
     visible: عملية شراء لدى Harbor Pages · Shop 1
     timeout: 30000
 - takeScreenshot: p05-customer-history-ar
+# The history opens from the wallet and has no bar of its own (decision 65).
+- tapOn: رجوع
 - tapOn: الحساب
 - scrollUntilVisible:
     element: فهمت. أرسل طلب الحذف
@@ -78,9 +80,5 @@ name: Phase 05 customer area (wallet, reward, code, history, deletion request)
     element: English
     direction: UP
 - tapOn: English
-- scrollUntilVisible:
-    element: Sign out
-- tapOn: Sign out
-- extendedWaitUntil:
-    visible: Continue with Google
-    timeout: 60000
+- runFlow:
+    file: signout.yaml

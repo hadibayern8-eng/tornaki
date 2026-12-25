@@ -13,7 +13,7 @@ name: Decision 54 complaint answers and a late escalation (English)
     stopApp: true
 - openLink: ${APP_URL}
 - extendedWaitUntil:
-    visible: Sign in to Tornaki|You are signed in
+    visible: Sign in to Tornaki|Your loyalty wallet|Choose your shop for this shift|Programs at .*
     timeout: 480000
 - extendedWaitUntil:
     visible: Your loyalty wallet|Sign in to Tornaki

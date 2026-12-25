@@ -9,7 +9,7 @@ name: Decision 54 incomplete escalation answer (Arabic)
     stopApp: true
 - openLink: ${APP_URL}
 - extendedWaitUntil:
-    visible: Sign in to Tornaki|You are signed in
+    visible: Sign in to Tornaki|Your loyalty wallet|Choose your shop for this shift|Programs at .*
     timeout: 480000
 # A restored session: let the wallet finish loading, so the shared sign-out taps a settled screen.
 - extendedWaitUntil:
