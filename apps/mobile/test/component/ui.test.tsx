@@ -62,6 +62,8 @@ describe('Button', () => {
     expect(button.props.accessibilityState).toMatchObject({ busy: true });
     expect(button.props.accessibilityValue).toMatchObject({ text: 'Please wait…' });
     expect(styleOf(button).minHeight).toBe(mobileSizes.button);
+    // The indicator is at the button's start, as Astra draws it: the right-hand side in Arabic.
+    expect(JSON.stringify(screen.toJSON())).toMatch(/"position":"absolute","start":\d+/);
   });
 
   it('explains why it is disabled, only while it is', async () => {

@@ -112,6 +112,7 @@ const styles = StyleSheet.create({
   block: { minHeight: size.button, paddingHorizontal: space[7], paddingVertical: space[3] },
   link: { minHeight: touchTarget, paddingHorizontal: space[2], alignSelf: 'flex-start' },
   label: { flexShrink: 1 },
-  // Outside the row's flow, so the label does not move when the request starts.
-  indicator: { position: 'absolute', end: space[4] },
+  // At the start of the button, as drawn, and outside the row's flow: the label does not move when the
+  // request starts.
+  indicator: { position: 'absolute', start: space[4] },
 });
