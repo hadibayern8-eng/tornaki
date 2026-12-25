@@ -176,8 +176,9 @@ export function Screen<Row>({ header, children, rows, actions, bar, surface = 'p
     placeSoon();
   }
 
-  // The page ends at the keyboard, which covers the gesture area: that room is not added twice.
-  const paddingBottom = keyboardOpen || bar ? space[4] : insets.bottom + size.actionsBottom;
+  // Without a bar the page ends above the gesture area, also while it is scrolled (MDA-005). The
+  // keyboard covers that area: its room is not added twice.
+  const paddingBottom = keyboardOpen || bar ? space[4] : size.actionsBottom;
   const bottom = actions !== undefined && <View style={styles.actions}>{actions}</View>;
   const scrolling: ScrollViewProps = {
     keyboardShouldPersistTaps: 'handled',
@@ -238,7 +239,7 @@ export function Screen<Row>({ header, children, rows, actions, bar, surface = 'p
           </ScrollView>
         )}
       </MessageContext>
-      {!keyboardOpen && bar}
+      {!keyboardOpen && (bar ?? <View testID="gesture-area" style={{ height: insets.bottom }} />)}
     </KeyboardAvoidingView>
   );
 }

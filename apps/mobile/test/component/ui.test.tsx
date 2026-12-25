@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { DeviceEventEmitter, StyleSheet, Text, type TextStyle, type ViewStyle } from 'react-native';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { mobileSizes, mobileType } from '@tornaki/tokens';
 import {
   AppText,
@@ -177,25 +178,30 @@ describe('Screen and the keyboard (decision 64A)', () => {
     expect(keyboardScroll({ content: 700, viewport: 200 }, -10)).toBe(0);
   });
 
-  it('leaves out the room for the gesture area while the keyboard covers it, and restores it', async () => {
+  it('ends above the gesture area, also while it is scrolled, and at the keyboard while that is open', async () => {
     await render(
-      <Screen header={<Text>Header</Text>} actions={<Button label="Send" onPress={nothing} />}>
-        <TextField label="Code" />
+      <SafeAreaInsetsContext.Provider value={{ top: 0, bottom: 24, left: 0, right: 0 }}>
+        <Screen header={<Text>Header</Text>} actions={<Button label="Send" onPress={nothing} />}>
+          <TextField label="Code" />
+        </Screen>
+      </SafeAreaInsetsContext.Provider>,
+    );
+    // Beside the scrolling page, not inside it: nothing scrolls under the system's bar (MDA-005).
+    const room = () => screen.queryByTestId('gesture-area');
+    expect(StyleSheet.flatten(room()?.props.style as ViewStyle)?.height).toBe(24);
+    await keyboard('keyboardWillShow');
+    expect(room()).toBeNull();
+    await keyboard('keyboardWillHide');
+    expect(room()).not.toBeNull();
+  });
+
+  it('leaves the gesture area to the bottom bar where there is one', async () => {
+    await render(
+      <Screen header={<Text>Header</Text>} bar={<Text>Bar</Text>}>
+        <Text>Content</Text>
       </Screen>,
     );
-    const padding = () => {
-      let found: ViewStyle | null | undefined;
-      JSON.stringify(screen.toJSON(), (key, value: unknown) => {
-        if (key === 'contentContainerStyle') found = StyleSheet.flatten(value as ViewStyle);
-        return value;
-      });
-      return found?.paddingBottom as number;
-    };
-    const closed = padding();
-    await keyboard('keyboardWillShow');
-    expect(padding()).toBeLessThan(closed);
-    await keyboard('keyboardWillHide');
-    expect(padding()).toBe(closed);
+    expect(screen.queryByTestId('gesture-area')).toBeNull();
   });
 });
 
