@@ -91,7 +91,8 @@ export function StaffScreen<Row>({ context, actions, children, ...props }: AppSc
   const session = useContext(SessionContext);
   const keyboardOpen = useKeyboardOpen();
   const signedIn = session && t(props.locale, 'signIn.done.as', { name: session.name });
-  const where = [context, signedIn].filter(Boolean).join(' · ');
+  // The sentence first: a line that began with a Latin shop name would run left to right in Arabic.
+  const where = [signedIn, context].filter(Boolean).join(' · ');
   return (
     <Frame
       {...props}

@@ -489,7 +489,7 @@ describe('the cashier’s area', () => {
     // Going back would start another shift: that stays a deliberate button.
     expect(await phoneBack()).toBe(false);
     await press(NEW);
-    expect(await screen.findByText('Shop 1 · Signed in as Synthetic Person')).toBeTruthy();
+    expect(await screen.findByText('Signed in as Synthetic Person · Shop 1')).toBeTruthy();
   });
 
   it('no field shares its name with a button on any form (MDA-048)', async () => {

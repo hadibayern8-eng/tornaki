@@ -1,0 +1,145 @@
+# Decision 65 (MDA-004, MDA-019, D3, D4): Android's Back returns one level from every inner screen, nothing
+# leaves the app, a purchase whose code is shown is held, and one tap works with the keyboard open. Android
+# only: iOS has no Back key. Needs the local API on a disposable database prepared by
+# scripts/mobile/phase05-corrections-setup.mjs. The purchase it creates is voided at the end.
+# Run through scripts/mobile/run-maestro.mjs android apps/mobile/e2e/phase06/navigation-p65.yaml
+appId: ${APP_ID}
+name: Decision 65 Back on every inner screen (English)
+---
+- launchApp:
+    stopApp: true
+- openLink: ${APP_URL}
+- extendedWaitUntil:
+    visible: Sign in to Tornaki|Your loyalty wallet|Choose your shop for this shift|Programs at .*
+    timeout: 480000
+- runFlow:
+    file: ../phase05/signin.yaml
+    env:
+      PERSONA: Synthetic Customer 1
+      PROVIDER: Google
+# The customer: each area and each inner screen has one parent.
+- extendedWaitUntil:
+    visible: Your loyalty wallet
+    timeout: 60000
+- tapOn: History
+- extendedWaitUntil:
+    visible: .*Purchase at.*
+    timeout: 30000
+- back
+- extendedWaitUntil:
+    visible: Your loyalty wallet
+    timeout: 15000
+- tapOn: Notices
+- assertNotVisible: Your loyalty wallet
+- back
+- extendedWaitUntil:
+    visible: Your loyalty wallet
+    timeout: 15000
+- tapOn: Account
+- tapOn: Preferences
+- extendedWaitUntil:
+    visible: Marketing preferences
+    timeout: 30000
+- back
+- extendedWaitUntil:
+    visible: Your reports
+    timeout: 15000
+- back
+- extendedWaitUntil:
+    visible: Your loyalty wallet
+    timeout: 15000
+- scrollUntilVisible:
+    element: Free coffee.*
+- tapOn: Free coffee.*
+- extendedWaitUntil:
+    visible: Show my collection code
+    timeout: 30000
+- scrollUntilVisible:
+    element: Report a refused reward
+- tapOn: Report a refused reward
+- extendedWaitUntil:
+    visible: Shop where it was refused
+    timeout: 30000
+- back
+- extendedWaitUntil:
+    visible: Show my collection code
+    timeout: 15000
+- back
+- extendedWaitUntil:
+    visible: Your loyalty wallet
+    timeout: 15000
+- runFlow:
+    file: ../phase05/signin.yaml
+    env:
+      PERSONA: Synthetic Manager B
+      PROVIDER: Google
+# The till: lists, the form and the code entry return to the programs.
+- extendedWaitUntil:
+    visible: .*Harbor coffee card.*
+    timeout: 60000
+- scrollUntilVisible:
+    element: Shift close
+- tapOn: Shift close
+- extendedWaitUntil:
+    visible: No unresolved sale at this shop\.|.*Created.*
+    timeout: 30000
+- back
+- extendedWaitUntil:
+    visible: Programs at .*
+    timeout: 15000
+- scrollUntilVisible:
+    element: 'Verify reward code: Harbor coffee card'
+    direction: UP
+- tapOn: 'Verify reward code: Harbor coffee card'
+- tapOn: Customer’s collection code
+- inputText: AAAA2222
+# One tap with the keyboard open sends the code (MDA-019).
+- tapOn: Verify
+- extendedWaitUntil:
+    visible: This code is not valid here.*
+    timeout: 30000
+- hideKeyboard
+- back
+- extendedWaitUntil:
+    visible: Programs at .*
+    timeout: 15000
+# A purchase whose code is shown is held: Back changes nothing and cancels nothing.
+- tapOn: 'New purchase: Harbor coffee card'
+- tapOn: .*Harbor coffee card.*Number of Coffee cup.*
+- inputText: '1'
+- hideKeyboard
+- scrollUntilVisible:
+    element: Generate QR
+- tapOn: Generate QR
+- extendedWaitUntil:
+    visible: Waiting for the scan…
+    timeout: 30000
+- back
+- waitForAnimationToEnd
+- back
+- waitForAnimationToEnd
+- assertVisible: Waiting for the scan…
+# Back closes the question first; the sale stays.
+- scrollUntilVisible:
+    element: Void sale
+- tapOn: Void sale
+- extendedWaitUntil:
+    visible: Void this sale\?
+    timeout: 15000
+- back
+- extendedWaitUntil:
+    notVisible: Void this sale\?
+    timeout: 15000
+- scrollUntilVisible:
+    element: Void sale
+- tapOn: Void sale
+- tapOn: Bill cancelled
+- extendedWaitUntil:
+    visible: Purchase cancelled.
+    timeout: 30000
+- back
+- extendedWaitUntil:
+    visible: Programs at .*
+    timeout: 15000
+- runFlow:
+    file: ../phase05/signout.yaml
