@@ -64,7 +64,7 @@ const signInEn = {
     'WhatsApp has not confirmed delivery yet. If the code arrives, enter it here. Otherwise, resend it in a minute.',
   // The app has no Resend button (owner decision 64A): the number step sends another code.
   'signIn.code.uncertain.app':
-    'WhatsApp has not confirmed delivery yet. If the code arrives, enter it here. To ask for another code, go back and send it again. You may have to wait first.',
+    'WhatsApp has not confirmed delivery yet. If the code arrives, enter it here. For another code, go back and send it again.',
   'signIn.code.neverShare': 'Never share your verification code with anyone.',
   'signIn.done.title': 'You are signed in',
   'signIn.done.as': 'Signed in as {name}',
@@ -136,7 +136,7 @@ const signInAr: Record<keyof typeof signInEn, string> = {
   'signIn.code.uncertain':
     'لم يؤكّد واتساب وصول الرمز بعد. إذا وصلك الرمز فأدخله هنا، وإلّا فأعد إرساله بعد دقيقة.',
   'signIn.code.uncertain.app':
-    'لم يؤكّد واتساب وصول الرمز بعد. إذا وصلك الرمز فأدخله هنا. لطلب رمز آخر، ارجع إلى الخطوة السابقة وأرسله مجددًا. قد تحتاج إلى الانتظار أولًا.',
+    'لم يؤكّد واتساب وصول الرمز بعد. إذا وصلك الرمز فأدخله هنا. لطلب رمز آخر، ارجع إلى الخطوة السابقة وأرسله مجددًا.',
   'signIn.code.neverShare': 'لا تشارك رمز التحقق مع أي شخص.',
   'signIn.done.title': 'تم تسجيل دخولك',
   'signIn.done.as': 'مسجَّل الدخول باسم {name}',
