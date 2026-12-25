@@ -206,6 +206,10 @@ Phase ownership of the scenarios added by the technical pattern review: QR-04 an
 | DB-01 | Run the hot-path checkout queries against seeded volume; race duplicate claims, redemptions and receipts | Each query uses its intended index (plan recorded as evidence); unique constraints reject every duplicate under concurrency |
 | UX-01 | Run shopper, cashier and retailer scenarios in Arabic and English | Correct direction, locale, error recovery and unchanged transaction meaning |
 
+## Visual acceptance (owner decision 63, D19)
+
+Visual design compliance is a mandatory acceptance criterion for every interface change. Passing functional tests does not show it. The [visual acceptance standard](../ux/audits/decision-63/visual-acceptance-standard.md) sets the evidence required. No screenshot-comparison tool is adopted; the standard proposes a pilot.
+
 ## Phase 06 acceptance contract (proposed)
 
 Owner decision 57, checkpoint 1, corrected under owner decision 58 (OPS-01, OPS-04, DEV-03, DEV-05 and TZ-01 revised; OPS-06, OPS-07, CAP-04, TMR-01, TMR-02, DEV-06, DEV-07, TZ-04 and FLG-01 to FLG-05 added). **Proposed** with [0022](../decisions/0022-discovery-campaigns-and-reporting.md); no test below is implemented or run in checkpoint 1. Each checkpoint implements the rows it owns and records the evidence in [status](../delivery/status.md). Expected outcomes follow 0022: allowed and prohibited outcomes per race are in its [section 6.4](../decisions/0022-discovery-campaigns-and-reporting.md#64-race-analysis).

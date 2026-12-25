@@ -1273,4 +1273,4 @@ Contract for that implementation:
 | Outage claim approved later by a manager or support | None: the customer is away | Nothing asks at that moment. Proposed: the brand page and the settings are enough |
 | A credit seen in the app | The wallet shows the program; the app has no claim screen | Whether the app needs its own prompt. Proposed: no, not for launch |
 
-**Open for the owner before checkpoint 4 is built:** "first enrollment in a brand or applicable loyalty relationship" can mean once per brand or once per program. Proposed: once per **brand**, because consent is per brand; a second program of the same brand would not ask again.
+**Answered by owner decision 63 (D4, revision R32): once per brand.** Consent is per brand, so a second program of the same brand does not ask again, however many the customer joins. The question as asked: whether "first enrollment in a brand or applicable loyalty relationship" means once per brand or once per program.
