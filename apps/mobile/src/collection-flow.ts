@@ -1,6 +1,7 @@
 import { isAttemptAnswer, readQrAnswer } from '@tornaki/domain/rewards';
-import { errorInfo, operationOutcome, type ErrorInfo } from './error-info';
+import { errorInfo, operationEnds, operationOutcome, type ErrorInfo } from './error-info';
 import { newOperationId } from './operation-id';
+import { REQUEST_MS, withDeadline } from './request-deadline';
 import { createStore } from './store';
 import type { CheckoutCall } from './checkout-flow';
 
@@ -14,10 +15,14 @@ import type { CheckoutCall } from './checkout-flow';
  *   is unknown (a lost answer, a 5xx, an answer that is not this command's), and resent as it was: a
  *   code edited meanwhile is not sent under the earlier key (owner decision 53, P05-15 and P05-16). A
  *   definite answer, checked with `@tornaki/domain/rewards`, ends it; a new action gets a new key.
+ * - Until then nothing replaces it: the screen cannot be left, by any control, and no other command is
+ *   sent (owner decision 65A, MDA-057). A reserved reward is left only by cancelling or finishing it, or
+ *   when its reservation ends. `dispose` (sign-out, another session) always works.
  * - A QR whose answer was lost cannot be shown again (only its digest exists): the screen says so and
  *   offers a fresh one, which invalidates the old one.
  * - Countdowns use the server's expiry and clock (skew-corrected); the server decides expiry.
- * - The status is polled every two seconds while a QR is shown and the app is in the foreground.
+ * - The status is polled every two seconds while a QR is shown and the app is in the foreground. A
+ *   reservation is read again when its time is up, so that a lapsed one does not hold the screen.
  * - Answers that arrive after the screen closed or a newer action began are dropped.
  */
 export interface AttemptView {
@@ -50,7 +55,8 @@ export type CollectionState =
       code: string;
       busy: boolean;
       error: ErrorInfo | null;
-      /** The code was sent and its answer lost: only the same verification is sent again. */ unconfirmed: boolean;
+      /** The code was sent and its answer lost: only the same verification is sent again. */
+      unconfirmed: boolean;
     }
   | {
       kind: 'attempt';
@@ -62,22 +68,40 @@ export type CollectionState =
       skewMs: number;
       busy: Command | null;
       error: ErrorInfo | null;
+      /** The command whose answer was lost: only the same one is sent again. */
+      unconfirmed: Command | null;
       note: string;
     };
 
+const isOpen = (status: AttemptView['status']) => status === 'reserved' || status === 'qr_issued';
+
+/**
+ * Whether the screen may be left at all, by any control (owner decision 65A): not while a request or an
+ * unanswered command is out, nor while the reward is reserved or being collected.
+ */
+export function collectionCanClose(state: CollectionState): boolean {
+  if (state.kind === 'closed') return true;
+  if (state.busy || state.unconfirmed) return false;
+  return state.kind === 'entry' || !isOpen(state.attempt.status);
+}
+
 /**
  * Whether Back returns to the tiles, the same for the control on screen and the phone's own (owner
- * decision 65). Not while a request or an unconfirmed verification is out, nor while the reward is
- * reserved, being collected, or may still need "customer left without confirming"; there the
- * deliberate buttons decide.
+ * decision 65). After a QR lapsed unscanned "customer left without confirming" may still be needed:
+ * there Back stays, and only the screen's own button leaves.
  */
 export function collectionCanGoBack(state: CollectionState): boolean {
   if (state.kind === 'closed') return false;
-  if (state.kind === 'entry') return !state.busy && !state.unconfirmed;
-  const { status, endReason } = state.attempt;
-  const open = status === 'reserved' || status === 'qr_issued';
-  return !state.busy && !open && !(status === 'expired' && endReason === 'qr_expired');
+  const mayReport =
+    state.kind === 'attempt' &&
+    state.attempt.status === 'expired' &&
+    state.attempt.endReason === 'qr_expired';
+  return collectionCanClose(state) && !mayReport;
 }
+
+/** Whether a note for the manager would be lost by leaving. */
+export const noteWritten = (state: CollectionState) =>
+  state.kind === 'attempt' && state.attempt.status === 'expired' && state.note.trim() !== '';
 
 const POLL_MS = 2_000;
 
@@ -90,8 +114,10 @@ export function createCollectionFlow(input: {
   now?: () => number;
   setTimer?: (run: () => void, ms: number) => unknown;
   clearTimer?: (timer: unknown) => void;
+  /** Per request (default 15 s). */
+  deadlineMs?: number;
 }) {
-  const call = input.call;
+  const call = withDeadline(input.call, () => input.deadlineMs ?? REQUEST_MS);
   const newId = input.newId ?? newOperationId;
   const now = input.now ?? (() => Date.now());
   const setTimer = input.setTimer ?? ((run, ms) => setTimeout(run, ms));
@@ -102,8 +128,7 @@ export function createCollectionFlow(input: {
   let foreground = true;
   let poll: unknown = null;
   /** The pending action, exactly as it was sent: resent by Try again while its outcome is unknown. */
-  let pending: { command: Command; key: string; path: string; body: unknown; attemptId?: string } | null =
-    null;
+  let pending: { command: Command; key: string; path: string; body: unknown } | null = null;
 
   const live = (at: number) => !closed && at === generation;
   const skewOf = (serverTime: string) => now() - new Date(serverTime).getTime();
@@ -116,26 +141,52 @@ export function createCollectionFlow(input: {
   function schedulePoll() {
     stopPolling();
     const state = store.get();
-    if (!foreground || state.kind !== 'attempt' || state.attempt.status !== 'qr_issued') return;
+    if (closed || !foreground || state.kind !== 'attempt' || !isOpen(state.attempt.status)) return;
     const at = generation;
+    const lapses = new Date(state.attempt.activeUntil).getTime() + state.skewMs - now();
+    const wait = state.attempt.status === 'reserved' ? Math.max(POLL_MS, lapses) : POLL_MS;
     poll = setTimer(async () => {
       poll = null;
       try {
         const view = await call<AttemptView>('GET', `/v1/reward-collections/${state.attempt.attemptId}`);
         if (!live(at)) return;
-        const current = store.get();
-        if (current.kind !== 'attempt') return;
-        store.set({
-          ...current,
-          attempt: view,
-          qr: view.status === 'qr_issued' ? current.qr : null,
-          skewMs: skewOf(view.serverTime),
-        });
+        showRead(view);
       } catch {
         // A failed poll is never an outcome: the next one asks again.
       }
       if (live(at)) schedulePoll();
-    }, POLL_MS);
+    }, wait);
+  }
+
+  /**
+   * The attempt as the server reads now. Once it ended, an unanswered command can change nothing more and
+   * is settled; only a handover report may still follow a QR that lapsed.
+   */
+  function showRead(view: AttemptView) {
+    const current = store.get();
+    if (current.kind !== 'attempt') return;
+    const settled =
+      pending !== null &&
+      !isOpen(view.status) &&
+      !(view.status === 'expired' && pending.command === 'report');
+    if (settled) pending = null;
+    store.set({
+      ...current,
+      attempt: view,
+      qr: view.status === 'qr_issued' ? current.qr : null,
+      skewMs: skewOf(view.serverTime),
+      ...(settled ? { error: null, unconfirmed: null } : {}),
+    });
+  }
+
+  /** After a refusal: show what the attempt is now, and keep the refusal's message. */
+  async function reread(attemptId: string, at: number) {
+    try {
+      const view = await call<AttemptView>('GET', `/v1/reward-collections/${attemptId}`);
+      if (live(at) && isAttemptAnswer(view, { attemptId })) showRead(view);
+    } catch {
+      // The refusal is already on screen; the next poll or action asks again.
+    }
   }
 
   function showAttempt(view: AttemptView, qr: { url: string; expiresAt: string } | null, qrLost = false) {
@@ -148,6 +199,7 @@ export function createCollectionFlow(input: {
       skewMs: skewOf(view.serverTime),
       busy: null,
       error: null,
+      unconfirmed: null,
       note: current.kind === 'attempt' ? current.note : '',
     });
     schedulePoll();
@@ -158,12 +210,13 @@ export function createCollectionFlow(input: {
     const error = errorInfo(failure);
     if (current.kind === 'entry')
       store.set({ ...current, busy: false, error, unconfirmed: pending !== null });
-    else if (current.kind === 'attempt') store.set({ ...current, busy: null, error });
+    else if (current.kind === 'attempt')
+      store.set({ ...current, busy: null, error, unconfirmed: pending?.command ?? null });
   }
 
   /** A failure whose outcome is unknown keeps the pending action; a definite one ends it. */
-  const settle = (sent: typeof pending, failure: unknown) => {
-    if (operationOutcome(failure) !== 'unknown' && pending === sent) pending = null;
+  const settle = (sent: typeof pending, failure: unknown, unknown: boolean) => {
+    if (operationEnds(operationOutcome(failure), unknown) && pending === sent) pending = null;
   };
   /** A successful status whose answer is not this command's: no answer, as if it were lost (P05-16). */
   const UNUSABLE = { code: 'network' };
@@ -189,7 +242,7 @@ export function createCollectionFlow(input: {
       if (!live(at)) return;
       showAttempt(view as AttemptView, null);
     } catch (failure) {
-      settle(sent, failure);
+      settle(sent, failure, state.unconfirmed);
       if (!live(at)) return;
       fail(failure);
     }
@@ -198,15 +251,15 @@ export function createCollectionFlow(input: {
   async function command(name: Exclude<Command, 'verify'>, path: string, body?: unknown) {
     const state = store.get();
     if (state.kind !== 'attempt' || state.busy) return;
+    // A command whose outcome is unknown is settled first: no other one replaces it.
+    if (state.unconfirmed && state.unconfirmed !== name) return;
     const attemptId = state.attempt.attemptId;
-    if (pending?.command !== name || pending.attemptId !== attemptId)
-      pending = {
-        command: name,
-        key: newId(),
-        path: `/v1/reward-collections/${attemptId}/${path}`,
-        body,
-        attemptId,
-      };
+    pending ??= {
+      command: name,
+      key: newId(),
+      path: `/v1/reward-collections/${attemptId}/${path}`,
+      body,
+    };
     const sent = pending;
     const at = ++generation;
     stopPolling();
@@ -220,17 +273,18 @@ export function createCollectionFlow(input: {
       if (!live(at)) return;
       showAttempt(answer as AttemptView, qr?.qr ?? null, qr?.lost ?? false);
     } catch (failure) {
-      settle(sent, failure);
+      settle(sent, failure, state.unconfirmed !== null);
       if (!live(at)) return;
       fail(failure);
-      schedulePoll();
+      if (pending === null) await reread(attemptId, at);
+      if (live(at)) schedulePoll();
     }
   }
 
-  /** Back to the tiles (an attempt in progress stays on the server until it lapses or is cancelled). */
+  /** Back to the tiles, or nothing while the screen may not be left (collectionCanClose). */
   function close() {
+    if (!collectionCanClose(store.get())) return;
     generation += 1;
-    pending = null;
     stopPolling();
     store.set({ kind: 'closed' });
   }
@@ -240,16 +294,15 @@ export function createCollectionFlow(input: {
     subscribe: store.subscribe,
     /** The cashier opened collection from a program tile. */
     open(programId: string) {
+      if (closed || !collectionCanClose(store.get())) return;
       generation += 1;
-      pending = null;
       stopPolling();
       store.set({ kind: 'entry', programId, code: '', busy: false, error: null, unconfirmed: false });
     },
     setCode(code: string) {
       const state = store.get();
-      // A verification whose outcome is unknown keeps the code it was sent with (P05-15).
-      if (pending?.command === 'verify') return;
-      if (state.kind === 'entry')
+      // A verification on its way, or whose outcome is unknown, keeps the code it was sent with (P05-15).
+      if (state.kind === 'entry' && !state.busy && !state.unconfirmed)
         store.set({
           ...state,
           code: code
@@ -260,7 +313,8 @@ export function createCollectionFlow(input: {
     },
     setNote(note: string) {
       const state = store.get();
-      if (state.kind === 'attempt') store.set({ ...state, note: note.slice(0, 500) });
+      if (state.kind === 'attempt' && !state.busy && state.unconfirmed !== 'report')
+        store.set({ ...state, note: note.slice(0, 500) });
     },
     verify,
     issueQr: () => command('qr', 'qr'),
@@ -292,6 +346,8 @@ export function createCollectionFlow(input: {
     /** The panel closed (sign-out, another session): drop every answer still on its way. */
     dispose() {
       closed = true;
+      generation += 1;
+      pending = null;
       stopPolling();
     },
   };

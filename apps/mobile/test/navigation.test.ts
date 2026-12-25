@@ -241,7 +241,14 @@ describe('checkout: Back never abandons or repeats an operation', () => {
     const held = api.hold('confirm-paid');
     const confirming = flow.confirmPaid('', '');
     await held.reached;
-    // The deliberate button leaves; the request goes on.
+    // While it is on its way, no control leaves. The app's return from the background shows it as pending,
+    // and shift close may then be read again; the request goes on.
+    flow.done();
+    await flow.show('sale-2');
+    expect(shown(flow)).toMatchObject({ sale: { id: 'sale-1' }, busy: 'confirm-paid' });
+    flow.pause();
+    flow.resumeVisible();
+    await flush();
     flow.done();
     await flush();
     await flow.show('sale-2');
@@ -342,6 +349,7 @@ describe('collection: Back never abandons a reward being handed over', () => {
     skewMs: 0,
     busy,
     error: null,
+    unconfirmed: null,
     note: '',
   });
 

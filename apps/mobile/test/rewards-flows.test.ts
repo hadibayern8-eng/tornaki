@@ -129,7 +129,7 @@ describe('cashier collection flow', () => {
     expect(sent.filter((entry) => entry.path.endsWith('/cancel'))).toHaveLength(1);
   });
 
-  it('drops an answer that arrives after the screen closed', async () => {
+  it('stays while its answer is on the way, and after sign-out drops it', async () => {
     let release!: () => void;
     const gate = new Promise<void>((resolve) => (release = resolve));
     const call = async <T>() => {
@@ -141,9 +141,11 @@ describe('cashier collection flow', () => {
     flow.setCode('ABCDEF');
     const pending = flow.verify();
     flow.close();
+    expect(flow.getState()).toMatchObject({ kind: 'entry', busy: true });
+    flow.dispose();
     release();
     await pending;
-    expect(flow.getState()).toEqual({ kind: 'closed' });
+    expect(flow.getState()).toMatchObject({ kind: 'entry', busy: true });
   });
 });
 

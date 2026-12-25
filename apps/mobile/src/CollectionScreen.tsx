@@ -6,12 +6,15 @@ import { roles } from '@tornaki/tokens';
 import { StaffScreen } from './AppScreen';
 import {
   clock,
+  collectionCanClose,
   collectionCanGoBack,
+  noteWritten,
   secondsLeft,
   type AttemptView,
   type CollectionFlow,
 } from './collection-flow';
-import { describeError } from './error-info';
+import { describeError, describeUnconfirmed } from './error-info';
+import { useLeaveGuard } from './leave-guard';
 import { QrCode } from './QrCode';
 import { LTR_FIELD, startAligned } from './text-direction';
 import { Banner, Button, ScreenMessage } from './ui';
@@ -49,6 +52,8 @@ export function CollectionScreen({
     };
   }, [flow]);
 
+  const { guard, dialog } = useLeaveGuard(locale, collectionCanClose(state) && noteWritten(state));
+
   if (state.kind === 'closed') return null;
   const ltr = (value: string) => (locale === 'ar' ? isolateLtr(value) : value);
   const date = (iso: string) =>
@@ -71,7 +76,13 @@ export function CollectionScreen({
     back: { onPress: flow.back, held: !collectionCanGoBack(state) },
   };
   const toPrograms = (
-    <Button variant="secondary" label={text('cashierReward.done')} disabled={busy} onPress={flow.close} />
+    <Button
+      variant="secondary"
+      label={text('cashierReward.done')}
+      disabled={!collectionCanClose(state)}
+      disabledReason={text('app.back.held')}
+      onPress={guard(flow.close)}
+    />
   );
 
   if (state.kind === 'entry') {
@@ -83,7 +94,7 @@ export function CollectionScreen({
         actions={
           <>
             <Button
-              label={text('cashierReward.code.submit')}
+              label={text(state.unconfirmed ? 'signIn.retry' : 'cashierReward.code.submit')}
               busy={state.busy}
               busyLabel={text('signIn.loading')}
               disabled={state.code.length !== 6}
@@ -98,6 +109,7 @@ export function CollectionScreen({
           accessibilityLabel={text('cashierReward.code.label')}
           value={state.code}
           onChangeText={flow.setCode}
+          editable={!state.busy && !state.unconfirmed}
           autoCapitalize="characters"
           autoCorrect={false}
           maxLength={6}
@@ -105,14 +117,24 @@ export function CollectionScreen({
         />
         {state.error && (
           <ScreenMessage>
-            <Banner tone="error" message={describeError(locale, state.error)} />
+            <Banner
+              tone="error"
+              message={
+                state.unconfirmed
+                  ? describeUnconfirmed(locale, state.error)
+                  : describeError(locale, state.error)
+              }
+            />
           </ScreenMessage>
         )}
       </StaffScreen>
     );
   }
 
-  const { attempt } = state;
+  const { attempt, unconfirmed } = state;
+  // While one command is on its way or unanswered, only that one can be sent (again).
+  const blocked = (command: 'qr' | 'report' | 'cancel') =>
+    (busy && state.busy !== command) || (unconfirmed !== null && unconfirmed !== command);
   const qrSeconds = state.qr ? secondsLeft(state.qr.expiresAt, state.skewMs) : 0;
   const reservedSeconds = secondsLeft(attempt.activeUntil, state.skewMs);
   const expired =
@@ -127,114 +149,129 @@ export function CollectionScreen({
   const canReport =
     attempt.status === 'qr_issued' || (attempt.status === 'expired' && attempt.endReason === 'qr_expired');
   return (
-    <StaffScreen
-      key="attempt"
-      {...frame}
-      title={text('cashierReward.handOver', { reward: rewardText(attempt.reward) })}
-      actions={
-        <>
-          {next && (
-            <Button
-              label={next}
-              busy={state.busy === 'qr'}
-              busyLabel={text('signIn.loading')}
-              disabled={busy && state.busy !== 'qr'}
-              onPress={() => void flow.issueQr()}
-            />
-          )}
-          {canReport && (
-            <Button
-              variant="secondary"
-              label={text('cashierReward.report')}
-              busy={state.busy === 'report'}
-              disabled={busy && state.busy !== 'report'}
-              onPress={() => void flow.reportHandover()}
-            />
-          )}
-          {(attempt.status === 'reserved' || attempt.status === 'qr_issued') && (
-            <Button
-              variant="secondary"
-              label={text('cashierReward.cancel')}
-              busy={state.busy === 'cancel'}
-              disabled={busy && state.busy !== 'cancel'}
-              onPress={() => void flow.cancel()}
-            />
-          )}
-          {toPrograms}
-        </>
-      }
-    >
-      <Text style={[styles.muted, align]}>
-        {text('cashierReward.program', { program: attempt.reward.programName })}
-      </Text>
-      <Text style={[styles.muted, align]}>
-        {text('cashierReward.deadline', { date: date(attempt.collectionDeadline) })}
-      </Text>
-
-      {attempt.status === 'reserved' && (
-        <Text style={[styles.badge, align]}>
-          {text('cashierReward.reserved', { time: ltr(clock(reservedSeconds)) })}
-        </Text>
-      )}
-
-      {attempt.status === 'qr_issued' && state.qr && !expired && (
-        <View style={styles.qrBlock} accessibilityLiveRegion="polite">
-          <Text style={[styles.label, styles.center]}>{text('cashierReward.qr.title')}</Text>
-          <QrCode
-            value={state.qr.url}
-            size={260}
-            label={text('cashierReward.qr.accessible', { seconds: qrSeconds })}
-          />
-          <Text style={[styles.countdown, styles.center]}>
-            {text('cashierReward.qr.countdown', { time: ltr(clock(qrSeconds)) })}
-          </Text>
-        </View>
-      )}
-
-      {attempt.status === 'qr_issued' && !state.qr && (
-        <Text style={[styles.alert, styles.warning, align]}>{text('cashierReward.qr.lost')}</Text>
-      )}
-
-      {expired && (
-        <Text style={[styles.alert, styles.warning, align]}>{text('cashierReward.qr.expired')}</Text>
-      )}
-
-      {attempt.status === 'confirmed' && (
-        <Text accessibilityRole="alert" style={[styles.alert, styles.success, align]}>
-          {text('cashierReward.confirmed')}
-        </Text>
-      )}
-      {attempt.status === 'cancelled' && (
-        <Text style={[styles.alert, styles.info, align]}>{text('cashierReward.cancelled')}</Text>
-      )}
-      {attempt.status === 'handover_review' && (
-        <Text style={[styles.alert, styles.info, align]}>{text('cashierReward.reported')}</Text>
-      )}
-
-      {state.error && (
-        <ScreenMessage>
-          <View style={styles.stack}>
-            <Banner tone="error" message={describeError(locale, state.error)} />
-            {(state.error.code === 'network' || state.error.code === undefined) && (
-              <Button variant="secondary" label={text('signIn.retry')} onPress={() => void flow.retry()} />
+    <>
+      <StaffScreen
+        key="attempt"
+        {...frame}
+        title={text('cashierReward.handOver', { reward: rewardText(attempt.reward) })}
+        actions={
+          <>
+            {next && (
+              <Button
+                label={next}
+                busy={state.busy === 'qr'}
+                busyLabel={text('signIn.loading')}
+                disabled={blocked('qr')}
+                onPress={() => void flow.issueQr()}
+              />
             )}
-          </View>
-        </ScreenMessage>
-      )}
+            {canReport && (
+              <Button
+                variant="secondary"
+                label={text('cashierReward.report')}
+                busy={state.busy === 'report'}
+                disabled={blocked('report')}
+                onPress={() => void flow.reportHandover()}
+              />
+            )}
+            {(attempt.status === 'reserved' || attempt.status === 'qr_issued') && (
+              <Button
+                variant="secondary"
+                label={text('cashierReward.cancel')}
+                busy={state.busy === 'cancel'}
+                disabled={blocked('cancel')}
+                onPress={() => void flow.cancel()}
+              />
+            )}
+            {toPrograms}
+          </>
+        }
+      >
+        <Text style={[styles.muted, align]}>
+          {text('cashierReward.program', { program: attempt.reward.programName })}
+        </Text>
+        <Text style={[styles.muted, align]}>
+          {text('cashierReward.deadline', { date: date(attempt.collectionDeadline) })}
+        </Text>
 
-      {canReport && (
-        <View style={styles.stack}>
-          <Text style={[styles.label, align]}>{text('cashierReward.reportNote')}</Text>
-          <TextInput
-            accessibilityLabel={text('cashierReward.reportNote')}
-            value={state.note}
-            onChangeText={flow.setNote}
-            maxLength={500}
-            style={[styles.input, align]}
-          />
-        </View>
-      )}
-    </StaffScreen>
+        {attempt.status === 'reserved' && (
+          <Text style={[styles.badge, align]}>
+            {text('cashierReward.reserved', { time: ltr(clock(reservedSeconds)) })}
+          </Text>
+        )}
+
+        {attempt.status === 'qr_issued' && state.qr && !expired && (
+          <View style={styles.qrBlock} accessibilityLiveRegion="polite">
+            <Text style={[styles.label, styles.center]}>{text('cashierReward.qr.title')}</Text>
+            <QrCode
+              value={state.qr.url}
+              size={260}
+              label={text('cashierReward.qr.accessible', { seconds: qrSeconds })}
+            />
+            <Text style={[styles.countdown, styles.center]}>
+              {text('cashierReward.qr.countdown', { time: ltr(clock(qrSeconds)) })}
+            </Text>
+          </View>
+        )}
+
+        {attempt.status === 'qr_issued' && !state.qr && (
+          <Text style={[styles.alert, styles.warning, align]}>{text('cashierReward.qr.lost')}</Text>
+        )}
+
+        {expired && (
+          <Text style={[styles.alert, styles.warning, align]}>
+            {text(
+              attempt.endReason === 'reservation_expired'
+                ? 'cashierReward.reservationEnded'
+                : 'cashierReward.qr.expired',
+            )}
+          </Text>
+        )}
+
+        {attempt.status === 'confirmed' && (
+          <Text accessibilityRole="alert" style={[styles.alert, styles.success, align]}>
+            {text('cashierReward.confirmed')}
+          </Text>
+        )}
+        {attempt.status === 'cancelled' && (
+          <Text style={[styles.alert, styles.info, align]}>{text('cashierReward.cancelled')}</Text>
+        )}
+        {attempt.status === 'handover_review' && (
+          <Text style={[styles.alert, styles.info, align]}>{text('cashierReward.reported')}</Text>
+        )}
+
+        {state.error && (
+          <ScreenMessage>
+            <View style={styles.stack}>
+              <Banner
+                tone="error"
+                message={
+                  unconfirmed ? describeUnconfirmed(locale, state.error) : describeError(locale, state.error)
+                }
+              />
+              {unconfirmed && (
+                <Button variant="secondary" label={text('signIn.retry')} onPress={() => void flow.retry()} />
+              )}
+            </View>
+          </ScreenMessage>
+        )}
+
+        {canReport && (
+          <View style={styles.stack}>
+            <Text style={[styles.label, align]}>{text('cashierReward.reportNote')}</Text>
+            <TextInput
+              accessibilityLabel={text('cashierReward.reportNote')}
+              value={state.note}
+              onChangeText={flow.setNote}
+              editable={!busy && unconfirmed !== 'report'}
+              maxLength={500}
+              style={[styles.input, align]}
+            />
+          </View>
+        )}
+      </StaffScreen>
+      {dialog}
+    </>
   );
 }
 
