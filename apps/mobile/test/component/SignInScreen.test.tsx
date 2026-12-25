@@ -24,10 +24,6 @@ jest.mock('../../src/session', () => ({
     delete: (key: string) => mockDevice.storage.delete(key),
   },
 }));
-jest.mock(
-  'react-native-safe-area-context',
-  () => (jest.requireActual('react-native-safe-area-context/jest/mock') as { default: object }).default,
-);
 
 // The first render loads every screen of the app, which took over 5 seconds on a busy machine.
 jest.setTimeout(20_000);
@@ -53,6 +49,13 @@ const type = async (label: string, value: string) =>
 const title = (name: string) => screen.findByRole('header', { name });
 const isDisabled = async (name: string) =>
   ((await button(name)).props.accessibilityState as { disabled: boolean }).disabled;
+
+const openedCustomerArea = () => screen.findByRole('tab', { name: 'Wallet' });
+/** Signing out is on the customer's account. */
+const signOut = async () => {
+  await fireEvent.press(await screen.findByRole('tab', { name: 'Account' }));
+  await press('Sign out');
+};
 
 const openCodeStep = async () => {
   await render(<SignInScreen />);
@@ -118,6 +121,7 @@ describe('the mobile number and code', () => {
     expect(await isDisabled('Verify and sign in')).toBe(true);
     await type('WhatsApp code', '123456');
     await press('Verify and sign in');
+    await fireEvent.press(await screen.findByRole('tab', { name: 'Account' }));
     expect(await screen.findByText('Signed in as Synthetic Cashier A')).toBeTruthy();
     expect(storage.value).toMatchObject({ sessionId: 's-1' });
     expect(api.count(SEND)).toBe(1);
@@ -184,7 +188,7 @@ describe('the mobile number and code', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(/3/);
     await type('WhatsApp code', '123456');
     await press('Verify and sign in');
-    expect(await screen.findByText('You are signed in')).toBeTruthy();
+    await openedCustomerArea();
   });
 
   it('explains an expired code and offers another number', async () => {
@@ -255,7 +259,7 @@ describe('a code belongs to its challenge, and what was entered to its customer 
     await openCodeStep();
     await type('WhatsApp code', '123456');
     await press('Verify and sign in');
-    await press('Sign out');
+    await signOut();
     await press('Mobile number');
     expect(await valueOf('Mobile number')).toBe('');
   });
@@ -355,7 +359,7 @@ describe('the session', () => {
     await render(<SignInScreen />);
     await press('Continue with Google');
     await press('Synthetic Cashier A');
-    expect(await screen.findByText('You are signed in')).toBeTruthy();
+    await openedCustomerArea();
     // No staff assignment: the customer area reads the wallet, and no cashier route is asked.
     expect(api.requests.some((request) => request.startsWith('GET /v1/me/wallet'))).toBe(true);
     expect(api.requests.some((request) => request.includes('/shift'))).toBe(false);
@@ -366,7 +370,7 @@ describe('the session', () => {
     api.answer(ASSIGNMENTS, 200, STAFF);
     api.answer(ASSIGNMENTS, 200, STAFF);
     await render(<SignInScreen />);
-    expect(await screen.findByText('Signed in as Synthetic Cashier A')).toBeTruthy();
+    expect(await screen.findByText(/Signed in as Synthetic Cashier A/)).toBeTruthy();
     await act(async () => {});
     expect(api.requests.some((request) => request.startsWith('GET /v1/me/wallet'))).toBe(false);
     expect(api.requests).toContain('POST /v1/shops/s1/shift');
@@ -375,7 +379,7 @@ describe('the session', () => {
   it('is restored without asking to sign in again', async () => {
     restore();
     await render(<SignInScreen />);
-    expect(await screen.findByText('You are signed in')).toBeTruthy();
+    await openedCustomerArea();
     expect(api.count('POST /v1/auth/sessions')).toBe(0);
   });
 
@@ -383,20 +387,20 @@ describe('the session', () => {
     await openCodeStep();
     await type('WhatsApp code', '123456');
     await press('Verify and sign in');
-    await press('Sign out');
+    await signOut();
     // The first screen, not the number entry the session began from.
     expect(await button('Continue with Google')).toBeTruthy();
     expect(api.latest.revoked).toBe('sign_out');
     expect(storage.value).toBeNull();
-    expect(screen.queryByText('You are signed in')).toBeNull();
+    expect(screen.queryByRole('tab')).toBeNull();
   });
 
   it('says when the server could not confirm the sign-out', async () => {
     restore();
     await render(<SignInScreen />);
-    await button('Sign out');
+    await openedCustomerArea();
     api.dropRequest(REVOKE);
-    await press('Sign out');
+    await signOut();
     await button('Continue with Google');
     expect(screen.getByRole('alert')).toBeTruthy();
     expect(storage.value).toBeNull();
@@ -405,12 +409,12 @@ describe('the session', () => {
   it('offers only Try again while the device keeps the tokens after sign-out', async () => {
     restore();
     await render(<SignInScreen />);
-    await button('Sign out');
+    await openedCustomerArea();
     storage.failClears = 5;
-    await press('Sign out');
+    await signOut();
     await button('Try again');
     expect(screen.queryByRole('button', { name: 'Continue with Google' })).toBeNull();
-    expect(screen.queryByText('You are signed in')).toBeNull();
+    expect(screen.queryByRole('tab')).toBeNull();
     storage.failClears = 0;
     await press('Try again');
     expect(await button('Continue with Google')).toBeTruthy();
@@ -424,7 +428,7 @@ describe('the session', () => {
     await button('Try again');
     expect(screen.queryByRole('button', { name: 'Continue with Google' })).toBeNull();
     await press('Try again');
-    expect(await screen.findByText('You are signed in')).toBeTruthy();
+    await openedCustomerArea();
   });
 });
 

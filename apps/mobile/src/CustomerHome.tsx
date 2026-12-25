@@ -1,12 +1,14 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
-import { ActivityIndicator, AppState, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { AppState, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { formatSpend } from '@tornaki/domain/programs';
 import { isolateLtr, t, type Locale, type MessageKey } from '@tornaki/i18n';
 import { roles } from '@tornaki/tokens';
+import { CustomerScreen, SignedInAs, SignOut } from './AppScreen';
 import type { CheckoutCall } from './checkout-flow';
 import { clock, secondsLeft } from './collection-flow';
 import {
   createCustomerFlow,
+  customerCanGoBack,
   type ComplaintView,
   type CustomerFlow,
   type CustomerState,
@@ -19,6 +21,18 @@ import { describeError } from './error-info';
 import { createPreferencesFlow } from './preferences-flow';
 import { PreferencesScreen } from './PreferencesScreen';
 import { startAligned } from './text-direction';
+import {
+  Banner,
+  BottomBar,
+  Button,
+  ErrorState,
+  ListRow,
+  LoadingState,
+  ScreenMessage,
+  useBack,
+  type Destination,
+  type ScreenRows,
+} from './ui';
 
 /**
  * The customer's area of the app (phase 05; owner decision 51, D14): wallet, reward record and short
@@ -32,16 +46,13 @@ export function CustomerHome({ locale, call }: { locale: Locale; call: CheckoutC
   // Phase 06 checkpoint 3 (owner decision 61): the session's preferences, kept across tabs.
   const [preferences] = useState(() => createPreferencesFlow({ call }));
   useEffect(() => () => preferences.dispose(), [preferences]);
-  const [, tick] = useState(0);
   useEffect(() => {
     void flow.start();
-    const timer = setInterval(() => tick((value) => value + 1), 1000);
     // Back from the background: read again what is on screen (nothing local is taken as truth).
     const subscription = AppState.addEventListener('change', (status) => {
       if (status === 'active') void flow.refresh();
     });
     return () => {
-      clearInterval(timer);
       subscription.remove();
       flow.dispose();
     };
@@ -55,55 +66,25 @@ export function CustomerHome({ locale, call }: { locale: Locale; call: CheckoutC
       timeStyle: 'short',
       ...(timeZone ? { timeZone } : {}),
     }).format(new Date(iso));
-  const ui = { text, align, ltr, date, locale };
+  const view = { flow, state, ui: { text, align, ltr, date, locale } };
+  const { screen, tab } = state;
 
-  return (
-    <View style={styles.root}>
-      {state.screen.kind === 'tabs' && (
-        <View style={styles.tabs} accessibilityRole="tablist">
-          {(['wallet', 'history', 'notices', 'account', 'preferences'] as Tab[]).map((tab) => (
-            <Pressable
-              key={tab}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: state.tab === tab }}
-              onPress={() => flow.selectTab(tab)}
-              style={[styles.tab, state.tab === tab && styles.tabSelected]}
-            >
-              <Text style={[styles.tabText, state.tab === tab && styles.tabTextSelected]}>
-                {text(`customer.tab.${tab}`)}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
-      )}
-      {(state.error || state.uncertain) && (
-        <View style={styles.stack}>
-          <Text accessibilityRole="alert" style={[styles.alert, styles.error, align]}>
-            {state.uncertain ? text('collect.uncertain') : describeError(locale, state.error ?? {})}
-          </Text>
-          <Pressable accessibilityRole="button" onPress={() => void flow.retry()} style={styles.secondary}>
-            <Text style={styles.secondaryText}>{text('signIn.retry')}</Text>
-          </Pressable>
-        </View>
-      )}
-      {state.screen.kind === 'tabs' && state.tab === 'wallet' && <Wallet flow={flow} state={state} ui={ui} />}
-      {state.screen.kind === 'tabs' && state.tab === 'history' && (
-        <History flow={flow} state={state} ui={ui} />
-      )}
-      {state.screen.kind === 'tabs' && state.tab === 'notices' && (
-        <Notices flow={flow} state={state} ui={ui} />
-      )}
-      {state.screen.kind === 'tabs' && state.tab === 'account' && (
-        <Account flow={flow} state={state} ui={ui} />
-      )}
-      {state.screen.kind === 'tabs' && state.tab === 'preferences' && (
-        <PreferencesScreen locale={locale} flow={preferences} notifications={appNotifications} />
-      )}
-      {state.screen.kind === 'reward' && <Reward flow={flow} state={state} ui={ui} />}
-      {state.screen.kind === 'complaintForm' && <ComplaintForm flow={flow} state={state} ui={ui} />}
-      {state.screen.kind === 'complaint' && <Complaint flow={flow} state={state} ui={ui} />}
-    </View>
-  );
+  if (screen.kind === 'reward') return <Reward {...view} />;
+  if (screen.kind === 'complaintForm') return <ComplaintForm {...view} />;
+  if (screen.kind === 'complaint') return <Complaint {...view} />;
+  if (tab === 'history') return <History {...view} />;
+  if (tab === 'notices') return <Notices {...view} />;
+  if (tab === 'account') return <Account {...view} />;
+  if (tab === 'preferences')
+    return (
+      <PreferencesScreen
+        locale={locale}
+        flow={preferences}
+        notifications={appNotifications}
+        onBack={flow.back}
+      />
+    );
+  return <Wallet {...view} />;
 }
 
 interface Ui {
@@ -114,25 +95,84 @@ interface Ui {
   locale: Locale;
 }
 
-function Loading({ ui, label }: { ui: Ui; label: MessageKey }) {
+interface ViewProps {
+  flow: CustomerFlow;
+  state: CustomerState;
+  ui: Ui;
+}
+
+/**
+ * The areas of the bottom bar: only those that exist (owner decision 65). Home and Discover join it with
+ * their own features, and Account becomes part of Profile; where notices end up is not decided (OD-08).
+ */
+const AREAS = [
+  { key: 'wallet', icon: 'wallet' },
+  { key: 'notices', icon: 'bell' },
+  { key: 'account', icon: 'profile' },
+] as const satisfies readonly { key: Tab; icon: Destination['icon'] }[];
+
+/**
+ * A screen of the customer's area: the first one of each area carries the bottom bar, every other one a
+ * way back. An action's failure, or its unknown outcome, comes first.
+ */
+function Page<Row>({
+  flow,
+  state,
+  ui,
+  title,
+  rows,
+  actions,
+  children,
+}: ViewProps & { title?: string; rows?: ScreenRows<Row>; actions?: ReactNode; children?: ReactNode }) {
+  const area = state.screen.kind === 'tabs' ? AREAS.find(({ key }) => key === state.tab) : undefined;
+  // The wallet is the first screen of the app: Back on another area returns to it, as Android expects.
+  useBack(area && customerCanGoBack(state) ? { onPress: flow.back } : undefined);
   return (
-    <View style={styles.panel} accessibilityLiveRegion="polite">
-      <ActivityIndicator color={roles['action.primary.background']} />
-      <Text style={[styles.muted, ui.align]}>{ui.text(label)}</Text>
-    </View>
+    <CustomerScreen
+      locale={ui.locale}
+      title={title}
+      back={area ? undefined : { onPress: flow.back }}
+      bar={
+        area && (
+          <BottomBar
+            destinations={AREAS.map((entry) => ({ ...entry, label: ui.text(`customer.tab.${entry.key}`) }))}
+            selected={area.key}
+            onSelect={flow.selectTab}
+          />
+        )
+      }
+      rows={rows}
+      actions={actions}
+    >
+      {(state.error || state.uncertain) && (
+        <ScreenMessage>
+          <View style={styles.stack}>
+            <Banner
+              tone="error"
+              message={
+                state.uncertain ? ui.text('collect.uncertain') : describeError(ui.locale, state.error ?? {})
+              }
+            />
+            <Button variant="secondary" label={ui.text('signIn.retry')} onPress={() => void flow.retry()} />
+          </View>
+        </ScreenMessage>
+      )}
+      {children}
+    </CustomerScreen>
   );
+}
+
+function Loading({ ui, label }: { ui: Ui; label: MessageKey }) {
+  return <LoadingState label={ui.text(label)} />;
 }
 
 function Failed({ ui, error, onRetry }: { ui: Ui; error: { code?: string }; onRetry: () => void }) {
   return (
-    <View style={styles.panel}>
-      <Text accessibilityRole="alert" style={[styles.alert, styles.error, ui.align]}>
-        {describeError(ui.locale, error)}
-      </Text>
-      <Pressable accessibilityRole="button" onPress={onRetry} style={styles.secondary}>
-        <Text style={styles.secondaryText}>{ui.text('signIn.retry')}</Text>
-      </Pressable>
-    </View>
+    <ErrorState
+      message={describeError(ui.locale, error)}
+      retryLabel={ui.text('signIn.retry')}
+      onRetry={onRetry}
+    />
   );
 }
 
@@ -152,13 +192,8 @@ function ListFooter({
   onRetry: () => void;
 }) {
   if (list.error) return <Failed ui={ui} error={list.error} onRetry={onRetry} />;
-  if (list.loading) return <ActivityIndicator color={roles['action.primary.background']} />;
-  if (list.nextCursor)
-    return (
-      <Pressable accessibilityRole="button" onPress={onMore} style={styles.secondary}>
-        <Text style={styles.secondaryText}>{ui.text('list.more')}</Text>
-      </Pressable>
-    );
+  if (list.loading) return <Loading ui={ui} label="list.loading" />;
+  if (list.nextCursor) return <Button variant="secondary" label={ui.text('list.more')} onPress={onMore} />;
   if (list.items.length > 0) return <Text style={[styles.muted, ui.align]}>{ui.text('list.end')}</Text>;
   return null;
 }
@@ -172,112 +207,148 @@ function rewardLine(
   return `${reward.description} (${ui.ltr(formatSpend(reward.amountMinor ?? 0, reward.currency ?? 'USD', ui.locale))})`;
 }
 
-function Wallet({ flow, state, ui }: { flow: CustomerFlow; state: CustomerState; ui: Ui }) {
-  if (!state.wallet.loaded && state.wallet.loading) return <Loading ui={ui} label="wallet.loading" />;
-  if (!state.wallet.loaded && state.wallet.error)
-    return <Failed ui={ui} error={state.wallet.error} onRetry={() => void flow.retryList('wallet')} />;
-  const wallet = { programs: state.wallet.items, rewards: state.wallet.rewards };
-  const groups: RewardSummary['state'][] = ['available', 'paused', 'collected', 'expired'];
-  return (
-    <View style={styles.panel}>
-      <Text accessibilityRole="header" style={[styles.title, ui.align]}>
-        {ui.text('wallet.title')}
-      </Text>
-      <Text style={[styles.muted, ui.align]}>{ui.text('wallet.note')}</Text>
-      {wallet.programs.length === 0 && <Text style={[styles.body, ui.align]}>{ui.text('wallet.empty')}</Text>}
-      {wallet.programs.length > 0 && (
-        <Text accessibilityRole="header" style={[styles.subtitle, ui.align]}>
-          {ui.text('wallet.programs')}
+type WalletRow =
+  | { key: string; heading: MessageKey }
+  | { key: string; program: CustomerState['wallet']['items'][number] }
+  | { key: string; reward: RewardSummary };
+
+const REWARD_GROUPS: RewardSummary['state'][] = ['available', 'paused', 'collected', 'expired'];
+
+/** The wallet as one list: the programs, then the rewards by state, each part under its heading. */
+function walletRows({ items, rewards }: CustomerState['wallet']): WalletRow[] {
+  return [
+    ...(items.length > 0 ? [{ key: 'programs', heading: 'wallet.programs' as const }] : []),
+    ...items.map((program) => ({ key: `program:${program.id}`, program })),
+    ...REWARD_GROUPS.flatMap((group) => {
+      const own = rewards.filter((reward) => reward.state === group);
+      if (own.length === 0) return [];
+      return [
+        { key: group, heading: `wallet.rewards.${group}` as const },
+        ...own.map((reward) => ({ key: `reward:${reward.id}`, reward })),
+      ];
+    }),
+  ];
+}
+
+function Wallet({ flow, state, ui }: ViewProps) {
+  const { wallet } = state;
+  const page = { flow, state, ui, title: ui.text('wallet.title') };
+  if (!wallet.loaded && wallet.loading)
+    return (
+      <Page {...page}>
+        <Loading ui={ui} label="wallet.loading" />
+      </Page>
+    );
+  if (!wallet.loaded && wallet.error)
+    return (
+      <Page {...page}>
+        <Failed ui={ui} error={wallet.error} onRetry={() => void flow.retryList('wallet')} />
+      </Page>
+    );
+  const row = (item: WalletRow) => {
+    if ('heading' in item)
+      return (
+        <Text accessibilityRole="header" style={[styles.subtitle, styles.group, ui.align]}>
+          {ui.text(item.heading)}
         </Text>
-      )}
-      {wallet.programs.map((program) => (
-        <View key={program.id} style={styles.card} accessible>
-          <Text style={[styles.cardTitle, ui.align]}>
-            {program.name} · {program.brand}
-          </Text>
-          <Text style={[styles.body, ui.align]}>
-            {program.status === 'ended' && !program.completed
-              ? ui.text('wallet.program.incomplete', {
-                  balance: program.balance,
-                  threshold: program.threshold,
-                })
-              : ui.text('wallet.progress', { balance: program.balance, threshold: program.threshold })}
-          </Text>
-          <View style={styles.bar}>
-            <View
-              style={[
-                styles.fill,
-                { width: `${Math.min(100, (program.balance / program.threshold) * 100)}%` },
-              ]}
-            />
-          </View>
+      );
+    if ('program' in item) return <ProgramCard program={item.program} ui={ui} />;
+    const { reward } = item;
+    return (
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => void flow.openReward(reward.id)}
+        style={styles.card}
+      >
+        <Text style={[styles.cardTitle, ui.align]}>{rewardLine(reward, ui)}</Text>
+        <Text style={[styles.muted, ui.align]}>{reward.programName}</Text>
+        {reward.state === 'available' && (
           <Text style={[styles.muted, ui.align]}>
-            {program.completed ? `${ui.text('wallet.program.completed')} · ` : ''}
-            {ui.text(program.status === 'ended' ? 'wallet.program.ended' : 'wallet.program.active', {
-              date: ui.date(program.endsAt, program.timeZone),
-            })}
+            {ui.text('reward.state.available', { date: ui.date(reward.deadline, reward.timeZone) })}
           </Text>
-        </View>
-      ))}
-      {groups.map((group) => {
-        const rewards = wallet.rewards.filter((reward) => reward.state === group);
-        if (rewards.length === 0) return null;
-        return (
-          <View key={group} style={styles.stack}>
-            <Text accessibilityRole="header" style={[styles.subtitle, ui.align]}>
-              {ui.text(`wallet.rewards.${group}`)}
-            </Text>
-            {rewards.map((reward) => (
-              <Pressable
-                key={reward.id}
-                accessibilityRole="button"
-                onPress={() => void flow.openReward(reward.id)}
-                style={styles.card}
-              >
-                <Text style={[styles.cardTitle, ui.align]}>{rewardLine(reward, ui)}</Text>
-                <Text style={[styles.muted, ui.align]}>{reward.programName}</Text>
-                {group === 'available' && (
-                  <Text style={[styles.muted, ui.align]}>
-                    {ui.text('reward.state.available', { date: ui.date(reward.deadline, reward.timeZone) })}
-                  </Text>
-                )}
-              </Pressable>
-            ))}
-          </View>
-        );
-      })}
-      <ListFooter
-        ui={ui}
-        list={state.wallet}
-        onMore={() => void flow.moreWallet()}
-        onRetry={() => void flow.retryList('wallet')}
-      />
-      <Pressable accessibilityRole="button" onPress={() => void flow.refresh()} style={styles.secondary}>
-        <Text style={styles.secondaryText}>{ui.text('wallet.refresh')}</Text>
+        )}
       </Pressable>
+    );
+  };
+  return (
+    <Page
+      {...page}
+      rows={{
+        data: walletRows(wallet),
+        keyOf: (item) => item.key,
+        render: row,
+        footer: (
+          <ListFooter
+            ui={ui}
+            list={wallet}
+            onMore={() => void flow.moreWallet()}
+            onRetry={() => void flow.retryList('wallet')}
+          />
+        ),
+      }}
+      actions={
+        <Button variant="secondary" label={ui.text('wallet.refresh')} onPress={() => void flow.refresh()} />
+      }
+    >
+      <Text style={[styles.muted, ui.align]}>{ui.text('wallet.note')}</Text>
+      <ListRow
+        icon="receipt"
+        title={ui.text('customer.tab.history')}
+        onPress={() => flow.selectTab('history')}
+      />
+      {wallet.items.length === 0 && <Text style={[styles.body, ui.align]}>{ui.text('wallet.empty')}</Text>}
+    </Page>
+  );
+}
+
+function ProgramCard({ program, ui }: { program: CustomerState['wallet']['items'][number]; ui: Ui }) {
+  return (
+    <View style={styles.card} accessible>
+      <Text style={[styles.cardTitle, ui.align]}>
+        {program.name} · {program.brand}
+      </Text>
+      <Text style={[styles.body, ui.align]}>
+        {program.status === 'ended' && !program.completed
+          ? ui.text('wallet.program.incomplete', { balance: program.balance, threshold: program.threshold })
+          : ui.text('wallet.progress', { balance: program.balance, threshold: program.threshold })}
+      </Text>
+      <View style={styles.bar}>
+        <View
+          style={[styles.fill, { width: `${Math.min(100, (program.balance / program.threshold) * 100)}%` }]}
+        />
+      </View>
+      <Text style={[styles.muted, ui.align]}>
+        {program.completed ? `${ui.text('wallet.program.completed')} · ` : ''}
+        {ui.text(program.status === 'ended' ? 'wallet.program.ended' : 'wallet.program.active', {
+          date: ui.date(program.endsAt, program.timeZone),
+        })}
+      </Text>
     </View>
   );
 }
 
-function Reward({ flow, state, ui }: { flow: CustomerFlow; state: CustomerState; ui: Ui }) {
-  if (!state.reward || state.reward.status === 'loading') return <Loading ui={ui} label="wallet.loading" />;
+function Reward({ flow, state, ui }: ViewProps) {
+  const page = { flow, state, ui };
+  if (!state.reward || state.reward.status === 'loading')
+    return (
+      <Page {...page}>
+        <Loading ui={ui} label="wallet.loading" />
+      </Page>
+    );
   if (state.reward.status === 'error')
-    return <Failed ui={ui} error={state.reward.error} onRetry={() => void flow.refresh()} />;
+    return (
+      <Page {...page}>
+        <Failed ui={ui} error={state.reward.error} onRetry={() => void flow.refresh()} />
+      </Page>
+    );
   const reward = state.reward.value;
   const zone = reward.timeZone;
   const shown = state.code && 'code' in state.code ? state.code : null;
   const recovered = state.code !== null && 'recovered' in state.code;
-  const codeSeconds = shown ? secondsLeft(shown.expiresAt, shown.skewMs) : 0;
   const review = reward.cases.find((item) => item.kind === 'post_collection_return');
   const heldAnswer = state.held.find((item) => item.name === 'handover');
   return (
-    <View style={styles.panel}>
-      <Pressable accessibilityRole="button" onPress={flow.back} style={styles.hit}>
-        <Text style={[styles.link, ui.align]}>{ui.text('reward.back')}</Text>
-      </Pressable>
-      <Text accessibilityRole="header" style={[styles.title, ui.align]}>
-        {rewardLine(reward, ui)}
-      </Text>
+    <Page {...page} title={rewardLine(reward, ui)}>
       <Text style={[styles.muted, ui.align]}>{reward.programName}</Text>
       <Text style={[styles.body, ui.align]}>
         {reward.state === 'available'
@@ -319,22 +390,17 @@ function Reward({ flow, state, ui }: { flow: CustomerFlow; state: CustomerState;
               {ui.text('reward.handover.title')}
             </Text>
             <Text style={[styles.body, ui.align]}>{ui.text('reward.handover.body')}</Text>
-            <Pressable
-              accessibilityRole="button"
+            <Button
+              label={ui.text('reward.handover.received')}
               disabled={state.busy === 'handover'}
               onPress={() => void flow.answerHandover('received')}
-              style={styles.primary}
-            >
-              <Text style={styles.primaryText}>{ui.text('reward.handover.received')}</Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
+            />
+            <Button
+              variant="secondary"
+              label={ui.text('reward.handover.notReceived')}
               disabled={state.busy === 'handover'}
               onPress={() => void flow.answerHandover('not_received')}
-              style={styles.secondary}
-            >
-              <Text style={styles.secondaryText}>{ui.text('reward.handover.notReceived')}</Text>
-            </Pressable>
+            />
           </View>
         )
       )}
@@ -349,40 +415,15 @@ function Reward({ flow, state, ui }: { flow: CustomerFlow; state: CustomerState;
           {recovered && (
             <Text style={[styles.alert, styles.info, ui.align]}>{ui.text('reward.code.recovered')}</Text>
           )}
-          {shown && codeSeconds > 0 ? (
-            <>
-              <Text accessibilityRole="header" style={[styles.subtitle, ui.align]}>
-                {ui.text('reward.code.title')}
-              </Text>
-              <Text
-                accessible
-                accessibilityLabel={ui.text('reward.code.accessible', {
-                  code: shown.code.split('').join(' '),
-                })}
-                style={styles.code}
-              >
-                {shown.code}
-              </Text>
-              <Text style={[styles.muted, styles.center]}>
-                {ui.text('reward.code.validFor', { time: ui.ltr(clock(codeSeconds)) })}
-              </Text>
-              <Text style={[styles.body, ui.align]}>{ui.text('reward.code.next')}</Text>
-            </>
-          ) : (
-            shown && (
-              <Text style={[styles.alert, styles.warning, ui.align]}>{ui.text('reward.code.expired')}</Text>
-            )
-          )}
-          <Pressable
-            accessibilityRole="button"
-            disabled={state.busy === 'code'}
+          {shown && <ShortCode shown={shown} ui={ui} />}
+          <Button
+            label={ui.text(
+              recovered ? 'reward.code.new' : shown ? 'reward.code.refresh' : 'reward.code.show',
+            )}
+            busy={state.busy === 'code'}
+            busyLabel={ui.text('signIn.loading')}
             onPress={() => void flow.showCode()}
-            style={[styles.primary, state.busy === 'code' && styles.disabled]}
-          >
-            <Text style={styles.primaryText}>
-              {ui.text(recovered ? 'reward.code.new' : shown ? 'reward.code.refresh' : 'reward.code.show')}
-            </Text>
-          </Pressable>
+          />
         </View>
       )}
       {review && (
@@ -395,42 +436,78 @@ function Reward({ flow, state, ui }: { flow: CustomerFlow; state: CustomerState;
         </Text>
       )}
       {reward.complaint && (
-        <Pressable
-          accessibilityRole="button"
+        <Button
+          variant="secondary"
+          label={ui.text('complaint.reference', { reference: ui.ltr(reward.complaint.reference) })}
           onPress={() => void flow.openComplaint(reward.complaint?.id as string)}
-          style={styles.secondary}
-        >
-          <Text style={styles.secondaryText}>
-            {ui.text('complaint.reference', { reference: ui.ltr(reward.complaint.reference) })}
-          </Text>
-        </Pressable>
+        />
       )}
       {(reward.state === 'available' || reward.state === 'paused') &&
         !(
           reward.complaint &&
           (reward.complaint.status === 'open' || reward.complaint.status === 'rejected')
         ) && (
-          <Pressable accessibilityRole="button" onPress={flow.openComplaintForm} style={styles.secondary}>
-            <Text style={styles.secondaryText}>{ui.text('reward.complain')}</Text>
-          </Pressable>
+          <Button variant="secondary" label={ui.text('reward.complain')} onPress={flow.openComplaintForm} />
         )}
-    </View>
+    </Page>
   );
 }
 
-function ComplaintForm({ flow, state, ui }: { flow: CustomerFlow; state: CustomerState; ui: Ui }) {
+/** The short code and its countdown: the only part of the customer's area that redraws every second. */
+function ShortCode({ shown, ui }: { shown: { code: string; expiresAt: string; skewMs: number }; ui: Ui }) {
+  const [, tick] = useState(0);
+  const seconds = secondsLeft(shown.expiresAt, shown.skewMs);
+  const running = seconds > 0;
+  useEffect(() => {
+    if (!running) return;
+    const timer = setInterval(() => tick((value) => value + 1), 1000);
+    return () => clearInterval(timer);
+  }, [running]);
+  if (!running)
+    return <Text style={[styles.alert, styles.warning, ui.align]}>{ui.text('reward.code.expired')}</Text>;
+  return (
+    <>
+      <Text accessibilityRole="header" style={[styles.subtitle, ui.align]}>
+        {ui.text('reward.code.title')}
+      </Text>
+      <Text
+        accessible
+        accessibilityLabel={ui.text('reward.code.accessible', { code: shown.code.split('').join(' ') })}
+        style={styles.code}
+      >
+        {shown.code}
+      </Text>
+      <Text style={[styles.muted, styles.center]}>
+        {ui.text('reward.code.validFor', { time: ui.ltr(clock(seconds)) })}
+      </Text>
+      <Text style={[styles.body, ui.align]}>{ui.text('reward.code.next')}</Text>
+    </>
+  );
+}
+
+function ComplaintForm({ flow, state, ui }: ViewProps) {
   const shops = state.reward?.status === 'ready' ? state.reward.value.shops : [];
   // A report already sent is shown as it was sent and cannot be edited until it is confirmed (P05-15).
   const held = state.held.some((item) => item.name === 'complaint');
   const blocked = held || state.busy !== null || !state.form.shopId || !state.form.description.trim();
   return (
-    <View style={styles.panel}>
-      <Pressable accessibilityRole="button" onPress={flow.back} style={styles.hit}>
-        <Text style={[styles.link, ui.align]}>{ui.text('reward.back')}</Text>
-      </Pressable>
-      <Text accessibilityRole="header" style={[styles.title, ui.align]}>
-        {ui.text('complaint.title')}
-      </Text>
+    <Page
+      flow={flow}
+      state={state}
+      ui={ui}
+      title={ui.text('complaint.title')}
+      actions={
+        !held && (
+          <Button
+            label={ui.text('complaint.submit')}
+            busy={state.busy !== null}
+            busyLabel={ui.text('signIn.loading')}
+            disabled={blocked && state.busy === null}
+            onPress={() => void flow.fileComplaint()}
+          />
+        )
+      }
+    >
       {held && <Text style={[styles.alert, styles.info, ui.align]}>{ui.text('complaint.held')}</Text>}
       <Text style={[styles.label, ui.align]}>{ui.text('complaint.shop')}</Text>
       {shops.map((shop) => (
@@ -455,19 +532,7 @@ function ComplaintForm({ flow, state, ui }: { flow: CustomerFlow; state: Custome
         style={[styles.input, styles.multiline, ui.align]}
       />
       <Text style={[styles.muted, ui.align]}>{ui.text('complaint.textOnly')}</Text>
-      {!held && (
-        <Pressable
-          accessibilityRole="button"
-          disabled={blocked}
-          onPress={() => void flow.fileComplaint()}
-          style={[styles.primary, blocked && styles.disabled]}
-        >
-          <Text style={styles.primaryText}>
-            {state.busy ? ui.text('signIn.loading') : ui.text('complaint.submit')}
-          </Text>
-        </Pressable>
-      )}
-    </View>
+    </Page>
   );
 }
 
@@ -477,20 +542,35 @@ function complaintStatus(complaint: ComplaintView, ui: Ui): string {
   return ui.text(`complaint.status.${complaint.status}`);
 }
 
-function Complaint({ flow, state, ui }: { flow: CustomerFlow; state: CustomerState; ui: Ui }) {
+function Complaint({ flow, state, ui }: ViewProps) {
+  const page = { flow, state, ui };
   if (!state.complaint || state.complaint.status === 'loading')
-    return <Loading ui={ui} label="wallet.loading" />;
+    return (
+      <Page {...page}>
+        <Loading ui={ui} label="wallet.loading" />
+      </Page>
+    );
   if (state.complaint.status === 'error')
-    return <Failed ui={ui} error={state.complaint.error} onRetry={() => void flow.refresh()} />;
+    return (
+      <Page {...page}>
+        <Failed ui={ui} error={state.complaint.error} onRetry={() => void flow.refresh()} />
+      </Page>
+    );
   const complaint = state.complaint.value;
   return (
-    <View style={styles.panel}>
-      <Pressable accessibilityRole="button" onPress={flow.back} style={styles.hit}>
-        <Text style={[styles.link, ui.align]}>{ui.text('reward.back')}</Text>
-      </Pressable>
-      <Text accessibilityRole="header" style={[styles.title, ui.align]}>
-        {ui.text('complaint.reference', { reference: ui.ltr(complaint.reference) })}
-      </Text>
+    <Page
+      {...page}
+      title={ui.text('complaint.reference', { reference: ui.ltr(complaint.reference) })}
+      actions={
+        complaint.canEscalate && (
+          <Button
+            label={ui.text('complaint.escalate')}
+            disabled={state.busy !== null}
+            onPress={() => void flow.escalate()}
+          />
+        )
+      }
+    >
       {state.done === 'complaint' && (
         <Text style={[styles.alert, styles.success, ui.align]}>
           {ui.text('complaint.sent', { reference: ui.ltr(complaint.reference) })}
@@ -518,99 +598,116 @@ function Complaint({ flow, state, ui }: { flow: CustomerFlow; state: CustomerSta
           {action.message && <Text style={[styles.body, ui.align]}>{action.message}</Text>}
         </View>
       ))}
-      {complaint.canEscalate && (
-        <>
-          {complaint.escalationAllowedUntil && (
-            <Text style={[styles.muted, ui.align]}>
-              {ui.text('complaint.escalateUntil', { date: ui.date(complaint.escalationAllowedUntil) })}
-            </Text>
-          )}
-          <Pressable
-            accessibilityRole="button"
-            disabled={state.busy !== null}
-            onPress={() => void flow.escalate()}
-            style={styles.primary}
-          >
-            <Text style={styles.primaryText}>{ui.text('complaint.escalate')}</Text>
-          </Pressable>
-        </>
+      {complaint.canEscalate && complaint.escalationAllowedUntil && (
+        <Text style={[styles.muted, ui.align]}>
+          {ui.text('complaint.escalateUntil', { date: ui.date(complaint.escalationAllowedUntil) })}
+        </Text>
       )}
-    </View>
+    </Page>
   );
 }
 
-function History({ flow, state, ui }: { flow: CustomerFlow; state: CustomerState; ui: Ui }) {
+function History({ flow, state, ui }: ViewProps) {
   const { history } = state;
   return (
-    <View style={styles.panel}>
-      <Text accessibilityRole="header" style={[styles.title, ui.align]}>
-        {ui.text('history.title')}
-      </Text>
+    <Page
+      flow={flow}
+      state={state}
+      ui={ui}
+      title={ui.text('history.title')}
+      rows={{
+        data: history.items,
+        keyOf: (item) => `${item.kind}-${item.id}`,
+        render: (item) => (
+          <View style={styles.card}>
+            <Text style={[styles.cardTitle, ui.align]}>
+              {ui.text(`history.${item.kind as 'purchase'}`, {
+                shop: item.shop ?? '',
+                program: item.program ?? '',
+                reference: ui.ltr(item.reference ?? ''),
+              })}
+            </Text>
+            <Text style={[styles.muted, ui.align]}>{ui.date(item.at)}</Text>
+            {['return', 'correction', 'return_correction'].includes(item.kind) && item.detail && (
+              <Text style={[styles.body, ui.align]}>
+                {ui.text('history.reason', { reason: item.detail })}
+              </Text>
+            )}
+          </View>
+        ),
+        footer: (
+          <ListFooter
+            ui={ui}
+            list={history}
+            onMore={() => void flow.moreHistory()}
+            onRetry={() => void flow.retryList('history')}
+          />
+        ),
+      }}
+    >
       {history.items.length === 0 && !history.loading && !history.error && (
         <Text style={[styles.body, ui.align]}>{ui.text('history.empty')}</Text>
       )}
-      {history.items.map((item) => (
-        <View key={`${item.kind}-${item.id}`} style={styles.card}>
-          <Text style={[styles.cardTitle, ui.align]}>
-            {ui.text(`history.${item.kind as 'purchase'}`, {
-              shop: item.shop ?? '',
-              program: item.program ?? '',
-              reference: ui.ltr(item.reference ?? ''),
-            })}
-          </Text>
-          <Text style={[styles.muted, ui.align]}>{ui.date(item.at)}</Text>
-          {['return', 'correction', 'return_correction'].includes(item.kind) && item.detail && (
-            <Text style={[styles.body, ui.align]}>{ui.text('history.reason', { reason: item.detail })}</Text>
-          )}
-        </View>
-      ))}
-      <ListFooter
-        ui={ui}
-        list={history}
-        onMore={() => void flow.moreHistory()}
-        onRetry={() => void flow.retryList('history')}
-      />
-    </View>
+    </Page>
   );
 }
 
-function Notices({ flow, state, ui }: { flow: CustomerFlow; state: CustomerState; ui: Ui }) {
-  const notices = state.notices;
-  if (!notices.loaded && notices.loading) return <Loading ui={ui} label="wallet.loading" />;
-  // P05-09: Try again reads the notices again (it did nothing before).
-  if (!notices.loaded && notices.error)
-    return <Failed ui={ui} error={notices.error} onRetry={() => void flow.retryList('notices')} />;
+function Notices({ flow, state, ui }: ViewProps) {
+  const { notices } = state;
   return (
-    <View style={styles.panel}>
-      <Text accessibilityRole="header" style={[styles.title, ui.align]}>
-        {ui.text('notices.title')}
-      </Text>
-      {notices.items.length === 0 && <Text style={[styles.body, ui.align]}>{ui.text('notices.empty')}</Text>}
-      {notices.items.map((notice) => (
-        <View key={notice.id} style={styles.card}>
-          <Text style={[styles.body, ui.align]}>
-            {ui.text(`notice.${notice.kind as 'reward_ready'}`, {
-              // The reward's effective deadline, in the program's zone (P05-10).
-              date: notice.pickupUntil ? ui.date(notice.pickupUntil, notice.timeZone ?? undefined) : '',
-            })}
-          </Text>
-          <Text style={[styles.muted, ui.align]}>{ui.date(notice.deliveredAt)}</Text>
-        </View>
-      ))}
-      <ListFooter
-        ui={ui}
-        list={notices}
-        onMore={() => void flow.moreNotices()}
-        onRetry={() => void flow.retryList('notices')}
-      />
-    </View>
+    <Page
+      flow={flow}
+      state={state}
+      ui={ui}
+      title={ui.text('notices.title')}
+      rows={{
+        data: notices.items,
+        keyOf: (notice) => notice.id,
+        render: (notice) => (
+          <View style={styles.card}>
+            <Text style={[styles.body, ui.align]}>
+              {ui.text(`notice.${notice.kind as 'reward_ready'}`, {
+                // The reward's effective deadline, in the program's zone (P05-10).
+                date: notice.pickupUntil ? ui.date(notice.pickupUntil, notice.timeZone ?? undefined) : '',
+              })}
+            </Text>
+            <Text style={[styles.muted, ui.align]}>{ui.date(notice.deliveredAt)}</Text>
+          </View>
+        ),
+        // P05-09: Try again reads the notices again (it did nothing before).
+        footer: (
+          <ListFooter
+            ui={ui}
+            list={notices}
+            onMore={() => void flow.moreNotices()}
+            onRetry={() => void flow.retryList('notices')}
+          />
+        ),
+      }}
+    >
+      {notices.loaded && notices.items.length === 0 && (
+        <Text style={[styles.body, ui.align]}>{ui.text('notices.empty')}</Text>
+      )}
+    </Page>
   );
 }
 
-function Account({ flow, state, ui }: { flow: CustomerFlow; state: CustomerState; ui: Ui }) {
+function Account({ flow, state, ui }: ViewProps) {
   return (
-    <View style={styles.panel}>
-      <Text accessibilityRole="header" style={[styles.title, ui.align]}>
+    <Page
+      flow={flow}
+      state={state}
+      ui={ui}
+      title={ui.text('customer.tab.account')}
+      actions={<SignOut locale={ui.locale} />}
+    >
+      <SignedInAs locale={ui.locale} />
+      <ListRow
+        icon="bell"
+        title={ui.text('customer.tab.preferences')}
+        onPress={() => flow.selectTab('preferences')}
+      />
+      <Text accessibilityRole="header" style={[styles.subtitle, ui.align]}>
         {ui.text('complaint.list')}
       </Text>
       {state.complaints.loaded && state.complaints.items.length === 0 && (
@@ -635,12 +732,10 @@ function Account({ flow, state, ui }: { flow: CustomerFlow; state: CustomerState
         onMore={() => void flow.moreComplaints()}
         onRetry={() => void flow.retryList('complaints')}
       />
-      <Text accessibilityRole="header" style={[styles.title, ui.align]}>
+      <Text accessibilityRole="header" style={[styles.subtitle, ui.align]}>
         {ui.text('deletion.title')}
       </Text>
-      {state.deletion.status === 'loading' && (
-        <ActivityIndicator color={roles['action.primary.background']} />
-      )}
+      {state.deletion.status === 'loading' && <Loading ui={ui} label="signIn.loading" />}
       {state.deletion.status === 'error' && (
         <Failed ui={ui} error={state.deletion.error} onRetry={() => void flow.refresh()} />
       )}
@@ -663,53 +758,25 @@ function Account({ flow, state, ui }: { flow: CustomerFlow; state: CustomerState
               })}
             </Text>
           ) : state.deletion.value.recentlyAuthenticated ? (
-            <Pressable
-              accessibilityRole="button"
+            <Button
+              label={ui.text('deletion.confirm')}
               disabled={state.busy !== null}
               onPress={() => void flow.requestDeletion()}
-              style={[styles.primary, state.busy !== null && styles.disabled]}
-            >
-              <Text style={styles.primaryText}>{ui.text('deletion.confirm')}</Text>
-            </Pressable>
+            />
           ) : (
             <Text style={[styles.alert, styles.warning, ui.align]}>{ui.text('deletion.reauth')}</Text>
           )}
         </>
       )}
-    </View>
+    </Page>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { gap: 12, marginTop: 16 },
-  tabs: { flexDirection: 'row', gap: 6, flexWrap: 'wrap' },
-  tab: {
-    flexGrow: 1,
-    minHeight: 44,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: roles['border.control'],
-    paddingHorizontal: 8,
-  },
-  tabSelected: {
-    backgroundColor: roles['action.primary.background'],
-    borderColor: roles['action.primary.background'],
-  },
-  tabText: { fontSize: 15, color: roles['text.primary'] },
-  tabTextSelected: { color: roles['action.primary.text'], fontWeight: '700' },
-  panel: {
-    backgroundColor: roles['surface.card'],
-    borderColor: roles['border.decorative'],
-    borderWidth: 1,
-    borderRadius: 12,
-    padding: 16,
-    gap: 12,
-  },
   stack: { gap: 8 },
-  title: { fontSize: 20, fontWeight: '700', color: roles['text.primary'] },
   subtitle: { fontSize: 17, fontWeight: '700', color: roles['text.primary'] },
+  /** Sets a part of the list apart from the one before. */
+  group: { marginTop: 8 },
   label: { fontSize: 16, fontWeight: '600', color: roles['text.primary'] },
   body: { fontSize: 15, color: roles['text.primary'] },
   muted: { fontSize: 14, color: roles['text.muted'] },
@@ -720,7 +787,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     padding: 12,
     gap: 6,
-    backgroundColor: roles['surface.public'],
+    backgroundColor: roles['surface.card'],
   },
   cardTitle: { fontSize: 16, fontWeight: '700', color: roles['action.primary.background'] },
   bar: {
@@ -740,8 +807,6 @@ const styles = StyleSheet.create({
     color: roles['text.primary'],
   },
   badgeText: { fontSize: 15, fontWeight: '700', color: roles['action.primary.background'] },
-  hit: { minHeight: 44, justifyContent: 'center' },
-  link: { color: roles['action.primary.background'], textDecorationLine: 'underline', fontSize: 16 },
   input: {
     minHeight: 48,
     borderWidth: 1,
@@ -760,28 +825,10 @@ const styles = StyleSheet.create({
     borderColor: roles['border.control'],
     borderRadius: 8,
     padding: 10,
+    backgroundColor: roles['surface.card'],
   },
   choiceSelected: { borderColor: roles['action.primary.background'], borderWidth: 2 },
-  primary: {
-    minHeight: 48,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: roles['action.primary.background'],
-  },
-  primaryText: { color: roles['action.primary.text'], fontSize: 16, fontWeight: '700' },
-  secondary: {
-    minHeight: 48,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: roles['action.secondary.border'],
-  },
-  secondaryText: { color: roles['action.secondary.border'], fontSize: 16, fontWeight: '600' },
-  disabled: { backgroundColor: roles['control.disabled'], borderColor: roles['control.disabled'] },
   alert: { borderRadius: 8, padding: 12, fontSize: 15 },
-  error: { color: roles['status.error.text'], backgroundColor: roles['status.error.background'] },
   info: { color: roles['status.info.text'], backgroundColor: roles['status.info.background'] },
   warning: { color: roles['status.warning.text'], backgroundColor: roles['status.warning.background'] },
   success: { color: roles['status.success.text'], backgroundColor: roles['status.success.background'] },

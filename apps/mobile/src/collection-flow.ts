@@ -44,7 +44,14 @@ type Command = 'verify' | 'qr' | 'cancel' | 'report';
 
 export type CollectionState =
   | { kind: 'closed' }
-  | { kind: 'entry'; programId: string; code: string; busy: boolean; error: ErrorInfo | null }
+  | {
+      kind: 'entry';
+      programId: string;
+      code: string;
+      busy: boolean;
+      error: ErrorInfo | null;
+      /** The code was sent and its answer lost: only the same verification is sent again. */ unconfirmed: boolean;
+    }
   | {
       kind: 'attempt';
       attempt: AttemptView;
@@ -57,6 +64,20 @@ export type CollectionState =
       error: ErrorInfo | null;
       note: string;
     };
+
+/**
+ * Whether Back returns to the tiles, the same for the control on screen and the phone's own (owner
+ * decision 65). Not while a request or an unconfirmed verification is out, nor while the reward is
+ * reserved, being collected, or may still need "customer left without confirming"; there the
+ * deliberate buttons decide.
+ */
+export function collectionCanGoBack(state: CollectionState): boolean {
+  if (state.kind === 'closed') return false;
+  if (state.kind === 'entry') return !state.busy && !state.unconfirmed;
+  const { status, endReason } = state.attempt;
+  const open = status === 'reserved' || status === 'qr_issued';
+  return !state.busy && !open && !(status === 'expired' && endReason === 'qr_expired');
+}
 
 const POLL_MS = 2_000;
 
@@ -135,7 +156,8 @@ export function createCollectionFlow(input: {
   function fail(failure: unknown) {
     const current = store.get();
     const error = errorInfo(failure);
-    if (current.kind === 'entry') store.set({ ...current, busy: false, error });
+    if (current.kind === 'entry')
+      store.set({ ...current, busy: false, error, unconfirmed: pending !== null });
     else if (current.kind === 'attempt') store.set({ ...current, busy: null, error });
   }
 
@@ -205,6 +227,14 @@ export function createCollectionFlow(input: {
     }
   }
 
+  /** Back to the tiles (an attempt in progress stays on the server until it lapses or is cancelled). */
+  function close() {
+    generation += 1;
+    pending = null;
+    stopPolling();
+    store.set({ kind: 'closed' });
+  }
+
   return {
     getState: store.get,
     subscribe: store.subscribe,
@@ -213,7 +243,7 @@ export function createCollectionFlow(input: {
       generation += 1;
       pending = null;
       stopPolling();
-      store.set({ kind: 'entry', programId, code: '', busy: false, error: null });
+      store.set({ kind: 'entry', programId, code: '', busy: false, error: null, unconfirmed: false });
     },
     setCode(code: string) {
       const state = store.get();
@@ -248,12 +278,10 @@ export function createCollectionFlow(input: {
       const map = { qr: 'qr', cancel: 'cancel', report: 'handover-report' } as const;
       return command(pending.command, map[pending.command], pending.body);
     },
-    /** Back to the tiles (an attempt in progress stays on the server until it lapses or is cancelled). */
-    close() {
-      generation += 1;
-      pending = null;
-      stopPolling();
-      store.set({ kind: 'closed' });
+    close,
+    /** One step back, or nothing while the screen may not be left (collectionCanGoBack). */
+    back() {
+      if (collectionCanGoBack(store.get())) close();
     },
     /** The app went to the background or came back: polling stops, then resumes with a fresh read. */
     setForeground(active: boolean) {

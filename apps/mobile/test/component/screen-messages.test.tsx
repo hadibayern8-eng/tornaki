@@ -23,10 +23,6 @@ jest.mock('../../src/transport', () => ({
 jest.mock('../../src/session', () => ({
   secureStorage: { get: async () => null, set: async () => {}, delete: async () => {} },
 }));
-jest.mock(
-  'react-native-safe-area-context',
-  () => (jest.requireActual('react-native-safe-area-context/jest/mock') as { default: object }).default,
-);
 jest.setTimeout(20_000);
 
 interface BannerLook {

@@ -1,14 +1,23 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { ActivityIndicator, AppState, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { AppState, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { isolateLtr, t, type Locale, type MessageKey } from '@tornaki/i18n';
 import { formatSpend, type SpendCurrency } from '@tornaki/domain/programs';
 import { reusableFrom, transactionCurrencies } from '@tornaki/domain/checkout';
 import { roles } from '@tornaki/tokens';
-import type { CheckoutFlow, CheckoutState, SaleView } from './checkout-flow';
+import { StaffScreen } from './AppScreen';
+import {
+  checkoutBack,
+  isFinal,
+  type CheckoutFlow,
+  type CheckoutState,
+  type SaleCommand,
+  type SaleView,
+} from './checkout-flow';
 import type { Tile } from './cashier-tiles';
 import { describeError } from './error-info';
 import { QrCode } from './QrCode';
 import { LTR_FIELD, startAligned } from './text-direction';
+import { Banner, Button, ErrorState, LoadingState, ScreenMessage } from './ui';
 
 /**
  * The cashier's checkout screens (phase 04; mobile design revision 01, CSH-04): purchase entry, QR
@@ -19,6 +28,13 @@ import { LTR_FIELD, startAligned } from './text-direction';
  * language switch sends nothing. One primary action per state.
  */
 type Translate = (key: MessageKey, params?: Record<string, string | number>) => string;
+
+/** What the frame of every checkout screen takes (AppScreen.tsx). */
+interface Frame {
+  locale: Locale;
+  context?: string;
+  back: { onPress: () => void; held: boolean };
+}
 
 function useNow(active: boolean): number {
   const [now, setNow] = useState(() => Date.now());
@@ -34,10 +50,12 @@ export function CheckoutScreen({
   flow,
   locale,
   tiles,
+  shopName,
 }: {
   flow: CheckoutFlow;
   locale: Locale;
   tiles: Tile[];
+  shopName?: string;
 }) {
   const state = useSyncExternalStore(flow.subscribe, flow.getState);
   const text: Translate = (key, params) => t(locale, key, params);
@@ -53,10 +71,15 @@ export function CheckoutScreen({
   }, [flow]);
 
   if (state.kind === 'closed') return null;
-  if (state.kind === 'list') return <SaleList state={state} flow={flow} locale={locale} text={text} />;
+  const frame: Frame = {
+    locale,
+    context: shopName,
+    back: { onPress: flow.back, held: checkoutBack(state) === 'held' },
+  };
+  if (state.kind === 'list') return <SaleList state={state} flow={flow} frame={frame} text={text} />;
   if (state.kind === 'form')
-    return <PurchaseForm state={state} flow={flow} locale={locale} tiles={tiles} text={text} />;
-  return <SaleScreen state={state} flow={flow} locale={locale} text={text} align={align} />;
+    return <PurchaseForm state={state} flow={flow} frame={frame} tiles={tiles} text={text} />;
+  return <SaleScreen state={state} flow={flow} frame={frame} text={text} align={align} />;
 }
 
 function money(locale: Locale, minor: number, currency: SpendCurrency) {
@@ -67,16 +90,17 @@ function money(locale: Locale, minor: number, currency: SpendCurrency) {
 function PurchaseForm({
   state,
   flow,
-  locale,
+  frame,
   tiles,
   text,
 }: {
   state: Extract<CheckoutState, { kind: 'form' }>;
   flow: CheckoutFlow;
-  locale: Locale;
+  frame: Frame;
   tiles: Tile[];
   text: Translate;
 }) {
+  const { locale } = frame;
   const align = startAligned(locale);
   const available = tiles.filter((tile) => tile.status === 'available' && tile.input);
   const ordered = [
@@ -97,10 +121,26 @@ function PurchaseForm({
     return text(`checkout.invalid.${value}` as MessageKey, { example: locale === 'ar' ? '4,50' : '4.50' });
   };
   return (
-    <View style={styles.panel}>
-      <Text accessibilityRole="header" style={[styles.title, align]}>
-        {state.editing ? text('checkout.qr.editing') : text('checkout.new')}
-      </Text>
+    <StaffScreen
+      {...frame}
+      title={text(state.editing ? 'checkout.qr.editing' : 'checkout.new')}
+      actions={
+        <>
+          <Button
+            label={text('checkout.generate')}
+            busy={state.busy}
+            busyLabel={text('signIn.loading')}
+            onPress={() => void flow.submit()}
+          />
+          <Button
+            variant="secondary"
+            label={text('checkout.cancel')}
+            disabled={state.busy}
+            onPress={flow.leave}
+          />
+        </>
+      }
+    >
       {currencies.map((currency) => (
         <View key={currency} style={styles.field}>
           <Text style={[styles.label, align]}>{text('checkout.spend.label', { currency })}</Text>
@@ -218,33 +258,16 @@ function PurchaseForm({
           style={[styles.input, LTR_FIELD]}
         />
       </View>
-      {state.error && (
-        <Text accessibilityRole="alert" style={[styles.alert, align]}>
-          {describeError(locale, state.error)}
-        </Text>
-      )}
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ disabled: state.busy, busy: state.busy }}
-        disabled={state.busy}
-        onPress={() => void flow.submit()}
-        style={[styles.primary, state.busy && styles.disabled]}
-      >
-        {state.busy ? (
-          <ActivityIndicator color={roles['action.primary.text']} />
-        ) : (
-          <Text style={styles.primaryText}>{text('checkout.generate')}</Text>
-        )}
-      </Pressable>
-      <Pressable
-        accessibilityRole="button"
-        disabled={state.busy}
-        onPress={flow.leave}
-        style={styles.secondary}
-      >
-        <Text style={styles.secondaryText}>{text('checkout.cancel')}</Text>
-      </Pressable>
-    </View>
+      {state.error && <Failure message={describeError(locale, state.error)} />}
+    </StaffScreen>
+  );
+}
+
+function Failure({ message }: { message: string }) {
+  return (
+    <ScreenMessage>
+      <Banner tone="error" message={message} />
+    </ScreenMessage>
   );
 }
 
@@ -320,16 +343,17 @@ function statusText(
 function SaleScreen({
   state,
   flow,
-  locale,
+  frame,
   text,
   align,
 }: {
   state: Extract<CheckoutState, { kind: 'sale' }>;
   flow: CheckoutFlow;
-  locale: Locale;
+  frame: Frame;
   text: Translate;
   align: ReturnType<typeof startAligned>;
 }) {
+  const { locale } = frame;
   const { sale } = state;
   const [receipt, setReceipt] = useState(sale.receiptReference ?? '');
   const [till, setTill] = useState(sale.tillId ?? '');
@@ -338,8 +362,10 @@ function SaleScreen({
   const qrLive = sale.status === 'issued' && state.qr && Date.parse(state.qr.deadline) > now - state.skewMs;
   const busy = state.busy !== null;
   const reconciled = sale.reconciledByOutage === true;
-  const final = reconciled || ['claimed', 'settled', 'voided', 'expired'].includes(sale.status);
+  const final = isFinal(sale);
   const settlementPending = state.uncertain?.command === 'confirm-paid';
+  const canVoid =
+    !final && !settlementPending && (sale.status !== 'parked' || state.openedFrom === 'reconciliation');
   const banner = settlementPending
     ? { key: text('checkout.status.settlementPending'), tone: 'warning' as const }
     : statusText(sale, text, locale);
@@ -351,37 +377,66 @@ function SaleScreen({
   const button = (
     label: MessageKey,
     onPress: () => void,
-    kind: 'primary' | 'secondary' | 'danger' = 'secondary',
+    variant: 'primary' | 'secondary' | 'danger' = 'secondary',
+    command?: SaleCommand,
   ) => (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ disabled: busy, busy }}
-      disabled={busy}
+    <Button
+      variant={variant}
+      label={text(label)}
+      busy={busy && state.busy === command}
+      busyLabel={text('signIn.loading')}
+      disabled={busy && state.busy !== command}
       onPress={onPress}
-      style={[
-        kind === 'primary' ? styles.primary : kind === 'danger' ? styles.danger : styles.secondary,
-        busy && styles.disabled,
-      ]}
-    >
-      <Text
-        style={
-          kind === 'primary'
-            ? styles.primaryText
-            : kind === 'danger'
-              ? styles.dangerText
-              : styles.secondaryText
-        }
-      >
-        {text(label)}
-      </Text>
-    </Pressable>
+    />
+  );
+
+  const act = !settlementPending && !reconciled;
+  const fromClose = state.openedFrom === 'reconciliation';
+  const waitingForOffer = act && sale.status === 'scanned' && sale.offerStatus === 'open';
+  // One primary action per state.
+  const actions = (
+    <>
+      {settlementPending &&
+        button('checkout.retry', () => void flow.retry(), 'primary', state.uncertain?.command)}
+      {act &&
+        ((sale.status === 'issued' && !qrLive) || sale.status === 'qr_expired') &&
+        button('checkout.qr.regenerate', () => void flow.regenerate(), 'primary', 'qr')}
+      {act &&
+        (sale.status === 'issued' || sale.status === 'qr_expired') &&
+        button('checkout.qr.edit', () => void flow.edit(), 'secondary', 'edit')}
+      {waitingForOffer &&
+        sale.posCanPark &&
+        button('checkout.park', () => void flow.park(), 'primary', 'park')}
+      {waitingForOffer &&
+        button(
+          'checkout.finishWithoutOffer',
+          () => void flow.finishWithoutOffer(),
+          sale.posCanPark ? 'secondary' : 'primary',
+          'finish-without-offer',
+        )}
+      {!settlementPending &&
+        sale.status === 'parked' &&
+        button('checkout.resume', () => void flow.resume(), 'primary', 'resume')}
+      {!settlementPending &&
+        sale.status === 'approved' &&
+        button('checkout.confirmPaid', () => void flow.confirmPaid(receipt, till), 'primary', 'confirm-paid')}
+      {fromClose
+        ? button('reconcile.back', flow.done, final ? 'primary' : 'secondary')
+        : final || (sale.releasesCashier && sale.status !== 'parked')
+          ? button('checkout.done', flow.done, 'primary')
+          : sale.status === 'parked' && button('checkout.done', flow.done)}
+      {canVoid && !confirmVoid && button('checkout.void', () => setConfirmVoid(true), 'danger')}
+    </>
   );
 
   return (
-    <View style={styles.panel}>
-      <Text accessibilityRole="header" style={[styles.title, align]}>
-        {text('checkout.reference', { reference })}
-      </Text>
+    <StaffScreen
+      {...frame}
+      // An open question is answered first: Back keeps the sale.
+      back={canVoid && confirmVoid && !busy ? { onPress: () => setConfirmVoid(false) } : frame.back}
+      title={text('checkout.reference', { reference })}
+      actions={actions}
+    >
       <Text
         accessibilityRole={banner.tone === 'error' || banner.tone === 'warning' ? 'alert' : 'text'}
         style={[styles.banner, styles[banner.tone], align]}
@@ -427,85 +482,40 @@ function SaleScreen({
         </View>
       )}
 
-      {state.error && !settlementPending && (
-        <Text accessibilityRole="alert" style={[styles.alert, align]}>
-          {describeError(locale, state.error)}
-        </Text>
-      )}
+      {state.error && !settlementPending && <Failure message={describeError(locale, state.error)} />}
 
-      {busy && <ActivityIndicator color={roles['action.primary.background']} />}
-
-      {/* One primary action per state. */}
-      {settlementPending && button('checkout.retry', () => void flow.retry(), 'primary')}
-      {!settlementPending &&
-        !reconciled &&
-        sale.status === 'issued' &&
-        !qrLive &&
-        button('checkout.qr.regenerate', () => void flow.regenerate(), 'primary')}
-      {!settlementPending &&
-        !reconciled &&
-        sale.status === 'qr_expired' &&
-        button('checkout.qr.regenerate', () => void flow.regenerate(), 'primary')}
-      {!settlementPending &&
-        !reconciled &&
-        (sale.status === 'issued' || sale.status === 'qr_expired') &&
-        button('checkout.qr.edit', () => void flow.edit())}
-      {!settlementPending && sale.status === 'scanned' && sale.offerStatus === 'open' && (
-        <>
-          {sale.posCanPark ? (
-            button('checkout.park', () => void flow.park(), 'primary')
-          ) : (
-            <Text style={[styles.muted, align]}>{text('checkout.parking.off')}</Text>
-          )}
-          {button(
-            'checkout.finishWithoutOffer',
-            () => void flow.finishWithoutOffer(),
-            sale.posCanPark ? 'secondary' : 'primary',
-          )}
-        </>
+      {waitingForOffer && !sale.posCanPark && (
+        <Text style={[styles.muted, align]}>{text('checkout.parking.off')}</Text>
       )}
-      {!settlementPending &&
-        sale.status === 'parked' &&
-        button('checkout.resume', () => void flow.resume(), 'primary')}
       {sale.status === 'approved' && !settlementPending && (
-        <>
-          <View style={styles.field}>
-            <Text style={[styles.label, align]}>
-              {sale.receiptRequired ? text('checkout.receipt.label') : text('checkout.receipt.optional')}
-            </Text>
-            <TextInput
-              accessibilityLabel={text('checkout.receipt.label')}
-              autoCapitalize="characters"
-              autoCorrect={false}
-              value={receipt}
-              editable={!busy}
-              onChangeText={setReceipt}
-              style={[styles.input, LTR_FIELD]}
-            />
-            <Text style={[styles.label, align]}>{text('checkout.till.label')}</Text>
-            <TextInput
-              accessibilityLabel={text('checkout.till.label')}
-              autoCapitalize="characters"
-              autoCorrect={false}
-              value={till}
-              editable={!busy}
-              onChangeText={setTill}
-              style={[styles.input, LTR_FIELD]}
-            />
-          </View>
-          {button('checkout.confirmPaid', () => void flow.confirmPaid(receipt, till), 'primary')}
-        </>
+        <View style={styles.field}>
+          <Text style={[styles.label, align]}>
+            {sale.receiptRequired ? text('checkout.receipt.label') : text('checkout.receipt.optional')}
+          </Text>
+          <TextInput
+            accessibilityLabel={text('checkout.receipt.label')}
+            autoCapitalize="characters"
+            autoCorrect={false}
+            value={receipt}
+            editable={!busy}
+            onChangeText={setReceipt}
+            style={[styles.input, LTR_FIELD]}
+          />
+          <Text style={[styles.label, align]}>{text('checkout.till.label')}</Text>
+          <TextInput
+            accessibilityLabel={text('checkout.till.label')}
+            autoCapitalize="characters"
+            autoCorrect={false}
+            value={till}
+            editable={!busy}
+            onChangeText={setTill}
+            style={[styles.input, LTR_FIELD]}
+          />
+        </View>
       )}
-      {state.fromReconciliation
-        ? button('reconcile.back', flow.done, final ? 'primary' : 'secondary')
-        : final || (sale.releasesCashier && sale.status !== 'parked')
-          ? button('checkout.done', flow.done, 'primary')
-          : sale.status === 'parked' && button('checkout.done', flow.done)}
 
-      {!final &&
-        !settlementPending &&
-        (sale.status !== 'parked' || state.fromReconciliation) &&
-        (confirmVoid ? (
+      {canVoid && confirmVoid && (
+        <ScreenMessage>
           <View style={styles.voidBox}>
             <Text accessibilityRole="header" style={[styles.label, align]}>
               {text('checkout.void.title')}
@@ -514,11 +524,11 @@ function SaleScreen({
             {button('checkout.void.paymentFailed', () => void flow.voidSale('payment_failed'), 'danger')}
             {button('checkout.void.billCancelled', () => void flow.voidSale('bill_cancelled'), 'danger')}
             {button('checkout.void.keep', () => setConfirmVoid(false))}
+            {state.busy === 'void' && <LoadingState label={text('signIn.loading')} />}
           </View>
-        ) : (
-          button('checkout.void', () => setConfirmVoid(true), 'danger')
-        ))}
-    </View>
+        </ScreenMessage>
+      )}
+    </StaffScreen>
   );
 }
 
@@ -529,14 +539,15 @@ function SaleScreen({
 function SaleList({
   state,
   flow,
-  locale,
+  frame,
   text,
 }: {
   state: Extract<CheckoutState, { kind: 'list' }>;
   flow: CheckoutFlow;
-  locale: Locale;
+  frame: Frame;
   text: Translate;
 }) {
+  const { locale } = frame;
   const align = startAligned(locale);
   const closing = state.scope === 'reconciliation';
   const ltr = (value: string) => (locale === 'ar' ? isolateLtr(value) : value);
@@ -551,76 +562,64 @@ function SaleList({
       : sale.tillId
         ? text('reconcile.receiptTill', { receipt: ltr(sale.receiptReference), till: ltr(sale.tillId) })
         : text('reconcile.receipt', { receipt: ltr(sale.receiptReference) });
-  return (
-    <View style={styles.panel}>
-      <Text accessibilityRole="header" style={[styles.title, align]}>
-        {text(closing ? 'reconcile.title' : 'checkout.parked.title')}
+  const row = (sale: SaleView) => (
+    <Pressable accessibilityRole="button" onPress={() => void flow.show(sale.id)} style={styles.choice}>
+      <Text style={[styles.label, align]}>
+        {text('checkout.reference', { reference: ltr(sale.reference) })}
       </Text>
+      <Text style={[styles.muted, align]}>
+        {closing ? text(`sale.state.${sale.status}`) : statusText(sale, text, locale).key}
+      </Text>
+      {closing && (
+        <Text style={[styles.muted, align]}>
+          {text('reconcile.created', { time: created(sale.purchasedAt) })}
+        </Text>
+      )}
+      {closing && <Text style={[styles.muted, align]}>{receipt(sale)}</Text>}
+    </Pressable>
+  );
+  return (
+    <StaffScreen
+      key={state.scope}
+      {...frame}
+      title={text(closing ? 'reconcile.title' : 'checkout.parked.title')}
+      rows={{
+        data: state.sales,
+        keyOf: (sale) => sale.id,
+        render: row,
+        footer: (
+          <>
+            {state.busy && <LoadingState label={text('list.loading')} />}
+            {state.error && (
+              <ErrorState
+                message={describeError(locale, state.error)}
+                retryLabel={text('checkout.retry')}
+                onRetry={() => void flow.reloadList()}
+              />
+            )}
+            {state.nextCursor && !state.busy && !state.error && (
+              <Button
+                variant="secondary"
+                label={text('checkout.list.more')}
+                onPress={() => void flow.showMore()}
+              />
+            )}
+          </>
+        ),
+      }}
+      actions={<Button variant="secondary" label={text('checkout.cancel')} onPress={flow.leave} />}
+    >
       {closing && <Text style={[styles.muted, align]}>{text('reconcile.hint')}</Text>}
       {!state.busy && !state.error && state.sales.length === 0 && (
         <Text style={[styles.muted, align]}>
           {text(closing ? 'reconcile.empty' : 'checkout.parked.empty')}
         </Text>
       )}
-      {state.sales.map((sale) => (
-        <Pressable
-          key={sale.id}
-          accessibilityRole="button"
-          onPress={() => void flow.show(sale.id)}
-          style={styles.choice}
-        >
-          <Text style={[styles.label, align]}>
-            {text('checkout.reference', { reference: ltr(sale.reference) })}
-          </Text>
-          <Text style={[styles.muted, align]}>
-            {closing ? text(`sale.state.${sale.status}`) : statusText(sale, text, locale).key}
-          </Text>
-          {closing && (
-            <Text style={[styles.muted, align]}>
-              {text('reconcile.created', { time: created(sale.purchasedAt) })}
-            </Text>
-          )}
-          {closing && <Text style={[styles.muted, align]}>{receipt(sale)}</Text>}
-        </Pressable>
-      ))}
-      {state.busy && <ActivityIndicator color={roles['action.primary.background']} />}
-      {state.error && (
-        <>
-          <Text accessibilityRole="alert" style={[styles.alert, align]}>
-            {describeError(locale, state.error)}
-          </Text>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => void flow.reloadList()}
-            style={styles.secondary}
-          >
-            <Text style={styles.secondaryText}>{text('checkout.retry')}</Text>
-          </Pressable>
-        </>
-      )}
-      {state.nextCursor && !state.busy && !state.error && (
-        <Pressable accessibilityRole="button" onPress={() => void flow.showMore()} style={styles.secondary}>
-          <Text style={styles.secondaryText}>{text('checkout.list.more')}</Text>
-        </Pressable>
-      )}
-      <Pressable accessibilityRole="button" onPress={flow.leave} style={styles.secondary}>
-        <Text style={styles.secondaryText}>{text('checkout.cancel')}</Text>
-      </Pressable>
-    </View>
+    </StaffScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  panel: {
-    backgroundColor: roles['surface.card'],
-    borderColor: roles['border.decorative'],
-    borderWidth: 1,
-    borderRadius: 12,
-    padding: 16,
-    gap: 12,
-    marginTop: 16,
-  },
-  title: { fontSize: 20, fontWeight: '700', color: roles['text.primary'] },
   label: { fontSize: 15, fontWeight: '600', color: roles['text.primary'] },
   body: { fontSize: 15, color: roles['text.primary'] },
   muted: { fontSize: 14, color: roles['text.muted'] },
@@ -637,12 +636,6 @@ const styles = StyleSheet.create({
     backgroundColor: roles['surface.card'],
   },
   fieldError: { color: roles['status.error.text'], fontSize: 14 },
-  alert: {
-    color: roles['status.error.text'],
-    backgroundColor: roles['status.error.background'],
-    padding: 12,
-    borderRadius: 8,
-  },
   banner: { padding: 12, borderRadius: 8, fontSize: 16, fontWeight: '600' },
   info: { color: roles['status.info.text'], backgroundColor: roles['status.info.background'] },
   success: { color: roles['status.success.text'], backgroundColor: roles['status.success.background'] },
@@ -657,34 +650,9 @@ const styles = StyleSheet.create({
     borderColor: roles['border.control'],
     borderRadius: 8,
     padding: 12,
+    backgroundColor: roles['surface.card'],
   },
   choiceSelected: { borderColor: roles['action.primary.background'], borderWidth: 2 },
-  primary: {
-    minHeight: 48,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: roles['action.primary.background'],
-  },
-  primaryText: { color: roles['action.primary.text'], fontSize: 16, fontWeight: '700' },
-  secondary: {
-    minHeight: 48,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: roles['action.secondary.border'],
-  },
   secondaryText: { color: roles['action.secondary.border'], fontSize: 16, fontWeight: '600' },
-  danger: {
-    minHeight: 48,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: roles['status.error.text'],
-  },
-  dangerText: { color: roles['status.error.text'], fontSize: 16, fontWeight: '600' },
-  disabled: { opacity: 0.6 },
   voidBox: { gap: 8, padding: 12, borderRadius: 8, backgroundColor: roles['status.error.background'] },
 });

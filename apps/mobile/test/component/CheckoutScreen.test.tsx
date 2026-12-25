@@ -372,12 +372,13 @@ describe('a purchase credited through an outage claim', () => {
       );
       const flow = flowWith(api.call);
       await act(async () => flow.show('sale-1'));
+      const names = () => screen.getAllByRole('button').map((button) => button.props.accessibilityLabel);
       const view = await render(<CheckoutScreen flow={flow} locale="en" tiles={[tile]} />);
       expect(screen.getByText('This purchase was already credited through an outage claim.')).toBeTruthy();
-      expect(screen.getAllByRole('button')).toHaveLength(1);
+      expect(names()).toEqual(['Back', 'Done']);
       await view.rerender(<CheckoutScreen flow={flow} locale="ar" tiles={[tile]} />);
       expect(screen.getByText('أُضيف رصيد عملية الشراء هذه مسبقًا عبر مطالبة انقطاع.')).toBeTruthy();
-      expect(screen.getAllByRole('button')).toHaveLength(1);
+      expect(names()).toEqual(['رجوع', 'تم']);
       await act(async () => flow.leave());
     },
   );

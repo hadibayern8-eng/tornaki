@@ -1,12 +1,14 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { ActivityIndicator, AppState, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, StyleSheet, Text, View } from 'react-native';
 import type { PreferenceCommand } from '@tornaki/domain/messaging';
 import { isolateLtr, t, type Locale, type MessageKey } from '@tornaki/i18n';
 import { roles } from '@tornaki/tokens';
+import { CustomerScreen } from './AppScreen';
 import { describeError } from './error-info';
 import type { NotificationAdapter, OsPermission } from './notifications';
 import type { PreferencesFlow } from './preferences-flow';
 import { startAligned } from './text-direction';
+import { Button, ErrorState, LoadingState } from './ui';
 
 const PREF_ERRORS = new Set([
   'brand_not_found',
@@ -25,10 +27,12 @@ export function PreferencesScreen({
   locale,
   flow,
   notifications,
+  onBack,
 }: {
   locale: Locale;
   flow: PreferencesFlow;
   notifications: NotificationAdapter;
+  onBack: () => void;
 }) {
   const state = useSyncExternalStore(flow.subscribe, flow.getState);
   const [permission, setPermission] = useState<OsPermission | null>(null);
@@ -85,10 +89,7 @@ export function PreferencesScreen({
   const notice = state.notice;
 
   return (
-    <View style={styles.panel} testID="preferences-screen">
-      <Text accessibilityRole="header" style={[styles.title, align]}>
-        {text('prefs.title')}
-      </Text>
+    <CustomerScreen locale={locale} title={text('prefs.title')} back={{ onPress: onBack }}>
       <Text style={[styles.body, align]}>{text('prefs.intro')}</Text>
       <Text style={[styles.muted, align]}>{text('prefs.channels')}</Text>
       <Text style={[styles.muted, align]}>{text('prefs.consentVsMute')}</Text>
@@ -104,13 +105,11 @@ export function PreferencesScreen({
           </Text>
         )}
         <Text style={[styles.muted, align]}>{text('prefs.device.note')}</Text>
-        <Pressable
-          accessibilityRole="button"
+        <Button
+          variant="secondary"
+          label={text('prefs.device.settings')}
           onPress={() => void notifications.openSettings().catch(() => undefined)}
-          style={styles.secondary}
-        >
-          <Text style={styles.secondaryText}>{text('prefs.device.settings')}</Text>
-        </Pressable>
+        />
       </View>
 
       {state.status === 'ready' &&
@@ -131,16 +130,10 @@ export function PreferencesScreen({
           <Text accessibilityRole="alert" style={[styles.alert, styles.warning, align]}>
             {text('prefs.uncertain', { action: action(state.pending.command) })}
           </Text>
-          <Pressable accessibilityRole="button" onPress={() => void flow.retry()} style={styles.primary}>
-            <Text style={styles.primaryText}>{text('prefs.retry')}</Text>
-          </Pressable>
-          <Pressable accessibilityRole="button" onPress={() => void flow.check()} style={styles.secondary}>
-            <Text style={styles.secondaryText}>{text('prefs.check')}</Text>
-          </Pressable>
+          <Button label={text('prefs.retry')} onPress={() => void flow.retry()} />
+          <Button variant="secondary" label={text('prefs.check')} onPress={() => void flow.check()} />
           {state.pending.checked && (
-            <Pressable accessibilityRole="button" onPress={() => flow.dismiss()} style={styles.secondary}>
-              <Text style={styles.secondaryText}>{text('prefs.dismiss')}</Text>
-            </Pressable>
+            <Button variant="secondary" label={text('prefs.dismiss')} onPress={() => flow.dismiss()} />
           )}
           <Text style={[styles.muted, align]}>{text('prefs.locked')}</Text>
         </View>
@@ -173,20 +166,14 @@ export function PreferencesScreen({
       )}
 
       {state.status === 'loading' && state.brands.length === 0 && (
-        <View style={styles.stack} accessibilityLiveRegion="polite">
-          <ActivityIndicator color={roles['action.primary.background']} />
-          <Text style={[styles.muted, align]}>{text('prefs.loading')}</Text>
-        </View>
+        <LoadingState label={text('prefs.loading')} />
       )}
       {state.status === 'failed' && (
-        <View style={styles.stack}>
-          <Text accessibilityRole="alert" style={[styles.alert, styles.error, align]}>
-            {describe(state.error ?? {})}
-          </Text>
-          <Pressable accessibilityRole="button" onPress={() => void flow.load()} style={styles.secondary}>
-            <Text style={styles.secondaryText}>{text('signIn.retry')}</Text>
-          </Pressable>
-        </View>
+        <ErrorState
+          message={describe(state.error ?? {})}
+          retryLabel={text('signIn.retry')}
+          onRetry={() => void flow.load()}
+        />
       )}
       {state.status === 'ready' && state.brands.length === 0 && (
         <Text style={[styles.body, align]}>{text('prefs.empty')}</Text>
@@ -199,29 +186,23 @@ export function PreferencesScreen({
             {text(brand.consented ? 'prefs.consent.on' : 'prefs.consent.off')}
           </Text>
           {brand.brandMuted && <Text style={[styles.muted, align]}>{text('prefs.brand.mutedNote')}</Text>}
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{ disabled: busy || (!brand.consented && !canConsent) }}
+          <Button
+            variant={brand.consented ? 'secondary' : 'primary'}
+            label={text(brand.consented ? 'prefs.consent.turnOff' : 'prefs.consent.turnOn', {
+              brand: ltr(brand.brandName),
+            })}
             disabled={busy || (!brand.consented && !canConsent)}
             onPress={() => {
               const about = { kind: 'consent', brandId: brand.brandId, brandName: brand.brandName } as const;
               if (brand.consented) void flow.send({ ...about, granted: false });
               else if (wording) void flow.send({ ...about, granted: true, wordingId: wording.id });
             }}
-            style={[
-              brand.consented ? styles.secondary : styles.primary,
-              (busy || (!brand.consented && !canConsent)) && styles.disabled,
-            ]}
-          >
-            <Text style={brand.consented ? styles.secondaryText : styles.primaryText}>
-              {text(brand.consented ? 'prefs.consent.turnOff' : 'prefs.consent.turnOn', {
-                brand: ltr(brand.brandName),
-              })}
-            </Text>
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{ disabled: busy }}
+          />
+          <Button
+            variant="secondary"
+            label={text(brand.brandMuted ? 'prefs.brand.unmute' : 'prefs.brand.mute', {
+              brand: ltr(brand.brandName),
+            })}
             disabled={busy}
             onPress={() =>
               void flow.send({
@@ -231,23 +212,18 @@ export function PreferencesScreen({
                 muted: !brand.brandMuted,
               })
             }
-            style={[styles.secondary, busy && styles.disabled]}
-          >
-            <Text style={styles.secondaryText}>
-              {text(brand.brandMuted ? 'prefs.brand.unmute' : 'prefs.brand.mute', {
-                brand: ltr(brand.brandName),
-              })}
-            </Text>
-          </Pressable>
+          />
           {brand.programs.length > 0 && <Text style={[styles.label, align]}>{text('prefs.programs')}</Text>}
           {brand.programs.map((program) => (
             <View key={program.programId} style={styles.stack}>
               <Text style={[styles.body, align]}>
                 {ltr(program.name)} · {text(program.muted ? 'prefs.program.muted' : 'prefs.program.active')}
               </Text>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityState={{ disabled: busy }}
+              <Button
+                variant="secondary"
+                label={text(program.muted ? 'prefs.program.unmute' : 'prefs.program.mute', {
+                  program: ltr(program.name),
+                })}
                 disabled={busy}
                 onPress={() =>
                   void flow.send({
@@ -258,43 +234,25 @@ export function PreferencesScreen({
                     muted: !program.muted,
                   })
                 }
-                style={[styles.secondary, busy && styles.disabled]}
-              >
-                <Text style={styles.secondaryText}>
-                  {text(program.muted ? 'prefs.program.unmute' : 'prefs.program.mute', {
-                    program: ltr(program.name),
-                  })}
-                </Text>
-              </Pressable>
+              />
             </View>
           ))}
         </View>
       ))}
       {state.nextCursor && (
-        <Pressable
-          accessibilityRole="button"
+        <Button
+          variant="secondary"
+          label={text('prefs.more')}
           disabled={state.loadingMore}
           onPress={() => void flow.more()}
-          style={styles.secondary}
-        >
-          <Text style={styles.secondaryText}>{text('prefs.more')}</Text>
-        </Pressable>
+        />
       )}
-    </View>
+    </CustomerScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  panel: {
-    backgroundColor: roles['surface.card'],
-    borderColor: roles['border.decorative'],
-    borderWidth: 1,
-    borderRadius: 12,
-    padding: 16,
-    gap: 12,
-  },
   stack: { gap: 8 },
-  title: { fontSize: 20, fontWeight: '700', color: roles['text.primary'] },
   label: { fontSize: 16, fontWeight: '600', color: roles['text.primary'] },
   body: { fontSize: 15, color: roles['text.primary'] },
   muted: { fontSize: 14, color: roles['text.muted'] },
@@ -304,7 +262,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     padding: 12,
     gap: 8,
-    backgroundColor: roles['surface.public'],
+    backgroundColor: roles['surface.card'],
   },
   cardTitle: { fontSize: 17, fontWeight: '700', color: roles['action.primary.background'] },
   alert: { padding: 12, borderRadius: 8, fontSize: 15 },
@@ -312,29 +270,4 @@ const styles = StyleSheet.create({
   warning: { color: roles['status.warning.text'], backgroundColor: roles['status.warning.background'] },
   info: { color: roles['status.info.text'], backgroundColor: roles['status.info.background'] },
   success: { color: roles['status.success.text'], backgroundColor: roles['status.success.background'] },
-  primary: {
-    minHeight: 48,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 12,
-    backgroundColor: roles['action.primary.background'],
-  },
-  primaryText: { color: roles['action.primary.text'], fontSize: 16, fontWeight: '700', textAlign: 'center' },
-  secondary: {
-    minHeight: 48,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 12,
-    borderWidth: 1,
-    borderColor: roles['action.secondary.border'],
-  },
-  secondaryText: {
-    color: roles['action.secondary.border'],
-    fontSize: 16,
-    fontWeight: '600',
-    textAlign: 'center',
-  },
-  disabled: { opacity: 0.5 },
 });

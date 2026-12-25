@@ -1,12 +1,20 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { ActivityIndicator, AppState, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { AppState, StyleSheet, Text, TextInput, View } from 'react-native';
 import { formatSpend } from '@tornaki/domain/programs';
 import { isolateLtr, t, type Locale, type MessageKey } from '@tornaki/i18n';
 import { roles } from '@tornaki/tokens';
-import { clock, secondsLeft, type AttemptView, type CollectionFlow } from './collection-flow';
+import { StaffScreen } from './AppScreen';
+import {
+  clock,
+  collectionCanGoBack,
+  secondsLeft,
+  type AttemptView,
+  type CollectionFlow,
+} from './collection-flow';
 import { describeError } from './error-info';
 import { QrCode } from './QrCode';
 import { LTR_FIELD, startAligned } from './text-direction';
+import { Banner, Button, ScreenMessage } from './ui';
 
 /**
  * The cashier's reward collection screen (phase 05; business flow: Completion, collection, and history).
@@ -18,10 +26,12 @@ export function CollectionScreen({
   flow,
   locale,
   timeZone,
+  shopName,
 }: {
   flow: CollectionFlow;
   locale: Locale;
   timeZone: string;
+  shopName?: string;
 }) {
   const state = useSyncExternalStore(flow.subscribe, flow.getState);
   const text = (key: MessageKey, params?: Record<string, string | number>) => t(locale, key, params);
@@ -54,12 +64,35 @@ export function CollectionScreen({
         ? `${reward.description} (${reward.percent}%)`
         : `${reward.description} (${ltr(formatSpend(reward.amountMinor ?? 0, reward.currency ?? 'USD', locale))})`;
 
+  const busy = state.kind === 'entry' ? state.busy : state.busy !== null;
+  const frame = {
+    locale,
+    context: shopName,
+    back: { onPress: flow.back, held: !collectionCanGoBack(state) },
+  };
+  const toPrograms = (
+    <Button variant="secondary" label={text('cashierReward.done')} disabled={busy} onPress={flow.close} />
+  );
+
   if (state.kind === 'entry') {
     return (
-      <View style={styles.panel}>
-        <Text accessibilityRole="header" style={[styles.title, align]}>
-          {text('cashierReward.verify')}
-        </Text>
+      <StaffScreen
+        key="entry"
+        {...frame}
+        title={text('cashierReward.verify')}
+        actions={
+          <>
+            <Button
+              label={text('cashierReward.code.submit')}
+              busy={state.busy}
+              busyLabel={text('signIn.loading')}
+              disabled={state.code.length !== 6}
+              onPress={() => void flow.verify()}
+            />
+            {toPrograms}
+          </>
+        }
+      >
         <Text style={[styles.label, align]}>{text('cashierReward.code.label')}</Text>
         <TextInput
           accessibilityLabel={text('cashierReward.code.label')}
@@ -71,24 +104,11 @@ export function CollectionScreen({
           style={[styles.input, styles.code, LTR_FIELD]}
         />
         {state.error && (
-          <Text accessibilityRole="alert" style={[styles.alert, styles.error, align]}>
-            {describeError(locale, state.error)}
-          </Text>
+          <ScreenMessage>
+            <Banner tone="error" message={describeError(locale, state.error)} />
+          </ScreenMessage>
         )}
-        <Pressable
-          accessibilityRole="button"
-          disabled={state.busy || state.code.length !== 6}
-          onPress={() => void flow.verify()}
-          style={[styles.primary, (state.busy || state.code.length !== 6) && styles.disabled]}
-        >
-          <Text style={styles.primaryText}>
-            {state.busy ? text('signIn.loading') : text('cashierReward.code.submit')}
-          </Text>
-        </Pressable>
-        <Pressable accessibilityRole="button" onPress={flow.close} style={styles.secondary}>
-          <Text style={styles.secondaryText}>{text('cashierReward.done')}</Text>
-        </Pressable>
-      </View>
+      </StaffScreen>
     );
   }
 
@@ -97,11 +117,53 @@ export function CollectionScreen({
   const reservedSeconds = secondsLeft(attempt.activeUntil, state.skewMs);
   const expired =
     attempt.status === 'expired' || (attempt.status === 'qr_issued' && state.qr !== null && qrSeconds === 0);
+  // The one next step, then what else may be done.
+  const next =
+    attempt.status === 'reserved'
+      ? text('cashierReward.showQr')
+      : (expired && attempt.canReissue) || (attempt.status === 'qr_issued' && (expired || !state.qr))
+        ? text('cashierReward.qr.reissue')
+        : null;
+  const canReport =
+    attempt.status === 'qr_issued' || (attempt.status === 'expired' && attempt.endReason === 'qr_expired');
   return (
-    <View style={styles.panel}>
-      <Text accessibilityRole="header" style={[styles.title, align]}>
-        {text('cashierReward.handOver', { reward: rewardText(attempt.reward) })}
-      </Text>
+    <StaffScreen
+      key="attempt"
+      {...frame}
+      title={text('cashierReward.handOver', { reward: rewardText(attempt.reward) })}
+      actions={
+        <>
+          {next && (
+            <Button
+              label={next}
+              busy={state.busy === 'qr'}
+              busyLabel={text('signIn.loading')}
+              disabled={busy && state.busy !== 'qr'}
+              onPress={() => void flow.issueQr()}
+            />
+          )}
+          {canReport && (
+            <Button
+              variant="secondary"
+              label={text('cashierReward.report')}
+              busy={state.busy === 'report'}
+              disabled={busy && state.busy !== 'report'}
+              onPress={() => void flow.reportHandover()}
+            />
+          )}
+          {(attempt.status === 'reserved' || attempt.status === 'qr_issued') && (
+            <Button
+              variant="secondary"
+              label={text('cashierReward.cancel')}
+              busy={state.busy === 'cancel'}
+              disabled={busy && state.busy !== 'cancel'}
+              onPress={() => void flow.cancel()}
+            />
+          )}
+          {toPrograms}
+        </>
+      }
+    >
       <Text style={[styles.muted, align]}>
         {text('cashierReward.program', { program: attempt.reward.programName })}
       </Text>
@@ -110,19 +172,9 @@ export function CollectionScreen({
       </Text>
 
       {attempt.status === 'reserved' && (
-        <>
-          <Text style={[styles.badge, align]}>
-            {text('cashierReward.reserved', { time: ltr(clock(reservedSeconds)) })}
-          </Text>
-          <Pressable
-            accessibilityRole="button"
-            disabled={state.busy !== null}
-            onPress={() => void flow.issueQr()}
-            style={[styles.primary, state.busy !== null && styles.disabled]}
-          >
-            <Text style={styles.primaryText}>{text('cashierReward.showQr')}</Text>
-          </Pressable>
-        </>
+        <Text style={[styles.badge, align]}>
+          {text('cashierReward.reserved', { time: ltr(clock(reservedSeconds)) })}
+        </Text>
       )}
 
       {attempt.status === 'qr_issued' && state.qr && !expired && (
@@ -143,22 +195,8 @@ export function CollectionScreen({
         <Text style={[styles.alert, styles.warning, align]}>{text('cashierReward.qr.lost')}</Text>
       )}
 
-      {(expired || (attempt.status === 'qr_issued' && !state.qr)) && (
-        <>
-          {expired && (
-            <Text style={[styles.alert, styles.warning, align]}>{text('cashierReward.qr.expired')}</Text>
-          )}
-          {(attempt.canReissue || attempt.status === 'qr_issued') && (
-            <Pressable
-              accessibilityRole="button"
-              disabled={state.busy !== null}
-              onPress={() => void flow.issueQr()}
-              style={[styles.primary, state.busy !== null && styles.disabled]}
-            >
-              <Text style={styles.primaryText}>{text('cashierReward.qr.reissue')}</Text>
-            </Pressable>
-          )}
-        </>
+      {expired && (
+        <Text style={[styles.alert, styles.warning, align]}>{text('cashierReward.qr.expired')}</Text>
       )}
 
       {attempt.status === 'confirmed' && (
@@ -174,20 +212,17 @@ export function CollectionScreen({
       )}
 
       {state.error && (
-        <View style={styles.stack}>
-          <Text accessibilityRole="alert" style={[styles.alert, styles.error, align]}>
-            {describeError(locale, state.error)}
-          </Text>
-          {(state.error.code === 'network' || state.error.code === undefined) && (
-            <Pressable accessibilityRole="button" onPress={() => void flow.retry()} style={styles.secondary}>
-              <Text style={styles.secondaryText}>{text('signIn.retry')}</Text>
-            </Pressable>
-          )}
-        </View>
+        <ScreenMessage>
+          <View style={styles.stack}>
+            <Banner tone="error" message={describeError(locale, state.error)} />
+            {(state.error.code === 'network' || state.error.code === undefined) && (
+              <Button variant="secondary" label={text('signIn.retry')} onPress={() => void flow.retry()} />
+            )}
+          </View>
+        </ScreenMessage>
       )}
 
-      {(attempt.status === 'qr_issued' ||
-        (attempt.status === 'expired' && attempt.endReason === 'qr_expired')) && (
+      {canReport && (
         <View style={styles.stack}>
           <Text style={[styles.label, align]}>{text('cashierReward.reportNote')}</Text>
           <TextInput
@@ -197,47 +232,14 @@ export function CollectionScreen({
             maxLength={500}
             style={[styles.input, align]}
           />
-          <Pressable
-            accessibilityRole="button"
-            disabled={state.busy !== null}
-            onPress={() => void flow.reportHandover()}
-            style={[styles.secondary, state.busy !== null && styles.disabled]}
-          >
-            <Text style={styles.secondaryText}>{text('cashierReward.report')}</Text>
-          </Pressable>
         </View>
       )}
-
-      {(attempt.status === 'reserved' || attempt.status === 'qr_issued') && (
-        <Pressable
-          accessibilityRole="button"
-          disabled={state.busy !== null}
-          onPress={() => void flow.cancel()}
-          style={styles.secondary}
-        >
-          <Text style={styles.secondaryText}>{text('cashierReward.cancel')}</Text>
-        </Pressable>
-      )}
-      {state.busy && <ActivityIndicator color={roles['action.primary.background']} />}
-      <Pressable accessibilityRole="button" onPress={flow.close} style={styles.secondary}>
-        <Text style={styles.secondaryText}>{text('cashierReward.done')}</Text>
-      </Pressable>
-    </View>
+    </StaffScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  panel: {
-    backgroundColor: roles['surface.card'],
-    borderColor: roles['border.decorative'],
-    borderWidth: 1,
-    borderRadius: 12,
-    padding: 16,
-    gap: 12,
-    marginTop: 16,
-  },
   stack: { gap: 8 },
-  title: { fontSize: 20, fontWeight: '700', color: roles['text.primary'] },
   label: { fontSize: 16, fontWeight: '600', color: roles['text.primary'] },
   muted: { fontSize: 14, color: roles['text.muted'] },
   center: { textAlign: 'center' },
@@ -265,26 +267,7 @@ const styles = StyleSheet.create({
   },
   qrBlock: { alignItems: 'center', gap: 8 },
   countdown: { fontSize: 18, fontWeight: '700', color: roles['text.primary'] },
-  primary: {
-    minHeight: 48,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: roles['action.primary.background'],
-  },
-  primaryText: { color: roles['action.primary.text'], fontSize: 16, fontWeight: '700' },
-  secondary: {
-    minHeight: 48,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: roles['action.secondary.border'],
-  },
-  secondaryText: { color: roles['action.secondary.border'], fontSize: 16, fontWeight: '600' },
-  disabled: { backgroundColor: roles['control.disabled'], borderColor: roles['control.disabled'] },
   alert: { borderRadius: 8, padding: 12, fontSize: 15 },
-  error: { color: roles['status.error.text'], backgroundColor: roles['status.error.background'] },
   info: { color: roles['status.info.text'], backgroundColor: roles['status.info.background'] },
   warning: { color: roles['status.warning.text'], backgroundColor: roles['status.warning.background'] },
   success: { color: roles['status.success.text'], backgroundColor: roles['status.success.background'] },

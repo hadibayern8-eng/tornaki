@@ -217,7 +217,11 @@ describe('P05-15 A: an interrupted complaint is resent exactly as it was first s
       ['key-1', { shopId: SHOP_A, description: 'Refused at Shop A' }],
     ]);
     expect(effects(server, '/complaints')).toHaveLength(1);
-    expect(flow.getState().screen).toEqual({ kind: 'complaint', complaintId: COMPLAINT });
+    expect(flow.getState().screen).toEqual({
+      kind: 'complaint',
+      complaintId: COMPLAINT,
+      rewardId: REWARD,
+    });
     expect(flow.getState().held).toEqual([]);
   });
 

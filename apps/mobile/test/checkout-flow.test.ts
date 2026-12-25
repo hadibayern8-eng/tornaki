@@ -477,7 +477,7 @@ describe('shift-close reconciliation (P04-04)', () => {
     });
     await flow.openReconciliation();
     await flow.show('sale-1');
-    expect(flow.getState()).toMatchObject({ kind: 'sale', fromReconciliation: true });
+    expect(flow.getState()).toMatchObject({ kind: 'sale', openedFrom: 'reconciliation' });
     api.losing.add('/v1/sales/sale-1/confirm-paid');
     await flow.confirmPaid('R-1', '');
     // The server had settled it: shown as settled, sent once, and gone from the list.

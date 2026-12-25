@@ -18,6 +18,8 @@ import { createStore } from './store';
  *   leaving, backgrounding, sign-out or a newer operation stops it; resuming reads the current state.
  *   Network failures retry with jittered backoff and are never taken as an outcome.
  * - Answers that arrive after the panel closed or a newer operation began are dropped.
+ * - A command without a definite answer is remembered with its sale, so leaving the sale, reopening it or a
+ *   pause never gives the same action a second identity (owner decision 65).
  * - Two paged lists open a sale: the cashier's parked and awaiting-payment sales, and the manager's
  *   shift-close reconciliation (the API refuses it to a cashier). A sale opened from the second goes
  *   back to it. Lists only read: every change is one of the commands above.
@@ -103,6 +105,14 @@ export interface FormFields {
 export type SaleCommand =
   'edit' | 'qr' | 'park' | 'resume' | 'finish-without-offer' | 'confirm-paid' | 'void';
 
+/** A command as it was sent: resent with this key and body until its outcome is known. */
+interface SentCommand {
+  command: SaleCommand;
+  key: string;
+  version: number;
+  body: Record<string, unknown>;
+}
+
 export type CheckoutState =
   | { kind: 'closed' }
   | {
@@ -114,6 +124,8 @@ export type CheckoutState =
       problems: Record<string, string>;
       busy: boolean;
       error: ErrorInfo | null;
+      /** The purchase was sent and its answer lost: Try again sends the same creation. */
+      unconfirmed: boolean;
       /** After Edit: the sale whose QR is being corrected. */
       editing: SaleView | null;
     }
@@ -126,10 +138,10 @@ export type CheckoutState =
       busy: SaleCommand | null;
       error: ErrorInfo | null;
       /** A command whose answer was lost: shown as pending; Try again resends the same operation. */
-      uncertain: { command: SaleCommand; key: string; version: number; body: Record<string, unknown> } | null;
+      uncertain: SentCommand | null;
       connection: 'live' | 'retrying' | 'paused';
-      /** Opened from the shift-close list: leaving the sale returns there. */
-      fromReconciliation: boolean;
+      /** The list the sale was opened from: going back returns there. */
+      openedFrom: ListScope | null;
     }
   | {
       kind: 'list';
@@ -143,6 +155,24 @@ export type CheckoutState =
 
 /** The cashier's open sales, or the manager's shift-close reconciliation. */
 export type ListScope = 'open' | 'reconciliation';
+
+const FINAL = new Set<SaleView['status']>(['claimed', 'settled', 'voided', 'expired']);
+/** Nothing more happens to this sale. */
+export const isFinal = (sale: SaleView) => sale.reconciledByOutage === true || FINAL.has(sale.status);
+
+/**
+ * Where Back leads, the same for the control on screen and the phone's own (owner decision 65,
+ * docs/architecture/mobile-navigation.md). It never abandons a request on its way, a purchase whose
+ * creation is unconfirmed, or a sale the server still keeps the cashier on; those stay on screen, and
+ * the deliberate buttons decide.
+ */
+export function checkoutBack(state: CheckoutState): 'tiles' | ListScope | 'held' {
+  if (state.kind === 'form') return state.busy || state.unconfirmed || state.editing ? 'held' : 'tiles';
+  if (state.kind !== 'sale') return 'tiles';
+  if (state.busy) return 'held';
+  if (state.openedFrom === 'reconciliation') return 'reconciliation';
+  return isFinal(state.sale) || state.sale.releasesCashier ? (state.openedFrom ?? 'tiles') : 'held';
+}
 
 const RETRYABLE = (code: string | undefined) => code === 'network' || code === undefined;
 const AUTH_END = new Set(['unauthenticated', 'forbidden']);
@@ -226,13 +256,27 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
   let visible = true;
   /** The creation operation of the form on screen, kept until the server answers definitely. */
   let pendingCreate: { key: string; body: unknown } | null = null;
-  /** The sale on screen was opened from the shift-close list. */
-  let fromReconciliation = false;
+  let openedFrom: ListScope | null = null;
+  /** Per sale, the command whose outcome is unknown. In memory only: it ends with the panel. */
+  const unresolved = new Map<string, SentCommand>();
   const live = (gen: number) => !closed && gen === generation;
 
   const skewOf = (sale: SaleView) => now() - Date.parse(sale.serverTime);
 
-  function showSale(sale: SaleView, qr: IssuedQr | null, gen: number) {
+  /** The command still unresolved on `sale`: a later version means the server decided. */
+  function unresolvedOn(sale: SaleView): SentCommand | null {
+    const sent = unresolved.get(sale.id);
+    if (!sent) return null;
+    if (sale.version <= sent.version) return sent;
+    unresolved.delete(sale.id);
+    return null;
+  }
+
+  function resolve(saleId: string, sent: SentCommand) {
+    if (unresolved.get(saleId) === sent) unresolved.delete(saleId);
+  }
+
+  function setSale(sale: SaleView, qr: IssuedQr | null) {
     const current = store.get();
     const keepQr =
       current.kind === 'sale' && current.sale.id === sale.id && sale.status === 'issued' ? current.qr : null;
@@ -243,10 +287,14 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
       skewMs: skewOf(sale),
       busy: null,
       error: null,
-      uncertain: null,
+      uncertain: unresolvedOn(sale),
       connection: visible ? 'live' : 'paused',
-      fromReconciliation,
+      openedFrom,
     });
+  }
+
+  function showSale(sale: SaleView, qr: IssuedQr | null, gen: number) {
+    setSale(sale, qr);
     void pollLoop(gen);
   }
 
@@ -262,8 +310,7 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
       const current = store.get();
       if (!live(gen) || !visible || current.kind !== 'sale') return;
       const sale = current.sale;
-      if (['claimed', 'settled', 'voided', 'expired'].includes(sale.status)) return;
-      if (sale.releasesCashier) return;
+      if (FINAL.has(sale.status) || sale.releasesCashier) return;
       try {
         const answer = await call<{ sale: SaleView }>(
           'GET',
@@ -275,7 +322,7 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
         if (after.kind !== 'sale' || after.sale.id !== sale.id) return;
         if (answer.sale.version >= after.sale.version) {
           // A lost command the server committed is no longer pending, nor is its connection error.
-          const committed = after.uncertain !== null && answer.sale.version > after.uncertain.version;
+          const committed = after.uncertain !== null && unresolvedOn(answer.sale) === null;
           store.set({
             ...after,
             sale: answer.sale,
@@ -317,13 +364,12 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
       const answer = await call<{ sale: SaleView }>('GET', `/v1/sales/${saleId}`);
       const current = store.get();
       if (!live(gen) || current.kind !== 'sale') return;
-      if (current.uncertain && answer.sale.version > current.uncertain.version) {
-        showSale(answer.sale, null, gen);
-      } else {
-        store.set({ ...current, sale: answer.sale, skewMs: skewOf(answer.sale), busy: null });
-      }
+      const uncertain = unresolvedOn(answer.sale);
+      if (current.uncertain && !uncertain) setSale(answer.sale, null);
+      else store.set({ ...current, sale: answer.sale, skewMs: skewOf(answer.sale), busy: null, uncertain });
     } catch {
-      patchSale({ busy: null, connection: 'retrying' });
+      if (!live(gen)) return;
+      patchSale({ busy: null, connection: 'retrying', uncertain: unresolved.get(saleId) ?? null });
     }
   }
 
@@ -336,17 +382,23 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
       current.uncertain && current.uncertain.command === name && current.uncertain.version === sale.version
         ? current.uncertain
         : null;
-    const key = reuse?.key ?? newId();
-    const payload = reuse?.body ?? { expectedVersion: sale.version, ...body };
+    const sent: SentCommand = reuse ?? {
+      command: name,
+      key: newId(),
+      version: sale.version,
+      body: { expectedVersion: sale.version, ...body },
+    };
+    unresolved.set(sale.id, sent);
     store.set({ ...current, busy: name, error: null });
     const path = name === 'qr' ? `/v1/sales/${sale.id}/qr` : `/v1/sales/${sale.id}/${COMMAND_PATH[name]}`;
     try {
       const answer = await call<{ sale: SaleView; qr?: IssuedQr | null }>(
         'POST',
         path,
-        { 'idempotency-key': key },
-        payload,
+        { 'idempotency-key': sent.key },
+        sent.body,
       );
+      resolve(sale.id, sent);
       if (!live(gen)) return;
       if (name === 'edit') {
         store.set({
@@ -357,6 +409,7 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
           problems: {},
           busy: false,
           error: null,
+          unconfirmed: false,
           editing: answer.sale,
         });
         return;
@@ -369,15 +422,12 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
       }
       showSale(answer.sale, answer.qr ?? null, gen);
     } catch (failure) {
-      if (!live(gen)) return;
       const info = errorInfo(failure);
+      if (!RETRYABLE(info.code)) resolve(sale.id, sent);
+      if (!live(gen)) return;
       const details = (failure as { details?: { sale?: SaleView } }).details;
       if (RETRYABLE(info.code)) {
-        patchSale({
-          busy: null,
-          error: info,
-          uncertain: { command: name, key, version: sale.version, body: payload },
-        });
+        patchSale({ busy: null, error: info, uncertain: sent });
         await reread(gen, sale.id);
         void pollLoop(gen);
         return;
@@ -460,10 +510,16 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
     }
   }
 
+  function formFailed(error: ErrorInfo) {
+    const current = store.get();
+    if (current.kind === 'form')
+      store.set({ ...current, busy: false, error, unconfirmed: pendingCreate !== null });
+  }
+
   function leave() {
     generation += 1;
     pendingCreate = null;
-    fromReconciliation = false;
+    openedFrom = null;
     store.set({ kind: 'closed' });
   }
 
@@ -476,7 +532,7 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
       if (closed) return;
       const gen = ++generation;
       pendingCreate = null;
-      fromReconciliation = false;
+      openedFrom = null;
       store.set({
         kind: 'form',
         programId,
@@ -485,6 +541,7 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
         problems: {},
         busy: false,
         error: null,
+        unconfirmed: false,
         editing: null,
       });
       void loadOffers(gen);
@@ -495,7 +552,7 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
       if (current.kind !== 'form' || current.busy) return;
       // A changed purchase is a new operation.
       pendingCreate = null;
-      store.set({ ...current, fields: update(current.fields), problems: {} });
+      store.set({ ...current, fields: update(current.fields), problems: {}, unconfirmed: false });
     },
 
     /** Generate the QR: create the purchase, or issue the corrected QR after Edit. */
@@ -541,8 +598,7 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
           // Closed by an outage approval meanwhile: show the sale, there is nothing left to correct.
           const committed = (failure as { details?: { sale?: SaleView } }).details?.sale;
           if (committed?.reconciledByOutage) return showSale(committed, null, gen);
-          const after = store.get();
-          if (after.kind === 'form') store.set({ ...after, busy: false, error: info });
+          formFailed(info);
         }
         return;
       }
@@ -575,8 +631,7 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
         if (!live(gen)) return;
         const info = errorInfo(failure);
         if (!RETRYABLE(info.code)) pendingCreate = null;
-        const after = store.get();
-        if (after.kind === 'form') store.set({ ...after, busy: false, error: info });
+        formFailed(info);
       }
     },
 
@@ -621,11 +676,11 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
       if (closed) return;
       const gen = ++generation;
       const list = store.get();
-      const origin = list.kind === 'list' && list.scope === 'reconciliation';
+      const origin = list.kind === 'list' ? list.scope : null;
       try {
         const answer = await call<{ sale: SaleView }>('GET', `/v1/sales/${saleId}`);
         if (!live(gen)) return;
-        fromReconciliation = origin;
+        openedFrom = origin;
         showSale(answer.sale, null, gen);
       } catch (failure) {
         const current = store.get();
@@ -638,9 +693,18 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
 
     /** Done with the sale on screen: back to the shift-close list it came from, or to the tiles. */
     done() {
-      if (!fromReconciliation) return leave();
-      fromReconciliation = false;
+      if (openedFrom !== 'reconciliation') return leave();
+      openedFrom = null;
       void loadList('reconciliation', false);
+    },
+
+    /** One step back (checkoutBack), or nothing while the screen may not be left. It only reads. */
+    back() {
+      const to = checkoutBack(store.get());
+      if (to === 'held') return;
+      if (to === 'tiles') return leave();
+      openedFrom = null;
+      void loadList(to, false);
     },
 
     /** The app went to the background: stop polling. */

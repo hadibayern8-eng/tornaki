@@ -155,7 +155,20 @@ export type Screen =
   | { kind: 'tabs' }
   | { kind: 'reward'; rewardId: string }
   | { kind: 'complaintForm'; rewardId: string }
-  | { kind: 'complaint'; complaintId: string };
+  /** `rewardId`: opened from that reward, not from the account. */
+  | { kind: 'complaint'; complaintId: string; rewardId?: string };
+
+/** The tab above another in the hierarchy; the wallet is the first screen. */
+const PARENT_TAB: Partial<Record<Tab, Tab>> = {
+  history: 'wallet',
+  notices: 'wallet',
+  account: 'wallet',
+  preferences: 'account',
+};
+
+/** Whether Back stays in the app: on the first screen it is the phone's own (owner decision 65). */
+export const customerCanGoBack = ({ screen, tab }: Pick<CustomerState, 'screen' | 'tab'>) =>
+  screen.kind !== 'tabs' || tab !== 'wallet';
 
 export type CommandName = 'code' | 'handover' | 'complaint' | 'escalate' | 'deletion';
 
@@ -527,10 +540,12 @@ export function createCustomerFlow(input: {
   }
 
   async function openComplaint(complaintId: string, done: CommandName | null = null) {
+    const from = state().screen;
+    const rewardId = 'rewardId' in from ? from.rewardId : undefined;
     leave();
     const at = screenGeneration;
     patch({
-      screen: { kind: 'complaint', complaintId },
+      screen: { kind: 'complaint', complaintId, ...(rewardId ? { rewardId } : {}) },
       complaint: { status: 'loading' },
       error: null,
       done,
@@ -617,21 +632,17 @@ export function createCustomerFlow(input: {
   /** The held request of `slot`, if one is unresolved. */
   const heldIn = (slot: string) => operations.get(slot)?.held;
 
+  function selectTab(tab: Tab) {
+    leave();
+    patch({ tab, screen: { kind: 'tabs' }, error: null, done: null, code: null });
+    void loadTab(tab);
+  }
+
   const flow = {
     getState: store.get,
     subscribe: store.subscribe,
     start: () => loadTab('wallet'),
-    selectTab(tab: Tab) {
-      leave();
-      patch({
-        tab,
-        screen: { kind: 'tabs' },
-        error: null,
-        done: null,
-        code: null,
-      });
-      void loadTab(tab);
-    },
+    selectTab,
     /** Re-read what is on screen (pull to refresh, back from the background); commands go on. */
     refresh() {
       const screen = state().screen;
@@ -647,10 +658,16 @@ export function createCustomerFlow(input: {
       }
       return Promise.resolve();
     },
+    /**
+     * One step back, the same for the control on screen and the phone's own (owner decision 65): it only
+     * reads. A command on its way goes on and is shown again on its screen.
+     */
     back() {
-      leave();
-      patch({ screen: { kind: 'tabs' }, code: null, error: null, done: null });
-      void loadTab(state().tab);
+      const { screen, tab } = state();
+      if (screen.kind === 'complaintForm') return void openReward(screen.rewardId);
+      if (screen.kind === 'complaint' && screen.rewardId) return void openReward(screen.rewardId);
+      const to = screen.kind === 'tabs' ? PARENT_TAB[tab] : tab;
+      if (to) selectTab(to);
     },
     openReward,
     openComplaint,

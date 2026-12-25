@@ -206,7 +206,7 @@ describe('customer flow', () => {
     const posts = sent.filter((entry) => entry.method === 'POST');
     expect(posts.map((entry) => entry.key)).toEqual(['key-1', 'key-1']);
     expect(reports.size).toBe(1);
-    expect(flow.getState().screen).toEqual({ kind: 'complaint', complaintId: C1 });
+    expect(flow.getState().screen).toEqual({ kind: 'complaint', complaintId: C1, rewardId: R1 });
   });
 
   it('a deletion request sends an explicit confirmation from the app and keeps the session', async () => {

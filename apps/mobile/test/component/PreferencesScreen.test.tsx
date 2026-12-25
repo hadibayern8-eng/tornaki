@@ -90,6 +90,7 @@ describe('PreferencesScreen (owner decision 61)', () => {
           locale={locale}
           flow={flow}
           notifications={new FakeNotificationAdapter('unavailable')}
+          onBack={() => {}}
         />,
       );
       expect(await screen.findByText(t(locale, 'prefs.consent.off'))).toBeTruthy();
@@ -110,6 +111,7 @@ describe('PreferencesScreen (owner decision 61)', () => {
           locale={locale}
           flow={held}
           notifications={new FakeNotificationAdapter('granted')}
+          onBack={() => {}}
         />,
       );
       expect(await screen.findByText(t(locale, 'prefs.device.granted'))).toBeTruthy();
@@ -140,6 +142,7 @@ describe('PreferencesScreen (owner decision 61)', () => {
           locale={locale}
           flow={createPreferencesFlow({ call: server.call })}
           notifications={new FakeNotificationAdapter('unavailable')}
+          onBack={() => {}}
         />,
       );
       const button = (key: 'prefs.consent.turnOff' | 'prefs.consent.turnOn') =>
@@ -160,6 +163,7 @@ describe('PreferencesScreen (owner decision 61)', () => {
           locale={locale}
           flow={createPreferencesFlow({ call: server.call })}
           notifications={new FakeNotificationAdapter('unavailable')}
+          onBack={() => {}}
         />,
       );
       fireEvent.press(

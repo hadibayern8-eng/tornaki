@@ -104,10 +104,20 @@ describe('CustomerHome (decision 52)', () => {
     );
     expect(shown).toHaveLength(20);
     fireEvent.press(screen.getByText('Show more'));
-    await waitFor(() =>
-      expect(screen.getAllByText(/available for pickup until 31 Dec 2027/)).toHaveLength(21),
-    );
     expect(await screen.findByText('That is everything.')).toBeTruthy();
+    // Rows are drawn as they come near: the list is scrolled to its end.
+    const end = screen.getByText('That is everything.');
+    await fireEvent(end, 'contentSizeChange', 400, 2100);
+    await fireEvent.scroll(end, {
+      nativeEvent: {
+        contentOffset: { x: 0, y: 1500 },
+        contentSize: { width: 400, height: 2100 },
+        layoutMeasurement: { width: 400, height: 600 },
+      },
+    });
+    await waitFor(() =>
+      expect(screen.getAllByText(/available for pickup until 31 Dec 2027/).length).toBeGreaterThan(20),
+    );
     expect(sent.filter((entry) => entry.startsWith('GET /v1/me/notices'))).toEqual([
       'GET /v1/me/notices?limit=20',
       'GET /v1/me/notices?limit=20',

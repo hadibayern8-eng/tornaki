@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { t, type Locale, type MessageKey } from '@tornaki/i18n';
 import { roles } from '@tornaki/tokens';
+import { StaffScreen } from './AppScreen';
 import { createCashierFlow } from './cashier-flow';
 import { createCheckoutFlow, type CheckoutCall, type CheckoutFlow } from './checkout-flow';
 import { createCollectionFlow, type CollectionFlow } from './collection-flow';
@@ -10,6 +11,7 @@ import { CheckoutScreen } from './CheckoutScreen';
 import { tileView } from './cashier-tiles';
 import { describeError } from './error-info';
 import { startAligned } from './text-direction';
+import { AppText, Button, ErrorState, ListRow, LoadingState } from './ui';
 
 /**
  * The cashier's shop and its program tiles (phase 03). Shop choice follows the server's active
@@ -63,7 +65,6 @@ export function CashierTiles({ locale, call }: { locale: Locale; call: CheckoutC
     collection?.subscribe ?? noopSubscribe,
     collection?.getState ?? closedState,
   );
-  // The sign-in column sets the layout direction; rows and text follow it (text-direction.ts).
   const align = startAligned(locale);
   const text = (key: MessageKey, params?: Record<string, string | number>) => t(locale, key, params);
 
@@ -74,71 +75,87 @@ export function CashierTiles({ locale, call }: { locale: Locale; call: CheckoutC
 
   if (state.kind === 'loading') {
     return (
-      <View style={styles.panel} accessibilityLiveRegion="polite">
-        <ActivityIndicator color={roles['action.primary.background']} />
-        <Text style={[styles.muted, align]}>{text('tiles.loading')}</Text>
-      </View>
+      <StaffScreen key="loading" locale={locale}>
+        <LoadingState label={text('tiles.loading')} />
+      </StaffScreen>
     );
   }
   if (state.kind === 'no-shops') {
     return (
-      <View style={styles.panel}>
-        <Text style={[styles.muted, align]}>{text('tiles.noShops')}</Text>
-      </View>
+      <StaffScreen key="no-shops" locale={locale}>
+        <AppText tone="muted">{text('tiles.noShops')}</AppText>
+      </StaffScreen>
     );
   }
   if (state.kind === 'error') {
     return (
-      <View style={styles.panel}>
-        <Text accessibilityRole="alert" style={[styles.alert, align]}>
-          {describeError(locale, state.error)}
-        </Text>
-        <Pressable accessibilityRole="button" onPress={() => void flow.retry()} style={styles.secondary}>
-          <Text style={styles.secondaryText}>{text('tiles.retry')}</Text>
-        </Pressable>
-      </View>
+      <StaffScreen key="error" locale={locale}>
+        <ErrorState
+          message={describeError(locale, state.error)}
+          retryLabel={text('tiles.retry')}
+          onRetry={() => void flow.retry()}
+        />
+      </StaffScreen>
     );
   }
   if (state.kind === 'choose') {
     return (
-      <View style={styles.panel}>
-        <Text accessibilityRole="header" style={[styles.title, align]}>
-          {text('tiles.chooseShop')}
-        </Text>
+      <StaffScreen key="choose" locale={locale} title={text('tiles.chooseShop')}>
         {state.shops.map((shop) => (
-          <Pressable
+          <ListRow
             key={shop.id}
-            accessibilityRole="button"
+            icon="store"
+            title={shop.name}
+            supporting={shop.retailer}
             onPress={() => void flow.openShop(shop.id, true)}
-            style={styles.choice}
-          >
-            <Text style={[styles.label, align]}>{shop.name}</Text>
-            <Text style={[styles.muted, align]}>{shop.retailer}</Text>
-          </Pressable>
+          />
         ))}
-      </View>
+      </StaffScreen>
     );
   }
 
+  const shopName = state.data.shop.name;
   if (collection && collectionState.kind !== 'closed') {
     const open = collectionState.kind === 'entry' ? collectionState.programId : null;
     const zone =
       state.data.tiles.find((tile) => tile.programId === open)?.timeZone ??
       state.data.tiles[0]?.timeZone ??
       'UTC';
-    return <CollectionScreen flow={collection} locale={locale} timeZone={zone} />;
+    return <CollectionScreen flow={collection} locale={locale} timeZone={zone} shopName={shopName} />;
   }
   if (checkout && checkoutState.kind !== 'closed') {
-    return <CheckoutScreen flow={checkout} locale={locale} tiles={state.data.tiles} />;
+    return <CheckoutScreen flow={checkout} locale={locale} tiles={state.data.tiles} shopName={shopName} />;
   }
   const views = state.data.tiles.map((tile) => tileView(tile, locale));
   return (
-    <View style={styles.panel}>
-      <Text accessibilityRole="header" style={[styles.title, align]}>
-        {text('tiles.title', { shop: state.data.shop.name })}
-      </Text>
+    <StaffScreen
+      key="tiles"
+      locale={locale}
+      title={text('tiles.title', { shop: shopName })}
+      actions={
+        <>
+          {checkout && (
+            <Button
+              variant="secondary"
+              label={text('checkout.parked.title')}
+              onPress={() => void checkout.openParked()}
+            />
+          )}
+          {checkout && state.canReconcile && (
+            <Button
+              variant="secondary"
+              label={text('reconcile.title')}
+              onPress={() => void checkout.openReconciliation()}
+            />
+          )}
+          {state.canChange && (
+            <Button variant="secondary" label={text('tiles.changeShop')} onPress={() => void flow.start()} />
+          )}
+        </>
+      }
+    >
       {views.length === 0 ? (
-        <Text style={[styles.muted, align]}>{text('tiles.empty')}</Text>
+        <AppText tone="muted">{text('tiles.empty')}</AppText>
       ) : (
         views.map((tile) => (
           <View
@@ -171,53 +188,25 @@ export function CashierTiles({ locale, call }: { locale: Locale; call: CheckoutC
             {tile.exclusive && <Text style={[styles.muted, align]}>{tile.exclusive}</Text>}
             <Text style={[styles.muted, align]}>{tile.endsAt}</Text>
             {tile.enabled && checkout && (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`${text('checkout.new')}: ${tile.title}`}
+              <Button
+                label={text('checkout.new')}
+                name={`${text('checkout.new')}: ${tile.title}`}
                 onPress={() => checkout.open(tile.key)}
-                style={styles.primary}
-              >
-                <Text style={styles.primaryText}>{text('checkout.new')}</Text>
-              </Pressable>
+              />
             )}
             {/* Collection-only access survives a freeze (I6): frozen tiles still verify reward codes. */}
             {collection && tile.tone !== 'muted' && (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`${text('cashierReward.verify')}: ${tile.title}`}
+              <Button
+                variant="secondary"
+                label={text('cashierReward.verify')}
+                name={`${text('cashierReward.verify')}: ${tile.title}`}
                 onPress={() => collection.open(tile.key)}
-                style={styles.secondary}
-              >
-                <Text style={styles.secondaryText}>{text('cashierReward.verify')}</Text>
-              </Pressable>
+              />
             )}
           </View>
         ))
       )}
-      {checkout && (
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => void checkout.openParked()}
-          style={styles.secondary}
-        >
-          <Text style={styles.secondaryText}>{text('checkout.parked.title')}</Text>
-        </Pressable>
-      )}
-      {checkout && state.canReconcile && (
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => void checkout.openReconciliation()}
-          style={styles.secondary}
-        >
-          <Text style={styles.secondaryText}>{text('reconcile.title')}</Text>
-        </Pressable>
-      )}
-      {state.canChange && (
-        <Pressable accessibilityRole="button" onPress={() => void flow.start()} style={styles.secondary}>
-          <Text style={styles.secondaryText}>{text('tiles.changeShop')}</Text>
-        </Pressable>
-      )}
-    </View>
+    </StaffScreen>
   );
 }
 
@@ -228,48 +217,15 @@ const CLOSED = { kind: 'closed' } as const;
 const closedState = () => CLOSED;
 
 const styles = StyleSheet.create({
-  primary: {
-    minHeight: 48,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: roles['action.primary.background'],
-  },
-  primaryText: { color: roles['action.primary.text'], fontSize: 16, fontWeight: '700' },
-  panel: {
-    backgroundColor: roles['surface.card'],
-    borderColor: roles['border.decorative'],
-    borderWidth: 1,
-    borderRadius: 12,
-    padding: 16,
-    gap: 12,
-    marginTop: 16,
-  },
-  title: { fontSize: 20, fontWeight: '700', color: roles['text.primary'] },
-  label: { fontSize: 16, fontWeight: '600', color: roles['text.primary'] },
   body: { fontSize: 15, color: roles['text.primary'] },
   muted: { fontSize: 14, color: roles['text.muted'] },
-  alert: {
-    color: roles['status.error.text'],
-    backgroundColor: roles['status.error.background'],
-    padding: 12,
-    borderRadius: 8,
-  },
-  choice: {
-    minHeight: 56,
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: roles['border.control'],
-    borderRadius: 8,
-    padding: 12,
-  },
   tile: {
     borderWidth: 1,
     borderColor: roles['border.decorative'],
     borderRadius: 12,
     padding: 12,
     gap: 6,
-    backgroundColor: roles['surface.public'],
+    backgroundColor: roles['surface.card'],
   },
   tileDisabled: { backgroundColor: roles['control.disabled'] },
   tileHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
@@ -287,13 +243,4 @@ const styles = StyleSheet.create({
   success: { color: roles['status.success.text'], backgroundColor: roles['status.success.background'] },
   error: { color: roles['status.error.text'], backgroundColor: roles['status.error.background'] },
   neutral: { color: roles['control.disabled.text'], backgroundColor: roles['control.disabled'] },
-  secondary: {
-    minHeight: 48,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: roles['action.secondary.border'],
-  },
-  secondaryText: { color: roles['action.secondary.border'], fontSize: 16, fontWeight: '600' },
 });
