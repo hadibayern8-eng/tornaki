@@ -210,6 +210,68 @@ describe('the mobile number and code', () => {
   });
 });
 
+describe('a code belongs to its challenge, and what was entered to its customer (decision 64A)', () => {
+  const OTHER = '+961 71 123 402';
+  const valueOf = async (label: string) => (await screen.findByLabelText(label)).props.value;
+  const editable = async (label: string) => (await screen.findByLabelText(label)).props.editable;
+
+  it('asks for the code of a new challenge from the start', async () => {
+    await openCodeStep();
+    await type('WhatsApp code', '123456');
+    await press('Use a different number');
+    await type('Mobile number', OTHER);
+    await press('Send code on WhatsApp');
+    await title('Check WhatsApp');
+    expect(await valueOf('WhatsApp code')).toBe('');
+    expect(await isDisabled('Verify and sign in')).toBe(true);
+    await press('Verify and sign in');
+    expect(api.count(VERIFY)).toBe(0);
+  });
+
+  it('shows the next customer an empty number after sign-out', async () => {
+    await openCodeStep();
+    await type('WhatsApp code', '123456');
+    await press('Verify and sign in');
+    await press('Sign out');
+    await press('Mobile number');
+    expect(await valueOf('Mobile number')).toBe('');
+  });
+
+  it('holds the number while it is being sent, and returns it for correction after a refusal', async () => {
+    await render(<SignInScreen />);
+    await press('Mobile number');
+    await type('Mobile number', PHONE);
+    const held = api.hold(SEND);
+    api.answer(SEND, 400, { code: 'invalid_phone' });
+    await press('Send code on WhatsApp');
+    expect(await editable('Mobile number')).toBe(false);
+    // Switching language neither restarts the request nor opens the field.
+    await press('العربية');
+    expect(await editable('رقم الهاتف المحمول')).toBe(false);
+    await press('English');
+    await act(async () => held.release());
+    await screen.findByRole('alert');
+    expect(api.count(SEND)).toBe(1);
+    expect(await editable('Mobile number')).toBe(true);
+    await type('Mobile number', OTHER);
+    expect(await valueOf('Mobile number')).toBe(OTHER);
+  });
+
+  it('holds the code while it is checked, and returns it for correction after a wrong one', async () => {
+    await openCodeStep();
+    await type('WhatsApp code', '000000');
+    const held = api.hold(VERIFY);
+    await press('Verify and sign in');
+    expect(await editable('WhatsApp code')).toBe(false);
+    await press('Use a different number');
+    await title('Check WhatsApp');
+    await act(async () => held.release());
+    await screen.findByRole('alert');
+    expect(await editable('WhatsApp code')).toBe(true);
+    expect(await valueOf('WhatsApp code')).toBe('000000');
+  });
+});
+
 describe('the language', () => {
   it('switches at any step, asks for the code in it and keeps what was entered', async () => {
     await render(<SignInScreen />);

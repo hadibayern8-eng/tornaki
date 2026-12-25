@@ -174,6 +174,177 @@ describe('sign-in flow: language switching keeps the authentication state', () =
   });
 });
 
+describe('sign-in flow: a code belongs to its challenge, and what was entered to its customer (decision 64A)', () => {
+  const SEND = 'POST /v1/auth/phone/challenges';
+  const VERIFY = 'POST /v1/auth/phone/challenges/ch-1/verify';
+  const A = '+961 71 123 401';
+  const B = '+961 71 123 402';
+  const entered = (flow: ReturnType<typeof setup>['flow']) => {
+    const { phone, code } = flow.getState();
+    return { phone, code };
+  };
+
+  /** Customer A at the code step, with six digits entered. */
+  async function atCode(digits = '123456') {
+    const all = setup();
+    await all.flow.start();
+    all.flow.setPhone(A);
+    await all.flow.sendCode('en');
+    all.flow.setCode(digits);
+    return all;
+  }
+
+  it.each([
+    ['another number', B],
+    ['the same number', A],
+  ])('a replacement challenge for %s starts without the earlier code', async (_, next) => {
+    const { api, flow } = await atCode();
+    flow.back();
+    // The number stays for correction; the abandoned challenge's code does not.
+    expect(entered(flow)).toEqual({ phone: A, code: '' });
+    flow.setPhone(next);
+    await flow.sendCode('en');
+    expect(flow.getState()).toMatchObject({ step: { kind: 'code' }, phone: next, code: '' });
+    expect(api.count(VERIFY)).toBe(0);
+  });
+
+  it.each([
+    ['a wrong code', 400, { code: 'invalid_code', attemptsRemaining: 3 }],
+    ['an expired challenge', 410, { code: 'challenge_expired' }],
+  ])('%s does not reach the challenge that replaces it', async (_, status, body) => {
+    const { api, flow } = await atCode();
+    api.answer(VERIFY, status, body);
+    await flow.verify();
+    expect(flow.getState()).toMatchObject({ error: { code: body.code }, code: '123456', busy: false });
+    flow.back();
+    await flow.sendCode('en');
+    expect(flow.getState()).toMatchObject({ step: { kind: 'code' }, code: '', error: null });
+  });
+
+  it.each([
+    ['refused', (api: FakeApi) => api.answer(SEND, 429, { code: 'rate_limited', retryAfterSeconds: 30 })],
+    ['lost on the way', (api: FakeApi) => api.dropRequest(SEND)],
+    ['applied, its answer lost', (api: FakeApi) => api.loseResponse(SEND)],
+  ])('a replacement request that is %s keeps the number and brings no code back', async (_, fail) => {
+    const { api, flow } = await atCode();
+    flow.back();
+    fail(api);
+    await flow.sendCode('en');
+    expect(flow.getState()).toMatchObject({ step: { kind: 'start' }, phone: A, code: '', busy: false });
+    expect(flow.getState().error).not.toBeNull();
+    await flow.sendCode('en');
+    expect(flow.getState()).toMatchObject({ step: { kind: 'code' }, code: '', error: null });
+  });
+
+  it('a verification lost on the way keeps the challenge and its code for another try', async () => {
+    const { api, flow } = await atCode();
+    api.dropRequest(VERIFY);
+    await flow.verify();
+    expect(flow.getState()).toMatchObject({
+      step: { kind: 'code' },
+      phone: A,
+      code: '123456',
+      error: { code: 'network' },
+    });
+    await flow.verify();
+    expect(flow.getState().step.kind).toBe('done');
+  });
+
+  it('a pending code request keeps its number, sends once, and allows changes again after a refusal', async () => {
+    const { api, flow } = setup();
+    await flow.start();
+    flow.setPhone(A);
+    const refused = api.hold(SEND);
+    api.answer(SEND, 400, { code: 'invalid_phone' });
+    const first = flow.sendCode('en');
+    await refused.reached;
+    flow.setPhone(B);
+    await flow.sendCode('en');
+    expect(flow.getState()).toMatchObject({ busy: true, phone: A });
+    refused.release();
+    await first;
+    expect(api.count(SEND)).toBe(1);
+    expect(flow.getState()).toMatchObject({ busy: false, phone: A, error: { code: 'invalid_phone' } });
+
+    flow.setPhone(B);
+    const accepted = api.hold(SEND, 'after');
+    const second = flow.sendCode('en');
+    await accepted.reached;
+    flow.setPhone(A);
+    accepted.release();
+    await second;
+    expect(flow.getState()).toMatchObject({ step: { kind: 'code' }, phone: B, code: '' });
+  });
+
+  it('a pending verification keeps its code, sends once, and allows changes again after a wrong code', async () => {
+    const { api, flow } = await atCode('000000');
+    const held = api.hold(VERIFY);
+    const pending = flow.verify();
+    await held.reached;
+    flow.setCode('123456');
+    await flow.verify();
+    expect(flow.getState()).toMatchObject({ busy: true, code: '000000' });
+    held.release();
+    await pending;
+    expect(api.count(VERIFY)).toBe(1);
+    expect(flow.getState()).toMatchObject({ busy: false, code: '000000', error: { code: 'invalid_code' } });
+
+    flow.setCode('123456');
+    const accepted = api.hold(VERIFY, 'after');
+    const second = flow.verify();
+    await accepted.reached;
+    flow.setCode('999999');
+    accepted.release();
+    await second;
+    expect(flow.getState().step.kind).toBe('done');
+    expect(entered(flow)).toEqual({ phone: '', code: '' });
+  });
+
+  it('keeps nothing entered once signed in, and input that arrives late is refused', async () => {
+    const { flow } = await atCode();
+    await flow.verify();
+    expect(flow.getState().step.kind).toBe('done');
+    flow.setPhone(A);
+    flow.setCode('123456');
+    expect(entered(flow)).toEqual({ phone: '', code: '' });
+    await flow.signOut();
+    flow.setCode('123456'); // no challenge is open
+    expect(flow.getState()).toMatchObject({ step: { kind: 'start' }, phone: '', code: '' });
+  });
+
+  it('a number entered before signing in another way is not kept either', async () => {
+    const { flow } = await atCode();
+    flow.back();
+    await flow.choose('google');
+    await flow.signInAs(CASHIER_A);
+    expect(flow.getState().step.kind).toBe('done');
+    expect(entered(flow)).toEqual({ phone: '', code: '' });
+  });
+
+  it('a session the server ends leaves nothing of its customer', async () => {
+    const { api, flow } = await atCode();
+    await flow.verify();
+    api.latest.accessExpired = true;
+    api.latest.refresh = 'tkr_elsewhere';
+    await expect(flow.authed('GET', '/v1/me/assignments')).rejects.toEqual({ code: 'session_expired' });
+    expect(flow.getState()).toMatchObject({ step: { kind: 'start' }, notice: 'signInAgain' });
+    expect(entered(flow)).toEqual({ phone: '', code: '' });
+  });
+
+  it('a storage failure at sign-out shows nothing entered and still offers only Try again', async () => {
+    const { flow, storage } = await atCode();
+    await flow.verify();
+    storage.failClears = 2;
+    await flow.signOut();
+    expect(flow.getState()).toMatchObject({ step: { kind: 'signOutFailed' }, phone: '', code: '' });
+    await flow.retrySignOut();
+    expect(flow.getState().step.kind).toBe('signOutFailed');
+    await flow.retrySignOut();
+    expect(flow.getState()).toMatchObject({ step: { kind: 'start' }, phone: '', code: '' });
+    expect(storage.value).toBeNull();
+  });
+});
+
 describe('sign-in flow: errors follow the selected language', () => {
   it('keeps a wrong-code error as its code and attempts, translated in either language', async () => {
     const { flow } = setup();

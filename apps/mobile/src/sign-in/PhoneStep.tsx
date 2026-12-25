@@ -40,6 +40,7 @@ export function PhoneStep({ phone, busy, onPhone, onSend, onBack, ...frame }: Ph
         hint={hint}
         invalid={error?.code === 'invalid_phone'}
         value={phone}
+        disabled={busy}
         onChangeText={onPhone}
         leftToRight
         keyboardType="phone-pad"

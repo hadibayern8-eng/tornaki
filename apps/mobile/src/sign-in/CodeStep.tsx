@@ -64,6 +64,7 @@ export function CodeStep({
         label={t(locale, 'signIn.code.field')}
         invalid={error?.code === 'invalid_code'}
         value={code}
+        disabled={busy}
         onChangeText={onCode}
         leftToRight
         spaced

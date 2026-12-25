@@ -120,6 +120,12 @@ export interface SignInDeps {
   refresher: SessionRefresher;
 }
 
+/**
+ * No number and no code. Both belong to the customer signing in: they end with the sign-in, and
+ * with the session on this device, so the next person never sees them (owner decision 64A).
+ */
+const NOTHING_ENTERED = { phone: '', code: '' } satisfies Partial<SignInState>;
+
 export type SignInFlow = ReturnType<typeof createSignInFlow>;
 
 export function createSignInFlow(deps: SignInDeps) {
@@ -128,8 +134,7 @@ export function createSignInFlow(deps: SignInDeps) {
     configLoading: false,
     configError: null,
     step: { kind: 'loading' },
-    phone: '',
-    code: '',
+    ...NOTHING_ENTERED,
     error: null,
     notice: null,
     busy: false,
@@ -210,12 +215,12 @@ export function createSignInFlow(deps: SignInDeps) {
     };
     if (begunIn !== epoch) return;
     await deps.refresher.adopt(session);
-    update({ code: '', step: { kind: 'done', session } });
+    update({ ...NOTHING_ENTERED, step: { kind: 'done', session } });
   }
 
   /** Back to the start step after the session ended on this device. */
   function leave(notice: Notice | null) {
-    update({ step: { kind: 'start' }, code: '', busy: false, error: null, notice });
+    update({ ...NOTHING_ENTERED, step: { kind: 'start' }, busy: false, error: null, notice });
     if (!state().config && !state().configLoading) void loadConfig();
   }
 
@@ -227,7 +232,7 @@ export function createSignInFlow(deps: SignInDeps) {
     epoch += 1;
     const { step, notice } = endedStep(ENDED_NOTICE[outcome.reason]);
     if (step.kind === 'signOutFailed') {
-      update({ step, code: '', busy: false, error: null, notice });
+      update({ ...NOTHING_ENTERED, step, busy: false, error: null, notice });
       return;
     }
     leave(notice);
@@ -258,11 +263,16 @@ export function createSignInFlow(deps: SignInDeps) {
       if (!state().configLoading) void loadConfig();
     },
 
+    /** Not while a request is pending: the number shown is the number that was sent. */
     setPhone(phone: string) {
-      update({ phone });
+      const { step, busy } = state();
+      if (step.kind === 'start' && !busy) update({ phone });
     },
 
+    /** For the open challenge only, and not while a request is pending. */
     setCode(value: string) {
+      const { step, busy } = state();
+      if (step.kind !== 'code' || busy) return;
       update({ code: toAsciiDigits(value).replace(/\D/g, '').slice(0, 6) });
     },
 
@@ -296,7 +306,8 @@ export function createSignInFlow(deps: SignInDeps) {
           locale,
         });
         if (begunIn !== epoch) return;
-        update({ step: { kind: 'code', challenge } });
+        // A code belongs to one challenge: this one starts without any.
+        update({ step: { kind: 'code', challenge }, code: '' });
       });
     },
 
@@ -316,10 +327,11 @@ export function createSignInFlow(deps: SignInDeps) {
 
     /**
      * Back to the start step; not while an action is pending, so its result cannot land later. The
-     * failure of the step that is left stays behind with it (owner decision 64).
+     * failure of the step that is left stays behind with it (owner decision 64), and so does a code:
+     * its challenge is abandoned. The number stays, for correction.
      */
     back() {
-      if (!state().busy) update({ step: { kind: 'start' }, error: null });
+      if (!state().busy) update({ step: { kind: 'start' }, code: '', error: null });
     },
 
     /**
@@ -333,7 +345,7 @@ export function createSignInFlow(deps: SignInDeps) {
       const { step, busy } = state();
       if (step.kind !== 'done' || busy) return;
       epoch += 1;
-      update({ step: { kind: 'signingOut' }, code: '', busy: true, error: null, notice: null });
+      update({ ...NOTHING_ENTERED, step: { kind: 'signingOut' }, busy: true, error: null, notice: null });
       const result = await deps.refresher.signOut();
       const notice = SIGN_OUT_NOTICE[result.server];
       if (!result.localCleared) {
