@@ -5,5 +5,11 @@
     "noUncheckedIndexedAccess": true
   },
   "include": ["**/*.ts", "**/*.tsx"],
-  "exclude": ["node_modules", "dist", "test/**/*.int.test.ts", "test/support/device-harness.ts"]
+  "exclude": [
+    "node_modules",
+    "dist",
+    "test/**/*.int.test.ts",
+    "test/design-files.test.ts",
+    "test/support/device-harness.ts"
+  ]
 }

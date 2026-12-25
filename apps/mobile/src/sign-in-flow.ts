@@ -314,9 +314,12 @@ export function createSignInFlow(deps: SignInDeps) {
       );
     },
 
-    /** Back to the start step; not while an action is pending, so its result cannot land later. */
+    /**
+     * Back to the start step; not while an action is pending, so its result cannot land later. The
+     * failure of the step that is left stays behind with it (owner decision 64).
+     */
     back() {
-      if (!state().busy) update({ step: { kind: 'start' } });
+      if (!state().busy) update({ step: { kind: 'start' }, error: null });
     },
 
     /**

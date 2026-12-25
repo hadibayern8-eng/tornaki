@@ -146,6 +146,17 @@ describe('sign-in flow: language switching keeps the authentication state', () =
     expect(flow.getState().step.kind).toBe('done');
   });
 
+  it('"Back" leaves the failure of the step behind', async () => {
+    const { api, flow } = setup();
+    await flow.start();
+    flow.setPhone('12');
+    api.answer('POST /v1/auth/phone/challenges', 400, { code: 'invalid_phone' });
+    await flow.sendCode('en');
+    expect(flow.getState().error).toEqual({ code: 'invalid_phone' });
+    flow.back();
+    expect(flow.getState()).toMatchObject({ step: { kind: 'start' }, error: null, phone: '12' });
+  });
+
   it('switching language while signing out sends nothing and keeps the sign-out going', async () => {
     const { api, flow } = setup({ stored: true });
     await flow.start();
