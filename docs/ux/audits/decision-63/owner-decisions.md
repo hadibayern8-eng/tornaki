@@ -1,0 +1,66 @@
+# Decisions for the owner
+
+Nothing here is approved. Each question has a recommendation. **OD-01 to OD-03 are needed before design work starts;** the others can wait for their stage.
+
+| ID | Question | Recommendation | Needed before |
+|---|---|---|---|
+| [OD-01](#od-01) | Do Home and Profile come before checkpoint 4? | Yes, with existing data only | Stage B |
+| [OD-02](#od-02) | May the two approved fonts be added to the app? | Yes, after a licence check | Stage A |
+| [OD-03](#od-03) | Are Astra's proposed measurements approved? | Yes, as starting values | Stage A |
+| [OD-04](#od-04) | Is a separate "create account" screen needed? | No | Stage C |
+| [OD-05](#od-05) | May the server send a few more read-only facts to the app? | Yes | Stage C |
+| [OD-06](#od-06) | Can a staff member also use their own customer wallet? | Yes, with a clear switch | Stage D |
+| [OD-07](#od-07) | Which pictures may the app use? | Icons first; retailer photos later | Stage C |
+| [OD-08](#od-08) | Where do Notices live? | A row in Profile, with a mark on Home | Stage C |
+
+## OD-01
+
+**Two records disagree.** Decision 51 (D14, option b) put Home, Wallet and Profile in the app in phase 05. ADR 0022 later planned the bottom bar for checkpoint 4, which is on hold.
+
+- **A (recommended):** build Home and Profile in the design stages from data the app already has. The bar shows Home, Wallet and Profile. Discover joins at checkpoint 4.
+- **B:** keep both for checkpoint 4. The app keeps Wallet first, and the most visible gap stays longer.
+
+This audit counts Home as deferred, not as missing, until you answer.
+
+## OD-02
+
+Decision 20 approved Libre Baskerville Bold and Noto Naskh Arabic Bold. Adding the files still needs their source, licence and checksums recorded ([0012, section 4](../../../decisions/0012-web-typography-and-spacing-tokens.md)). Both are published under the SIL Open Font License, which allows this; the exact files must be checked. Cost: none.
+
+The same answer can cover three free packages: `react-native-svg` for icons, `react-native-safe-area-context` for screen edges, and later `expo-haptics` for vibration.
+
+## OD-03
+
+Button height 56, field height 80, text sizes, line heights and motion times are marked *proposed* by Astra. Approve them as starting values, to be adjusted on real phones. Without an answer, developers must guess.
+
+## OD-04
+
+Astra shows a separate account-creation screen. Today a first sign-in creates the account, which is simpler. Recommendation: record this as an approved difference, for the app and the website.
+
+## OD-05
+
+Three parts of the design need facts the app does not receive:
+
+| Part | Missing fact |
+|---|---|
+| Stamp, visit and point cards | The kind of program and its unit |
+| Program details | Rules and participating shops |
+| Review before the purchase QR | The expected credit, before the code exists |
+
+Receipt details may need nothing new: a purchase address already exists on the server. All are read-only. No rule and no stored data changes. This is server work, so it needs its own authorization.
+
+## OD-06
+
+Two related questions:
+
+1. A person with a shop assignment sees only the till. Their own cards are out of reach in the app. Astra's Profile has a **Cashier workspace** row that switches between both. Should it be built?
+2. Astra designed staff invitations inside the app. They work on the website today. Is the website enough? Recommendation: yes, for launch.
+
+Also to confirm: Astra's separate "Select a program" screen is not needed, because the tiles do the same.
+
+## OD-07
+
+The café photograph in the design has no confirmed licence. Recommendation: launch with icons and colours; decide on retailer photographs with the shop pages in checkpoint 4.
+
+## OD-08
+
+Astra's structure says "no independent inbox". Decisions 51 and 52 later added Notices, which customers need for pickup messages. Recommendation: keep the function, move it into Profile, and show a mark on Home.
