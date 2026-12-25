@@ -210,6 +210,11 @@ Phase ownership of the scenarios added by the technical pattern review: QR-04 an
 
 Visual design compliance is a mandatory acceptance criterion for every interface change. Passing functional tests does not show it. The [visual acceptance standard](../ux/audits/decision-63/visual-acceptance-standard.md) sets the evidence required. No screenshot-comparison tool is adopted; the standard proposes a pilot.
 
+Two rules from owner decision 64:
+
+- **A result needs a picture (MDA-R01).** Source code, or a shared component seen on another screen, never shows how a state looks. Without a picture of that state in that language the result is UNVERIFIED ([audit corrections](../ux/audits/decision-64/audit-corrections.md)).
+- **Cashier redesign (MDA-R03).** No cashier redesign is accepted before one uninterrupted emulator run, in English and in Arabic, passes from sign-in through shop, tiles, purchase details, QR, customer scan, result, void, parked sales and shift close to sign-out. The decision 63 audit never achieved such a run.
+
 ## Phase 06 acceptance contract (proposed)
 
 Owner decision 57, checkpoint 1, corrected under owner decision 58 (OPS-01, OPS-04, DEV-03, DEV-05 and TZ-01 revised; OPS-06, OPS-07, CAP-04, TMR-01, TMR-02, DEV-06, DEV-07, TZ-04 and FLG-01 to FLG-05 added). **Proposed** with [0022](../decisions/0022-discovery-campaigns-and-reporting.md); no test below is implemented or run in checkpoint 1. Each checkpoint implements the rows it owns and records the evidence in [status](../delivery/status.md). Expected outcomes follow 0022: allowed and prohibited outcomes per race are in its [section 6.4](../decisions/0022-discovery-campaigns-and-reporting.md#64-race-analysis).

@@ -32,23 +32,26 @@ Astra's own report counted 192 screens, 364 states and 1,358 pictures. Revision 
 
 ## Results
 
+**Corrected on December 25, 2026 (owner decision 64, D2, MDA-R01).** The first edition gave visual results to states that no picture showed. Those results are now UNVERIFIED and the totals below are recalculated. What changed, state by state, and why: [audit corrections](../decision-64/audit-corrections.md). The first edition is in Git at `aee7a24`.
+
 ### Logical screens
 
 | Result | App | Mobile web |
 |---|---|---|
 | Compliant | 0 | 0 |
-| Partially compliant | 85 | 17 |
-| Non-compliant | 9 | 0 |
+| Partially compliant | 54 | 11 |
+| Non-compliant | 8 | 0 |
 | Missing | 20 | 0 |
 | Justified deviation | 1 | 0 |
 | Owner decision required | 5 | 1 |
-| Unverified | 5 | 9 |
+| Unverified | 37 | 15 |
 | **Due so far** | **125** | **27** |
 | Authorized deferred | 44 | 0 |
 | **All** | **169** | **27** |
 
 - Compliance of the completed scope, app: **0 of 125**.
-- Existing in some form, app: 94 of 125 (partially compliant and non-compliant together; neither is a pass).
+- Seen in a picture and different from the design, app: **62 of 125** (partially compliant and non-compliant together; neither is a pass).
+- Present in the app's source in some form: 94 of 125. 32 of them have no picture that shows them, so their appearance is unverified.
 - Coverage of the whole future app: 125 of 169 screens are due so far; 44 wait for later decisions.
 
 ### States
@@ -56,12 +59,12 @@ Astra's own report counted 192 screens, 364 states and 1,358 pictures. Revision 
 | Result | App states | Mobile web states |
 |---|---|---|
 | Compliant | 0 | 0 |
-| Partially compliant | 97 | 18 |
-| Non-compliant | 10 | 0 |
+| Partially compliant | 60 | 12 |
+| Non-compliant | 8 | 0 |
 | Missing | 27 | 0 |
 | Justified deviation | 4 | 0 |
 | Owner decision required | 10 | 1 |
-| Unverified | 61 | 30 |
+| Unverified | 100 | 36 |
 | Authorized deferred | 117 | 0 |
 | **All** | **326** | **49** |
 
@@ -70,36 +73,36 @@ Astra's own report counted 192 screens, 364 states and 1,358 pictures. Revision 
 | Result | Android | iOS |
 |---|---|---|
 | Compliant | 0 | 0 |
-| Partially compliant | 194 | 0 |
-| Non-compliant | 20 | 0 |
+| Partially compliant | 95 | 0 |
+| Non-compliant | 15 | 0 |
 | Missing | 54 | 54 |
 | Justified deviation | 8 | 0 |
 | Owner decision required | 20 | 20 |
-| Unverified | 122 | 344 |
+| Unverified | 226 | 344 |
 | Authorized deferred | 234 | 234 |
 | **All** | **652** | **652** |
 
-Android results rest on the running app or on earlier accepted screenshots, and otherwise on source review, as the last columns of the [matrix](traceability-matrix.csv) say row by row. iOS rows are UNVERIFIED wherever a screen exists, because iOS was read in source only.
+Every partial or non-compliant Android result now rests on a picture of that state in that language, named in the [matrix](traceability-matrix.csv) with its **Evidence class**. A state counts as seen when at least one language has a picture. iOS rows are UNVERIFIED wherever a screen exists, because iOS was read in source only.
 
 ### By screen group (app)
 
 | Group | Partial | Non-compliant | Missing | Justified | Decision | Unverified | Deferred | All |
 |---|---|---|---|---|---|---|---|---|
-| Entry and sign-in | 5 | 0 | 5 | 0 | 1 | 0 | 1 | 12 |
+| Entry and sign-in | 4 | 0 | 5 | 0 | 1 | 1 | 1 | 12 |
 | Home | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 1 |
 | Discover and shops | 0 | 0 | 0 | 0 | 0 | 0 | 7 | 7 |
-| Wallet and programs | 1 | 1 | 3 | 0 | 0 | 0 | 0 | 5 |
+| Wallet and programs | 0 | 1 | 3 | 0 | 0 | 1 | 0 | 5 |
 | Scan and claims | 0 | 0 | 0 | 0 | 0 | 0 | 28 | 28 |
-| Rewards and collection | 4 | 3 | 0 | 0 | 0 | 0 | 5 | 12 |
-| History | 2 | 1 | 2 | 0 | 0 | 0 | 0 | 5 |
-| Reports | 6 | 0 | 0 | 0 | 0 | 0 | 0 | 6 |
-| Profile, support, deletion | 5 | 1 | 7 | 0 | 0 | 0 | 0 | 13 |
+| Rewards and collection | 1 | 2 | 0 | 0 | 0 | 4 | 5 | 12 |
+| History | 1 | 1 | 2 | 0 | 0 | 1 | 0 | 5 |
+| Reports | 3 | 0 | 0 | 0 | 0 | 3 | 0 | 6 |
+| Profile, support, deletion | 4 | 1 | 7 | 0 | 0 | 1 | 0 | 13 |
 | Preferences and messages | 2 | 2 | 0 | 0 | 0 | 0 | 2 | 6 |
 | Staff entry and account | 2 | 0 | 1 | 0 | 3 | 0 | 0 | 6 |
-| Checkout and manager | 47 | 1 | 1 | 1 | 1 | 3 | 0 | 54 |
-| Reward collection at the till | 8 | 0 | 0 | 0 | 0 | 0 | 0 | 8 |
+| Checkout and manager | 27 | 1 | 1 | 1 | 1 | 23 | 0 | 54 |
+| Reward collection at the till | 7 | 0 | 0 | 0 | 0 | 1 | 0 | 8 |
 | System states | 3 | 0 | 1 | 0 | 0 | 2 | 0 | 6 |
-| **All** | **85** | **9** | **20** | **1** | **5** | **5** | **44** | **169** |
+| **All** | **54** | **8** | **20** | **1** | **5** | **37** | **44** | **169** |
 
 ## Classification
 
@@ -111,7 +114,7 @@ One result for each screen and each state, with the definitions of decision 63:
 - **Authorized deferred:** belongs to a later checkpoint or an owner deferral. Never counted as a defect.
 - **Unverified:** not observed well enough. A state that was not reproduced is unverified even when its text exists in source.
 
-A passing functional test never counted as visual evidence.
+A passing functional test never counted as visual evidence. Since the correction, neither does source code or a shared component seen on another screen.
 
 ## Evidence
 
@@ -156,5 +159,5 @@ Every failure came from the audit's own capture scripts. Two of them led to real
 
 - iOS, on simulator or phone; physical Android phones; camera scanning; TalkBack and VoiceOver.
 - Motion and vibration: the source has none, so there was nothing to record.
-- The 61 app states and 30 web states marked UNVERIFIED.
+- The 100 app states and 36 web states marked UNVERIFIED.
 - LBP programs, ended programs in the wallet, and expired rewards: the fixtures contain none.

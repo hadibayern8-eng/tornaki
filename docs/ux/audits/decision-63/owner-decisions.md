@@ -1,6 +1,6 @@
 # Decisions for the owner
 
-Nothing here is approved. Each question has a recommendation. **OD-01 to OD-03 are needed before design work starts;** the others can wait for their stage.
+**Answered by owner decision 64 (December 25, 2026):** OD-01 (option A: Home and Profile before checkpoint 4, from existing data; their implementation is not authorized yet, D5 and D6), OD-02 (fonts and packages, D7 to D13) and OD-03 (starting values, D14). **OD-04 to OD-08 are undecided.** The text below is unchanged.
 
 | ID | Question | Recommendation | Needed before |
 |---|---|---|---|

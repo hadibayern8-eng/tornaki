@@ -8,6 +8,8 @@ You can see it here: [the pictures, side by side](evidence/comparisons/README.md
 
 ## The numbers
 
+Corrected on December 25, 2026: the first edition counted 32 more screens as checked although no picture showed them ([why](../decision-64/audit-corrections.md)).
+
 Astra designed 196 screens. 169 belong to the app and 27 to the mobile website.
 
 | App screens | Number |
@@ -15,12 +17,12 @@ Astra designed 196 screens. 169 belong to the app and 27 to the mobile website.
 | Belong to a later stage, by your decisions | 44 |
 | **Due so far** | **125** |
 | · Fully follow the design | **0** |
-| · Follow it in part | 85 |
-| · Differ substantially | 9 |
+| · Follow it in part | 54 |
+| · Differ substantially | 8 |
 | · Missing | 20 |
 | · Differ for a good reason you approved | 1 |
 | · Need your decision | 5 |
-| · Could not be checked | 5 |
+| · Could not be judged from a picture | 37 |
 
 "Follow it in part" is not a pass. It means the right information and actions are there, in a different look.
 
@@ -52,7 +54,7 @@ The [plan](implementation-plan.md) has five stages before discovery begins. It c
 
 ## What we need from you
 
-Eight answers, in [owner decisions](owner-decisions.md). The most important one: **do Home and Profile come before checkpoint 4 or with it?**
+Eight answers, in [owner decisions](owner-decisions.md). Decision 64 answered the first three: Home and Profile come before checkpoint 4, the fonts are approved, and Astra's measurements are the starting values. Five remain.
 
 ## Not checked
 

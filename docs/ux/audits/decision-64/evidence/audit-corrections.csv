@@ -1,0 +1,259 @@
+﻿Reference screen ID,Screen name,State,Platform,Language,Result in decision 63,Corrected result,Evidence class,Picture,Reason
+CUS-01-001,Welcome back,default,Android,en,PARTIALLY COMPLIANT,UNVERIFIED,SOURCE-ONLY EVIDENCE,,No picture of the waiting state; the audit picture filed here shows the next screen with a notice.
+CUS-01-001,أهلًا بعودتك,default,Android,ar,PARTIALLY COMPLIANT,UNVERIFIED,SOURCE-ONLY EVIDENCE,,No picture of the waiting state; the audit picture filed here shows the next screen with a notice.
+CUS-01-003,Language,default,Android,en,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/android/auth-start-en.png,"A header toggle, not a screen; the choice is not kept after a restart"
+CUS-01-003,اللغة,default,Android,ar,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/android/auth-start-ar.png,"A header toggle, not a screen; the choice is not kept after a restart"
+CUS-01-004,Sign in to Tornaki,default,Android,en,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/android/auth-start-en.png,
+CUS-01-004,تسجيل الدخول إلى Tornaki,default,Android,ar,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/android/auth-start-ar.png,
+CUS-01-007,Mobile number,default,Android,en,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/android/auth-phone-keyboard-en.png,"A field in the sign-in panel; no country, no example"
+CUS-01-007,رقم الهاتف,default,Android,ar,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/android/auth-phone-invalid-ar.png,"A field in the sign-in panel; no country, no example"
+CUS-01-009,Check WhatsApp,default,Android,en,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/android/auth-code-en.png,
+CUS-01-009,تحقق من واتساب,default,Android,ar,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/android/auth-code-ar.png,
+CUS-05-021,My wallet,default,Android,en,NON-COMPLIANT,NON-COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/android/cus-wallet-1-en.png,
+CUS-05-021,محفظتي,default,Android,ar,NON-COMPLIANT,NON-COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/android/cus-wallet-1-ar.png,
+CUS-05-022,Past programs,default,Android,en,PARTIALLY COMPLIANT,UNVERIFIED,SOURCE-ONLY EVIDENCE,,No ended program existed in the test data.
+CUS-05-022,البرامج السابقة,default,Android,ar,PARTIALLY COMPLIANT,UNVERIFIED,SOURCE-ONLY EVIDENCE,,No ended program existed in the test data.
+CSH-03-004,Choose your shop,default,Android,en,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,The English picture does not exist; the Arabic one shows the same component.
+CSH-03-004,اختر فرعك,default,Android,ar,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,VALID EARLIER VISUAL EVIDENCE,docs/ux/screenshots/rtl-correction/android-after-ar-03-choose-shop.png,The header has since changed to Logo A; the panel has not changed.
+CSH-03-005,Hamra shift,default,Android,en,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/android/csh-tiles-1-en.png,The shift starts with the shop choice; no shift screen
+CSH-03-005,وردية الحمرا,default,Android,ar,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/android/csh-tiles-1-ar.png,The shift starts with the shop choice; no shift screen
+CSH-04-007,New purchase,default,Android,en,NON-COMPLIANT,NON-COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/android/csh-tiles-1-en.png,
+CSH-04-007,عملية شراء جديدة,default,Android,ar,NON-COMPLIANT,NON-COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/android/csh-tiles-1-ar.png,
+CSH-04-008,Active sales,default,Android,en,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/android/csh-parked-empty-en.png,One list holds parked and awaiting-payment sales; no Active count
+CSH-04-008,العمليات الجارية,default,Android,ar,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,The Arabic picture does not exist; the English one shows the same component.
+CSH-04-009,Coffee card,default,Android,en,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/android/csh-form-en.png,One form lists the field of every available program
+CSH-04-009,بطاقة القهوة,default,Android,ar,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/android/csh-form-ar.png,One form lists the field of every available program
+CSH-04-010,Purchase details,default,Android,en,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/android/csh-form-en.png,One form lists the field of every available program
+CSH-04-010,تفاصيل الشراء,default,Android,ar,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/android/csh-form-ar.png,One form lists the field of every available program
+CSH-04-011,Bakery visits,default,Android,en,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/android/csh-form-en.png,One form lists the field of every available program
+CSH-04-011,زيارات المخبز,default,Android,ar,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/android/csh-form-ar.png,One form lists the field of every available program
+CSH-04-012,Café points,default,Android,en,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/android/csh-form-en.png,One form lists the field of every available program
+CSH-04-012,نقاط المقهى,default,Android,ar,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/android/csh-form-ar.png,One form lists the field of every available program
+CSH-04-013,Receipt reference,default,Android,en,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/android/csh-form-en.png,
+CSH-04-013,مرجع الإيصال,default,Android,ar,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/android/csh-form-ar.png,
+CSH-04-014,Offer receipt,default,Android,en,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/android/csh-form-end-en.png,"Replaces the phase 04 picture, which still shows a parking switch removed later."
+CSH-04-014,إيصال العرض,default,Android,ar,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/android/csh-form-ar.png,The offer choice is visible in the current Arabic form.
+CSH-04-015,Review purchase,default,Android,en,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/android/csh-qr-en.png,The expected credit shows only after the QR exists; no review step
+CSH-04-015,مراجعة الشراء,default,Android,ar,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/android/csh-qr-ar.png,The expected credit shows only after the QR exists; no review step
+CSH-04-016,Eligible programs,default,Android,en,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,Judged from the code of a one-program sale; this sale was not produced.
+CSH-04-016,البرامج المؤهلة,default,Android,ar,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,Judged from the code of a one-program sale; this sale was not produced.
+CSH-04-017,One visit qualifies,default,Android,en,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,Judged from the code of a one-program sale; this sale was not produced.
+CSH-04-017,زيارة واحدة مؤهلة,default,Android,ar,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,Judged from the code of a one-program sale; this sale was not produced.
+CSH-04-018,Four points expected,default,Android,en,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,Judged from the code of a one-program sale; this sale was not produced.
+CSH-04-018,أربع نقاط متوقعة,default,Android,ar,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,Judged from the code of a one-program sale; this sale was not produced.
+CSH-04-019,Creating one code,default,Android,en,PARTIALLY COMPLIANT,UNVERIFIED,SOURCE-ONLY EVIDENCE,,Too brief to capture; not slowed down in the audit.
+CSH-04-019,جارٍ إنشاء رمز واحد,default,Android,ar,PARTIALLY COMPLIANT,UNVERIFIED,SOURCE-ONLY EVIDENCE,,Too brief to capture; not slowed down in the audit.
+CSH-04-020,Purchase QR,default,Android,en,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/android/csh-qr-en.png,
+CSH-04-020,رمز الشراء,default,Android,ar,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/android/csh-qr-ar.png,
+CSH-04-021,Shared purchase,default,Android,en,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,Judged from the code of a one-program sale; this sale was not produced.
+CSH-04-021,شراء ببرامج متعددة,default,Android,ar,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,Judged from the code of a one-program sale; this sale was not produced.
+CSH-04-022,Visit purchase,default,Android,en,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,Judged from the code of a one-program sale; this sale was not produced.
+CSH-04-022,عملية زيارة,default,Android,ar,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,Judged from the code of a one-program sale; this sale was not produced.
+CSH-04-023,Café purchase,default,Android,en,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,Judged from the code of a one-program sale; this sale was not produced.
+CSH-04-023,شراء المقهى,default,Android,ar,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,Judged from the code of a one-program sale; this sale was not produced.
+CSH-04-024,Scan registered,default,Android,en,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,VALID EARLIER VISUAL EVIDENCE,docs/ux/screenshots/phase-04/android/04-scanned-released-en.png,Earlier evidence 04-scanned-released-en.png
+CSH-04-024,تم تسجيل المسح,default,Android,ar,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,The Arabic picture does not exist; the English one shows the same component.
+CSH-04-025,Previous code cancelled,default,Android,en,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,VALID EARLIER VISUAL EVIDENCE,docs/ux/screenshots/phase-04/android/05-editing-en.png,Earlier evidence 05-editing-en.png
+CSH-04-025,أُلغي الرمز السابق,default,Android,ar,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,The Arabic picture does not exist; the English one shows the same component.
+CSH-04-026,Code cancelled,default,Android,en,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,Judged from the corrected one-program sale (CSH-04-025); a shared purchase was not corrected.
+CSH-04-026,أُلغي الرمز,default,Android,ar,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,Judged from the corrected one-program sale (CSH-04-025); a shared purchase was not corrected.
+CSH-04-027,New purchase QR,default,Android,en,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,Judged from the first code of a sale; a code after a correction was not produced.
+CSH-04-027,رمز شراء جديد,default,Android,ar,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,Judged from the first code of a sale; a code after a correction was not produced.
+CSH-04-029,Offer QR,default,Android,en,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,The audit picture is a sale without an offer. The English picture does not exist; the Arabic one shows the same component.
+CSH-04-029,رمز العرض,default,Android,ar,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,VALID EARLIER VISUAL EVIDENCE,docs/ux/screenshots/phase-04/android/20-qr-ar.png,Earlier evidence 20-qr-ar.png
+CSH-04-030,Identity pending,default,Android,en,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,VALID EARLIER VISUAL EVIDENCE,docs/ux/screenshots/phase-04/android/09-pending-offer-en.png,"Earlier evidence 09-pending-offer-en.png, 31-parking-unsupported-en.png"
+CSH-04-030,بانتظار التحقق,default,Android,ar,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,VALID EARLIER VISUAL EVIDENCE,docs/ux/screenshots/phase-04/android/18-pending-ar.png,"Earlier evidence 09-pending-offer-en.png, 31-parking-unsupported-en.png"
+CSH-04-031,Offer approved,default,Android,en,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,VALID EARLIER VISUAL EVIDENCE,docs/ux/screenshots/phase-04/android/13-approved-en.png,Earlier evidence 13-approved-en.png
+CSH-04-031,تمت الموافقة على العرض,default,Android,ar,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,The Arabic picture does not exist; the English one shows the same component.
+CSH-04-032,Complete without offer?,default,Android,en,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,"The app has no such step; its absence was read in source, and the neighbouring screens were seen."
+CSH-04-032,الإكمال دون عرض؟,default,Android,ar,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,"The app has no such step; its absence was read in source, and the neighbouring screens were seen."
+CSH-04-033,Full price due,default,Android,en,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,"The app has no such step; its absence was read in source, and the neighbouring screens were seen."
+CSH-04-033,المبلغ الكامل مستحق,default,Android,ar,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,"The app has no such step; its absence was read in source, and the neighbouring screens were seen."
+CSH-04-034,Full price settled,default,Android,en,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,The English picture does not exist; the Arabic one shows the same component.
+CSH-04-034,تمت التسوية دون خصم,default,Android,ar,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,VALID EARLIER VISUAL EVIDENCE,docs/ux/screenshots/phase-04/android/19-without-offer-ar.png,Earlier evidence 19-without-offer-ar.png
+CSH-04-035,Suspend this bill?,default,Android,en,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,"The app has no such step; its absence was read in source, and the neighbouring screens were seen."
+CSH-04-035,تعليق هذه الفاتورة؟,default,Android,ar,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,"The app has no such step; its absence was read in source, and the neighbouring screens were seen."
+CSH-04-036,Sale parked,default,Android,en,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,VALID EARLIER VISUAL EVIDENCE,docs/ux/screenshots/phase-04/android/10-parked-en.png,Earlier evidence 10-parked-en.png
+CSH-04-036,عُلّقت العملية,default,Android,ar,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,VALID EARLIER VISUAL EVIDENCE,docs/ux/screenshots/phase-04/android/30-parked-ar.png,Earlier evidence 30-parked-ar.png
+CSH-04-037,Parked sales,default,Android,en,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,VALID EARLIER VISUAL EVIDENCE,docs/ux/screenshots/phase-04/android/11-parked-list-en.png,Earlier evidence with a sale: 11-parked-list-en.png
+CSH-04-037,العمليات المعلّقة,default,Android,ar,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,The Arabic picture does not exist; the English one shows the same component.
+CSH-04-038,Resume CC-2091,default,Android,en,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,VALID EARLIER VISUAL EVIDENCE,docs/ux/screenshots/phase-04/android/12-resumed-en.png,Earlier evidence 12-resumed-en.png
+CSH-04-038,استئناف CC-2091,default,Android,ar,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,The Arabic picture does not exist; the English one shows the same component.
+CSH-04-039,Confirm POS payment,default,Android,en,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,VALID EARLIER VISUAL EVIDENCE,docs/ux/screenshots/phase-04/android/13-approved-en.png,Earlier evidence 13-approved-en.png; no totals or discount card
+CSH-04-039,تأكيد دفع نقطة البيع,default,Android,ar,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,The Arabic picture does not exist; the English one shows the same component.
+CSH-04-040,Confirming payment,default,Android,en,PARTIALLY COMPLIANT,UNVERIFIED,SOURCE-ONLY EVIDENCE,,Too brief to capture; not slowed down in the audit.
+CSH-04-040,جارٍ تأكيد الدفع,default,Android,ar,PARTIALLY COMPLIANT,UNVERIFIED,SOURCE-ONLY EVIDENCE,,Too brief to capture; not slowed down in the audit.
+CSH-04-041,Sale settled,default,Android,en,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,VALID EARLIER VISUAL EVIDENCE,docs/ux/screenshots/phase-04/android/15-settled-en.png,Earlier evidence 15-settled-en.png
+CSH-04-041,تمت التسوية,default,Android,ar,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,VALID EARLIER VISUAL EVIDENCE,docs/ux/screenshots/phase-04/android/26-settled-from-shift-close-ar.png,Earlier evidence 15-settled-en.png
+CSH-04-042,Settlement pending,default,Android,en,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,VALID EARLIER VISUAL EVIDENCE,docs/ux/screenshots/phase-04/android/14-settlement-pending-en.png,Clear wording; earlier evidence 14-settlement-pending-en.png
+CSH-04-042,التسوية معلّقة,default,Android,ar,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,VALID EARLIER VISUAL EVIDENCE,docs/ux/screenshots/phase-04/android/25-settlement-pending-ar.png,Clear wording; earlier evidence 14-settlement-pending-en.png
+CSH-04-043,Settlement found,default,Android,en,PARTIALLY COMPLIANT,UNVERIFIED,SOURCE-ONLY EVIDENCE,,The recovered result after Try again was not produced.
+CSH-04-043,استُعيدت التسوية,default,Android,ar,PARTIALLY COMPLIANT,UNVERIFIED,SOURCE-ONLY EVIDENCE,,The recovered result after Try again was not produced.
+CSH-04-044,Payment failed,default,Android,en,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,VALID EARLIER VISUAL EVIDENCE,docs/ux/screenshots/phase-04/android/06-void-confirm-en.png,One question offers both reasons.
+CSH-04-044,تعذّر الدفع,default,Android,ar,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,The Arabic picture does not exist; the English one shows the same component.
+CSH-04-045,Void unpaid sale?,default,Android,en,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,VALID EARLIER VISUAL EVIDENCE,docs/ux/screenshots/phase-04/android/06-void-confirm-en.png,Not reached in this audit; earlier evidence 06-void-confirm-en.png
+CSH-04-045,إلغاء العملية غير المدفوعة؟,default,Android,ar,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,The Arabic picture does not exist; the English one shows the same component.
+CSH-04-046,Sale voided,default,Android,en,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,VALID EARLIER VISUAL EVIDENCE,docs/ux/screenshots/phase-04/android/07-voided-en.png,Earlier evidence 07-voided-en.png
+CSH-04-046,أُلغيت العملية,default,Android,ar,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,The Arabic picture does not exist; the English one shows the same component.
+CSH-04-047,Manager review,default,Android,en,JUSTIFIED DEVIATION,JUSTIFIED DEVIATION,NOT APPLICABLE,,The approved deviation is that this task is on the web dashboard; the app has no such screen.
+CSH-04-047,مراجعة المدير,default,Android,ar,JUSTIFIED DEVIATION,JUSTIFIED DEVIATION,NOT APPLICABLE,,The approved deviation is that this task is on the web dashboard; the app has no such screen.
+CSH-04-048,Shift reconciliation,default,Android,en,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/android/mgr-shift-en.png,
+CSH-04-048,مطابقة الوردية,default,Android,ar,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/android/mgr-shift-ar.png,
+CSH-04-049,Checkout offline,default,Android,en,PARTIALLY COMPLIANT,UNVERIFIED,SOURCE-ONLY EVIDENCE,,An outage at the till was not produced.
+CSH-04-049,الدفع غير متصل,default,Android,ar,PARTIALLY COMPLIANT,UNVERIFIED,SOURCE-ONLY EVIDENCE,,An outage at the till was not produced.
+CUS-05-050,You earned a coffee,default,Android,en,NON-COMPLIANT,NON-COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/android/cus-reward-en.png,
+CUS-05-050,حصلت على قهوة,default,Android,ar,NON-COMPLIANT,NON-COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/android/cus-reward-ar.png,
+CUS-05-051,Show this code,default,Android,en,NON-COMPLIANT,NON-COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/android/cus-code-en.png,The code itself follows ADR 0021; the ticket presentation is missing
+CUS-05-051,أظهر هذا الرمز,default,Android,ar,NON-COMPLIANT,NON-COMPLIANT,VALID EARLIER VISUAL EVIDENCE,docs/ux/screenshots/phase-05/android/p05-customer-code-ar.png,The code itself follows ADR 0021; the ticket presentation is missing
+CUS-05-055,Pickup only,default,Android,en,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,Judged from the ready reward; the earlier picture shows no extension.
+CUS-05-055,للاستلام فقط,default,Android,ar,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,Judged from the ready reward; the earlier picture shows no extension.
+CUS-05-056,Personal pickup code,default,Android,en,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,Judged from the code of CUS-05-051.
+CUS-05-056,رمز استلام خاص,default,Android,ar,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,Judged from the code of CUS-05-051.
+CSH-05-052,Reward program,default,Android,en,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/android/csh-tiles-1-en.png,
+CSH-05-052,برنامج المكافأة,default,Android,ar,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/android/csh-tiles-1-ar.png,
+CSH-05-053,Verify pickup code,default,Android,en,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/android/col-entry-en.png,Six characters instead of four digits
+CSH-05-053,تحقق من رمز الاستلام,default,Android,ar,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/android/col-entry-ar.png,Six characters instead of four digits
+CSH-05-054,Checking eligibility,default,Android,en,PARTIALLY COMPLIANT,UNVERIFIED,SOURCE-ONLY EVIDENCE,,Too brief to capture; not slowed down in the audit.
+CSH-05-054,فحص الأهلية,default,Android,ar,PARTIALLY COMPLIANT,UNVERIFIED,SOURCE-ONLY EVIDENCE,,Too brief to capture; not slowed down in the audit.
+CSH-05-055,Give one free coffee,default,Android,en,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,VALID EARLIER VISUAL EVIDENCE,docs/ux/screenshots/phase-05/android/p05-cashier-reserved-en.png,Earlier evidence p05-cashier-reserved-en.png
+CSH-05-055,سلّم قهوة مجانية واحدة,default,Android,ar,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,VALID EARLIER VISUAL EVIDENCE,docs/ux/screenshots/phase-05/android/p05-cashier-reserved-ar.png,Earlier evidence p05-cashier-reserved-en.png
+CSH-05-056,Collection QR,default,Android,en,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,VALID EARLIER VISUAL EVIDENCE,docs/ux/screenshots/phase-05/android/p05-cashier-qr-en.png,"Earlier evidence p05-cashier-qr-en.png, p05-cashier-reissued-ar.png"
+CSH-05-056,رمز الاستلام,default,Android,ar,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,VALID EARLIER VISUAL EVIDENCE,docs/ux/screenshots/phase-05/android/p05-cashier-reissued-ar.png,"Earlier evidence p05-cashier-qr-en.png, p05-cashier-reissued-ar.png"
+CSH-05-057,Code expired,default,Android,en,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,The English picture does not exist; the Arabic one shows the same component.
+CSH-05-057,انتهت صلاحية الرمز,default,Android,ar,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,VALID EARLIER VISUAL EVIDENCE,docs/ux/screenshots/phase-05/android/p05-cashier-expired-ar.png,Earlier evidence p05-cashier-expired-ar.png
+CSH-05-058,Replacement QR,default,Android,en,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,"The English picture is the first code, not a replacement."
+CSH-05-058,الرمز البديل,default,Android,ar,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,VALID EARLIER VISUAL EVIDENCE,docs/ux/screenshots/phase-05/android/p05-cashier-reissued-ar.png,Earlier evidence p05-cashier-reissued-ar.png
+CSH-05-059,Collection confirmed,default,Android,en,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,VALID EARLIER VISUAL EVIDENCE,docs/ux/screenshots/phase-05/android/p05-cashier-confirmed-en.png,Earlier evidence p05-cashier-confirmed-en.png
+CSH-05-059,تأكد الاستلام,default,Android,ar,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,The Arabic picture does not exist; the English one shows the same component.
+CUS-05-057,Your history,default,Android,en,NON-COMPLIANT,NON-COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/android/cus-history-en.png,
+CUS-05-057,سجلّك,default,Android,ar,NON-COMPLIANT,NON-COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/android/cus-history-ar.png,
+CUS-05-059,Partial return,default,Android,en,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/android/cus-history-en.png,The return row with its reason is visible.
+CUS-05-059,إرجاع جزئي,default,Android,ar,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/android/cus-history-ar.png,The return row with its reason is visible.
+CUS-05-060,Pickup paused,default,Android,en,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,The English picture does not exist; the Arabic one shows the same component.
+CUS-05-060,الاستلام معلّق,default,Android,ar,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,VALID EARLIER VISUAL EVIDENCE,docs/ux/screenshots/phase-05/android-p52/p52-paused-no-review-ar.png,Earlier evidence p52-paused-no-review-ar.png
+CUS-05-061,Reward honored,default,Android,en,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,The app has no separate state; an honored reward was not produced.
+CUS-05-061,المكافأة محفوظة,default,Android,ar,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,The app has no separate state; an honored reward was not produced.
+CUS-05-062,Adjustment recorded,default,Android,en,PARTIALLY COMPLIANT,UNVERIFIED,SOURCE-ONLY EVIDENCE,,No correction row existed in the test data.
+CUS-05-062,سُجّل التعديل,default,Android,ar,PARTIALLY COMPLIANT,UNVERIFIED,SOURCE-ONLY EVIDENCE,,No correction row existed in the test data.
+CUS-05-063,Report refused pickup,default,Android,en,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/android/cus-report-form-en.png,
+CUS-05-063,الإبلاغ عن رفض التسليم,default,Android,ar,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,VALID EARLIER VISUAL EVIDENCE,docs/ux/screenshots/phase-05/android/p05-customer-complaint-form-ar.png,
+CUS-05-064,Waiting for manager,default,Android,en,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,VALID EARLIER VISUAL EVIDENCE,docs/ux/screenshots/phase-05/android-p53/p53-report-confirmed-en.png,Earlier evidence p53-report-confirmed-en.png
+CUS-05-064,بانتظار المدير,default,Android,ar,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,VALID EARLIER VISUAL EVIDENCE,docs/ux/screenshots/phase-05/android/p05-customer-complaint-ar.png,Earlier evidence p53-report-confirmed-en.png
+CUS-05-065,Manager replied,default,Android,en,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,Judged from other states of the report screen; this one was not produced.
+CUS-05-065,ردّ المدير,default,Android,ar,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,Judged from other states of the report screen; this one was not produced.
+CUS-05-066,Support review,default,Android,en,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,VALID EARLIER VISUAL EVIDENCE,docs/ux/screenshots/phase-05/android-p54/p54-escalation-confirmed-en.png,Earlier evidence p54-escalation-confirmed-en.png
+CUS-05-066,مراجعة الدعم,default,Android,ar,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,VALID EARLIER VISUAL EVIDENCE,docs/ux/screenshots/phase-05/android-p54/p54-escalation-confirmed-ar.png,Earlier evidence p54-escalation-confirmed-ar.png
+CUS-05-067,Support took over,default,Android,en,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,Judged from other states of the report screen; this one was not produced.
+CUS-05-067,انتقلت القضية إلى الدعم,default,Android,ar,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,Judged from other states of the report screen; this one was not produced.
+CUS-05-068,Pickup arranged,default,Android,en,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,Judged from other states of the report screen; this one was not produced.
+CUS-05-068,تم ترتيب الاستلام,default,Android,ar,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,Judged from other states of the report screen; this one was not produced.
+CUS-01-069,Your profile,default,Android,en,NON-COMPLIANT,NON-COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/android/cus-account-en.png,Only reports and the deletion request; no profile
+CUS-01-069,حسابك,default,Android,ar,NON-COMPLIANT,NON-COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/android/cus-account-ar.png,Only reports and the deletion request; no profile
+CUS-01-075,Sign out?,default,Android,en,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/android/cus-wallet-3-en.png,"A button under every screen, without a question first"
+CUS-01-075,تسجيل الخروج؟,default,Android,ar,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/android/cus-account-ar.png,The button is visible; no question exists.
+CUS-05-076,Delete account,default,Android,en,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/android/cus-account-en.png,
+CUS-05-076,حذف الحساب,default,Android,ar,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/android/cus-account-ar.png,
+CUS-05-077,Verify it’s you,default,Android,en,PARTIALLY COMPLIANT,UNVERIFIED,SOURCE-ONLY EVIDENCE,,A sign-in too old for a deletion request was not produced.
+CUS-05-077,تحقّق من هويتك,default,Android,ar,PARTIALLY COMPLIANT,UNVERIFIED,SOURCE-ONLY EVIDENCE,,A sign-in too old for a deletion request was not produced.
+CUS-05-078,Submit deletion?,default,Android,en,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/android/cus-account-en.png,One tap on a normal primary button sends the request
+CUS-05-078,إرسال طلب الحذف؟,default,Android,ar,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/android/cus-account-ar.png,One tap on a normal primary button sends the request
+CUS-05-079,Request received,default,Android,en,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,The English picture does not exist; the Arabic one shows the same component.
+CUS-05-079,استلمنا طلبك,default,Android,ar,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,VALID EARLIER VISUAL EVIDENCE,docs/ux/screenshots/phase-05/android/p05-customer-deletion-received-ar.png,The Preferences tab was added later.
+CUS-06-080,Messages from shops,default,Android,en,NON-COMPLIANT,NON-COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/android/cus-prefs-1-en.png,
+CUS-06-080,رسائل المتاجر,default,Android,ar,NON-COMPLIANT,NON-COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/android/cus-prefs-1-ar.png,
+CUS-06-081,Cedar Cup messages,default,Android,en,NON-COMPLIANT,NON-COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/android/cus-prefs-3-en.png,One brand card in the same list
+CUS-06-081,رسائل Cedar Cup,default,Android,ar,NON-COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,The Arabic picture ends at the title of the card.
+CUS-06-082,Marketing is off,default,Android,en,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/android/cus-prefs-3-en.png,The brand card says Marketing is off.
+CUS-06-082,التسويق متوقف,default,Android,ar,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,The Arabic picture ends above the card.
+WEB-04-001,Claim your purchase,default,Mobile web,en,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/web/web-claim-signedout-en.png,
+WEB-04-001,سجّل مشترياتك,default,Mobile web,ar,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/web/web-claim-signedout-ar.png,
+WEB-04-002,One Tornaki account,default,Mobile web,en,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/web/web-signin-en.png,
+WEB-04-002,حساب واحد,default,Mobile web,ar,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/web/web-signin-ar.png,
+WEB-04-004,Verify your number,default,Mobile web,en,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/web/web-signin-en.png,
+WEB-04-004,تحقق من رقمك,default,Mobile web,ar,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/web/web-signin-ar.png,
+WEB-04-006,Keep your claim,default,Mobile web,en,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/web/web-done-en.png,One sentence at the end of the receipt
+WEB-04-006,احتفظ بطلبك,default,Mobile web,ar,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/web/web-done-ar.png,One sentence at the end of the receipt
+WEB-04-007,Resume purchase,default,Mobile web,en,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,Returning to an unfinished claim was not produced.
+WEB-04-007,استئناف الطلب,default,Mobile web,ar,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,Returning to an unfinished claim was not produced.
+WEB-04-008,Claim three stamps,default,Mobile web,en,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,"The picture shows a choice between programs, not a claim for one."
+WEB-04-008,طلب ثلاثة أختام,default,Mobile web,ar,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,"The picture shows a choice between programs, not a claim for one."
+WEB-04-010,Purchase confirmed,default,Mobile web,en,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/web/web-done-en.png,
+WEB-04-010,تأكد الشراء,default,Mobile web,ar,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/web/web-done-ar.png,
+WEB-04-011,Web receipt,default,Mobile web,en,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/web/web-done-en.png,
+WEB-04-011,إيصال الويب,default,Mobile web,ar,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/web/web-done-ar.png,
+CSH-04-060,Sandwich card,default,Android,en,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/android/csh-form-en.png,One form lists the field of every available program
+CSH-04-060,بطاقة الشطائر,default,Android,ar,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/android/csh-form-ar.png,One form lists the field of every available program
+CSH-04-061,Scan registered,default,Android,en,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,Judged from the scanned one-program sale; this sale was not produced.
+CSH-04-061,تم تسجيل المسح,default,Android,ar,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,Judged from the scanned one-program sale; this sale was not produced.
+CSH-04-062,Visit scan registered,default,Android,en,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,Judged from the scanned one-program sale; this sale was not produced.
+CSH-04-062,سُجّل مسح الزيارة,default,Android,ar,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,Judged from the scanned one-program sale; this sale was not produced.
+CSH-04-063,Spend scan registered,default,Android,en,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,Judged from the scanned one-program sale; this sale was not produced.
+CSH-04-063,سُجّل مسح الإنفاق,default,Android,ar,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,Judged from the scanned one-program sale; this sale was not produced.
+CUS-06-086,Notification access,default,Android,en,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/android/cus-prefs-1-en.png,A card in Preferences
+CUS-06-086,إذن الإشعارات,default,Android,ar,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/android/cus-prefs-1-ar.png,A card in Preferences
+WEB-05-012,Account deletion,default,Mobile web,en,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/web/web-deletion-en.png,
+WEB-05-012,حذف الحساب,default,Mobile web,ar,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/web/web-deletion-ar.png,
+WEB-05-013,Confirm deletion request,default,Mobile web,en,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/web/web-deletion-en.png,No separate confirmation
+WEB-05-013,تأكيد طلب الحذف,default,Mobile web,ar,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/web/web-deletion-ar.png,No separate confirmation
+SYS-07-001,No connection,default,Android,en,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,VALID EARLIER VISUAL EVIDENCE,docs/ux/screenshots/language-switching/android-after-en-09-offline-signed-out.png,One error sentence and Try again; earlier evidence android-after-en-09-offline-signed-out.png The header has since changed to Logo A; the panel has not changed.
+SYS-07-001,لا يوجد اتصال,default,Android,ar,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,VALID EARLIER VISUAL EVIDENCE,docs/ux/screenshots/language-switching/android-after-ar-09-offline-signed-out.png,One error sentence and Try again; earlier evidence android-after-en-09-offline-signed-out.png The header has since changed to Logo A; the panel has not changed.
+SYS-07-005,Could not load,default,Android,en,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,VALID EARLIER VISUAL EVIDENCE,docs/ux/screenshots/phase-05/android-p52/p52-notices-failed-en.png,Earlier evidence p52-notices-failed-en.png
+SYS-07-005,تعذّر التحميل,default,Android,ar,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,The Arabic picture does not exist; the English one shows the same component.
+SYS-07-006,Feature unavailable,default,Android,en,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,The English picture does not exist; the Arabic one shows the same component.
+SYS-07-006,الميزة غير متاحة,default,Android,ar,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,VALID EARLIER VISUAL EVIDENCE,docs/ux/screenshots/rtl-correction/android-after-ar-15-unavailable.png,Earlier evidence android-after-ar-15-unavailable.png The header has since changed to Logo A; the panel has not changed.
+CUS-05-087,Your free bookmark,default,Android,en,NON-COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,The picture is a coffee reward; a book reward was not produced.
+CUS-05-087,فاصل كتب مجاني,default,Android,ar,NON-COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,The picture is a coffee reward; a book reward was not produced.
+CSH-04-065,Reconcile original sale,default,Android,en,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,VALID EARLIER VISUAL EVIDENCE,docs/ux/screenshots/phase-04/android/32-credited-through-outage-en.png,Earlier evidence 32-credited-through-outage-en.png
+CSH-04-065,مطابقة العملية الأصلية,default,Android,ar,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,VALID EARLIER VISUAL EVIDENCE,docs/ux/screenshots/phase-04/android/33-credited-through-outage-ar.png,Earlier evidence 33-credited-through-outage-ar.png
+CUS-01-009,Incorrect code,invalid,Android,en,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/android/auth-code-invalid-en.png,
+CUS-01-009,الرمز غير صحيح,invalid,Android,ar,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,VALID EARLIER VISUAL EVIDENCE,docs/ux/screenshots/rtl-correction/android-after-ar-10-code-error.png,The header has since changed to Logo A; the panel has not changed.
+CUS-01-001,Session expired,expired,Android,en,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/android/auth-start-notice-en.png,
+CUS-01-001,انتهت الجلسة,expired,Android,ar,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,The Arabic picture does not exist; the English one shows the same component.
+CUS-01-001,Session ended,revoked,Android,en,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,The expired-session picture shows the same notice; a revoked session was not produced.
+CUS-01-001,انتهت الجلسة,revoked,Android,ar,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,The expired-session picture shows the same notice; a revoked session was not produced.
+CSH-03-004,No active assignment,none,Android,en,PARTIALLY COMPLIANT,UNVERIFIED,SOURCE-ONLY EVIDENCE,,The earlier picture is outdated: since phase 05 a user without a shop gets the customer area.
+CSH-03-004,لا يوجد تكليف نشط,none,Android,ar,PARTIALLY COMPLIANT,UNVERIFIED,SOURCE-ONLY EVIDENCE,,The earlier picture is outdated: since phase 05 a user without a shop gets the customer area.
+CSH-03-004,One assigned shop,single,Android,en,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/android/csh-tiles-3-en.png,"The only shop opened directly, with no Change shop button."
+CSH-03-004,فرع واحد,single,Android,ar,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,The Arabic picture does not exist; the English one shows the same component.
+CSH-04-007,Earning paused,frozen,Android,en,PARTIALLY COMPLIANT,UNVERIFIED,SOURCE-ONLY EVIDENCE,,This state was not produced.
+CSH-04-007,توقف الجمع مؤقتًا,frozen,Android,ar,PARTIALLY COMPLIANT,UNVERIFIED,SOURCE-ONLY EVIDENCE,,This state was not produced.
+CSH-04-007,Shop inactive,inactive,Android,en,PARTIALLY COMPLIANT,UNVERIFIED,SOURCE-ONLY EVIDENCE,,This state was not produced.
+CSH-04-007,الفرع غير نشط,inactive,Android,ar,PARTIALLY COMPLIANT,UNVERIFIED,SOURCE-ONLY EVIDENCE,,This state was not produced.
+CSH-04-007,No live programs,empty,Android,en,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,The earlier Arabic picture is outdated: the panel has since gained the parked-sales button and lost a sentence.
+CSH-04-007,لا برامج نشطة,empty,Android,ar,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,The earlier Arabic picture is outdated: the panel has since gained the parked-sales button and lost a sentence.
+CSH-04-010,Sandwich count missing,missing,Android,en,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/android/csh-form-invalid-en.png,
+CSH-04-010,عدد الشطائر مفقود,missing,Android,ar,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,The Arabic picture does not exist; the English one shows the same component.
+CSH-04-010,Check eligible spend,invalid,Android,en,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,"The audit picture shows the message for a missing value, not for a wrong one."
+CSH-04-010,راجع الإنفاق المؤهل,invalid,Android,ar,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,"The audit picture shows the message for a missing value, not for a wrong one."
+CSH-05-053,Code not found,invalid,Android,en,PARTIALLY COMPLIANT,UNVERIFIED,SOURCE-ONLY EVIDENCE,,A refused reward code was not produced.
+CSH-05-053,لم نجد الرمز,invalid,Android,ar,PARTIALLY COMPLIANT,UNVERIFIED,SOURCE-ONLY EVIDENCE,,A refused reward code was not produced.
+WEB-04-001,Private link inaccessible,invalid,Mobile web,en,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/web/web-claim-none-en.png,
+WEB-04-001,الرابط الخاص غير متاح,invalid,Mobile web,ar,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/web/web-claim-none-ar.png,
+CSH-04-007,Program ended,ended,Android,en,JUSTIFIED DEVIATION,JUSTIFIED DEVIATION,NOT APPLICABLE,,The approved deviation is that this state cannot appear (ADR 0014); there is nothing to photograph.
+CSH-04-007,انتهى البرنامج,ended,Android,ar,JUSTIFIED DEVIATION,JUSTIFIED DEVIATION,NOT APPLICABLE,,The approved deviation is that this state cannot appear (ADR 0014); there is nothing to photograph.
+CSH-04-007,Program not started,future,Android,en,JUSTIFIED DEVIATION,JUSTIFIED DEVIATION,NOT APPLICABLE,,The approved deviation is that this state cannot appear (ADR 0014); there is nothing to photograph.
+CSH-04-007,لم يبدأ البرنامج,future,Android,ar,JUSTIFIED DEVIATION,JUSTIFIED DEVIATION,NOT APPLICABLE,,The approved deviation is that this state cannot appear (ADR 0014); there is nothing to photograph.
+CSH-04-007,Shop not covered,uncovered,Android,en,JUSTIFIED DEVIATION,JUSTIFIED DEVIATION,NOT APPLICABLE,,The approved deviation is that this state cannot appear (ADR 0014); there is nothing to photograph.
+CSH-04-007,الفرع غير مشمول,uncovered,Android,ar,JUSTIFIED DEVIATION,JUSTIFIED DEVIATION,NOT APPLICABLE,,The approved deviation is that this state cannot appear (ADR 0014); there is nothing to photograph.
+CSH-04-007,Unable to check access,offline,Android,en,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,The English picture does not exist; the Arabic one shows the same component.
+CSH-04-007,تعذّر التحقق من الصلاحية,offline,Android,ar,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,VALID EARLIER VISUAL EVIDENCE,docs/ux/screenshots/rtl-correction/android-after-ar-13-tiles-error.png,The header has since changed to Logo A; the panel has not changed.
+CSH-04-009,Check quantity,invalid,Android,en,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,"The audit picture shows the message for a missing value, not for a wrong one."
+CSH-04-009,تحقق من الكمية,invalid,Android,ar,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,"The audit picture shows the message for a missing value, not for a wrong one."
+CUS-06-081,Brand offers enabled,enabled,Android,en,NON-COMPLIANT,UNVERIFIED,SOURCE-ONLY EVIDENCE,,Marketing was never turned on in the audit.
+CUS-06-081,عروض العلامة مفعّلة,enabled,Android,ar,NON-COMPLIANT,UNVERIFIED,SOURCE-ONLY EVIDENCE,,Marketing was never turned on in the audit.
+CUS-05-050,Your reward is ready,notice,Android,en,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/android/cus-notices-en.png,
+CUS-05-050,مكافأتك جاهزة,notice,Android,ar,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/android/cus-notices-ar.png,
+WEB-04-015,Choose your credit,default,Mobile web,en,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/web/web-choose-en.png,
+WEB-04-015,اختر برامجك,default,Mobile web,ar,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/web/web-choose-ar.png,
+WEB-04-016,Sharing selected,default,Mobile web,en,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,No option is selected in the picture.
+WEB-04-016,اخترت المجموعة,default,Mobile web,ar,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,No option is selected in the picture.
+WEB-04-017,Exclusive selected,default,Mobile web,en,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,No option is selected in the picture.
+WEB-04-017,اخترت البرنامج الحصري,default,Mobile web,ar,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,No option is selected in the picture.
+WEB-04-019,Group settled,default,Mobile web,en,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/web/web-done-en.png,
+WEB-04-019,تمت تسوية المجموعة,default,Mobile web,ar,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/web/web-done-ar.png,
+WEB-04-021,Breakfast credited,default,Mobile web,en,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,"The picture credits a shared purchase, not a single visit."
+WEB-04-021,أُضيفت زيارة الفطور,default,Mobile web,ar,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,"The picture credits a shared purchase, not a single visit."
+WEB-04-022,Sign in for this offer,default,Mobile web,en,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,The picture is of a customer who is already signed in.
+WEB-04-022,سجّل للاستفادة من العرض,default,Mobile web,ar,PARTIALLY COMPLIANT,UNVERIFIED,SHARED-COMPONENT EVIDENCE,,The picture is of a customer who is already signed in.
+WEB-04-024,Confirm offer,default,Mobile web,en,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/web/web-offer-en.png,
+WEB-04-024,تأكيد العرض,default,Mobile web,ar,PARTIALLY COMPLIANT,PARTIALLY COMPLIANT,DIRECT CURRENT VISUAL EVIDENCE,docs/ux/audits/decision-63/evidence/web/web-offer-ar.png,
