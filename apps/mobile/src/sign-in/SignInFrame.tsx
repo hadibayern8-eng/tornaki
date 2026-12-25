@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { t, type Locale } from '@tornaki/i18n';
 import { describeError } from '../error-info';
 import type { SignInState } from '../sign-in-flow';
-import { AppText, Banner, Button, LocaleArea, Screen, ScreenHeader } from '../ui';
+import { AppText, Banner, Button, LocaleArea, Screen, ScreenHeader, ScreenMessage } from '../ui';
 import { space } from '../ui/theme';
 
 export interface SignInFrameProps {
@@ -15,6 +15,8 @@ export interface SignInFrameProps {
   /** The last action's failure and what the last sign-out left to say. */
   error?: SignInState['error'];
   notice?: SignInState['notice'];
+  /** What the customer should know about this step; shown before a failure, which stays beside the field. */
+  information?: string;
   back?: { onPress: () => void; disabled: boolean };
   actions?: ReactNode;
   children?: ReactNode;
@@ -28,6 +30,7 @@ export function SignInFrame({
   lead,
   error,
   notice,
+  information,
   back,
   actions,
   children,
@@ -53,16 +56,27 @@ export function SignInFrame({
           {lead !== undefined && <AppText tone="muted">{lead}</AppText>}
         </View>
         {notice && (
-          <Banner
-            alert
-            tone="info"
-            message={t(
-              locale,
-              notice === 'signInAgain' ? 'signIn.signInAgain' : 'signIn.signedOut.unconfirmed',
-            )}
-          />
+          <ScreenMessage>
+            <Banner
+              alert
+              tone="info"
+              message={t(
+                locale,
+                notice === 'signInAgain' ? 'signIn.signInAgain' : 'signIn.signedOut.unconfirmed',
+              )}
+            />
+          </ScreenMessage>
         )}
-        {error && <Banner tone="error" message={describeError(locale, error)} />}
+        {information !== undefined && (
+          <ScreenMessage>
+            <Banner tone="info" message={information} />
+          </ScreenMessage>
+        )}
+        {error && (
+          <ScreenMessage>
+            <Banner tone="error" message={describeError(locale, error)} />
+          </ScreenMessage>
+        )}
         {children}
       </Screen>
     </LocaleArea>

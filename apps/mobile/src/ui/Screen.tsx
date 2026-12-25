@@ -1,4 +1,13 @@
-import { useRef, type ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import {
   KeyboardAvoidingView,
   ScrollView,
@@ -25,17 +34,54 @@ interface ScreenProps {
 const LABEL_ROOM = space[7];
 
 /**
- * How far the page scrolls while the keyboard is open: to its end, where the actions are, but never
- * past the field in use. The rest is then reached by scrolling.
+ * How much of a message's own padding may pass under the header, to leave more room for the actions.
+ * Less than the padding (Banner), so its words never touch the header.
  */
-export function keyboardScroll(page: { content: number; viewport: number }, fieldTop: number): number {
-  return Math.max(0, Math.min(page.content - page.viewport, fieldTop));
+const MESSAGE_TRIM = space[2];
+
+interface Page {
+  content: number;
+  viewport: number;
+}
+
+/**
+ * How far the page scrolls while the keyboard is open: to its end, where the actions are, but never
+ * past `first`, the top of what must stay in view. The rest is then reached by scrolling.
+ */
+export function keyboardScroll(page: Page, first: number): number {
+  return Math.max(0, Math.min(page.content - page.viewport, first));
+}
+
+/** The nearest position that shows a whole part of the page; its start, when it is taller than the page. */
+export function revealScroll(page: Page, offset: number, part: { top: number; height: number }): number {
+  const nearest = Math.min(part.top, Math.max(offset, part.top + part.height - page.viewport));
+  return keyboardScroll(page, nearest);
+}
+
+type MessageRef = RefObject<ViewInstance | null>;
+/** Tells the screen that a message appeared; the result takes it back. */
+const MessageContext = createContext<((message: MessageRef) => () => void) | null>(null);
+
+/**
+ * A message the customer must see when it appears, such as a refusal and what to do about it. The
+ * screen brings it into view, ahead of the field and the actions (owner decision 64B, MDA-055).
+ */
+export function ScreenMessage({ children }: { children: ReactNode }) {
+  const announce = useContext(MessageContext);
+  const view = useRef<ViewInstance>(null);
+  useLayoutEffect(() => announce?.(view), [announce]);
+  return (
+    <View ref={view} collapsable={false}>
+      {children}
+    </View>
+  );
 }
 
 /**
  * The frame of a full screen. It paints to every edge and keeps its content clear of the status bar,
  * the display cutout, the gesture area and the keyboard. The first tap on a control counts even
- * while the keyboard is open, and the actions come into view above it (owner decision 64A).
+ * while the keyboard is open. What stays in view above it, in this order: the message that appeared
+ * last, the field in use, the actions (owner decisions 64A and 64B).
  */
 export function Screen({ header, children, actions }: ScreenProps) {
   const insets = useSafeAreaInsets();
@@ -43,24 +89,67 @@ export function Screen({ header, children, actions }: ScreenProps) {
   const keyboardOpen = useKeyboardOpen();
   const scroll = useRef<ScrollViewInstance>(null);
   const body = useRef<ViewInstance>(null);
-  const page = useRef({ content: 0, viewport: 0 });
+  const page = useRef<Page>({ content: 0, viewport: 0 });
+  const offset = useRef(0);
+  /** In the order they appeared. */
+  const messages = useRef<MessageRef[]>([]);
+  /** The customer scrolled: the page stays there until the keyboard opens or a message appears. */
+  const held = useRef(false);
+  const frame = useRef<number | null>(null);
+  const place = useRef(() => {});
 
-  /** After the keyboard opened, or the page changed under it. Typing changes neither. */
-  function resized(change: Partial<typeof page.current>) {
-    page.current = { ...page.current, ...change };
-    // React reports a new layout before the platform has applied it, and a scroll sent now would still
-    // meet the earlier, taller page. In the next frame the new one is in place.
-    if (keyboardOpen) requestAnimationFrame(showActions);
-  }
-
-  /** Not animated: this replaces the scroll Android itself starts to show the caret. */
-  function showActions() {
-    const field = TextInput.State.currentlyFocusedInput();
-    if (!field || !body.current) return;
-    field.measureLayout(body.current, (_left, top) => {
-      const y = keyboardScroll(page.current, styles.content.paddingTop + top - LABEL_ROOM * fontScale);
-      scroll.current?.scrollTo({ y, animated: false });
+  // React reports a new layout before the platform has applied it, and a scroll sent now would still
+  // meet the earlier, taller page. In the next frame the new one is in place.
+  const [placeSoon] = useState(() => () => {
+    if (frame.current !== null) cancelAnimationFrame(frame.current);
+    frame.current = requestAnimationFrame(() => {
+      frame.current = null;
+      place.current();
     });
+  });
+
+  const [announce] = useState(() => (message: MessageRef) => {
+    messages.current.push(message);
+    held.current = false;
+    placeSoon();
+    return () => {
+      messages.current = messages.current.filter((other) => other !== message);
+    };
+  });
+
+  useLayoutEffect(() => {
+    place.current = () => {
+      const message = messages.current.at(-1)?.current;
+      const field = keyboardOpen ? TextInput.State.currentlyFocusedInput() : null;
+      const first = message ?? field;
+      if (held.current || !first || !body.current || page.current.viewport === 0) return;
+      first.measureLayout(body.current, (_left, y, _width, height) => {
+        const top = styles.content.paddingTop + y;
+        const to = field
+          ? keyboardScroll(page.current, message ? top + MESSAGE_TRIM : top - LABEL_ROOM * fontScale)
+          : revealScroll(page.current, offset.current, { top, height });
+        // Not animated: this replaces the scroll Android itself starts to show the caret.
+        if (field || to !== offset.current) scroll.current?.scrollTo({ y: to, animated: false });
+      });
+    };
+  });
+
+  useEffect(() => {
+    if (keyboardOpen) held.current = false;
+    placeSoon();
+  }, [keyboardOpen, placeSoon]);
+
+  useEffect(
+    () => () => {
+      if (frame.current !== null) cancelAnimationFrame(frame.current);
+    },
+    [],
+  );
+
+  /** The keyboard, a message or the text size changed the page. Typing and scrolling do not. */
+  function resized(change: Partial<Page>) {
+    page.current = { ...page.current, ...change };
+    placeSoon();
   }
 
   // The page ends at the keyboard, which covers the gesture area: that room is not added twice.
@@ -74,13 +163,22 @@ export function Screen({ header, children, actions }: ScreenProps) {
       <ScrollView
         ref={scroll}
         keyboardShouldPersistTaps="handled"
+        scrollEventThrottle={16}
+        onScroll={(event) => {
+          offset.current = event.nativeEvent.contentOffset.y;
+        }}
+        onScrollBeginDrag={() => {
+          held.current = true;
+        }}
         onLayout={(event) => resized({ viewport: event.nativeEvent.layout.height })}
         onContentSizeChange={(_width, content) => resized({ content })}
         contentContainerStyle={[styles.content, { paddingBottom }]}
       >
-        <View ref={body} style={styles.body}>
-          {children}
-        </View>
+        <MessageContext value={announce}>
+          <View ref={body} style={styles.body}>
+            {children}
+          </View>
+        </MessageContext>
         {actions !== undefined && <View style={styles.actions}>{actions}</View>}
       </ScrollView>
     </KeyboardAvoidingView>

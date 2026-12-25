@@ -1,7 +1,7 @@
 import { Text } from 'react-native';
 import { CATALOGS, isolateLtr, t } from '@tornaki/i18n';
 import type { Challenge } from '../sign-in-flow';
-import { Banner, Button, TextField } from '../ui';
+import { Button, TextField } from '../ui';
 import { SignInFrame, type SignInFrameProps } from './SignInFrame';
 
 const CODE_LENGTH = 6;
@@ -38,6 +38,7 @@ export function CodeStep({
           {after} {t(locale, 'signIn.code.neverShare')}
         </>
       }
+      information={challenge.delivery === 'uncertain' ? t(locale, 'signIn.code.uncertain.app') : undefined}
       back={{ onPress: onChangeNumber, disabled: busy }}
       actions={
         <>
@@ -57,9 +58,6 @@ export function CodeStep({
         </>
       }
     >
-      {challenge.delivery === 'uncertain' && (
-        <Banner tone="info" message={t(locale, 'signIn.code.uncertain.app')} />
-      )}
       <TextField
         label={t(locale, 'signIn.code.field')}
         invalid={error?.code === 'invalid_code'}

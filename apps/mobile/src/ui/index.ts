@@ -7,7 +7,7 @@ export { FontProvider } from './fonts';
 export { Icon } from './Icon';
 export { ListRow } from './ListRow';
 export { LocaleArea, useLocale } from './locale';
-export { Screen } from './Screen';
+export { Screen, ScreenMessage } from './Screen';
 export { ScreenHeader } from './ScreenHeader';
 export { EmptyState, ErrorState, LoadingRows, LoadingState } from './states';
 export { TextField } from './TextField';
