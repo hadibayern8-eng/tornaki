@@ -1,4 +1,4 @@
-import { errorMessage, type Locale } from '@tornaki/i18n';
+import { errorMessage, t, type Locale } from '@tornaki/i18n';
 
 /**
  * A failure as the API reported it: its error code and numbers, never translated text. Screens
@@ -42,6 +42,20 @@ export function operationOutcome(failure: unknown): OperationOutcome {
   if (typeof status !== 'number') return NEVER_SENT.has(code) ? 'not_sent' : 'unknown';
   if (status < 400 || status >= 500) return 'unknown';
   return NOT_JUDGED.has(status) ? 'not_sent' : 'refused';
+}
+
+/**
+ * Whether a failure ends the operation it answers, or its outcome is still unknown. An answer that did
+ * not judge the request (sign in again, too many attempts) says nothing about an earlier sending of it:
+ * an operation already `unknown` stays so (owner decision 65A).
+ */
+export const operationEnds = (outcome: OperationOutcome, unknown: boolean): boolean =>
+  outcome === 'refused' || (outcome === 'not_sent' && !unknown);
+
+/** What to say while an operation's outcome is unknown, with the reason when the server gave one. */
+export function describeUnconfirmed(locale: Locale, info: ErrorInfo | null): string {
+  const wait = t(locale, 'collect.uncertain');
+  return info?.code && info.code !== 'network' ? `${describeError(locale, info)} ${wait}` : wait;
 }
 
 /** The message in the current language; unknown codes get the generic message. */

@@ -121,7 +121,7 @@ class FakeApi {
       if (key && this.applied.has(key)) return respond({ sale: this.current });
       const expected = (body as { expectedVersion: number }).expectedVersion;
       if (this.current && expected !== this.current.version) {
-        throw { code: 'sale_version_conflict', details: { sale: this.current } };
+        throw { code: 'sale_version_conflict', status: 409, details: { sale: this.current } };
       }
       this.applied.set(key as string, body);
       this.change({ status: 'settled', releasesCashier: true });
@@ -327,6 +327,7 @@ describe('a purchase credited through an outage claim', () => {
       if (method === 'POST' && path.endsWith('/qr'))
         throw {
           code: 'sale_version_conflict',
+          status: 409,
           details: { sale: { ...api.current, version: 3, reconciledByOutage: true, releasesCashier: true } },
         };
       return original(method, path, headers, body);
@@ -354,7 +355,7 @@ describe('a refusal after a lost answer', () => {
         sent.push(headers?.['idempotency-key']);
         attempt += 1;
         if (attempt === 1) throw { code: 'network' };
-        if (attempt === 2) throw { code: 'receipt_required' };
+        if (attempt === 2) throw { code: 'receipt_required', status: 409 };
       }
       return api.call(method, path, headers, body);
     };
@@ -537,15 +538,16 @@ describe('a request that never answers', () => {
 });
 
 describe('stale answers, background and sign-out', () => {
-  it('drops an answer that arrives after leaving, and sends nothing after sign-out', async () => {
+  it('is not left while a purchase is sent, and after sign-out drops its answer and sends nothing', async () => {
     const { api, flow } = setup();
     flow.open('p1');
     flow.setField((fields) => ({ ...fields, programs: { p1: '2' } }));
     const pending = flow.submit();
     flow.leave();
-    await pending;
-    expect(flow.getState().kind).toBe('closed');
+    expect(flow.getState()).toMatchObject({ kind: 'form', busy: true });
     flow.close();
+    await pending;
+    expect(flow.getState()).toMatchObject({ kind: 'form', busy: true });
     flow.open('p1');
     await flow.submit();
     expect(api.count('POST')).toBe(1);

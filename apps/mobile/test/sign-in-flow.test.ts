@@ -744,9 +744,9 @@ describe('sign-in screen wiring (structural guard for findings F1 and F2)', () =
       );
       // The start-up effect depends on the flow alone. Phase 04's per-shop checkout flow in
       // CashierTiles follows the shop and its tiles, and phase 05's per-shop collection flow follows the
-      // shop; no effect ever depends on the language.
+      // shop. The unanswered commands are one map for the whole panel (owner decision 65A). No effect ever depends on the language.
       expect(effects).toEqual(
-        file === 'CashierTiles.tsx' ? ['call, shopId, tiles', 'call, shopId', 'flow'] : ['flow'],
+        file === 'CashierTiles.tsx' ? ['call, shopId, tiles, unresolved', 'call, shopId', 'flow'] : ['flow'],
       );
       expect(effects.join(' ')).not.toMatch(/locale/);
       expect(text).toMatch(/useState\(\(\) => create(SignIn|Cashier)Flow\(/);

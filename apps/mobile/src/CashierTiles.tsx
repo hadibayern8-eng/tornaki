@@ -4,7 +4,7 @@ import { t, type Locale, type MessageKey } from '@tornaki/i18n';
 import { roles } from '@tornaki/tokens';
 import { StaffScreen } from './AppScreen';
 import { createCashierFlow } from './cashier-flow';
-import { createCheckoutFlow, type CheckoutCall, type CheckoutFlow } from './checkout-flow';
+import { createCheckoutFlow, type CheckoutCall, type CheckoutFlow, type SentCommand } from './checkout-flow';
 import { createCollectionFlow, type CollectionFlow } from './collection-flow';
 import { CollectionScreen } from './CollectionScreen';
 import { CheckoutScreen } from './CheckoutScreen';
@@ -30,6 +30,8 @@ export function CashierTiles({ locale, call }: { locale: Locale; call: CheckoutC
   const shopId = state.kind === 'tiles' ? state.data.shop.id : null;
   const tiles = state.kind === 'tiles' ? state.data.tiles : null;
   const [checkout, setCheckout] = useState<CheckoutFlow | null>(null);
+  // One for every shop opened in this signed-in panel: a shop change keeps an unanswered payment's identity.
+  const [unresolved] = useState(() => new Map<string, SentCommand>());
   useEffect(() => {
     if (!shopId || !tiles) {
       setCheckout(null);
@@ -42,10 +44,11 @@ export function CashierTiles({ locale, call }: { locale: Locale; call: CheckoutC
         .filter((tile) => tile.status === 'available' && tile.input)
         .map((tile) => ({ programId: tile.programId, input: tile.input as NonNullable<typeof tile.input> })),
       locale: () => localeRef.current,
+      unresolved,
     });
     setCheckout(created);
     return created.close;
-  }, [call, shopId, tiles]);
+  }, [call, shopId, tiles, unresolved]);
   const checkoutState = useSyncExternalStore(
     checkout?.subscribe ?? noopSubscribe,
     checkout?.getState ?? closedState,
