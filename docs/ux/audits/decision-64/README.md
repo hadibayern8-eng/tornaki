@@ -2,7 +2,7 @@
 
 What the owner approved on December 25, 2026, what was built, and the evidence. The decision itself (D1 to D24) is in [status](../../../delivery/status.md#mobile-design-foundations-and-sign-in-pilot--december-25-2026).
 
-**State: implemented, reviewed independently, and corrected by decisions [64A](../decision-64a/README.md) and [64B](../decision-64b/README.md). Not accepted by the owner yet.** The pictures here show the app before those corrections. Only sign-in has the new look.
+**State: implemented, reviewed independently, and corrected by decisions [64A](../decision-64a/README.md) and [64B](../decision-64b/README.md). Formally accepted by the owner in decision 65** (D1), at `f365c0a` ([record](../../../delivery/status.md#sign-in-pilot-accepted--december-25-2026)). The pictures here show the app before those corrections. Only sign-in has the new look.
 
 | Read | For |
 |---|---|

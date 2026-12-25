@@ -17,7 +17,7 @@ Decision 64A, D9. **These are temporary or limited approvals. They allow no othe
 | 7 | Arabic title and text one point larger | — |
 | 8 | Labels in rows and buttons centred by height, 3 to 6 dp lower than drawn | — |
 | 9 | The phone's own font for working text | Decision 20 |
-| 10 | The phone's own Back button leaves the app from an inner step | Decision 65, which is on hold |
+| 10 | The phone's own Back button leaves the app from an inner step | Until the app structure stage (MDA-004). Ended: corrected in [decision 65](../decision-65/README.md) |
 
 ## New with these corrections
 

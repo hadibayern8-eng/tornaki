@@ -52,5 +52,5 @@ One existing assertion changed, because the approved behavior did: Back from the
 - iOS simulator, iPhone and physical Android phones (outside this decision).
 - 360 × 640 together with enlarged text. A component test covers a page too small for everything.
 - Screen readers by ear, and scrolling done by a screen reader.
-- The phone's own Back button (decision 65).
+- The phone's own Back button (MDA-004, deferred at the time to a later stage).
 - Known and unchanged: Jest's warning that a worker did not exit by itself.

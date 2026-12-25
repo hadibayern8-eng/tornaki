@@ -2,7 +2,7 @@
 
 What ChatGPT's independent review of decision 64A found, what was corrected, and the evidence. The decision itself (D1 to D5) is in [status](../../../delivery/status.md#mobile-sign-in-final-corrective-pass--december-25-2026).
 
-**State: implemented. Not independently verified, not accepted by the owner. The sign-in pilot is not closed.** Decision 65 and phase 06 checkpoint 4 stay on hold.
+**State: independently verified on GitHub and formally accepted by the owner** at `f365c0a` in decision 65 (D1). The sign-in pilot is closed; [what the acceptance covers](../../../delivery/status.md#sign-in-pilot-accepted--december-25-2026). It does not certify production readiness.
 
 | Read | For |
 |---|---|
@@ -47,7 +47,7 @@ Number and code live in memory only. Nothing new is stored.
 
 **Bold** marks what decision 64B changed; the other rows are decision 64A's and still have their tests. The change is one function, `back()` in [sign-in-flow.ts](../../../../apps/mobile/src/sign-in-flow.ts). Secure storage, tokens, late answers and the server did not change.
 
-**Not covered.** The phone's own Back button leaves the app instead of going one step back (approved, decision 65). If the app stays in memory, the number is still there on return.
+**Not covered.** At this commit the phone's own Back button left the app instead of going one step back (finding MDA-004, then deferred to the later app structure stage; corrected since in [decision 65](../decision-65/README.md)). If the app stays in memory, the number is still there on return.
 
 ## Evidence
 

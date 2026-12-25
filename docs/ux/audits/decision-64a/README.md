@@ -2,7 +2,7 @@
 
 What ChatGPT's independent review of decision 64 found, what was corrected, and the evidence. The decision itself (D1 to D16) is in [status](../../../delivery/status.md#mobile-sign-in-corrective-pass--december-25-2026).
 
-**State: implemented. Not independently verified, not accepted by the owner. Decision 64 is not closed.** Its review found one more defect and answered the open differences: [decision 64B](../decision-64b/README.md). Decision 65 and phase 06 checkpoint 4 stay on hold.
+**State: formally accepted by the owner** in decision 65 (D1), together with decisions 64 and 64B, at `f365c0a` ([record](../../../delivery/status.md#sign-in-pilot-accepted--december-25-2026)). Its review found one more defect and answered the open differences: [decision 64B](../decision-64b/README.md).
 
 | Read | For |
 |---|---|
