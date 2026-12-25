@@ -32,6 +32,33 @@ describe('design files', () => {
   });
 });
 
+describe('react-native-svg', () => {
+  // Its CSS entry needs css-select, which is deliberately not installed (docs/security/security-privacy.md,
+  // Dependency overrides), so only the main entry may be imported, whatever the form of the import.
+  const SUBPATH = /['"`]react-native-svg\/[^'"`]*['"`]/;
+
+  it('is imported by its main entry only', () => {
+    const files = [
+      'App.tsx',
+      'index.ts',
+      ...readdirSync(join(MOBILE, 'src'), { recursive: true, encoding: 'utf8' })
+        .filter((file) => /\.tsx?$/.test(file))
+        .map((file) => join('src', file)),
+    ];
+    expect(files.length).toBeGreaterThan(30);
+    expect(files.filter((file) => SUBPATH.test(readFileSync(join(MOBILE, file), 'utf8')))).toEqual([]);
+  });
+
+  it.each([
+    "import { SvgCss } from 'react-native-svg/css';",
+    'const { SvgCss } = require("react-native-svg/css");',
+    "await import('react-native-svg/css');",
+  ])('the check recognizes %s', (line) => {
+    expect(line).toMatch(SUBPATH);
+    expect(line.replace('/css', '')).not.toMatch(SUBPATH);
+  });
+});
+
 describe('shared components', () => {
   it('are never placed by a physical left or right, so Arabic mirrors them', () => {
     const physical = /\b(margin|padding|border)(Left|Right)|\b(left|right):/;

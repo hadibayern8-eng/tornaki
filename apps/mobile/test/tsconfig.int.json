@@ -1,5 +1,5 @@
 {
-  "//": "The API integration tests of the mobile modules and the design-file checks run in Node, with the shared helpers in tests/support; Expo's React Native types conflict with Node's there.",
+  "//": "The API integration tests of the mobile modules and the design-file and evidence checks run in Node, with the shared helpers in tests/support; Expo's React Native types conflict with Node's there.",
   "extends": "../../../tsconfig.base.json",
   "compilerOptions": {
     "module": "preserve",
@@ -9,5 +9,5 @@
     "declaration": false,
     "declarationMap": false
   },
-  "include": ["*.int.test.ts", "design-files.test.ts"]
+  "include": ["*.int.test.ts", "design-files.test.ts", "evidence-index.test.ts"]
 }
