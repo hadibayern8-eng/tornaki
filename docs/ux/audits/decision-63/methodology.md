@@ -145,10 +145,12 @@ Every failure came from the audit's own capture scripts. Two of them led to real
 | Run | What stopped it | Then |
 |---|---|---|
 | Sign-in, twice | The script tapped the code field instead of the button, because both have the same name | Repeated by position, wrong-code state captured |
-| Customer | A scroll missed the Back link at the top | Repeated in full, passed |
-| Cashier, twice | A button was looked for below the fold; a number went into the wrong field | Repeated in full, passed |
+| Customer | A scroll missed the Back link at the top | The remaining screens were captured by a second script, which passed |
+| Cashier, twice | A button was looked for below the fold; a number went into the wrong field | **Never passed from start to end.** Tiles, parked sales, form and QR were captured in three partial runs |
 | Purchase QR | The QR was captured in both languages; the script then did not find Void sale | Not repeated. The void question is judged from its earlier accepted screenshot; its source has not changed since |
 | Manager | Sign out was tapped while the tiles were still loading | Repeated, passed |
+
+**Totals:** 15 emulator runs, 8 passed and 7 stopped. The wrong-code picture was taken by hand on the emulator after the last run.
 
 ## Not verified
 
