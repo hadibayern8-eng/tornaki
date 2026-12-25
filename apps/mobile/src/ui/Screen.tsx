@@ -48,11 +48,18 @@ export function Screen({ header, children, actions }: ScreenProps) {
   /** After the keyboard opened, or the page changed under it. Typing changes neither. */
   function resized(change: Partial<typeof page.current>) {
     page.current = { ...page.current, ...change };
+    // React reports a new layout before the platform has applied it, and a scroll sent now would still
+    // meet the earlier, taller page. In the next frame the new one is in place.
+    if (keyboardOpen) requestAnimationFrame(showActions);
+  }
+
+  /** Not animated: this replaces the scroll Android itself starts to show the caret. */
+  function showActions() {
     const field = TextInput.State.currentlyFocusedInput();
-    if (!keyboardOpen || !field || !body.current) return;
+    if (!field || !body.current) return;
     field.measureLayout(body.current, (_left, top) => {
       const y = keyboardScroll(page.current, styles.content.paddingTop + top - LABEL_ROOM * fontScale);
-      scroll.current?.scrollTo({ y });
+      scroll.current?.scrollTo({ y, animated: false });
     });
   }
 
