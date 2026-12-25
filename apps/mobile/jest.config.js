@@ -6,6 +6,7 @@
  */
 module.exports = {
   preset: 'jest-expo',
+  setupFiles: ['<rootDir>/test/component/setup.ts'],
   testMatch: ['<rootDir>/test/component/**/*.test.tsx'],
   transformIgnorePatterns: [
     'node_modules/(?!(\\.pnpm/[^/]+/node_modules/)?((jest-)?react-native|@react-native(-community)?|expo(nent)?|@expo(nent)?/.*|@testing-library|qrcode-generator|test-renderer))',

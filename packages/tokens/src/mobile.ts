@@ -105,8 +105,10 @@ export const mobileSizes = {
   header: 48,
   /** Logo A in the header: leading on a first screen, centred beside a Back control. */
   logo: { leading: { width: 132, height: 29 }, centred: { width: 110, height: 24 } },
-  icon: { header: 23, row: 22, banner: 21, chevron: 17 },
+  icon: { header: 23, row: 22, banner: 21, chevron: 17, navigation: 21 },
   iconStroke: 1.85,
+  /** The bottom bar above the gesture area, and the tint behind the icon of the area shown. */
+  navigation: { bar: 72, pill: { width: 60, height: 32 } },
   /** From the bottom actions to the edge of the system's gesture area. */
   actionsBottom: 20,
   /** A single reading column on wide screens. */

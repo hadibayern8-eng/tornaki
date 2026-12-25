@@ -31,10 +31,6 @@ import { contrast } from '../support/contrast';
  */
 const mockLoad = jest.fn<() => Promise<void>>();
 jest.mock('expo-font', () => ({ loadAsync: () => mockLoad() }));
-jest.mock(
-  'react-native-safe-area-context',
-  () => (jest.requireActual('react-native-safe-area-context/jest/mock') as { default: object }).default,
-);
 
 const nothing = () => {};
 const styleOf = (element: { props: Record<string, unknown> }) =>

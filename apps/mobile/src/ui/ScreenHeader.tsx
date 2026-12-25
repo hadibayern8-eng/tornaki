@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Image, Pressable, StyleSheet, View } from 'react-native';
 // The approved in-app header artwork, byte for byte (docs/brand/README.md#mobile-runtime-files).
 import LOGO from '../../assets/brand/header-primary.png';
+import { useBack, type BackAction } from './back';
 import { Icon } from './Icon';
 import { color, focusRing, radius, size, space } from './theme';
 import { useFocus } from './use-focus';
@@ -9,14 +10,18 @@ import { useFocus } from './use-focus';
 interface ScreenHeaderProps {
   /** The accessible name of Logo A. The artwork is never mirrored or scaled with the text. */
   logoLabel: string;
-  /** With a way back the logo is centered; on a first screen it leads the row. */
-  back?: { label: string; onPress: () => void; disabled?: boolean };
+  /**
+   * With a way back the logo is centered; on a first screen it leads the row. Android's own Back does
+   * the same as this control, and nothing while it is disabled; `hint` then says why.
+   */
+  back?: BackAction & { label: string; hint?: string };
   /** A control at the end of the row. */
   trailing?: ReactNode;
 }
 
 /** The row under the status bar (components C04 and C05). */
 export function ScreenHeader({ logoLabel, back, trailing }: ScreenHeaderProps) {
+  const goBack = useBack(back);
   const logo = (
     <Image
       source={LOGO}
@@ -32,7 +37,7 @@ export function ScreenHeader({ logoLabel, back, trailing }: ScreenHeaderProps) {
       {back ? (
         <>
           <View style={styles.side}>
-            <BackControl {...back} />
+            <BackControl {...back} onPress={goBack} />
           </View>
           {logo}
           <View style={[styles.side, styles.end]}>{trailing}</View>
@@ -47,7 +52,7 @@ export function ScreenHeader({ logoLabel, back, trailing }: ScreenHeaderProps) {
   );
 }
 
-function BackControl({ label, onPress, disabled = false }: NonNullable<ScreenHeaderProps['back']>) {
+function BackControl({ label, hint, onPress, disabled = false }: NonNullable<ScreenHeaderProps['back']>) {
   const { focused, focusHandlers } = useFocus();
   return (
     <Pressable
@@ -55,6 +60,7 @@ function BackControl({ label, onPress, disabled = false }: NonNullable<ScreenHea
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled }}
+      accessibilityHint={disabled ? hint : undefined}
       disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => [styles.control, pressed && styles.pressed, focused && focusRing]}

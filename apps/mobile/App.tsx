@@ -1,7 +1,7 @@
 import { StatusBar } from 'expo-status-bar';
 import { initialWindowMetrics, SafeAreaProvider } from 'react-native-safe-area-context';
 import { SignInScreen } from './src/SignInScreen';
-import { FontProvider } from './src/ui';
+import { BackProvider, FontProvider } from './src/ui';
 
 /**
  * Customer and cashier app. Phase 01 adds sign-in in English and Arabic; phase 03 adds the
@@ -12,7 +12,9 @@ export default function App() {
   return (
     <SafeAreaProvider initialMetrics={initialWindowMetrics}>
       <FontProvider>
-        <SignInScreen />
+        <BackProvider>
+          <SignInScreen />
+        </BackProvider>
       </FontProvider>
       <StatusBar style="dark" />
     </SafeAreaProvider>

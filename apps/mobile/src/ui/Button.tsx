@@ -48,6 +48,8 @@ const DISABLED: Look = {
 
 interface ButtonProps {
   label: string;
+  /** What a screen reader says when the label alone does not tell which one, as in a list. */
+  name?: string;
   onPress: () => void;
   variant?: Variant;
   disabled?: boolean;
@@ -62,6 +64,7 @@ interface ButtonProps {
 /** The four actions of the design (components C08 to C11, C13 and C14). */
 export function Button({
   label,
+  name = label,
   onPress,
   variant = 'primary',
   disabled = false,
@@ -76,7 +79,7 @@ export function Button({
     <Pressable
       {...focusHandlers}
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={name}
       accessibilityState={{ disabled: disabled || busy, busy }}
       accessibilityValue={busy && busyLabel ? { text: busyLabel } : undefined}
       accessibilityHint={disabled ? disabledReason : undefined}
