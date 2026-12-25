@@ -4,3 +4,5 @@
 docs/brand/Asset-index.csv -text
 # Astra's final mobile design package: its 12 CSV files keep their CRLF line endings byte for byte (docs/ux/mobile/final-review.md)
 docs/ux/mobile/final-design/**/*.csv -text
+# The mobile fonts and their licence texts stay byte for byte as published (docs/decisions/0012, Mobile font binaries)
+apps/mobile/assets/fonts/*.txt -text

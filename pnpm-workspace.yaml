@@ -7,3 +7,6 @@ packages:
 # remove it: docs/security/security-privacy.md, Dependency overrides.
 overrides:
   simple-plist>plist: 5.2.2
+  # Owner decision 64 (GHSA-42h4-gpjh-8xhf, GHSA-67qx-9g9r-35qr in domutils): css-select serves only the
+  # separate `react-native-svg/css` entry, which the app does not import, so it is not installed.
+  react-native-svg>css-select: '-'
