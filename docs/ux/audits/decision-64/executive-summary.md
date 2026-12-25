@@ -14,7 +14,7 @@
 ## What the owner has to decide
 
 1. **Accept the sign-in look**, or name what should change. Start with the [English](evidence/comparisons/signin-start-411-en.png) and [Arabic](evidence/comparisons/signin-start-411-ar.png) boards.
-2. **Eight differences** need a yes or no: [the list](remaining-differences.md#your-decision-is-needed). The largest are the missing Recover access button, the language link in place of the compass, the missing country list and the missing Resend code.
+2. **Eight differences** need a yes or no: [the list](remaining-differences.md#your-decision-was-needed). The largest are the missing Recover access button, the language link in place of the compass, the missing country list and the missing Resend code.
 3. **Icon licence.** Astra's package does not say who owns the icons. The written assignment still outstanding for the logo should name them too.
 
 ## What was not checked

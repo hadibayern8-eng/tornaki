@@ -1,8 +1,10 @@
 # Remaining differences
 
-Sign-in now follows Astra's design closely, but **not completely**. Every difference is listed here with its reason. None is approved unless the last column says so. Until the owner decides, sign-in is *partially compliant*.
+Sign-in now follows Astra's design closely, but **not completely**. Every difference is listed here with its reason. None is approved unless the last column says so.
 
-## Your decision is needed
+**Answered by owner decision 64A (D9, December 25, 2026).** All eight questions below are answered, and centred labels and the system font are accepted. Numbers 4 and 6 also led to corrections. The current list, with the condition of each approval, is in [decision 64A](../decision-64a/remaining-differences.md#approved-by-the-owner); the tables below are kept as delivered.
+
+## Your decision was needed
 
 | # | Difference | Why | Effect | Recommendation |
 |---|---|---|---|---|

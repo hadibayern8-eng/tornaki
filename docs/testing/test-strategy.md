@@ -210,9 +210,11 @@ Phase ownership of the scenarios added by the technical pattern review: QR-04 an
 
 Visual design compliance is a mandatory acceptance criterion for every interface change. Passing functional tests does not show it. The [visual acceptance standard](../ux/audits/decision-63/visual-acceptance-standard.md) sets the evidence required. No screenshot-comparison tool is adopted; the standard proposes a pilot.
 
-Two rules from owner decision 64:
+Rules from owner decisions 64 and 64A:
 
 - **A result needs a picture (MDA-R01).** Source code, or a shared component seen on another screen, never shows how a state looks. Without a picture of that state in that language the result is UNVERIFIED ([audit corrections](../ux/audits/decision-64/audit-corrections.md)).
+- **Evidence paths (decision 64A, MDA-054).** Every index names files from the repository root with forward slashes and exact letter case. `apps/mobile/test/evidence-index.test.ts` checks each `docs/ux/audits/<decision>/evidence/index.csv` from decision 64 on against the files Git tracks, so a Windows path or a missing picture fails CI.
+- **Keyboard (decision 64A, MDA-052).** What a screen shows above an open keyboard is checked on the emulator, at 360 × 640 dp as well, and by opening the keyboard repeatedly: a race showed the right page once in eight openings.
 - **Cashier redesign (MDA-R03).** No cashier redesign is accepted before one uninterrupted emulator run, in English and in Arabic, passes from sign-in through shop, tiles, purchase details, QR, customer scan, result, void, parked sales and shift close to sign-out. The decision 63 audit never achieved such a run.
 
 ## Phase 06 acceptance contract (proposed)

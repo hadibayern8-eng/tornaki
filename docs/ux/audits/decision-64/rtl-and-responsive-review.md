@@ -19,7 +19,7 @@ Seen on the Android emulator. iOS and real phones were not used.
 | Size | Result |
 |---|---|
 | 411 × 914 dp | Actions at the bottom, as drawn |
-| 360 × 640 dp | Every step fits without scrolling while the keyboard is closed. With the keyboard open, the number step shows most of the send button and the rest by scrolling; a tap on the visible part works |
+| 360 × 640 dp | Every step fits without scrolling while the keyboard is closed. With the keyboard open, the number step showed most of the send button and the rest by scrolling. **Corrected by [decision 64A](../decision-64a/visual-comparison.md):** the whole button is visible |
 | Text size 1.5 | Rows, fields and buttons grow; nothing is cut or overlaps, and every step still fits without scrolling |
 | Wide screens | The column stops at 544 dp. Not captured |
 
