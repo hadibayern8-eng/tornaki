@@ -53,6 +53,8 @@ An absent `reconciledByOutage` reads as *no*, as before.
 
 ## Which QR links are accepted
 
+> *Correction ([decision 65D](../decision-65d/README.md)):* two unusable links still passed: `#T=` for `#t=`, and a malformed IPv6 address such as `[:::]`.
+
 `http://` or `https://`, a host, an optional port, then exactly `/c/#t=tq_…` for a purchase or `/r/#t=tc_…` for a reward, with a 43-character token and nothing else. The purchase's token must be the one sent beside it. Domain names, `localhost`, private addresses, IPv6 and ports all pass, and so does every link the API builds (tested with its own functions). A replay with `qr: null` stays a replay; a malformed QR never becomes one.
 
 ## Limits

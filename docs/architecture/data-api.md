@@ -280,7 +280,7 @@ Implemented under owner decision 51 ([0021](../decisions/0021-returns-rewards-co
 
 ### Command answers of the checkout
 
-Owner decisions 65B (MDA-059, MDA-060) and 65C (MDA-061, MDA-062, MDA-R08). The app reads checkout answers with `packages/domain/src/checkout/answers.ts` and attempt answers with `rewards/answers.ts` before it uses them. The server's contract is unchanged; this is what the checks rely on:
+Owner decisions 65B (MDA-059, MDA-060) and 65C (MDA-061, MDA-062, MDA-R08), completed by 65D. The app reads checkout answers with `packages/domain/src/checkout/answers.ts` and attempt answers with `rewards/answers.ts` before it uses them. The server's contract is unchanged; this is what the checks rely on:
 
 | Answer | Usable when |
 |---|---|
@@ -288,7 +288,7 @@ Owner decisions 65B (MDA-059, MDA-060) and 65C (MDA-061, MDA-062, MDA-R08). The 
 | Creation | A sale of the shop asked for. The app cannot know its ID beforehand |
 | Command on a sale | That sale (ID and reference), with `replayed`, at exactly one version later and with the status and offer outcome the command writes. Only a replay may be further on, and never after *Confirm paid* (`settled`) or *void* (`voided`) |
 | Read or poll | That sale (ID and reference), never an older version than the one known. At the same version only the clock can have changed it: `issued` to `qr_expired`, `scanned` or `parked` to `expired` |
-| QR | Fresh: `replayed: false`, a token, its link and the sale's own `qrDeadline`, on an `issued` sale. The link is `http` or `https`, a host, an optional port and exactly `/c/#t=` with that token (`linkToken`); a reward's is `/r/#t=` with a `tc_` token. Replay: `replayed: true` and `qr: null`. A missing `qr` is neither |
+| QR | Fresh: `replayed: false`, a token, its link and the sale's own `qrDeadline`, on an `issued` sale. The link is `http` or `https`, a host, an optional port and exactly `/c/#t=` with that token (`linkToken`); a reward's is `/r/#t=` with a `tc_` token. Capitals count in the route and in `#t=`, as in the website's readers; an IPv6 host must be [a real address](../ux/audits/decision-65d/README.md#which-ipv6-addresses-are-accepted). Replay: `replayed: true` and `qr: null`. A missing `qr` is neither |
 | Attempt | That attempt, of the cashier's shop, in a state its command can lead to, with its reward's facts and deadlines. `endReason` is null while it is open, `customer_confirmed` exactly when confirmed; `canReissue` only when expired; the QR's `expiresAt` equals `qrExpiresAt`. For its QR, `qr: null` is the replay and a missing `qr` is unusable. Attempts carry **no version**, so a client cannot order two reads by the server's time |
 | List | Every entry is usable, and of that shop |
 
