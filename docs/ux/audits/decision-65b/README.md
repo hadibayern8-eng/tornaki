@@ -2,7 +2,7 @@
 
 What happened when the server said "success" but its answer could not be read, what was corrected, and what is still open. The decision itself (D1 to D7) is in [status](../../../delivery/status.md#stage-b-response-integrity--december-26-2026).
 
-**State: implemented and checked locally; corrected by [decision 65C](../decision-65c/README.md). Not independently verified. Decisions 65 and 65A and Stage B are not accepted by this.** Stages C and D, and phase 06 checkpoint 4, stay on hold.
+**State: accepted by the owner with Stage B at `88b9f80` ([decision 66](../decision-66/README.md#acceptance-of-stage-b)).** What is not covered by the acceptance: [open limits](../decision-66/README.md#what-the-acceptance-does-not-cover). The text below is as delivered.
 
 | Read | For |
 |---|---|

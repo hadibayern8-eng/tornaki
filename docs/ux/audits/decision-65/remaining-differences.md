@@ -1,6 +1,6 @@
 # Remaining differences
 
-What still differs from Astra on the signed-in screens after Stage B, and who decides. Updated by decisions [65A](../decision-65a/README.md), [65B](../decision-65b/README.md) and [65C](../decision-65c/README.md).
+What still differs from Astra on the signed-in screens after Stage B, and who decides. Updated by decisions [65A](../decision-65a/README.md), [65B](../decision-65b/README.md), [65C](../decision-65c/README.md) and [66](../decision-66/README.md).
 
 ## Frame and navigation
 
@@ -8,12 +8,12 @@ What still differs from Astra on the signed-in screens after Stage B, and who de
 |---|---|---|---|
 | 1 | The bar shows Wallet, Notices, Account. Astra: Home, Discover, Wallet, Profile | Approved, temporary (decision 65, 3.3: only destinations that work) | Home, Discover and Profile are authorized |
 | 2 | Notices have a place in the bar. Astra has no notices screen | Temporary. **OD-08 answered (65A, D6):** Notices in Profile, a mark on Home | Both are implemented and verified |
-| 3 | History opens from a row on the wallet; Astra uses the clock in the header | Temporary. The header's corner holds the language link | Stage C |
+| 3 | History opens from a row on the wallet; Astra uses the clock in the header | **Resolved** by [decision 66](../decision-66/README.md): the clock is in the wallet's header, beside the language link | — |
 | 4 | A language link in every header instead of an icon | Approved, temporary, on every screen (decisions 64A, D9 and 65A, D4) | Profile and the staff account screen hold the language |
 | 5 | Staff: no plum shop bar; shop and person in one muted line, and a *Sign out* link at the end of each screen | Existing content awaiting redesign (MDA-011) | Stage D |
 | 6 | Back is drawn disabled while an operation is open. Astra draws it normal on those screens | Approved, with its look (decision 65A, D4) | — |
 | 7 | ~~Back from a form with typed values returns at once~~ | **Resolved** by decision 65A, D5: *Discard changes?* | — |
-| 8 | Titles use the phone's own font; Astra's wallet and reward titles use the editorial face | Existing content awaiting redesign | Stage C |
+| 8 | Titles use the phone's own font; Astra's wallet and reward titles use the editorial face | Resolved for the wallet and program titles (decision 66); reward titles await C2 | Stage C |
 | 9 | An unanswered purchase stays on its form. Astra shows the QR page | Approved (decision 65B, D5): there may be no usable QR yet | — |
 
 Nothing else was found that departs from the approved frame. No difference is claimed as approved unless the table says by which decision.

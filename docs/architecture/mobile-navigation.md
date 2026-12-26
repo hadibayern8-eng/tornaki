@@ -1,6 +1,6 @@
 # Navigation in the mobile app
 
-How the app moves between screens since owner decision 65 (Stage B), corrected by decisions 65A, 65B and 65C. Read this before adding a screen. What each business state means stays with the [business flow](../product/business-flow.md) and the [transaction rules](../decisions/0017-checkout-transactions.md).
+How the app moves between screens since owner decision 65 (Stage B), corrected by decisions 65A to 65D. Decision 66 added the wallet's inner screens. Read this before adding a screen. What each business state means stays with the [business flow](../product/business-flow.md) and the [transaction rules](../decisions/0017-checkout-transactions.md).
 
 There is no navigation library and no navigation store. Each flow store already knew which screen is shown; it now also answers one question: **where does Back lead from here?**
 
@@ -12,6 +12,7 @@ App.tsx
    └─ SignInScreen              sign-in-flow.ts · signed out, or the session
       └─ SessionProvider        name, language switch and sign-out for the screens below
          ├─ CustomerHome        customer-flow.ts · CustomerScreen (cream, bottom bar)
+         │   ├─ CardScreens     wallet, past programs, a program, its shops
          │   └─ PreferencesScreen
          └─ CashierTiles        cashier-flow.ts · StaffScreen (grey, never the customer's bar)
              ├─ CheckoutScreen    checkout-flow.ts
@@ -58,12 +59,17 @@ The shared parts import no feature. A feature gives them an action to run, never
 | Screen | Drawn before | Back now |
 |---|---|---|
 | Wallet | Tab | Platform: the first screen |
-| History | Tab | Wallet |
+| Past programs (decision 66) | — | Wallet, where it was left |
+| Program (decision 66) | — | The list it was opened from, where it was left |
+| Participating shops (decision 66) | — | The program |
+| History | Tab | Wallet, or *Past programs* when opened there |
 | Notices, Account | Tab | Wallet |
 | Preferences | Tab | Account |
-| Reward, with its code | *Back* link | The list it came from (wallet) |
+| Reward, with its code | *Back* link | Where it was opened: the wallet, *Past programs* or the program |
 | Report form | *Back* link, to the wallet | The reward, asking first when something was typed. A report already sent stays held and is shown again |
 | Report status | *Back* link, to the tab | The reward it was sent from, or Account |
+
+**Lists keep their place (decision 66).** The wallet, *Past programs* and an open program stay mounted under the screen in front, out of reach of touch and screen readers. Back therefore shows the same loaded pages at the same position, without a request. Only a read that really changed something behind them (a collected reward, a return from the background) refreshes them.
 
 An unanswered request (code, answer to a handover, report, escalation, deletion, preference) is remembered by the store under its own key, as before. Leaving the screen does not end it, so these screens are not held.
 
@@ -150,7 +156,7 @@ How is undecided. Opaque operation identifiers, protected storage on the phone a
 
 ## The bottom bar for now
 
-**Wallet · Notices · Account.** Only destinations that work are shown; staff never see the bar. History opens from a row on the wallet, Preferences from a row on Account.
+**Wallet · Notices · Account.** Only destinations that work are shown; staff never see the bar. History opens from the clock in the wallet's header and from *Past programs* (decision 66), Preferences from a row on Account.
 
 This is **temporary**. Decision 19's bar is Home, Discover, Wallet, Profile:
 
@@ -161,7 +167,7 @@ This is **temporary**. Decision 19's bar is Home, Discover, Wallet, Profile:
 | Checkpoint 4 | Discover joins |
 | Home and Profile are implemented and verified | **Notices** move into Profile, with a mark on Home (OD-08, decision 65A). Until then they stay in the bar |
 
-Each is an entry in `AREAS` (`CustomerHome.tsx`) and its parent. The structure does not change. Switching between customer and workspace waits for OD-06.
+Each is an entry in `AREAS` (`customer-page.tsx`) and its parent. The structure does not change. Switching between customer and workspace waits for OD-06.
 
 ## Adding a screen
 

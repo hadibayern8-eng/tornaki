@@ -2,7 +2,7 @@
 
 Decision 65B refused answers that could not be read. This one refuses answers that read well but name another shop, contradict themselves, or carry a QR link no camera can open. The decision itself (D1 to D6) is in [status](../../../delivery/status.md#stage-b-response-consistency--december-26-2026).
 
-**State: implemented and checked locally. Not independently verified. Decisions 65, 65A, 65B and Stage B are not accepted by this.** Stages C and D, and phase 06 checkpoint 4, stay on hold.
+**State: accepted by the owner with Stage B at `88b9f80` ([decision 66](../decision-66/README.md#acceptance-of-stage-b)).** What is not covered by the acceptance: [open limits](../decision-66/README.md#what-the-acceptance-does-not-cover). The text below is as delivered.
 
 [Testing](testing.md) says what was run and counted. The rules as they stand now: [data and API](../../../architecture/data-api.md#command-answers-of-the-checkout) and [mobile navigation](../../../architecture/mobile-navigation.md#while-an-answer-is-missing).
 

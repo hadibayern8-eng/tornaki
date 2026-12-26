@@ -1,6 +1,6 @@
 # Decisions for the owner
 
-**Answered by owner decision 64 (December 25, 2026):** OD-01 (option A: Home and Profile before checkpoint 4, from existing data; their implementation is not authorized yet, D5 and D6), OD-02 (fonts and packages, D7 to D13) and OD-03 (starting values, D14). **Answered by owner decision 65A (December 26, 2026):** [OD-08](#od-08). **OD-04 to OD-07 are undecided.** The text below is unchanged unless it says so.
+**Answered by owner decision 64 (December 25, 2026):** OD-01 (option A: Home and Profile before checkpoint 4, from existing data; their implementation is not authorized yet, D5 and D6), OD-02 (fonts and packages, D7 to D13) and OD-03 (starting values, D14). **Answered by owner decision 65A (December 26, 2026):** [OD-08](#od-08). **Answered by owner decision 66 (December 26, 2026):** [OD-04](#od-04), [OD-05](#od-05) and [OD-07](#od-07), each within the limits written there. **OD-06 is undecided.** The text below is unchanged unless it says so.
 
 | ID | Question | Recommendation | Needed before |
 |---|---|---|---|
@@ -34,9 +34,13 @@ Button height 56, field height 80, text sizes, line heights and motion times are
 
 ## OD-04
 
+**Answered (decision 66, D3): no separate screen.** The account is created by the first sign-in. Approved difference from Astra.
+
 Astra shows a separate account-creation screen. Today a first sign-in creates the account, which is simpler. Recommendation: record this as an approved difference, for the app and the website.
 
 ## OD-05
+
+**Answered (decision 66, D4): yes, for the customer only.** Read-only, backward-compatible additions, no more than each checkpoint needs. No business rule, authorization, tenant boundary, ledger or schema changes. The cashier's additions (the third row below) wait for stage D. Built for C1: [program details](../../../architecture/data-api.md#program-details-for-the-customer).
 
 Three parts of the design need facts the app does not receive:
 
@@ -58,6 +62,8 @@ Two related questions:
 Also to confirm: Astra's separate "Select a program" screen is not needed, because the tiles do the same.
 
 ## OD-07
+
+**Answered (decision 66, D5): approved icons, brand colours and authorized assets only.** No photograph whose rights are not confirmed. Layouts leave room for pictures later.
 
 The café photograph in the design has no confirmed licence. Recommendation: launch with icons and colours; decide on retailer photographs with the shop pages in checkpoint 4.
 

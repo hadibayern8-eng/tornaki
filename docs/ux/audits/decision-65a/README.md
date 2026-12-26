@@ -2,7 +2,7 @@
 
 What could still be lost or repeated after Stage B, what was corrected, and the evidence. The decision itself (D1 to D7) is in [status](../../../delivery/status.md#stage-b-recovery-corrections--december-26-2026).
 
-**State: implemented and checked locally; corrected by [decision 65B](../decision-65b/README.md); its visible additions [accepted](#visual-acceptance) by the owner. Decisions 65 and 65A and Stage B are not technically accepted by this.** Stages C and D, and phase 06 checkpoint 4, stay on hold.
+**State: accepted by the owner with Stage B at `88b9f80` ([decision 66](../decision-66/README.md#acceptance-of-stage-b)).** What is not covered by the acceptance: [open limits](../decision-66/README.md#what-the-acceptance-does-not-cover). The text below is as delivered.
 
 | Read | For |
 |---|---|

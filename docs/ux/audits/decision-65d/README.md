@@ -2,7 +2,7 @@
 
 The independent review confirmed MDA-061 and MDA-062 of [decision 65C](../decision-65c/README.md) as corrected. In its QR link check (MDA-R08) it found two links that were still accepted. Both are corrected here, and nothing else is changed.
 
-**State: implemented and checked locally. Not independently verified. Stage B is not accepted by this.** Stages C and D, and phase 06 checkpoint 4, stay on hold.
+**State: accepted by the owner with Stage B at `88b9f80` ([decision 66](../decision-66/README.md#acceptance-of-stage-b)).** What is not covered by the acceptance: [open limits](../decision-66/README.md#what-the-acceptance-does-not-cover). The text below is as delivered.
 
 ## The corrections
 

@@ -63,8 +63,9 @@ name: Decision 65 Back on every inner screen (English)
     timeout: 15000
 - back
 - extendedWaitUntil:
-    visible: Rewards & past cards, .*
+    notVisible: Back
     timeout: 15000
+- assertVisible: My wallet
 - tapOn: Notices
 - assertNotVisible: My wallet
 - back
