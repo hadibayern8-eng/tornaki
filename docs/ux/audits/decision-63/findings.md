@@ -495,7 +495,7 @@ Every difference found by the [decision 63 audit](README.md), measured at `c0b93
 | Effect | Small: the list is useful but unstyled |
 | Likely cause | Added by decisions 51 and 52 after the design |
 | Correction | Keep the function; the owner decides whether it is a tab or a row in Profile |
-| Needs first | OD-08 |
+| Needs first | OD-08, answered by decision 65A: a row in Profile and a mark on Home |
 | When | Stage C · Customer |
 | Accepted when | New emulator screenshots of the affected screens, English and Arabic, beside the reference |
 | Source | [CustomerHome.tsx, line 577-608](../../../../apps/mobile/src/CustomerHome.tsx#L577) |

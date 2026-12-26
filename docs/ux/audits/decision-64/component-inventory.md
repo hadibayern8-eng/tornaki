@@ -46,9 +46,17 @@ Used by every signed-in screen. How they work together: [mobile navigation](../.
 
 `CustomerScreen` and `StaffScreen` (`apps/mobile/src/AppScreen.tsx`) are the two frames built from them. They know the session, so they are not part of the shared set.
 
+## Added by decision 65A
+
+| Component | Astra | What it does |
+|---|---|---|
+| `ConfirmDialog` | C64, C11 | A question over the screen with two answers: the one that loses something is filled red, the safe one stands below. Back and Escape mean the safe one. It closes the keyboard, and scrolls with large text |
+
+`useLeaveGuard` (`apps/mobile/src/leave-guard.tsx`) shows it for unsaved input. It is not part of the shared set: it holds the words. [When it asks](../../../architecture/mobile-navigation.md#unsaved-input).
+
 ## Not built
 
-Loyalty card, reward ticket, stamp row, stepper, sheet, dialog, toast, camera frame, QR card and program tile. They belong to later assignments.
+Loyalty card, reward ticket, stamp row, stepper, sheet, toast, camera frame, QR card and program tile. They belong to later assignments.
 
 ## Compared with Astra's component sheet
 

@@ -1,6 +1,6 @@
 # Implementation plan (proposal)
 
-**State.** Stage A: delivered and accepted (decisions 64 to 65, [record](../decision-64/README.md)). Stage B: [delivered under decision 65](../decision-65/README.md), awaiting independent verification and the owner's acceptance. **Stages C to F are not authorized.** The text below is the original proposal.
+**State.** Stage A: delivered and accepted (decisions 64 to 65, [record](../decision-64/README.md)). Stage B: [delivered under decision 65](../decision-65/README.md), corrected by [decision 65A](../decision-65a/README.md), awaiting independent verification and the owner's acceptance. **Stages C to F are not authorized.** The text below is the original proposal.
 
 Effort is relative: S small, M medium, L large.
 
@@ -77,7 +77,9 @@ A Foundations ──► B App structure ──► C Customer ──┐
 | Risks | Hiding a required consent or recovery message to save space |
 | Tests | Customer, handover, complaint and preference tests; screenshots of ready, paused, expired and unconfirmed states |
 | Accepted when | Each screen passes the [standard](visual-acceptance-standard.md) in both languages |
-| Owner decisions | OD-01, OD-04, OD-05, OD-07, OD-08 |
+| Required by OD-08 (decision 65A) | Notices open from Profile. Home carries a mark for new notices, which screen readers announce. The Notices place in the bar goes only after both work and are verified; pickup and recovery notices stay reachable at every step |
+| Required by decision 65A | History moves from the wallet row, Preferences from the Account row, and the language link from the header, when their places in the design are built. Every new form asks before typed input is lost ([rules](../../../architecture/mobile-navigation.md#unsaved-input)) |
+| Owner decisions | OD-01 and OD-08 (answered), OD-04, OD-05, OD-07 |
 | Effort | L |
 | Stays deferred | Consent on the claim result, photographs |
 

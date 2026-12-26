@@ -2,7 +2,7 @@
 
 What was wrong with the frame of the signed-in screens, what replaced it, and the evidence. The decision itself (D1 to D6) is in [status](../../../delivery/status.md#mobile-application-structure-stage-b--december-25-2026).
 
-**State: implemented and checked on the Android emulator. Not independently verified, not accepted by the owner.** Stages C and D, and phase 06 checkpoint 4, stay on hold.
+**State: implemented and checked on the Android emulator. Corrected by [decision 65A](../decision-65a/README.md). Not accepted by the owner.** Stages C and D, and phase 06 checkpoint 4, stay on hold.
 
 | Read | For |
 |---|---|
@@ -15,7 +15,7 @@ What was wrong with the frame of the signed-in screens, what replaced it, and th
 ## In one minute
 
 - Every screen now fills the page: header, title, content, actions. The *You are signed in* panel is gone.
-- Back works everywhere, and the phone's Back does the same as the arrow. An open purchase or reward cannot be left by accident.
+- Back works everywhere, and the phone's Back does the same as the arrow. An open purchase or reward cannot be left by accident with Back. *Correction:* the button *Back to programs* and a changed field still could, until [decision 65A](../decision-65a/README.md).
 - Customers have a bottom bar with the three areas that work today. Staff never see it.
 - The content inside the frame looks as before. Redesigning it is stage C and D.
 - No package, server, database, workflow or business rule changed.
@@ -36,7 +36,7 @@ What was wrong with the frame of the signed-in screens, what replaced it, and th
 
 | Risk | Guard |
 |---|---|
-| A purchase or payment lost or repeated when a screen changes | Back only reads. Open operations hold the screen; each keeps its key until a definite answer arrives. Tests count what the server recorded |
+| A purchase or payment lost or repeated when a screen changes | Back only reads. Open operations hold Back; each keeps its key until a definite answer arrives. Every other control: since decision 65A. Tests count what the server recorded |
 | Two navigation systems | None was added: the existing stores answer where Back leads |
 | A late answer shown to another person or on another sale | Each answer carries its sale; every store ends with its session |
 | Sign-in changed by the shared parts | The tests of decisions 64A and 64B still pass; Back was checked again on the emulator |

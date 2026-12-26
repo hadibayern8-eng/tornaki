@@ -1,6 +1,6 @@
 # Decisions for the owner
 
-**Answered by owner decision 64 (December 25, 2026):** OD-01 (option A: Home and Profile before checkpoint 4, from existing data; their implementation is not authorized yet, D5 and D6), OD-02 (fonts and packages, D7 to D13) and OD-03 (starting values, D14). **OD-04 to OD-08 are undecided.** The text below is unchanged.
+**Answered by owner decision 64 (December 25, 2026):** OD-01 (option A: Home and Profile before checkpoint 4, from existing data; their implementation is not authorized yet, D5 and D6), OD-02 (fonts and packages, D7 to D13) and OD-03 (starting values, D14). **Answered by owner decision 65A (December 26, 2026):** [OD-08](#od-08). **OD-04 to OD-07 are undecided.** The text below is unchanged unless it says so.
 
 | ID | Question | Recommendation | Needed before |
 |---|---|---|---|
@@ -62,5 +62,8 @@ Also to confirm: Astra's separate "Select a program" screen is not needed, becau
 The café photograph in the design has no confirmed licence. Recommendation: launch with icons and colours; decide on retailer photographs with the shop pages in checkpoint 4.
 
 ## OD-08
+
+**Answered (decision 65A, D6): as recommended.** Notices are reached from **Profile**, and **Home** carries a mark for new ones. The temporary Notices place in the bottom bar stays until that replacement is implemented and verified. Neither Profile nor Home is authorized by this answer. Required of stage C: [implementation plan](implementation-plan.md#c--customer).
+
 
 Astra's structure says "no independent inbox". Decisions 51 and 52 later added Notices, which customers need for pickup messages. Recommendation: keep the function, move it into Profile, and show a mark on Home.

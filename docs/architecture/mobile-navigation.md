@@ -1,6 +1,6 @@
 # Navigation in the mobile app
 
-How the app moves between screens since owner decision 65 (Stage B). Read this before adding a screen. What each business state means stays with the [business flow](../product/business-flow.md) and the [transaction rules](../decisions/0017-checkout-transactions.md).
+How the app moves between screens since owner decision 65 (Stage B), corrected by decision 65A. Read this before adding a screen. What each business state means stays with the [business flow](../product/business-flow.md) and the [transaction rules](../decisions/0017-checkout-transactions.md).
 
 There is no navigation library and no navigation store. Each flow store already knew which screen is shown; it now also answers one question: **where does Back lead from here?**
 
@@ -32,10 +32,13 @@ The shared parts import no feature. A feature gives them an action to run, never
 1. **One way back.** The arrow in the header and the phone's Back run the same function of the store.
 2. **Three answers.** A screen has a parent, or it is a first screen and the platform decides (on Android the app closes), or it is **held**: Back does nothing, and never leaves the app instead. A held arrow is drawn disabled and tells screen readers why.
 3. **Back only moves and reads.** It never sends, repeats, cancels, voids or confirms.
-4. **Held while the outcome is open.** A purchase being created, paid or changed, one whose creation got no answer, a sale the server still keeps the cashier on, and a reward being handed over all stay on screen. The buttons on the screen decide, as before.
+4. **Held while the outcome is open.** A purchase being created, paid or changed, one whose creation got no answer, a sale the server still keeps the cashier on, and a reward being handed over all stay on screen.
+   - **Every control is held, not only Back** (decision 65A). *Back to programs*, *Done* and the fields are disabled too, and the store refuses the same actions itself: a disabled button alone is not protection. [What stays possible](#while-an-answer-is-missing).
+   - The store has two questions for this. `…Back` / `…CanGoBack`: may Back leave? `…CanLeave` / `…CanClose`: may anything leave?
 5. **Two presses within 300 ms are one**, whether on the phone or in the header, so a double press never also leaves the parent.
 6. **The keyboard goes first.** Android closes it with the first Back; the app sees the next one.
-7. **No history is kept.** The parent follows from the state (a sale remembers the list it was opened from; a report the reward), so nothing old can be restored for another person or shop. Every store ends with its session or shop.
+7. **Typed input is asked about.** Leaving a form that holds something typed asks *Discard changes?* first ([rules](#unsaved-input)).
+8. **No history is kept.** The parent follows from the state (a sale remembers the list it was opened from; a report the reward), so nothing old can be restored for another person or shop. Every store ends with its session or shop.
 
 ## Every screen
 
@@ -59,7 +62,7 @@ The shared parts import no feature. A feature gives them an action to run, never
 | Notices, Account | Tab | Wallet |
 | Preferences | Tab | Account |
 | Reward, with its code | *Back* link | The list it came from (wallet) |
-| Report form | *Back* link, to the wallet | The reward. A report already sent stays held and is shown again |
+| Report form | *Back* link, to the wallet | The reward, asking first when something was typed. A report already sent stays held and is shown again |
 | Report status | *Back* link, to the tab | The reward it was sent from, or Account |
 
 An unanswered request (code, answer to a handover, report, escalation, deletion, preference) is remembered by the store under its own key, as before. Leaving the screen does not end it, so these screens are not held.
@@ -70,7 +73,7 @@ An unanswered request (code, answer to a handover, report, escalation, deletion,
 |---|---|---|
 | Shop choice | None | Platform |
 | Programs of the shop | *Change shop* | Platform. *Change shop* stays a button |
-| Purchase form | *Back to programs* | Programs. **Held** while it is sent, while its creation is unanswered, and while a shown purchase is corrected (*Edit*) |
+| Purchase form | *Back to programs* | Programs, asking first when something was typed. **Held** while it is sent or unanswered. While a shown purchase is corrected (*Edit*) Back is held and only *Back to programs* leaves, unless that correction is itself sent or unanswered |
 | QR shown; scanned, offer open; awaiting payment; paused by an unknown payment result | None | **Held**: the server keeps the cashier on it |
 | *Void this sale?* | *Keep the sale* | Closes the question; the sale stays |
 | Parked; paid; credited; cancelled; expired | *Done* | The list it came from, or the programs |
@@ -78,16 +81,56 @@ An unanswered request (code, answer to a handover, report, escalation, deletion,
 | Shift close (managers) | *Back to programs* | Programs |
 | A sale opened from shift close | *Back to shift close* | Shift close, in every state. Held only while a command is on its way |
 | Reward code | *Back to programs* | Programs. **Held** while it is checked or unanswered |
-| Reward reserved; collection QR shown; QR run out | None | **Held**: *Cancel collection*, *Show a fresh QR* or *Customer left* decide |
+| Reward reserved; collection QR shown | None | **Held**, *Back to programs* too: *Cancel collection*, the customer's confirmation or the end of the reservation decide |
+| Collection QR run out | None | **Held**; *Back to programs* leaves, asking first when a note was typed |
+| Reservation run out | None | Programs |
 | Collected; cancelled; reported | *Back to programs* | Programs |
 
-Tests hold every row: `apps/mobile/test/navigation.test.ts` (stores) and `apps/mobile/test/component/navigation.test.tsx` (screens and listener).
+Tests hold every row: `apps/mobile/test/navigation.test.ts` (stores) and `apps/mobile/test/component/navigation.test.tsx` (screens and listener). Open operations and unsaved input: `transaction-recovery.test.ts`, its component test of the same name, and `transaction-recovery.int.test.ts` against the real API and database.
 
 ## What an operation keeps
 
-Sale commands that got no definite answer are remembered for each sale until one arrives. Leaving through shift close and opening the sale again therefore sends the **same** key, never a new one. A late answer applies only to the sale it belongs to. After sign-out or a change of shop, a late answer shows nothing.
+Sale commands that got no definite answer are remembered for each sale until one arrives. Leaving through shift close and opening the sale again therefore sends the **same** key, never a new one. Since decision 65A one memory serves the whole signed-in panel, so a change of shop and back keeps it too. A late answer applies only to the sale it belongs to; after a change of shop it shows nothing.
 
-These identities live in memory, as before decision 65. If Android ends the app, the server's own guards remain: the version of the sale and its shift-close list.
+A purchase, a correction or a reward command is kept with its screen, exactly as it was sent: key, address and content. *Try again* sends that, whatever the language is now.
+
+### While an answer is missing
+
+| Screen | Still possible | Refused, by the control and by the store |
+|---|---|---|
+| Purchase or correction | *Try again*, language, sign-out, background | Every way out, every field, offer choice, a new purchase |
+| Reward code | Same | Every way out, the code, another verification |
+| Reward command (QR, cancel, report) | Same | Every way out, every other reward command |
+| Payment (*Settlement pending*) | *Try again*; shift close, when opened from there | Every other command on that sale |
+| Another sale command (edit, park, void, new QR) | Any command, and leaving where the sale's own state allows it: the identity stays with the sale. The server accepts only one command for each version of the sale | Nothing more than the table above |
+
+**What counts as an answer.** A refusal ends the wait. No answer, an unusable one and any server error (5xx) do not. *Sign in again* and *too many attempts* do not either once an earlier sending is open: they say nothing about it.
+
+**What ends it otherwise.** Signing out and the end of the session always work at once, and forget it. A reward reservation is read again when its time is up, so a lapsed one never holds the screen.
+
+### Limits
+
+These identities live in memory. If Android ends the app, or the session ends, the app forgets them, and the server's own guards remain: the version of the sale, its shift-close list, one open reservation for each reward. A purchase whose creation was never answered is then not in any list; its QR was never shown, so it earns nothing and expires. Keeping identities across a restart needs storage on the phone or a new server request. Neither is authorized.
+
+## Unsaved input
+
+*Discard changes?* appears only when leaving would really lose something. In this order, the first that applies decides:
+
+1. The session: signing out never asks.
+2. An operation that is open: the screen is held, and nothing is asked. A question never opens a way around it.
+3. The rules of the purchase or reward.
+4. Unsaved input: ask.
+5. Leave.
+
+| Asks | Does not ask |
+|---|---|
+| Purchase form; correction, compared with the sale as it was | Untouched, or changed back to how it opened |
+| Report form of the customer | A report already sent: it is kept |
+| Receipt and till typed before *Confirm paid* | After it was sent: it is kept with the command |
+| Note for the manager, after a collection QR ran out | The six characters of a reward code: the customer still shows them |
+| | Sign-in fields (decisions 64A and 64B), language, tabs, preferences (each is saved at once) |
+
+`ui/ConfirmDialog.tsx` draws the question and knows no feature. `leave-guard.tsx` decides when it is shown and runs the chosen exit once. What *changed* means belongs to the feature: `purchaseFormChanged`, `reportChanged`, `noteWritten`. Back and Escape mean *Continue editing*. The question closes by itself when there is nothing left to lose, and when it closes the store still checks whether leaving is allowed.
 
 ## The bottom bar for now
 
@@ -100,7 +143,7 @@ This is **temporary**. Decision 19's bar is Home, Discover, Wallet, Profile:
 | Home is authorized | First destination, and the first screen (`PARENT_TAB` in `customer-flow.ts`) |
 | Profile is authorized | Takes over from Account |
 | Checkpoint 4 | Discover joins |
-| OD-08 answered | Notices keep their place or move |
+| Home and Profile are implemented and verified | **Notices** move into Profile, with a mark on Home (OD-08, decision 65A). Until then they stay in the bar |
 
 Each is an entry in `AREAS` (`CustomerHome.tsx`) and its parent. The structure does not change. Switching between customer and workspace waits for OD-06.
 
@@ -108,7 +151,8 @@ Each is an entry in `AREAS` (`CustomerHome.tsx`) and its parent. The structure d
 
 1. Give its state a kind in the store, and its parent in the store's `back()`.
 2. Draw it with `CustomerScreen` or `StaffScreen`. Pass `back` unless it is a first screen; pass `rows` for a list that can grow.
-3. If it holds an operation, say when Back is held, and add its row above and in the tests.
+3. If it holds an operation, say when Back is held and when nothing may leave, make the store refuse as well, and add its row above and in the tests.
+4. If it has a form, compare it with how it opened and wrap its exits with `useLeaveGuard`.
 
 ## No decision record
 
