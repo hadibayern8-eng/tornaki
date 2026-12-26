@@ -1,7 +1,28 @@
 import { describe, expect, it } from 'vitest';
-import { CATALOGS, LOCALES, direction, errorMessage, isolateLtr, t, toAsciiDigits } from '../src/index.js';
+import {
+  CATALOGS,
+  LOCALES,
+  countForm,
+  direction,
+  errorMessage,
+  isolateLtr,
+  isolateName,
+  t,
+  toAsciiDigits,
+} from '../src/index.js';
 
 const placeholders = (text: string) => [...text.matchAll(/\{(\w+)\}/g)].map((match) => match[1]).sort();
+
+describe('a name of the other script', () => {
+  it('is isolated, so that the number after it stays with its own words', () => {
+    expect(isolateName('ar', 'Cedar Cup')).toBe('\u2068Cedar Cup\u2069');
+    expect(isolateName('en', 'مقهى الأرز')).toBe('\u2068مقهى الأرز\u2069');
+  });
+  it('is left alone in its own language, and so are digits', () => {
+    expect(isolateName('en', 'Cedar Cup')).toBe('Cedar Cup');
+    expect(isolateName('ar', 'مقهى 14')).toBe('مقهى 14');
+  });
+});
 
 describe('locale catalogs', () => {
   it('ship English and Arabic only (French is deferred)', () => {
@@ -69,5 +90,21 @@ describe('locale catalogs', () => {
   it('accept Arabic-Indic digits in codes', () => {
     expect(toAsciiDigits('١٢٣٤٥٦')).toBe('123456');
     expect(toAsciiDigits('۱۲۳۴۵۶')).toBe('123456');
+  });
+});
+
+describe('the form of a counted word', () => {
+  it('is the one Unicode gives, with none and two under the general form', () => {
+    for (const locale of LOCALES) {
+      const rules = new Intl.PluralRules(locale);
+      for (const count of [0, 1, 2, 3, 5, 10, 11, 25, 99, 100, 101, 102, 103, 110, 111, 1000, 100_000]) {
+        const form = rules.select(count);
+        expect([locale, count, countForm(locale, count)]).toEqual([
+          locale,
+          count,
+          form === 'zero' || form === 'two' ? 'other' : form,
+        ]);
+      }
+    }
   });
 });

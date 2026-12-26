@@ -30,6 +30,29 @@ export function isolateLtr(text: string): string {
   return `⁦${text}⁩`;
 }
 
+/**
+ * Isolate a name whose script runs against the language around it, so that a number or date beside it
+ * stays with its own words: "Cedar Cup · 14 كانون الأول". Other text is returned as it is.
+ */
+export function isolateName(locale: Locale, name: string): string {
+  const against = locale === 'ar' ? /[A-Za-z\u00c0-\u024f]/ : /[\u0590-\u08ff]/;
+  return against.test(name) ? `\u2068${name}\u2069` : name;
+}
+
+/** The form a counted word takes after `count`. English has two, Arabic four that are written apart. */
+export type CountForm = 'one' | 'few' | 'many' | 'other';
+
+/**
+ * The form for a whole number (Unicode's plural rules, which the app's engine does not carry). Arabic's
+ * separate words for none and two share `other`: the number is always written beside the word.
+ */
+export function countForm(locale: Locale, count: number): CountForm {
+  if (count === 1) return 'one';
+  if (locale !== 'ar') return 'other';
+  const rest = count % 100;
+  return rest >= 3 && rest <= 10 ? 'few' : rest >= 11 ? 'many' : 'other';
+}
+
 /** Arabic-Indic and Extended Arabic-Indic digits to ASCII, for code and phone entry. */
 export function toAsciiDigits(value: string): string {
   return value.replace(/[٠-٩۰-۹]/g, (digit) => {
