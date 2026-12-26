@@ -21,6 +21,7 @@ import {
   shopComplaintsQuery,
   supportNoteRequest,
   supportQueueQuery,
+  walletQuery,
 } from '@tornaki/contracts';
 import { CurrentPrincipal } from '../auth/guard.js';
 import type { Principal } from '../auth/session.service.js';
@@ -325,7 +326,21 @@ export class RewardsController {
 
   @Get('me/wallet')
   myWallet(@CurrentPrincipal() principal: Principal, @Query() query: unknown) {
-    return this.wallet.wallet(principal, parseBody(listPageQuery, query));
+    return this.wallet.wallet(principal, parseBody(walletQuery, query));
+  }
+
+  @Get('me/programs/:programId')
+  myProgram(@CurrentPrincipal() principal: Principal, @Param('programId') programId: string) {
+    return this.wallet.program(principal, requireUuid(programId));
+  }
+
+  @Get('me/programs/:programId/shops')
+  myProgramShops(
+    @CurrentPrincipal() principal: Principal,
+    @Param('programId') programId: string,
+    @Query() query: unknown,
+  ) {
+    return this.wallet.programShops(principal, requireUuid(programId), parseBody(listPageQuery, query));
   }
 
   @Get('me/rewards/:rewardId')

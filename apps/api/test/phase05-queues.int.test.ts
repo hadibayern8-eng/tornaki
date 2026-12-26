@@ -865,6 +865,31 @@ describe('P05-12: the wallet reads a page in a fixed number of queries', () => {
     expect(firstPageQueries).toBeLessThanOrEqual(1);
     expect(Math.max(...laterQueries)).toBeLessThanOrEqual(2);
 
+    // The current and past views (owner decision 66, D4) split the same records, at the same cost.
+    const views = { current: [] as string[], past: [] as string[] };
+    const viewQueries: Record<string, number[]> = { current: [], past: [] };
+    for (const view of ['current', 'past'] as const) {
+      let next: string | null = null;
+      do {
+        const page = counted();
+        const read: Awaited<ReturnType<WalletService['wallet']>> = await page.wallet.wallet(customer, {
+          limit: 50,
+          view,
+          ...(next ? { cursor: next } : {}),
+        });
+        viewQueries[view]?.push(page.sent.length);
+        views[view].push(...read.programs.map((p) => p.id));
+        next = read.nextCursor;
+      } while (next);
+      expect(viewQueries[view]?.[0]).toBe(1);
+      expect(Math.max(...(viewQueries[view] ?? []))).toBeLessThanOrEqual(2);
+    }
+    console.log(
+      `wallet views: current=${views.current.length} past=${views.past.length} queries=${JSON.stringify(viewQueries)}`,
+    );
+    expect([...views.current, ...views.past].sort()).toEqual([...programs].sort());
+    expect(views.past).toHaveLength(250);
+
     // The later page query's plan at 500 rewards: index ranges, no sequential scan of the reward tables.
     const second = counted();
     await second.wallet.wallet(customer, { limit: 50, cursor: first.nextCursor as string });

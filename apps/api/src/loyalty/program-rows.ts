@@ -20,7 +20,19 @@ export type Db = Kysely<Database> | Transaction<Database>;
 export type ProgramRow = Selectable<ProgramsTable>;
 
 /** The earning rule stored on a program row (the database check guarantees each mechanic's fields). */
-export function earningOf(row: ProgramRow): EarningRule {
+export function earningOf(
+  row: Pick<
+    ProgramRow,
+    | 'mechanic'
+    | 'threshold'
+    | 'stamps_per_item'
+    | 'qualifying_item'
+    | 'min_spend_minor'
+    | 'spend_currency'
+    | 'unit_minor'
+    | 'points_per_unit'
+  >,
+): EarningRule {
   if (row.mechanic === 'stamps') {
     return {
       mechanic: 'stamps',

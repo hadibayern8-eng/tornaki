@@ -631,6 +631,13 @@ export const listPageQuery = z.object({
 });
 
 /**
+ * GET /v1/me/wallet: one page of the customer's programs (owner decision 66, D4). `current` holds those
+ * with something still to earn or collect, `past` the others; without `view`, all of them as before.
+ */
+export const walletQuery = listPageQuery.extend({ view: z.enum(['current', 'past']).optional() });
+export type WalletQuery = z.infer<typeof walletQuery>;
+
+/**
  * GET /v1/outage-claims/shops: one page of the active shops a customer can name, by name. `q` narrows
  * it to shops whose own name or brand contains the text; it is not a discovery search (phase 06).
  */

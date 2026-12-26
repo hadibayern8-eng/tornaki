@@ -1,12 +1,14 @@
 import { HttpStatus } from '@nestjs/common';
 import { sql, type Kysely } from 'kysely';
 import { safeInteger, type Database } from '@tornaki/db';
-import type { PageQuery } from '@tornaki/contracts';
+import { loadEffectiveEntitlement } from '@tornaki/billing';
+import type { PageQuery, WalletQuery } from '@tornaki/contracts';
 import { rewardDeadline } from '@tornaki/domain';
 import type { Clock } from '@tornaki/platform';
 import type { Principal } from '../auth/session.service.js';
 import type { AuthorizationService } from '../authorization/authorization.service.js';
 import { ApiError, invalidRequest } from '../errors.js';
+import { earningOf } from '../loyalty/program-rows.js';
 import { cursorAnchor, listCursor, pageOf } from '../pagination.js';
 import { auditStaffRead } from '../privacy/staff-read.js';
 import { deadlineOf, rewardView, stateOf, type RewardRow } from '../rewards/reward-model.js';
@@ -107,6 +109,45 @@ function summaryOf(row: WalletRow, now: Date) {
   };
 }
 
+type ProgramFacts = Parameters<typeof earningOf>[0] & {
+  program_id: string;
+  program_name: string;
+  brand: string;
+  emblem: string;
+  balance: string;
+  completed_at: Date | null;
+  ends_at: Date;
+  time_zone: string;
+  return_policy: RewardRow['return_policy'];
+  reward_description: string;
+};
+
+/** A program with the customer's progress, as the wallet and the program's own page show it. */
+function progressOf(row: ProgramFacts, now: Date) {
+  return {
+    id: row.program_id,
+    name: row.program_name,
+    brand: row.brand,
+    emblem: row.emblem,
+    mechanic: row.mechanic,
+    /** The published earning rule; it never changes after publication (owner decision 66, D4). */
+    earning: earningOf(row),
+    balance: safeInteger(row.balance),
+    threshold: row.threshold,
+    // An ended program keeps its final progress (8/10) and badge.
+    status: now.getTime() >= row.ends_at.getTime() ? ('ended' as const) : ('active' as const),
+    completed: row.completed_at !== null,
+    completedAt: row.completed_at?.toISOString() ?? null,
+    endsAt: row.ends_at.toISOString(),
+    timeZone: row.time_zone,
+    returnPolicy: row.return_policy,
+    reward: row.reward_description,
+  };
+}
+
+/** How many participating shops come with a program; the rest are read page by page. */
+const FIRST_SHOPS = 20;
+
 /** The kinds of purchase change a history shows under their own name. */
 const CHANGE_KINDS = new Set(['return', 'correction', 'return_correction']);
 
@@ -151,10 +192,18 @@ export class WalletService {
    * (owner decision 52, P05-12): newest program first by (created_at, id), both immutable, so every
    * program and reward is reached by following `nextCursor`. A page is one query whatever its size: the
    * reward, its open handover review and its latest complaint are joined, never read per reward.
+   *
+   * `view` (owner decision 66, D4) keeps the past programs out of the current ones: past is a collected
+   * reward, or a program that ended with no reward left to collect by its effective deadline and no handover
+   * question waiting for the customer. Each view has
+   * its own cursor; a program that changes view meanwhile still continues the list it was shown in.
    */
-  async wallet(principal: Principal, page: PageQuery) {
+  async wallet(principal: Principal, page: WalletQuery) {
     const now = this.clock.now();
-    const anchor = cursorAnchor(page.cursor, 'wallet');
+    const list = page.view ? `wallet-${page.view}` : 'wallet';
+    const past = sql<boolean>`(r.status is not distinct from 'collected' or (p.ends_at <= ${now} and hc.id is null
+      and (r.individual_collect_until is null or r.individual_collect_until <= ${now})))`;
+    const anchor = cursorAnchor(page.cursor, list);
     if (
       anchor &&
       !(await this.db
@@ -171,6 +220,8 @@ export class WalletService {
           sql<boolean>`(p.created_at, p.id) < (select k.created_at, k.id from programs k where k.id = ${anchor})`,
         ),
       )
+      .$if(page.view === 'past', (qb) => qb.where(past))
+      .$if(page.view === 'current', (qb) => qb.where(sql<boolean>`not ${past}`))
       .orderBy('p.created_at', 'desc')
       .orderBy('p.id', 'desc')
       .limit(page.limit + 1)
@@ -178,26 +229,10 @@ export class WalletService {
     const { rows: shown, nextCursor } = pageOf(
       rows.map((row) => ({ ...row, id: row.program_id })),
       page,
-      'wallet',
+      list,
     );
     return {
-      programs: shown.map((program) => ({
-        id: program.program_id,
-        name: program.program_name,
-        brand: program.brand,
-        emblem: program.emblem,
-        mechanic: program.mechanic,
-        balance: safeInteger(program.balance),
-        threshold: program.threshold,
-        // An ended program keeps its final progress (8/10) and badge.
-        status: now.getTime() >= program.ends_at.getTime() ? 'ended' : 'active',
-        completed: program.completed_at !== null,
-        completedAt: program.completed_at?.toISOString() ?? null,
-        endsAt: program.ends_at.toISOString(),
-        timeZone: program.time_zone,
-        returnPolicy: program.return_policy,
-        reward: program.reward_description,
-      })),
+      programs: shown.map((row) => progressOf(row, now)),
       rewards: shown.flatMap((row) => (row.reward_id ? [summaryOf(row, now)] : [])),
       nextCursor,
       serverTime: now.toISOString(),
@@ -244,6 +279,12 @@ export class WalletService {
         'p.emblem',
         'p.mechanic',
         'p.threshold',
+        'p.stamps_per_item',
+        'p.qualifying_item',
+        'p.min_spend_minor',
+        'p.spend_currency',
+        'p.unit_minor',
+        'p.points_per_unit',
         'p.ends_at',
         'p.time_zone',
         'p.return_policy',
@@ -270,6 +311,92 @@ export class WalletService {
         'lc.complaint_reference',
       ])
       .where('g.customer_id', '=', customerId);
+  }
+
+  /**
+   * One program of the customer's wallet (owner decision 66, D4): the wallet's own facts, the published
+   * terms and the first participating shops. Only a customer with progress in the program can read it; for
+   * anyone else it does not exist. A fixed number of queries, whatever the number of shops.
+   *
+   * - `extendedFrom`: the end first published, when the program was extended since;
+   * - `earningOpen`: whether a new purchase can earn now. Its reason (a subscription in arrears is the
+   *   retailer's own matter) is never told; purchases already made and rewards already earned are judged
+   *   separately, by their own rules.
+   */
+  async program(principal: Principal, programId: string) {
+    const now = this.clock.now();
+    const row = await this.#walletRows(principal.userId)
+      .select([
+        'p.retailer_id as program_retailer_id',
+        'p.description',
+        'p.sharing',
+        'p.starts_at',
+        sql<Date | null>`(select v.ends_at from program_versions v where v.program_id = p.id and v.version = 1)`.as(
+          'first_ends_at',
+        ),
+        sql<string>`(select count(*) from program_shops ps where ps.program_id = p.id)`.as('shop_count'),
+      ])
+      .where('g.program_id', '=', programId)
+      .executeTakeFirst();
+    if (!row) throw new ApiError(HttpStatus.NOT_FOUND, 'program_not_found', 'No such program');
+    const shops = await this.#shopsPage(programId, { limit: FIRST_SHOPS });
+    const running = now >= row.starts_at && now < row.ends_at;
+    const earningOpen =
+      running &&
+      (await loadEffectiveEntitlement(this.db, row.program_retailer_id, now)).entitlements.benefitsActive;
+    return {
+      program: progressOf(row, now),
+      reward: row.reward_id ? summaryOf(row, now) : null,
+      description: row.description,
+      rewardTerms: {
+        kind: row.reward_kind,
+        description: row.reward_description,
+        percent: row.reward_percent,
+        amountMinor: row.reward_amount_minor === null ? null : safeInteger(row.reward_amount_minor),
+        currency: row.reward_currency,
+      },
+      sharing: row.sharing,
+      startsAt: row.starts_at.toISOString(),
+      extendedFrom:
+        row.first_ends_at && row.first_ends_at < row.ends_at ? row.first_ends_at.toISOString() : null,
+      earningOpen,
+      shopCount: Number(row.shop_count),
+      ...shops,
+      serverTime: now.toISOString(),
+    };
+  }
+
+  /** The participating shops of a program in the customer's wallet, by name, one page at a time. */
+  async programShops(principal: Principal, programId: string, page: PageQuery) {
+    const own = await this.db
+      .selectFrom('program_progress')
+      .select('program_id')
+      .where('customer_id', '=', principal.userId)
+      .where('program_id', '=', programId)
+      .executeTakeFirst();
+    if (!own) throw new ApiError(HttpStatus.NOT_FOUND, 'program_not_found', 'No such program');
+    return this.#shopsPage(programId, page);
+  }
+
+  async #shopsPage(programId: string, page: PageQuery) {
+    const own = this.db
+      .selectFrom('program_shops as ps')
+      .innerJoin('shops as s', 's.id', 'ps.shop_id')
+      .select(['s.id', 's.name'])
+      .where('ps.program_id', '=', programId);
+    const anchor = cursorAnchor(page.cursor, 'program-shops');
+    if (anchor && !(await own.where('s.id', '=', anchor).executeTakeFirst()))
+      throw invalidRequest('Unknown cursor');
+    const rows = await own
+      .$if(anchor !== undefined, (qb) =>
+        qb.where(sql<boolean>`(s.name, s.id) > (select k.name, k.id from shops k where k.id = ${anchor})`),
+      )
+      .orderBy('s.name')
+      .orderBy('s.id')
+      .limit(page.limit + 1)
+      .execute();
+    const { rows: shops, nextCursor } = pageOf(rows, page, 'program-shops');
+    return { shops, nextCursor };
   }
 
   /** One reward's record: state, deadline, where it can be collected, and its review outcomes. */
