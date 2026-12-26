@@ -2,7 +2,7 @@
 
 What happened when the server said "success" but its answer could not be read, what was corrected, and what is still open. The decision itself (D1 to D7) is in [status](../../../delivery/status.md#stage-b-response-integrity--december-26-2026).
 
-**State: implemented and checked locally. Not independently verified. Decisions 65 and 65A and Stage B are not accepted by this.** Stages C and D, and phase 06 checkpoint 4, stay on hold.
+**State: implemented and checked locally; corrected by [decision 65C](../decision-65c/README.md). Not independently verified. Decisions 65 and 65A and Stage B are not accepted by this.** Stages C and D, and phase 06 checkpoint 4, stay on hold.
 
 | Read | For |
 |---|---|
@@ -42,6 +42,8 @@ What happened when the server said "success" but its answer could not be read, w
 A replay is a valid answer: the purchase exists, and its first QR cannot be returned again (`replayed: true`, `qr: null`). A **missing** `qr` field, or a null one without that mark, is not a replay.
 
 ## Every answer, audited
+
+> *Correction (decision 65C):* "Same sale" and "Same attempt" below meant the ID only. The shop was not compared (MDA-061), a sale could contradict itself (MDA-062), and a QR link did not have to be complete (MDA-R08). [What is compared now](../decision-65c/README.md#which-identity-each-answer-is-checked-against).
 
 In every row: before, a malformed success was accepted, unless the second column says otherwise. Now it changes nothing on screen, frees no exit and cannot reach a component.
 

@@ -1,6 +1,6 @@
 # Remaining differences
 
-What still differs from Astra on the signed-in screens after Stage B, and who decides. Updated by decisions [65A](../decision-65a/README.md) and [65B](../decision-65b/README.md).
+What still differs from Astra on the signed-in screens after Stage B, and who decides. Updated by decisions [65A](../decision-65a/README.md), [65B](../decision-65b/README.md) and [65C](../decision-65c/README.md).
 
 ## Frame and navigation
 
@@ -30,6 +30,7 @@ Found while checking the flows. None is new, and none was changed, because each 
 |---|---|---|
 | Open operations live in memory | If Android ends the app, or the session ends, the app forgets the key of an unanswered command. A change of shop no longer forgets it (65A) | The server's own version of the sale; the manager's shift-close list. Recovery is [mandatory before a real retailer pilot](../../../architecture/mobile-navigation.md#recovery-across-a-restart) (65B, D6); not built |
 | A success that cannot be used | Ended the operation as if answered (MDA-059, MDA-060) | **Corrected** by decision 65B |
+| An answer of another shop, a contradictory sale, an incomplete QR link | Accepted (MDA-061, MDA-062, MDA-R08) | **Corrected** by [decision 65C](../decision-65c/README.md). Which website a link names stays unchecked |
 | *Back to programs* after an unanswered creation | **Wrong as first described here.** The button, or a changed field, dropped the attempt, and the next one could record a **second** purchase (MDA-056) | **Corrected** by [decision 65A](../decision-65a/README.md): nothing leaves or edits it |
 | A shown purchase left while it is corrected (*Edit*), with the button | The replaced purchase expires | As above |
 | A server failure with an application code during payment | Was read as an answer, not as unknown | **Corrected** by decision 65A: any 5xx keeps the payment pending |

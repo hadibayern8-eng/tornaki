@@ -2,7 +2,7 @@
 
 What was wrong with the frame of the signed-in screens, what replaced it, and the evidence. The decision itself (D1 to D6) is in [status](../../../delivery/status.md#mobile-application-structure-stage-b--december-25-2026).
 
-**State: implemented and checked on the Android emulator. Corrected by [decision 65A](../decision-65a/README.md) and [decision 65B](../decision-65b/README.md). Not accepted by the owner.** Stages C and D, and phase 06 checkpoint 4, stay on hold.
+**State: implemented and checked on the Android emulator. Corrected by decisions [65A](../decision-65a/README.md), [65B](../decision-65b/README.md) and [65C](../decision-65c/README.md). Not accepted by the owner.** Stages C and D, and phase 06 checkpoint 4, stay on hold.
 
 | Read | For |
 |---|---|

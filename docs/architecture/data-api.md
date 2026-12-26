@@ -280,17 +280,19 @@ Implemented under owner decision 51 ([0021](../decisions/0021-returns-rewards-co
 
 ### Command answers of the checkout
 
-Owner decision 65B (MDA-059, MDA-060). The app reads checkout answers with `packages/domain/src/checkout/answers.ts` and attempt answers with `rewards/answers.ts` before it uses them. The server's contract is unchanged; this is what the checks rely on:
+Owner decisions 65B (MDA-059, MDA-060) and 65C (MDA-061, MDA-062, MDA-R08). The app reads checkout answers with `packages/domain/src/checkout/answers.ts` and attempt answers with `rewards/answers.ts` before it uses them. The server's contract is unchanged; this is what the checks rely on:
 
 | Answer | Usable when |
 |---|---|
-| A sale, in any answer | Every field the app draws or sends back is valid. `selection` and `reconciledByOutage` may be absent; nullable fields may be null |
+| A sale, in any answer | Every field the app draws or sends back is valid. `selection` and `reconciledByOutage` may be absent; nullable fields may be null. It is of the shop the cashier works in. Its status, offer outcome and outage claim can occur together (`isPossibleSale`), it names an offer exactly when it has one, and `releasesCashier` equals the domain function of that name |
 | Creation | A sale of the shop asked for. The app cannot know its ID beforehand |
-| Command on a sale | That sale, at least one version later. At exactly one version later it has the state the command writes. *Confirm paid* must read `settled`, *void* `voided` |
-| Read or poll | That sale, never an older version than the one known |
-| QR | Fresh: `replayed: false`, a token, its link and its deadline, on an `issued` sale. Replay: `replayed: true` and `qr: null`. A missing `qr` is neither |
-| Attempt | That attempt, in a state its command can lead to, with its reward's facts and deadlines. For its QR, `qr: null` is the replay and a missing `qr` is unusable. Attempts carry **no version**, so a client cannot order two reads by the server's time |
-| List | Every entry is usable |
+| Command on a sale | That sale (ID and reference), with `replayed`, at exactly one version later and with the status and offer outcome the command writes. Only a replay may be further on, and never after *Confirm paid* (`settled`) or *void* (`voided`) |
+| Read or poll | That sale (ID and reference), never an older version than the one known. At the same version only the clock can have changed it: `issued` to `qr_expired`, `scanned` or `parked` to `expired` |
+| QR | Fresh: `replayed: false`, a token, its link and the sale's own `qrDeadline`, on an `issued` sale. The link is `http` or `https`, a host, an optional port and exactly `/c/#t=` with that token (`linkToken`); a reward's is `/r/#t=` with a `tc_` token. Replay: `replayed: true` and `qr: null`. A missing `qr` is neither |
+| Attempt | That attempt, of the cashier's shop, in a state its command can lead to, with its reward's facts and deadlines. `endReason` is null while it is open, `customer_confirmed` exactly when confirmed; `canReissue` only when expired; the QR's `expiresAt` equals `qrExpiresAt`. For its QR, `qr: null` is the replay and a missing `qr` is unusable. Attempts carry **no version**, so a client cannot order two reads by the server's time |
+| List | Every entry is usable, and of that shop |
+
+The client cannot check which website a link names, the ID of a new sale or attempt, or an attempt's reward ([limits](../ux/audits/decision-65c/README.md#limits)). A change to the state machine, to `cashierViews` or to the link builders changes these checks in the same commit: installed apps refuse what they do not know, so a new status or offer outcome needs a compatible app first.
 
 Anything else is an unknown outcome, as above: key, request and last valid state are kept. The transport still turns an unreadable body and a 204 into `{}`; each consumer decides what it can use.
 

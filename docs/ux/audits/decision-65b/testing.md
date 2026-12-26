@@ -1,5 +1,7 @@
 # Testing
 
+> These tests changed one field at a time or named another record. They did not try another shop with the right ID, fields that disagree, or incomplete links. [Decision 65C](../decision-65c/testing.md) tests those.
+
 Four kinds of evidence, never mixed below:
 
 | Kind | Server | What was counted |

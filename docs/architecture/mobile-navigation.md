@@ -1,6 +1,6 @@
 # Navigation in the mobile app
 
-How the app moves between screens since owner decision 65 (Stage B), corrected by decisions 65A and 65B. Read this before adding a screen. What each business state means stays with the [business flow](../product/business-flow.md) and the [transaction rules](../decisions/0017-checkout-transactions.md).
+How the app moves between screens since owner decision 65 (Stage B), corrected by decisions 65A, 65B and 65C. Read this before adding a screen. What each business state means stays with the [business flow](../product/business-flow.md) and the [transaction rules](../decisions/0017-checkout-transactions.md).
 
 There is no navigation library and no navigation store. Each flow store already knew which screen is shown; it now also answers one question: **where does Back lead from here?**
 
@@ -104,9 +104,9 @@ A purchase, a correction or a reward command is kept with its screen, exactly as
 | Payment (*Settlement pending*) | *Try again*; shift close, when opened from there | Every other command on that sale |
 | Another sale command (edit, park, void, new QR) | Any command, and leaving where the sale's own state allows it: the identity stays with the sale. The server accepts only one command for each version of the sale | Nothing more than the table above |
 
-**What counts as an answer.** A success only when it can be used: complete, about this purchase or reward, and in a state this command can lead to (decision 65B). A refusal ends the wait too. No answer, an unusable success (empty, cut off, incomplete, about another record) and any server error (5xx) do not. *Sign in again* and *too many attempts* do not either once an earlier sending is open: they say nothing about it.
+**What counts as an answer.** A success only when it can be used: complete, about this purchase or reward, in a state this command can lead to (decision 65B), of the shop the cashier works in, and without contradiction, its QR link included (decision 65C). A refusal ends the wait too. No answer, an unusable success (empty, cut off, incomplete, contradictory, about another record or shop) and any server error (5xx) do not. *Sign in again* and *too many attempts* do not either once an earlier sending is open: they say nothing about it.
 
-**Reads and polls.** The same check applies before a read replaces what is on screen. An unusable one changes nothing: the last valid state, the open command and the held screen stay, and the next read comes at its usual time. A state is never taken as ended because its status is missing. [Every answer and its check](../ux/audits/decision-65b/README.md#every-answer-audited).
+**Reads and polls.** The same check applies before a read replaces what is on screen. An unusable one changes nothing: the last valid state, the open command and the held screen stay, and the next read comes at its usual time. A state is never taken as ended because its status is missing, and a screen is never released because an answer says so against its own status. [Every answer and its check](../ux/audits/decision-65b/README.md#every-answer-audited), and [what it is compared with](../ux/audits/decision-65c/README.md#which-identity-each-answer-is-checked-against).
 
 **What ends it otherwise.** Signing out and the end of the session always work at once, and forget it. A reward reservation is read again when its time is up, so a lapsed one never holds the screen.
 
