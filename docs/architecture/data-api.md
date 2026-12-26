@@ -278,6 +278,22 @@ Implemented under owner decision 51 ([0021](../decisions/0021-returns-rewards-co
 
 **Whole answers** (owner decision 54, P05-20). A check passes only if the answer is everything its consumer renders, so that passing is enough to show it safely: every nested object, every entry of every array, enum values, counts and instants. Complaints are checked per audience (`isComplaintView`, `isComplaintAnswer` with `audience`): customer, manager and support each have their own view, and nothing of one is required of another. All of them: status with its outcome (`open` none; `rejected`; `upheld`; `closed` with `collected` or `rejected_final`), the decision and its reason exactly when not open, the owner (`retailer`, `support` or none) with its escalation described exactly when support handles it, the shop with its name, the reward with its presentation, state, deadline and zone, `appealEnded`, `description`, and `actions`, each with a known kind, role, nullable non-empty message and instant; support's internal `note` only in support's view. The customer's view adds `canEscalate` and `escalationAllowedUntil` (after a rejection only); support's adds the retailer's name and the masked phone. A purchase-change answer (`isPurchaseChangeAnswer`, `isPurchaseDetail`) carries the purchase it was sent for with its dates, references and flags (a POS reference required exactly when it has a receipt reference), every program's figures (field matching the mechanic, currency null for stamps and USD or LBP otherwise, whole minor units, `remaining` = `corrected` − `returned` or null with it) and every change with its lines (kinds, POS reference with its date and basis or none of them, a return correction naming the return it corrects); the response's `changeId` is among those changes, of the command's kind, and for a return correction it corrects the return the request named. `POST /v1/collections/preview` names `rewardId`, and the collection page accepts only that reward's confirmation (`isCollectedAnswer` now requires the expected reward). A deletion answer is the whole status (`request` received, its channel, the pending counts, `processing`, `recentlyAuthenticated`). Case resolutions accept only an outcome their kind can have. Replays answer the record as it is now, so any reachable state is still the command's answer. The cashier's attempt answers are unchanged.
 
+### Command answers of the checkout
+
+Owner decision 65B (MDA-059, MDA-060). The app reads checkout answers with `packages/domain/src/checkout/answers.ts` and attempt answers with `rewards/answers.ts` before it uses them. The server's contract is unchanged; this is what the checks rely on:
+
+| Answer | Usable when |
+|---|---|
+| A sale, in any answer | Every field the app draws or sends back is valid. `selection` and `reconciledByOutage` may be absent; nullable fields may be null |
+| Creation | A sale of the shop asked for. The app cannot know its ID beforehand |
+| Command on a sale | That sale, at least one version later. At exactly one version later it has the state the command writes. *Confirm paid* must read `settled`, *void* `voided` |
+| Read or poll | That sale, never an older version than the one known |
+| QR | Fresh: `replayed: false`, a token, its link and its deadline, on an `issued` sale. Replay: `replayed: true` and `qr: null`. A missing `qr` is neither |
+| Attempt | That attempt, in a state its command can lead to, with its reward's facts and deadlines. For its QR, `qr: null` is the replay and a missing `qr` is unusable. Attempts carry **no version**, so a client cannot order two reads by the server's time |
+| List | Every entry is usable |
+
+Anything else is an unknown outcome, as above: key, request and last valid state are kept. The transport still turns an unreadable body and a 204 into `{}`; each consumer decides what it can use.
+
 ### Program selection inputs
 
 Finding 2 of the final phase 03 review: one shared item count could credit unrelated programs. The purchase is now stated as `PurchaseInputs` (`packages/domain/src/programs/selection.ts`):

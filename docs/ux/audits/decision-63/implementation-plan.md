@@ -1,6 +1,6 @@
 # Implementation plan (proposal)
 
-**State.** Stage A: delivered and accepted (decisions 64 to 65, [record](../decision-64/README.md)). Stage B: [delivered under decision 65](../decision-65/README.md), corrected by [decision 65A](../decision-65a/README.md), awaiting independent verification and the owner's acceptance. **Stages C to F are not authorized.** The text below is the original proposal.
+**State.** Stage A: delivered and accepted (decisions 64 to 65, [record](../decision-64/README.md)). Stage B: [delivered under decision 65](../decision-65/README.md), corrected by decisions [65A](../decision-65a/README.md) and [65B](../decision-65b/README.md), awaiting independent verification and the owner's acceptance. **Stages C to F are not authorized.** The text below is the original proposal.
 
 Effort is relative: S small, M medium, L large.
 

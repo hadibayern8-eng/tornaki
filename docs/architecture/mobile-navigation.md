@@ -1,6 +1,6 @@
 # Navigation in the mobile app
 
-How the app moves between screens since owner decision 65 (Stage B), corrected by decision 65A. Read this before adding a screen. What each business state means stays with the [business flow](../product/business-flow.md) and the [transaction rules](../decisions/0017-checkout-transactions.md).
+How the app moves between screens since owner decision 65 (Stage B), corrected by decisions 65A and 65B. Read this before adding a screen. What each business state means stays with the [business flow](../product/business-flow.md) and the [transaction rules](../decisions/0017-checkout-transactions.md).
 
 There is no navigation library and no navigation store. Each flow store already knew which screen is shown; it now also answers one question: **where does Back lead from here?**
 
@@ -104,13 +104,29 @@ A purchase, a correction or a reward command is kept with its screen, exactly as
 | Payment (*Settlement pending*) | *Try again*; shift close, when opened from there | Every other command on that sale |
 | Another sale command (edit, park, void, new QR) | Any command, and leaving where the sale's own state allows it: the identity stays with the sale. The server accepts only one command for each version of the sale | Nothing more than the table above |
 
-**What counts as an answer.** A refusal ends the wait. No answer, an unusable one and any server error (5xx) do not. *Sign in again* and *too many attempts* do not either once an earlier sending is open: they say nothing about it.
+**What counts as an answer.** A success only when it can be used: complete, about this purchase or reward, and in a state this command can lead to (decision 65B). A refusal ends the wait too. No answer, an unusable success (empty, cut off, incomplete, about another record) and any server error (5xx) do not. *Sign in again* and *too many attempts* do not either once an earlier sending is open: they say nothing about it.
+
+**Reads and polls.** The same check applies before a read replaces what is on screen. An unusable one changes nothing: the last valid state, the open command and the held screen stay, and the next read comes at its usual time. A state is never taken as ended because its status is missing. [Every answer and its check](../ux/audits/decision-65b/README.md#every-answer-audited).
 
 **What ends it otherwise.** Signing out and the end of the session always work at once, and forget it. A reward reservation is read again when its time is up, so a lapsed one never holds the screen.
 
 ### Limits
 
-These identities live in memory. If Android ends the app, or the session ends, the app forgets them, and the server's own guards remain: the version of the sale, its shift-close list, one open reservation for each reward. A purchase whose creation was never answered is then not in any list; its QR was never shown, so it earns nothing and expires. Keeping identities across a restart needs storage on the phone or a new server request. Neither is authorized.
+These identities live in memory. If Android ends the app, or the session ends, the app forgets them, and the server's own guards remain: the version of the sale, its shift-close list, one open reservation for each reward. A purchase whose creation was never answered is then not in any list; its QR was never shown, so it earns nothing and expires. Reward answers carry no version: the app orders its reads by when it asked, which is not an order the server guarantees.
+
+### Recovery across a restart
+
+**Required before a real retailer pilot (owner decision 65B, D6). Not designed, not built.** It does not hold up design stages. The future design must cover:
+
+| Area | What |
+|---|---|
+| **When the app stops** | Ended by Android or iOS, a crash, the phone restarted |
+| **Cashier's operations** | An interrupted purchase or correction, a payment of unknown outcome, reward verification and collection |
+| **Already required elsewhere** | Durable return recovery and interrupted refund recovery ([release readiness](../delivery/release-readiness.md)) |
+| **Safety** | The original operation identity where needed, reconciliation with the server's state, no duplicate financial effect |
+| **Privacy** | Accounts and retailers kept apart, as little sensitive data as possible kept, sign-out and the end of a session respected |
+
+How is undecided. Opaque operation identifiers, protected storage on the phone and reconciliation by the server are candidates for a later architecture review. Until then: no stored operations, recovery endpoint, table, background service or automatic financial retry.
 
 ## Unsaved input
 

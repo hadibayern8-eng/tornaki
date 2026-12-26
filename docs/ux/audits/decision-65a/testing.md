@@ -1,5 +1,7 @@
 # Testing
 
+> These tests lost the answer completely. They did not deliver a success that cannot be used, which is how MDA-059 and MDA-060 were missed. [Decision 65B](../decision-65b/testing.md) tests those.
+
 Four kinds of evidence, never mixed below:
 
 | Kind | Server | What was counted |

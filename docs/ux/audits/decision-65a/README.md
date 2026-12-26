@@ -2,7 +2,7 @@
 
 What could still be lost or repeated after Stage B, what was corrected, and the evidence. The decision itself (D1 to D7) is in [status](../../../delivery/status.md#stage-b-recovery-corrections--december-26-2026).
 
-**State: implemented and checked locally. Not independently verified. Decision 65 and Stage B are not accepted by this.** Stages C and D, and phase 06 checkpoint 4, stay on hold.
+**State: implemented and checked locally; corrected by [decision 65B](../decision-65b/README.md); its visible additions [accepted](#visual-acceptance) by the owner. Decisions 65 and 65A and Stage B are not technically accepted by this.** Stages C and D, and phase 06 checkpoint 4, stay on hold.
 
 | Read | For |
 |---|---|
@@ -16,6 +16,7 @@ What could still be lost or repeated after Stage B, what was corrected, and the 
 - Decision 65 held Back while an answer was missing. The button *Back to programs* and the form's fields were **not** held. That is how a purchase could be recorded twice.
 - Now nothing leaves, edits or replaces an unanswered purchase, correction or reward command. The button is disabled, and the store refuses as well.
 - *Try again* sends exactly what was sent before. Signing out always works.
+- *Correction:* this held for a missing answer, not for a **success that cannot be used**. That one still ended the operation, until [decision 65B](../decision-65b/README.md) (MDA-059, MDA-060).
 - Leaving a form with typed input asks *Discard changes?* first.
 - No server, database, workflow, package or business rule changed.
 
@@ -86,7 +87,20 @@ Each needs storage on the phone, a new server request or a rule. None is authori
 | A report refused after the customer left its form | The typed text is gone, as before | — |
 | A left reward code is not asked about | Six characters to type again | The customer still shows them |
 
-**For the owner:** does the pilot need the first two closed?
+**Answered (decision 65B, D6):** recovery across a restart is [mandatory before a real retailer pilot](../../../architecture/mobile-navigation.md#recovery-across-a-restart). It is not built.
+
+## Visual acceptance
+
+By the owner, decision 65B, D5, December 26, 2026:
+
+| Accepted | Note |
+|---|---|
+| The *Discard changes?* dialog, English and Arabic | Reusable |
+| *Continue editing* and *Discard changes* for ordinary drafts | — |
+| An unanswered purchase stays on its protected form until a usable result arrives | **An accepted difference from Astra**, who shows the QR page: there may be no usable QR yet |
+| The temporary structural differences already approved | [List](../decision-65/remaining-differences.md#frame-and-navigation) |
+
+This accepts how it looks and behaves. It is not the technical acceptance of Stage B.
 
 ## Evidence
 

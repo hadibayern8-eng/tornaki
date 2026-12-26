@@ -1,6 +1,6 @@
 # Visual comparison
 
-Whole emulator screenshots of the app at `fa3328f`. QR and reward codes are covered afterwards; nothing else is altered. The judgement is the independent reviewer's and the owner's.
+Whole emulator screenshots of the app at `fa3328f`. QR and reward codes are covered afterwards; nothing else is altered. The owner has [accepted](README.md#visual-acceptance) the visible additions (decision 65B, D5).
 
 ¹ The picture alone, without a board beside Astra.
 
@@ -49,5 +49,5 @@ Whole emulator screenshots of the app at `fa3328f`. QR and reward codes are cove
 
 **Differences from Astra**
 
-- For a missing answer Astra shows the purchase's QR page. A purchase whose first answer is missing has no QR and no number yet, so the form stays, with the message and *Try again*.
+- For a missing answer Astra shows the purchase's QR page. A purchase whose first answer is missing has no QR and no number yet, so the form stays, with the message and *Try again*. Accepted by the owner (decision 65B, D5).
 - The contents of the cashier pages await stage D. The [differences recorded for decision 65](../decision-65/remaining-differences.md) still apply; this decision adds none that awaits approval.
