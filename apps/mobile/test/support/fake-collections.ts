@@ -38,9 +38,21 @@ export class FakeCollections {
     this.holds.set(name, held);
     return held;
   }
-  /** Something else moved the attempt: the customer or the clock. */
+  /**
+   * Something else moved the attempt: the customer or the clock. What a test does not say follows from the
+   * status, as in the API: why it ended, and no QR once it is not shown (owner decision 65C).
+   */
   change(patch: Partial<AttemptView>) {
-    this.attempt = { ...(this.attempt as AttemptView), ...patch };
+    const next = { ...(this.attempt as AttemptView), ...patch };
+    const reasons: Partial<Record<AttemptView['status'], string>> = {
+      confirmed: 'customer_confirmed',
+      cancelled: 'cancelled',
+    };
+    this.attempt = {
+      ...next,
+      endReason: patch.endReason ?? reasons[next.status] ?? null,
+      qrExpiresAt: next.status === 'qr_issued' ? next.qrExpiresAt : null,
+    };
   }
   sent = (name: Name) =>
     this.requests.filter(({ method, path }) => method === 'POST' && this.nameOf(path) === name);

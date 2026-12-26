@@ -11,7 +11,15 @@ import { BackProvider } from '../../src/ui';
 import { BACK_REPEAT_MS } from '../../src/ui/back';
 import { FakeCollections } from '../support/fake-collections';
 import { FakeSales, NOW, saleId } from '../support/fake-sales';
-import { alteredSale, UNREADABLE, wire } from '../support/wire';
+import {
+  altered,
+  alteredSale,
+  BAD_LINKS,
+  contradictory,
+  UNREADABLE,
+  wire,
+  type Spoil,
+} from '../support/wire';
 
 /**
  * Owner decision 65A with the controls a person has: every one that is shown is pressed, also the
@@ -349,10 +357,23 @@ describe('an unanswered reward command (MDA-057)', () => {
   });
 });
 
-describe('a successful answer that cannot be used (decision 65B)', () => {
+const foreignSale = alteredSale({ shopId: 's2', reference: 'WXYZ2345' });
+const foreignConfirmed = altered((body) => ({
+  ...body,
+  shopId: 's2',
+  status: 'confirmed',
+  endReason: 'customer_confirmed',
+  qrExpiresAt: null,
+}));
+const qrs = () => screen.queryAllByLabelText(/QR code/);
+
+describe('a successful answer that cannot be used (decisions 65B and 65C)', () => {
   const SPOILS = [
     ...UNREADABLE.filter(([name]) => ['an empty body', 'an empty object', 'JSON cut off'].includes(name)),
     ['a sale that cannot be drawn', alteredSale({ credits: null, status: 'paid' })],
+    ['a sale of another shop', foreignSale],
+    ['an issued sale that releases the cashier', contradictory],
+    ...BAD_LINKS.slice(0, 3),
   ] as typeof UNREADABLE;
 
   it.each(SPOILS)('a purchase answered with %s: every control keeps it', async (_, bad) => {
@@ -369,6 +390,8 @@ describe('a successful answer that cannot be used (decision 65B)', () => {
       await background();
       expect(valueOf(CUPS)).toBe('2');
       expect(questions()).toHaveLength(0);
+      expect(qrs()).toHaveLength(0);
+      expect(screen.queryByText(/WXYZ2345/)).toBeNull();
       expect(button('Back to programs').props).toMatchObject({ accessibilityState: { disabled: true } });
       if (round === 0) await press('Try again');
     }
@@ -380,6 +403,81 @@ describe('a successful answer that cannot be used (decision 65B)', () => {
     expect(sales.keys('create')).toHaveLength(3);
     expect(new Set(sales.keys('create')).size).toBe(1);
     expect(sales.effects.filter((effect) => effect.startsWith('create'))).toHaveLength(1);
+    expect(qrs()).toHaveLength(1);
+  });
+
+  it.each([
+    ['another shop', foreignSale],
+    ['a release that contradicts it', contradictory],
+  ] as [string, Spoil][])('a sale waiting for its scan, read with %s: it cannot be left', async (_, bad) => {
+    const { sales, view, spoil, left } = staff();
+    await render(view());
+    await press(NEW);
+    await type(CUPS, '2');
+    await press('Generate QR');
+    await screen.findByRole('header', { name: 'Sale ABCD2345' });
+    spoil(`/${saleId(1)}`, bad, { method: 'GET' });
+    await background();
+    expect(left()).toBe(0);
+    clock += BACK_REPEAT_MS;
+    for (const name of ['Back', 'Back to programs', 'Done']) {
+      const control = screen.queryByRole('button', { name });
+      if (control) await fireEvent.press(control);
+    }
+    await phoneBack();
+    expect(screen.getByRole('header', { name: 'Sale ABCD2345' })).toBeTruthy();
+    expect(qrs()).toHaveLength(1);
+    // The scan releases it.
+    sales.change(saleId(1), { status: 'scanned' });
+    await background();
+    await phoneBack();
+    await tiles();
+    expect(sales.effects).toEqual([`create ${saleId(1)}`]);
+  });
+
+  it('a payment answered by another shop is pending, and its Try again is the same payment', async () => {
+    const { sales, view, spoil } = staff({ manager: true });
+    sales.add({ status: 'approved', version: 4 });
+    await render(view());
+    await press('Shift close');
+    spoil(`/${saleId(1)}`, foreignSale, { method: 'GET' });
+    await fireEvent.press(await screen.findByText('Sale ABCD2345'));
+    await screen.findByRole('alert');
+    expect(screen.queryByText(/WXYZ2345/)).toBeNull();
+    await fireEvent.press(screen.getByText('Sale ABCD2345'));
+    spoil('/confirm-paid', foreignSale);
+    spoil(`/${saleId(1)}`, foreignSale, { method: 'GET' });
+    await press('Confirm paid');
+    await screen.findByText('Settlement pending');
+    expect(screen.queryByText(t('en', 'checkout.status.settled'))).toBeNull();
+    expect(screen.queryByText(/WXYZ2345/)).toBeNull();
+    await press('Try again');
+    await screen.findByText(t('en', 'checkout.status.settled'));
+    expect(sales.keys('confirm-paid')).toHaveLength(2);
+    expect(new Set(sales.keys('confirm-paid')).size).toBe(1);
+    expect(sales.effects).toEqual([`confirm-paid ${saleId(1)}`]);
+  });
+
+  it.each(BAD_LINKS.slice(0, 3))('a reward QR with %s is never drawn; a fresh one is', async (_, bad) => {
+    const { collections, view, spoil } = staff();
+    await render(view());
+    await press(VERIFY);
+    await type(CODE, 'ABCDEF');
+    await press('Verify');
+    spoil('/qr', bad);
+    await press('Hand over and show QR');
+    await screen.findByText(/nothing is recorded twice/);
+    expect(qrs()).toHaveLength(0);
+    await everyExit();
+    expect(screen.getByRole('header', { name: 'Hand over: Free coffee' })).toBeTruthy();
+    await press('Try again');
+    await screen.findByText(t('en', 'cashierReward.qr.lost'));
+    expect(qrs()).toHaveLength(0);
+    await press('Show a fresh QR');
+    await screen.findByText(t('en', 'cashierReward.qr.title'));
+    expect(qrs()).toHaveLength(1);
+    expect(collections.keys('qr')[0]).toBe(collections.keys('qr')[1]);
+    expect(collections.effects).toEqual(['verify', 'qr', 'qr']);
   });
 
   it('a payment: Settlement pending, never paid, until a valid read says so', async () => {
@@ -398,9 +496,14 @@ describe('a successful answer that cannot be used (decision 65B)', () => {
     expect(sales.effects).toEqual([`confirm-paid ${saleId(1)}`]);
   });
 
-  it.each(['en', 'ar'] as const)(
-    'polls of a collection, in %s: the reward and every control stay',
-    async (locale) => {
+  it.each([
+    ['en', 'an empty object', () => '{}'],
+    ['ar', 'an empty object', () => '{}'],
+    ['en', 'another shop’s confirmation', foreignConfirmed],
+    ['ar', 'another shop’s confirmation', foreignConfirmed],
+  ] as [Locale, string, Spoil][])(
+    'polls of a collection, in %s, with %s: the reward and every control stay',
+    async (locale, _, bad) => {
       // Every two seconds with a QR, and when a reservation ends; no other timer waits as long.
       const isPoll = (ms = 0) => ms === 2_000 || ms > 500_000;
       const polls: (() => void)[] = [];
@@ -422,7 +525,7 @@ describe('a successful answer that cannot be used (decision 65B)', () => {
       await screen.findByText(uncertain);
       const poll = async () => act(async () => polls.pop()?.());
       const exits = [t(locale, 'cashierReward.done'), locale === 'en' ? 'Back' : 'رجوع'];
-      spoil(`/${collections.attempt?.attemptId}`, () => '{}', { method: 'GET', times: 2 });
+      spoil(`/${collections.attempt?.attemptId}`, bad, { method: 'GET', times: 2 });
       for (let round = 0; round < 2; round += 1) {
         await poll();
         for (const name of exits) {
@@ -432,6 +535,7 @@ describe('a successful answer that cannot be used (decision 65B)', () => {
         await phoneBack();
         expect(screen.getByText(uncertain)).toBeTruthy();
         expect(screen.getByRole('header', { name: /Free coffee/ })).toBeTruthy();
+        expect(screen.queryByText(t(locale, 'cashierReward.confirmed'))).toBeNull();
         expect(button(exits[0] as string).props).toMatchObject({ accessibilityState: { disabled: true } });
       }
       expect(left()).toBe(0);

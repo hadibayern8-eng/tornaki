@@ -331,14 +331,17 @@ describe('cashier collection: answers checked before an action ends (owner decis
   it('a QR answer for another attempt, or without its link, is no answer; the same request is resent', async () => {
     const answers = [
       {
-        ...attempt({ attemptId: OTHER, status: 'qr_issued' }),
+        ...attempt({ attemptId: OTHER, status: 'qr_issued', qrExpiresAt: '2027-07-01T10:05:00.000Z' }),
         qr: { url: LINK, expiresAt: '2027-07-01T10:05:00.000Z' },
       },
       {
-        ...attempt({ status: 'qr_issued' }),
+        ...attempt({ status: 'qr_issued', qrExpiresAt: '2027-07-01T10:05:00.000Z' }),
         qr: { url: 'http://w/r/', expiresAt: '2027-07-01T10:05:00.000Z' },
       },
-      { ...attempt({ status: 'qr_issued' }), qr: { url: LINK, expiresAt: '2027-07-01T10:05:00.000Z' } },
+      {
+        ...attempt({ status: 'qr_issued', qrExpiresAt: '2027-07-01T10:05:00.000Z' }),
+        qr: { url: LINK, expiresAt: '2027-07-01T10:05:00.000Z' },
+      },
     ];
     const { flow, sent } = flowWith((method, path) => (path.endsWith('/qr') ? answers.shift() : attempt()));
     flow.open('p1');

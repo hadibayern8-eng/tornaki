@@ -76,10 +76,8 @@ function fakeApi(initial: SaleView | null = null) {
       state.current = sale({
         status: 'settled',
         version: (state.current?.version ?? 1) + 1,
-        releasesCashier: true,
-        qrDeadline: null,
       });
-      return { sale: state.current } as T;
+      return { sale: state.current, replayed: false } as T;
     }
     throw { code: 'generic' };
   };

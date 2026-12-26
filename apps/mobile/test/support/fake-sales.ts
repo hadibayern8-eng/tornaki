@@ -1,3 +1,4 @@
+import { releasesCashier } from '@tornaki/domain/checkout';
 import type { CheckoutCall, SaleView } from '../../src/checkout-flow';
 import { gate, type Gate } from './controls';
 
@@ -11,20 +12,39 @@ export function purchaseQr(n = 1, deadline = '2027-06-01T10:05:00.000Z') {
   return { token, claimUrl: `http://web/c/#t=${token}`, deadline };
 }
 
+/** When the QR of every sale here ends, unless a test says otherwise. */
+const DEADLINE = '2027-06-01T10:05:00.000Z';
+export const OFFER = {
+  id: 'o1',
+  title: 'First coffee',
+  valueMinor: 500,
+  currency: 'USD' as const,
+  earnsLoyalty: true,
+};
+/** The statuses that only a sale with an offer reaches, and what has become of the offer then. */
+const OFFER_IN: Partial<Record<SaleView['status'], SaleView['offerStatus']>> = {
+  parked: 'open',
+  approved: 'approved',
+  settled: 'settled',
+};
+
+/**
+ * A sale as the API sends it. What a test does not say follows from what it does, as in `cashierViews`: the
+ * offer, the QR's end and whether the cashier is released (owner decision 65C).
+ */
 export function saleView(patch: Partial<SaleView> = {}): SaleView {
+  const status = patch.status ?? 'issued';
+  const offerStatus = patch.offerStatus ?? OFFER_IN[status] ?? 'none';
+  const reconciledByOutage = patch.reconciledByOutage === true;
   return {
     id: saleId(1),
     reference: 'ABCD2345',
     shopId: 's1',
-    status: 'issued',
     version: 1,
     purchasedAt: NOW,
-    offerStatus: 'none',
     offerRefusal: null,
-    offer: null,
     posCanPark: true,
     parkExpiresAt: null,
-    qrDeadline: '2027-06-01T10:05:00.000Z',
     pendingClaimExpiresAt: null,
     receiptRequired: false,
     receiptReference: null,
@@ -32,16 +52,30 @@ export function saleView(patch: Partial<SaleView> = {}): SaleView {
     inputs: { programs: [{ programId: 'p1', itemCount: 2 }] },
     credits: [],
     voidReason: null,
-    releasesCashier: false,
     serverTime: NOW,
+    offer: offerStatus === 'none' ? null : OFFER,
+    qrDeadline: status === 'issued' ? DEADLINE : null,
+    releasesCashier: releasesCashier({ status, offerStatus, reconciledByOutage }),
     ...patch,
+    status,
+    offerStatus,
   };
 }
 
-/** The states of `releasesCashier` in packages/domain/src/checkout/state.ts. */
-const releases = (sale: SaleView) =>
-  ['claimed', 'settled', 'voided', 'expired', 'parked'].includes(sale.status) ||
-  (sale.status === 'scanned' && sale.offerStatus !== 'open');
+/** The same sale one version later: a command, the customer or a sweep moved it. */
+export function moved(sale: SaleView, patch: Partial<SaleView>): SaleView {
+  const status = patch.status ?? sale.status;
+  const held = sale.offerStatus === 'open' || sale.offerStatus === 'approved';
+  const left = status === 'voided' && held ? 'released' : sale.offerStatus;
+  // Derived again from the new state.
+  const { offer: _offer, qrDeadline: _deadline, releasesCashier: _releases, ...kept } = sale;
+  return saleView({
+    ...kept,
+    offerStatus: OFFER_IN[status] ?? left,
+    ...patch,
+    version: sale.version + 1,
+  });
+}
 
 const AFTER: Record<string, Partial<SaleView>> = {
   qr: { status: 'issued' },
@@ -73,13 +107,11 @@ export class FakeSales {
 
   add(patch: Partial<SaleView> = {}) {
     const sale = saleView(patch);
-    this.sales.set(sale.id, { ...sale, releasesCashier: releases(sale) });
+    this.sales.set(sale.id, sale);
   }
   /** Something else moved the sale: the customer, another device, the clock. */
   change(id: string, patch: Partial<SaleView>) {
-    const sale = this.sales.get(id) as SaleView;
-    const next = { ...sale, ...patch, version: sale.version + 1 };
-    this.sales.set(id, { ...next, releasesCashier: releases(next) });
+    this.sales.set(id, moved(this.sales.get(id) as SaleView, patch));
   }
   /** `name`: `create` or a command. */
   fail(name: string, failure: Failure) {

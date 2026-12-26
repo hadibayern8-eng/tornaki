@@ -116,17 +116,20 @@ describe('collection attempts, QR answers and confirmations', () => {
   };
   const link = `https://tornaki.test/r/#t=tc_${'a'.repeat(43)}`;
 
+  const AT = { shopId: SHOP };
+  const EXPECT = { shopId: SHOP, attemptId: ATTEMPT };
+
   it('accepts the attempt it was sent for, in a state that command leaves', () => {
-    expect(isAttemptAnswer(attempt)).toBe(true);
-    expect(isAttemptAnswer(attempt, { attemptId: ATTEMPT, statuses: ['reserved'] })).toBe(true);
-    expect(isAttemptAnswer(attempt, { attemptId: OTHER })).toBe(false);
-    expect(isAttemptAnswer({ ...attempt, status: 'handover_review' }, { statuses: ['reserved'] })).toBe(
-      false,
-    );
-    expect(isAttemptAnswer({ ...attempt, status: 'collected' })).toBe(false);
-    for (const value of UNREADABLE) expect(isAttemptAnswer(value)).toBe(false);
+    expect(isAttemptAnswer(attempt, AT)).toBe(true);
+    expect(isAttemptAnswer(attempt, { ...EXPECT, statuses: ['reserved'] })).toBe(true);
+    expect(
+      isAttemptAnswer({ ...attempt, status: 'handover_review' }, { ...AT, statuses: ['reserved'] }),
+    ).toBe(false);
+    expect(isAttemptAnswer({ ...attempt, status: 'collected' }, AT)).toBe(false);
+    for (const value of UNREADABLE) expect(isAttemptAnswer(value, AT)).toBe(false);
     for (const key of [
       'attemptId',
+      'shopId',
       'status',
       'reward',
       'collectionDeadline',
@@ -134,19 +137,23 @@ describe('collection attempts, QR answers and confirmations', () => {
       'serverTime',
       'canReissue',
     ])
-      expect(isAttemptAnswer(without(attempt, key)), key).toBe(false);
-    expect(isAttemptAnswer({ ...attempt, activeUntil: 'soon' })).toBe(false);
-    expect(isAttemptAnswer({ ...attempt, reward: { ...facts, kind: 'cash' } })).toBe(false);
+      expect(isAttemptAnswer(without(attempt, key), AT), key).toBe(false);
+    expect(isAttemptAnswer({ ...attempt, activeUntil: 'soon' }, AT)).toBe(false);
+    expect(isAttemptAnswer({ ...attempt, reward: { ...facts, kind: 'cash' } }, AT)).toBe(false);
+  });
+
+  it.each([
+    ['this attempt, this shop', {}, true],
+    ['this attempt, another shop', { shopId: OTHER }, false],
+    ['another attempt, this shop', { attemptId: OTHER }, false],
+    ['another shop, already confirmed', { shopId: OTHER, status: 'confirmed' }, false],
+  ])('identity (MDA-061): %s', (_, patch, accepted) => {
+    expect(isAttemptAnswer({ ...attempt, ...patch }, EXPECT)).toBe(accepted);
   });
 
   // Owner decision 65B, MDA-060: the same check now stands before every read and poll.
-  it('an attempt of another shop, an expiry without its reason, or a reward of nothing is refused', () => {
-    const at = { ...attempt, shopId: SHOP };
-    expect(isAttemptAnswer(at, { shopId: SHOP })).toBe(true);
-    expect(isAttemptAnswer(at, { shopId: OTHER })).toBe(false);
-    expect(isAttemptAnswer({ ...attempt, status: 'expired', endReason: null })).toBe(false);
-    expect(isAttemptAnswer({ ...attempt, status: 'expired', endReason: 'qr_expired' })).toBe(true);
-    const reward = (patch: object) => isAttemptAnswer({ ...attempt, reward: { ...facts, ...patch } });
+  it('a reward of nothing is refused', () => {
+    const reward = (patch: object) => isAttemptAnswer({ ...attempt, reward: { ...facts, ...patch } }, AT);
     expect(reward({ kind: 'discount', percent: 10 })).toBe(true);
     expect(reward({ kind: 'discount', amountMinor: 500, currency: 'USD' })).toBe(true);
     expect(reward({ kind: 'discount' })).toBe(false);
@@ -155,9 +162,38 @@ describe('collection attempts, QR answers and confirmations', () => {
     expect(reward({ percent: 10 })).toBe(false);
   });
 
+  // The reasons the API and the worker record with each status (owner decision 65C, D2).
+  it.each([
+    ['reserved', [null]],
+    ['qr_issued', [null]],
+    ['handover_review', [null]],
+    ['confirmed', ['customer_confirmed']],
+    ['expired', ['qr_expired', 'reservation_expired']],
+    ['cancelled', ['cancelled', 'reward_paused', 'reward_expired', 'superseded']],
+    ['review_closed', ['customer_denied', 'manager_released', 'reward_paused', 'reward_expired']],
+  ])('%s ends only for its own reasons', (status, reasons) => {
+    const read = (endReason: unknown, canReissue = false) =>
+      isAttemptAnswer({ ...attempt, status, endReason, canReissue }, AT);
+    for (const reason of reasons) expect(read(reason), String(reason)).toBe(true);
+    expect(read(reasons[0] === null ? 'cancelled' : null)).toBe(false);
+    expect(read('customer_confirmed')).toBe(status === 'confirmed');
+    expect(read(undefined)).toBe(false);
+    // Only an expired attempt may offer a fresh QR.
+    expect(read(reasons[0], true)).toBe(status === 'expired');
+  });
+
   it('a cancelled or reported attempt is not open, and an issued QR is not merely reserved', () => {
+    const REASONS: Record<string, string> = {
+      confirmed: 'customer_confirmed',
+      expired: 'qr_expired',
+      cancelled: 'cancelled',
+      review_closed: 'customer_denied',
+    };
     const after = (command: keyof typeof ATTEMPT_AFTER, status: string) =>
-      isAttemptAnswer({ ...attempt, status, endReason: 'x' }, { statuses: ATTEMPT_AFTER[command] });
+      isAttemptAnswer(
+        { ...attempt, status, endReason: REASONS[status] ?? null },
+        { ...AT, statuses: ATTEMPT_AFTER[command] },
+      );
     for (const command of ['qr', 'cancel', 'report'] as const) {
       expect(after(command, 'reserved'), command).toBe(false);
       expect(after(command, 'qr_issued'), command).toBe(command === 'qr');
@@ -168,17 +204,21 @@ describe('collection attempts, QR answers and confirmations', () => {
 
   it('a QR answer: a live QR, or one already issued that cannot be shown again', () => {
     const live = { ...attempt, status: 'qr_issued', qrExpiresAt: LATER, qr: { url: link, expiresAt: LATER } };
-    expect(readQrAnswer(live, ATTEMPT)).toEqual({ qr: { url: link, expiresAt: LATER }, lost: false });
-    expect(readQrAnswer({ ...live, qr: null }, ATTEMPT)).toEqual({ qr: null, lost: true });
-    expect(readQrAnswer({ ...live, qr: undefined }, ATTEMPT)).toBeNull();
-    expect(readQrAnswer({ ...live, status: 'reserved', qr: null }, ATTEMPT)).toBeNull();
-    expect(readQrAnswer(live, OTHER)).toBeNull();
-    expect(
-      readQrAnswer({ ...live, qr: { url: 'https://tornaki.test/r/', expiresAt: LATER } }, ATTEMPT),
-    ).toBeNull();
-    expect(readQrAnswer({ ...live, qr: { url: link } }, ATTEMPT)).toBeNull();
-    expect(readQrAnswer({ ...live, status: 'expired' }, ATTEMPT)).toBeNull();
-    for (const value of UNREADABLE) expect(readQrAnswer(value, ATTEMPT)).toBeNull();
+    const lapsed = { ...live, status: 'expired', endReason: 'qr_expired', qrExpiresAt: null };
+    expect(readQrAnswer(live, EXPECT)).toEqual({ qr: { url: link, expiresAt: LATER }, lost: false });
+    expect(readQrAnswer({ ...live, qr: null }, EXPECT)).toEqual({ qr: null, lost: true });
+    expect(readQrAnswer({ ...lapsed, qr: null }, EXPECT)).toEqual({ qr: null, lost: false });
+    expect(readQrAnswer({ ...live, qr: undefined }, EXPECT)).toBeNull();
+    expect(readQrAnswer({ ...live, status: 'reserved', qr: null }, EXPECT)).toBeNull();
+    expect(readQrAnswer(live, { ...EXPECT, attemptId: OTHER })).toBeNull();
+    expect(readQrAnswer(live, { ...EXPECT, shopId: OTHER })).toBeNull();
+    for (const url of ['https://tornaki.test/r/', link.slice(link.indexOf('#')), link.replace('/r/', '/c/')])
+      expect(readQrAnswer({ ...live, qr: { url, expiresAt: LATER } }, EXPECT), url).toBeNull();
+    expect(readQrAnswer({ ...live, qr: { url: link } }, EXPECT)).toBeNull();
+    // One expiry, said twice.
+    expect(readQrAnswer({ ...live, qrExpiresAt: NOW }, EXPECT)).toBeNull();
+    expect(readQrAnswer(lapsed, EXPECT)).toBeNull();
+    for (const value of UNREADABLE) expect(readQrAnswer(value, EXPECT)).toBeNull();
   });
 
   it('a confirmation names the reward it collected', () => {

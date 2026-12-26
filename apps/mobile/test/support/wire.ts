@@ -14,6 +14,27 @@ export const altered =
 export const alteredSale = (patch: Json) =>
   altered((body) => ({ ...body, sale: { ...(body.sale as Json), ...patch } }));
 
+/** A sale that says the opposite of what its status and offer say about leaving it (MDA-062). */
+export const contradictory = altered(({ sale, ...body }) => ({
+  ...body,
+  sale: { ...(sale as Json), releasesCashier: !(sale as Json).releasesCashier },
+}));
+/** The same answer with another link in its QR, whichever of the two QRs it is (MDA-R08). */
+export const relinked = (change: (link: string) => string) =>
+  altered(({ qr, ...body }) => {
+    const name = 'claimUrl' in (qr as Json) ? 'claimUrl' : 'url';
+    return { ...body, qr: { ...(qr as Json), [name]: change((qr as Json)[name] as string) } };
+  });
+/** Links that carry the right token and that no camera can open, or that open something else. */
+export const BAD_LINKS: [string, Spoil][] = [
+  ['a link that is only a path', relinked((link) => new URL(link).pathname + new URL(link).hash)],
+  ['a link that is only a fragment', relinked((link) => new URL(link).hash)],
+  ['a link without its host', relinked((link) => link.replace(/\/\/[^/]+/, '//'))],
+  ['a link of another scheme', relinked((link) => link.replace(/^https?/, 'ftp'))],
+  ['a link to another page', relinked((link) => link.replace(/\/([cr])\/#/, '/x/#'))],
+  ['a link that says more than its token', relinked((link) => `${link}&shop=1`)],
+];
+
 /** Bodies that no command or read can use, whatever it asked for. */
 export const UNREADABLE: [string, Spoil][] = [
   ['an empty body', () => ''],

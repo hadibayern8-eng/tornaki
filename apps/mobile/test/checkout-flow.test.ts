@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createCheckoutFlow, type CheckoutCall, type SaleView } from '../src/checkout-flow';
 import { qrMatrix, qrText } from '../src/qr-matrix';
-import { purchaseQr, saleId, saleView } from './support/fake-sales';
+import { moved, purchaseQr, saleId, saleView } from './support/fake-sales';
 
 /**
  * The cashier checkout flow (phase 04; docs/decisions/0017): status-driven screens, one operation
@@ -31,7 +31,7 @@ class FakeApi {
 
   change(patch: Partial<SaleView>) {
     if (!this.current) return;
-    this.current = { ...this.current, ...patch, version: this.current.version + 1 };
+    this.current = moved(this.current, patch);
     for (const wake of this.waiters.splice(0)) wake();
   }
 
@@ -80,7 +80,7 @@ class FakeApi {
     if (method === 'POST' && path === `/v1/sales/${saleId(1)}/qr`) {
       if (key && this.applied.has(key)) return respond({ sale: this.current, qr: null, replayed: true });
       this.applied.set(key as string, body);
-      this.change({ status: 'issued' });
+      this.change({ status: 'issued', qrDeadline: '2027-06-01T10:10:00.000Z' });
       this.tokens += 1;
       return respond({
         sale: this.current,
@@ -89,14 +89,14 @@ class FakeApi {
       });
     }
     if (method === 'POST' && path === `/v1/sales/${saleId(1)}/confirm-paid`) {
-      if (key && this.applied.has(key)) return respond({ sale: this.current });
+      if (key && this.applied.has(key)) return respond({ sale: this.current, replayed: true });
       const expected = (body as { expectedVersion: number }).expectedVersion;
       if (this.current && expected !== this.current.version) {
         throw { code: 'sale_version_conflict', status: 409, details: { sale: this.current } };
       }
       this.applied.set(key as string, body);
-      this.change({ status: 'settled', releasesCashier: true });
-      return respond({ sale: this.current });
+      this.change({ status: 'settled' });
+      return respond({ sale: this.current, replayed: false });
     }
     throw { code: 'generic' };
   };
@@ -276,7 +276,7 @@ describe('Settlement pending after a lost Confirm paid', () => {
     api.current = sale({ status: 'approved', offerStatus: 'approved', version: 4, qrDeadline: null });
     const { flow } = setup(api);
     await flow.show(saleId(1));
-    api.current = { ...api.current, status: 'voided', version: 5, releasesCashier: true };
+    api.current = moved(api.current, { status: 'voided' });
     await flow.confirmPaid('R-1', '');
     const state = flow.getState();
     expect(state.kind === 'sale' && [state.sale.status, state.error?.code]).toEqual([
@@ -362,7 +362,7 @@ describe('Edit in Arabic', () => {
     const call: CheckoutCall = async (method, path, headers, body) => {
       if (path.endsWith('/edit')) {
         api.change({ status: 'editing' });
-        return { sale: api.current } as never;
+        return { sale: api.current, replayed: false } as never;
       }
       if (path.endsWith('/qr')) bodies.push(body);
       return api.call(method, path, headers, body);

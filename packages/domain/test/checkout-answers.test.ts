@@ -6,8 +6,9 @@ import {
   readSale,
   readSaleList,
   type SaleCommandName,
+  type SaleView,
 } from '../src/checkout/answers.js';
-import { SALE_STATUSES } from '../src/checkout/state.js';
+import { SALE_STATUSES, type OfferOutcome, type SaleStatus } from '../src/checkout/state.js';
 
 /**
  * Owner decision 65B, MDA-059: what the cashier's app accepts as the answer of a checkout request. The
@@ -62,6 +63,41 @@ const sale = (patch: Record<string, unknown> = {}) => ({
   serverTime: NOW,
   ...patch,
 });
+/** Where each status is reached with an offer, or without one, and whether it then lets the cashier go. */
+const REAL: Record<SaleStatus, Partial<Record<OfferOutcome, boolean>>> = {
+  issued: { none: false, open: false, closed_without_offer: false },
+  editing: { none: false, open: false, closed_without_offer: false },
+  qr_expired: { none: false, open: false, closed_without_offer: false },
+  scanned: { none: true, open: false, closed_without_offer: true },
+  parked: { open: true },
+  approved: { approved: false },
+  claimed: { none: true, closed_without_offer: true },
+  settled: { settled: true },
+  voided: { none: true, closed_without_offer: true, released: true },
+  expired: { none: true, open: true, closed_without_offer: true, lapsed: true },
+};
+const OUTCOMES = [
+  'none',
+  'open',
+  'approved',
+  'settled',
+  'released',
+  'closed_without_offer',
+  'lapsed',
+] as const;
+/** A sale whose offer and release follow from its status, as the API derives them. */
+const real = (patch: { status: SaleStatus; offerStatus?: OfferOutcome } & Record<string, unknown>) => {
+  const offerStatus = patch.offerStatus ?? (Object.keys(REAL[patch.status])[0] as OfferOutcome);
+  return sale({
+    offerStatus,
+    offer: offerStatus === 'none' ? null : offer,
+    releasesCashier: patch.reconciledByOutage === true || REAL[patch.status][offerStatus] === true,
+    qrDeadline: patch.status === 'issued' ? NOW : null,
+    ...patch,
+  });
+};
+const known = (patch: Parameters<typeof real>[0]) => real(patch) as unknown as SaleView;
+const AT = { shopId: SHOP };
 const UNREADABLE = [
   undefined,
   null,
@@ -78,15 +114,11 @@ const UNREADABLE = [
 
 describe('a sale', () => {
   it.each(SALE_STATUSES)('%s is one, with every optional part absent, null or filled', (status) => {
-    expect(readSale({ sale: sale({ status }) }, { saleId: SALE, shopId: SHOP, since: 1 })).toMatchObject({
+    expect(readSale({ sale: real({ status }) }, { ...AT, saleId: SALE })).toMatchObject({ status });
+    const bare = real({ status, selection: undefined, reconciledByOutage: undefined });
+    expect(readSale({ sale: bare }, AT)).not.toBeNull();
+    const full = real({
       status,
-    });
-    const bare = sale({ status, selection: undefined, reconciledByOutage: undefined });
-    expect(readSale({ sale: bare })).not.toBeNull();
-    const full = sale({
-      status,
-      offer,
-      offerStatus: 'open',
       offerRefusal: 'offer_out_of_stock',
       parkExpiresAt: NOW,
       pendingClaimExpiresAt: NOW,
@@ -98,14 +130,48 @@ describe('a sale', () => {
       inputs: { currency: 'LBP', transactionSpendMinor: 5, programs: [] },
       somethingNewer: { the: 'app ignores' },
     });
-    expect(readSale({ sale: full })).not.toBeNull();
+    expect(readSale({ sale: full }, AT)).not.toBeNull();
   });
 
-  it('is the one asked about, at this shop, and never older than what is known', () => {
-    expect(readSale({ sale: sale() }, { saleId: OTHER })).toBeNull();
-    expect(readSale({ sale: sale() }, { shopId: OTHER })).toBeNull();
-    expect(readSale({ sale: sale({ version: 3 }) }, { since: 4 })).toBeNull();
-    expect(readSale({ sale: sale({ version: 4 }) }, { since: 4 })).not.toBeNull();
+  it.each([
+    ['this sale, this shop', {}, true],
+    ['this sale, another shop', { shopId: OTHER }, false],
+    ['another sale, this shop', { id: OTHER }, false],
+    ['another sale, another shop', { id: OTHER, shopId: OTHER }, false],
+    ['no shop', { shopId: undefined }, false],
+    ['a null shop', { shopId: null }, false],
+    ['no sale ID', { id: undefined }, false],
+  ])('identity (MDA-061): %s', (_, patch, accepted) => {
+    const answer = { sale: sale(patch) };
+    expect(readSale(answer, { ...AT, saleId: SALE }) !== null).toBe(accepted);
+    expect(readSale(answer, { ...AT, known: known({ status: 'issued' }) }) !== null).toBe(accepted);
+  });
+
+  it('is never an earlier state of the sale, nor one with another reference', () => {
+    const before = known({ status: 'approved', version: 4 });
+    const read = (patch: Parameters<typeof real>[0]) =>
+      readSale({ sale: real(patch) }, { ...AT, known: before });
+    expect(read({ status: 'approved', version: 3 })).toBeNull();
+    expect(read({ status: 'approved', version: 4 })).not.toBeNull();
+    expect(read({ status: 'settled', version: 5 })).not.toBeNull();
+    expect(read({ status: 'settled', version: 5, reference: 'WXYZ2345' })).toBeNull();
+  });
+
+  it('at the version already known only the clock can have moved it', () => {
+    const at = (from: SaleStatus, to: Parameters<typeof real>[0], offerStatus?: OfferOutcome) =>
+      readSale(
+        { sale: real({ version: 4, ...to }) },
+        { ...AT, known: known({ version: 4, status: from, ...(offerStatus ? { offerStatus } : {}) }) },
+      ) !== null;
+    expect(at('issued', { status: 'qr_expired' })).toBe(true);
+    expect(at('scanned', { status: 'expired' })).toBe(true);
+    expect(at('parked', { status: 'expired', offerStatus: 'open' })).toBe(true);
+    // A payment, a void, a claim, a closed offer or an outage claim each raise the version.
+    expect(at('approved', { status: 'settled' })).toBe(false);
+    expect(at('approved', { status: 'voided', offerStatus: 'released' })).toBe(false);
+    expect(at('scanned', { status: 'claimed' })).toBe(false);
+    expect(at('scanned', { status: 'scanned', offerStatus: 'closed_without_offer' }, 'open')).toBe(false);
+    expect(at('editing', { status: 'editing', reconciledByOutage: true })).toBe(false);
   });
 
   it.each([
@@ -137,17 +203,52 @@ describe('a sale', () => {
     ['releasesCashier', [undefined, null, 1]],
   ] as [string, unknown[]][])('is not one with a wrong %s', (field, values) => {
     for (const value of values)
-      expect(readSale({ sale: sale({ [field]: value }) }), JSON.stringify(value)).toBeNull();
+      expect(readSale({ sale: sale({ [field]: value }) }, AT), JSON.stringify(value)).toBeNull();
   });
 
   it('is never read from an unreadable body', () => {
     for (const body of UNREADABLE) {
-      expect(readSale(body)).toBeNull();
+      expect(readSale(body, AT)).toBeNull();
       expect(readCreatedSale(body, SHOP)).toBeNull();
-      expect(readCommandAnswer(body, { command: 'void', saleId: SALE, version: 1 })).toBeNull();
+      expect(
+        readCommandAnswer(body, { command: 'void', ...AT, sale: known({ status: 'issued' }) }),
+      ).toBeNull();
       expect(readSaleList(body, SHOP)).toBeNull();
       expect(readOffers(body)).toBeNull();
     }
+  });
+});
+
+describe('a sale that contradicts itself (MDA-062)', () => {
+  const combinations = SALE_STATUSES.flatMap((status) =>
+    OUTCOMES.flatMap((offerStatus) =>
+      [false, true].map((reconciledByOutage) => ({ status, offerStatus, reconciledByOutage })),
+    ),
+  );
+  it.each(combinations)('$status, offer $offerStatus, outage $reconciledByOutage', (facts) => {
+    const { status, offerStatus, reconciledByOutage } = facts;
+    const release = REAL[status][offerStatus];
+    // An outage claim closes only a purchase that holds no stock or credit and was not voided.
+    const possible =
+      release !== undefined &&
+      !(reconciledByOutage && ['approved', 'claimed', 'settled', 'voided'].includes(status));
+    const read = (releasesCashier: boolean) =>
+      readSale({ sale: real({ ...facts, releasesCashier }) }, AT) !== null;
+    expect({ released: read(true), held: read(false) }).toEqual({
+      released: possible && (release || reconciledByOutage),
+      held: possible && !release && !reconciledByOutage,
+    });
+  });
+
+  it('issued and releasing the cashier, as it was reproduced', () => {
+    expect(readSale({ sale: sale({ status: 'issued', releasesCashier: true }) }, AT)).toBeNull();
+    expect(readCreatedSale({ sale: sale({ releasesCashier: true }), qr, replayed: false }, SHOP)).toBeNull();
+    expect(readSaleList({ sales: [sale({ releasesCashier: true })], nextCursor: null }, SHOP)).toBeNull();
+  });
+
+  it('names an offer exactly when it has one', () => {
+    expect(readSale({ sale: sale({ offer }) }, AT)).toBeNull();
+    expect(readSale({ sale: real({ status: 'approved', offer: null }) }, AT)).toBeNull();
   });
 });
 
@@ -158,7 +259,7 @@ describe('a new purchase', () => {
     expect(readCreatedSale(created(), SHOP)).toMatchObject({ sale: { id: SALE }, qr });
     expect(readCreatedSale(created({ qr: null, replayed: true }), SHOP)).toMatchObject({ qr: null });
     // A replay shows the purchase as it is now, whatever happened to it since.
-    const later = created({ sale: sale({ status: 'claimed', version: 3 }), qr: null, replayed: true });
+    const later = created({ sale: real({ status: 'claimed', version: 3 }), qr: null, replayed: true });
     expect(readCreatedSale(later, SHOP)).toMatchObject({ sale: { status: 'claimed' }, qr: null });
   });
 
@@ -172,7 +273,9 @@ describe('a new purchase', () => {
     ['a token of another form', { qr: { ...qr, token: 'tq_x' } }],
     ['the link of another token', { qr: { ...qr, claimUrl: 'https://tornaki.test/c/#t=tq_x' } }],
     ['no deadline', { qr: { ...qr, deadline: null } }],
-    ['a first answer that is not waiting for its scan', { sale: sale({ status: 'claimed' }) }],
+    ['a deadline that is not the sale’s', { qr: { ...qr, deadline: '2027-06-20T10:05:00.000Z' } }],
+    ['a link without its host', { qr: { ...qr, claimUrl: `/c/#t=${token}` } }],
+    ['a first answer that is not waiting for its scan', { sale: real({ status: 'claimed' }) }],
     ['another shop', { sale: sale({ shopId: OTHER }) }],
   ])('is not one with %s', (_, patch) => {
     expect(readCreatedSale(created(patch), SHOP)).toBeNull();
@@ -180,47 +283,70 @@ describe('a new purchase', () => {
 });
 
 describe('a sale command', () => {
-  const read = (
-    command: SaleCommandName,
-    patch: Record<string, unknown>,
-    more: Record<string, unknown> = {},
-  ) =>
+  type Patch = Parameters<typeof real>[0];
+  /** The answer to a command sent for `before` at version 4. */
+  const read = (command: SaleCommandName, before: Patch, after: Patch, more: Record<string, unknown> = {}) =>
     readCommandAnswer(
-      { sale: sale({ version: 5, ...patch }), replayed: false, ...more },
-      { command, saleId: SALE, version: 4 },
+      { sale: real({ version: 5, ...after }), replayed: false, ...more },
+      { command, ...AT, sale: known({ version: 4, ...before }) },
     );
-  const closed = { offerStatus: 'closed_without_offer' };
+  const open = { offerStatus: 'open' } as const;
+  const closed = { offerStatus: 'closed_without_offer' } as const;
+  const WRITTEN: [SaleCommandName, Patch, Patch][] = [
+    ['edit', { status: 'issued' }, { status: 'editing' }],
+    ['edit', { status: 'qr_expired', ...open }, { status: 'editing', ...open }],
+    ['park', { status: 'scanned', ...open }, { status: 'parked' }],
+    ['park', { status: 'scanned', ...open }, { status: 'expired', ...open }],
+    ['resume', { status: 'parked' }, { status: 'scanned', ...open }],
+    ['finish-without-offer', { status: 'scanned', ...open }, { status: 'scanned', ...closed }],
+    ['finish-without-offer', { status: 'parked' }, { status: 'scanned', ...closed }],
+    ['finish-without-offer', { status: 'issued', ...open }, { status: 'issued', ...closed }],
+    ['confirm-paid', { status: 'approved' }, { status: 'settled' }],
+    ['void', { status: 'approved' }, { status: 'voided', offerStatus: 'released' }],
+    ['void', { status: 'issued' }, { status: 'voided', offerStatus: 'none' }],
+    ['void', { status: 'scanned', ...closed }, { status: 'voided', ...closed }],
+  ];
 
-  it.each([
-    ['edit', { status: 'editing' }],
-    ['park', { status: 'parked', offerStatus: 'open' }],
-    ['park', { status: 'expired', offerStatus: 'open' }],
-    ['resume', { status: 'scanned', offerStatus: 'open' }],
-    ['finish-without-offer', { status: 'scanned', ...closed }],
-    ['finish-without-offer', { status: 'issued', ...closed }],
-    ['confirm-paid', { status: 'settled', offerStatus: 'settled' }],
-    ['void', { status: 'voided', offerStatus: 'released' }],
-  ] as [SaleCommandName, Record<string, unknown>][])('%s: accepts what it writes: %o', (command, patch) => {
-    expect(read(command, patch)).toMatchObject({ sale: patch, qr: null });
-    expect(read(command, { ...patch, version: 4 }), 'the version before it').toBeNull();
-    expect(read(command, { ...patch, id: OTHER }), 'another sale').toBeNull();
-    expect(read(command, { ...patch, status: 'claimed' }), 'a state it never writes').toBeNull();
+  it.each(WRITTEN)('%s of %o: accepts what it writes: %o', (command, before, after) => {
+    expect(read(command, before, after)).toMatchObject({ sale: after, qr: null });
+    expect(read(command, before, { ...after, version: 4 }), 'the version before it').toBeNull();
+    expect(read(command, before, { ...after, id: OTHER }), 'another sale').toBeNull();
+    expect(read(command, before, { ...after, shopId: OTHER }), 'another shop').toBeNull();
+    expect(read(command, before, { ...after, shopId: undefined }), 'no shop').toBeNull();
+    expect(read(command, before, { status: 'claimed' }), 'a state it never writes').toBeNull();
+    expect(read(command, before, { ...after, version: 6 }), 'a first answer skips no version').toBeNull();
+    expect(read(command, before, after, { replayed: undefined }), 'no word on a replay').toBeNull();
+  });
+
+  it('leaves the offer as it was, unless it is the command that closes it', () => {
+    expect(read('resume', { status: 'parked' }, { status: 'scanned', ...closed })).toBeNull();
+    expect(read('void', { status: 'approved' }, { status: 'voided', offerStatus: 'none' })).toBeNull();
+    expect(
+      read('finish-without-offer', { status: 'scanned', ...open }, { status: 'scanned', ...open }),
+    ).toBeNull();
   });
 
   it('a replay may find the sale moved on, but never past a payment or a void', () => {
-    expect(read('edit', { status: 'voided', version: 6 }, { replayed: true })).not.toBeNull();
-    expect(read('park', { status: 'approved', version: 7 }, { replayed: true })).not.toBeNull();
-    expect(read('confirm-paid', { status: 'approved', version: 9 }, { replayed: true })).toBeNull();
-    expect(read('void', { status: 'issued', version: 9 }, { replayed: true })).toBeNull();
+    const replay = (command: SaleCommandName, before: Patch, after: Patch) =>
+      read(command, before, after, { replayed: true });
+    expect(replay('edit', { status: 'issued' }, { status: 'voided', version: 6 })).not.toBeNull();
+    expect(replay('park', { status: 'scanned', ...open }, { status: 'approved', version: 7 })).not.toBeNull();
+    expect(replay('confirm-paid', { status: 'approved' }, { status: 'settled' })).not.toBeNull();
+    expect(replay('confirm-paid', { status: 'approved' }, { status: 'approved', version: 9 })).toBeNull();
+    expect(replay('confirm-paid', { status: 'approved' }, { status: 'settled', version: 9 })).toBeNull();
+    expect(replay('void', { status: 'issued' }, { status: 'issued', version: 9 })).toBeNull();
   });
 
   it('a new QR follows the rules of a new purchase', () => {
-    expect(read('qr', {}, { qr })).toMatchObject({ qr });
-    expect(read('qr', {}, { qr: null, replayed: true })).toMatchObject({ qr: null });
-    expect(read('qr', { status: 'qr_expired' }, { qr: null, replayed: true })).not.toBeNull();
-    expect(read('qr', {}, { qr: null })).toBeNull();
-    expect(read('qr', {})).toBeNull();
-    expect(read('qr', { status: 'editing' }, { qr })).toBeNull();
+    const issue = (after: Patch, more: Record<string, unknown>) =>
+      read('qr', { status: 'editing' }, after, more);
+    expect(issue({ status: 'issued' }, { qr })).toMatchObject({ qr });
+    expect(issue({ status: 'issued' }, { qr: null, replayed: true })).toMatchObject({ qr: null });
+    expect(issue({ status: 'qr_expired' }, { qr: null, replayed: true })).not.toBeNull();
+    expect(issue({ status: 'issued' }, { qr: null })).toBeNull();
+    expect(issue({ status: 'issued' }, {})).toBeNull();
+    expect(issue({ status: 'editing' }, { qr })).toBeNull();
+    expect(issue({ status: 'issued' }, { qr: { ...qr, claimUrl: `/c/#t=${token}` } })).toBeNull();
   });
 });
 

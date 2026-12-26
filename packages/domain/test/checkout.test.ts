@@ -16,10 +16,21 @@ import {
   pendingClaimDeadline,
   postExpiryCollectionDeadline,
   receiptRequired,
+  isPossibleSale,
   releasesCashier,
   type OfferFacts,
   type SaleStatus,
 } from '../src/index.js';
+
+const COMMANDS = [
+  'edit',
+  'issue_qr',
+  'park',
+  'resume',
+  'confirm_paid',
+  'void',
+  'finish_without_offer',
+] as const;
 
 /** Phase 04 checkout domain rules (docs/decisions/0017). */
 describe('sale state machine', () => {
@@ -143,6 +154,62 @@ describe('sale state machine', () => {
     expect(releasesCashier({ status: 'settled', offerStatus: 'settled', reconciledByOutage: false })).toBe(
       true,
     );
+  });
+
+  // Owner decision 65C, MDA-062: the app refuses what this table excludes, so it may exclude nothing real.
+  it('calls every state its own commands reach possible, and only those', () => {
+    type Facts = Parameters<typeof commandOutcome>[0];
+    const key = (facts: Facts) => `${facts.status} ${facts.offerStatus} ${facts.reconciledByOutage}`;
+    const reached = new Map<string, Facts>();
+    const visit = (facts: Facts) => {
+      if (reached.has(key(facts))) return;
+      reached.set(key(facts), facts);
+      const { status, offerStatus, reconciledByOutage } = facts;
+      const to = (next: SaleStatus, offer: Facts['offerStatus'] = offerStatus) =>
+        visit({ ...facts, status: next, offerStatus: offer });
+      for (const command of COMMANDS) {
+        const outcome = commandOutcome(facts, command);
+        if (!outcome.ok) continue;
+        if (command === 'finish_without_offer') to(outcome.next, 'closed_without_offer');
+        else if (command === 'confirm_paid') to(outcome.next, 'settled');
+        else if (command === 'void')
+          to(outcome.next, ['open', 'approved'].includes(offerStatus) ? 'released' : offerStatus);
+        else to(outcome.next);
+      }
+      // The scan, the claim, the clock and the sweep that follows it, and an outage claim.
+      if (status === 'issued') {
+        to('qr_expired');
+        if (!reconciledByOutage) to('scanned');
+      }
+      if ((status === 'scanned' || status === 'parked') && !reconciledByOutage)
+        if (offerStatus === 'open') to('approved', 'approved');
+        else to('claimed');
+      if (status === 'scanned' || status === 'parked') {
+        to('expired');
+        if (offerStatus === 'open') to('expired', 'lapsed');
+      }
+      if (!['approved', 'claimed', 'settled', 'voided'].includes(status))
+        visit({ ...facts, reconciledByOutage: true });
+    };
+    for (const offerStatus of ['none', 'open'] as const)
+      visit({ status: 'issued', offerStatus, posCanPark: true, reconciledByOutage: false });
+
+    for (const facts of reached.values()) expect(isPossibleSale(facts), key(facts)).toBe(true);
+    const outcomes = [
+      'none',
+      'open',
+      'approved',
+      'settled',
+      'released',
+      'closed_without_offer',
+      'lapsed',
+    ] as const;
+    for (const status of SALE_STATUSES)
+      for (const offerStatus of outcomes)
+        for (const reconciledByOutage of [false, true]) {
+          const facts = { status, offerStatus, reconciledByOutage, posCanPark: true };
+          expect(isPossibleSale(facts), key(facts)).toBe(reached.has(key(facts)));
+        }
   });
 });
 
