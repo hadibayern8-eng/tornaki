@@ -4,7 +4,7 @@ import { gate, type Gate } from './controls';
 import { NOW } from './fake-sales';
 
 type Failure = 'before' | 'after' | { code: string; status: number };
-type Name = 'verify' | 'qr' | 'cancel' | 'report';
+type Name = 'read' | 'verify' | 'qr' | 'cancel' | 'report';
 
 /** A collection link as the API issues it: `/r/#t=` and a 43-character bearer token. */
 const LINK = `http://w/r/#t=tc_${'x'.repeat(43)}`;
@@ -56,14 +56,17 @@ export class FakeCollections {
   ) => {
     const key = headers?.['idempotency-key'];
     this.requests.push({ method, path, ...(key ? { key } : {}), body });
-    if (method === 'GET') return this.attempt as T;
-    const name = this.nameOf(path);
+    const reading = method === 'GET';
+    // A read answers with the attempt as it was when it arrived, however late the answer is.
+    const read = this.attempt;
+    const name: Name = reading ? 'read' : this.nameOf(path);
     const held = this.holds.get(name);
     if (held) {
       this.holds.delete(name);
       held.arrive();
       await held.opened;
     }
+    if (reading) return read as T;
     const failure = this.failures.get(name)?.shift();
     if (failure === 'before') throw { code: 'network' };
     if (typeof failure === 'object') throw failure;
@@ -101,6 +104,7 @@ export class FakeCollections {
 }
 
 export const attemptView = (over: Partial<AttemptView> = {}): AttemptView => ({
+  shopId: 's1',
   attemptId: '50000000-0000-4000-8000-000000000001',
   status: 'reserved',
   endReason: null,

@@ -28,6 +28,7 @@ const A1 = '50000000-0000-4000-8000-000000000001';
 /** A collection link as the API issues it: `/r/#t=` and a 43-character bearer token. */
 const LINK = `http://w/r/#t=tc_${'x'.repeat(43)}`;
 const attempt = (over: Partial<AttemptView> = {}): AttemptView => ({
+  shopId: 's1',
   attemptId: A1,
   status: 'reserved',
   endReason: null,

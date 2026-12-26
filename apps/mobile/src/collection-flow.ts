@@ -1,5 +1,5 @@
-import { isAttemptAnswer, readQrAnswer } from '@tornaki/domain/rewards';
-import { errorInfo, operationEnds, operationOutcome, type ErrorInfo } from './error-info';
+import { ATTEMPT_AFTER, isAttemptAnswer, readQrAnswer } from '@tornaki/domain/rewards';
+import { errorInfo, operationEnds, operationOutcome, UNUSABLE, type ErrorInfo } from './error-info';
 import { newOperationId } from './operation-id';
 import { REQUEST_MS, withDeadline } from './request-deadline';
 import { createStore } from './store';
@@ -23,10 +23,16 @@ import type { CheckoutCall } from './checkout-flow';
  * - Countdowns use the server's expiry and clock (skew-corrected); the server decides expiry.
  * - The status is polled every two seconds while a QR is shown and the app is in the foreground. A
  *   reservation is read again when its time is up, so that a lapsed one does not hold the screen.
- * - Answers that arrive after the screen closed or a newer action began are dropped.
+ * - Every read is checked before it changes anything, as a command's answer is: one that is empty, cut off,
+ *   incomplete or about another attempt is a failed read, never an outcome. The last valid attempt stays,
+ *   with its unanswered command, and the next poll asks again (owner decision 65B, MDA-060).
+ * - Answers that arrive after the screen closed or a newer action began are dropped, and so is a read
+ *   overtaken by a newer read or by a command's answer. An attempt has no version: this order is the
+ *   app's own, of when it asked, not the server's.
  */
 export interface AttemptView {
   attemptId: string;
+  shopId: string;
   status:
     'reserved' | 'qr_issued' | 'confirmed' | 'expired' | 'cancelled' | 'handover_review' | 'review_closed';
   endReason: string | null;
@@ -127,6 +133,8 @@ export function createCollectionFlow(input: {
   let closed = false;
   let foreground = true;
   let poll: unknown = null;
+  /** Raised by every read sent and every attempt shown: an answer to an earlier read is out of date. */
+  let reads = 0;
   /** The pending action, exactly as it was sent: resent by Try again while its outcome is unknown. */
   let pending: { command: Command; key: string; path: string; body: unknown } | null = null;
 
@@ -147,15 +155,20 @@ export function createCollectionFlow(input: {
     const wait = state.attempt.status === 'reserved' ? Math.max(POLL_MS, lapses) : POLL_MS;
     poll = setTimer(async () => {
       poll = null;
-      try {
-        const view = await call<AttemptView>('GET', `/v1/reward-collections/${state.attempt.attemptId}`);
-        if (!live(at)) return;
-        showRead(view);
-      } catch {
-        // A failed poll is never an outcome: the next one asks again.
-      }
+      await read(state.attempt.attemptId, at);
       if (live(at)) schedulePoll();
     }, wait);
+  }
+
+  /** Ask what the attempt is now. A read that fails or cannot be used is never an outcome. */
+  async function read(attemptId: string, at: number) {
+    const mine = (reads += 1);
+    try {
+      const view = await call<unknown>('GET', `/v1/reward-collections/${attemptId}`);
+      if (live(at) && mine === reads && isAttemptAnswer(view, { attemptId })) showRead(view as AttemptView);
+    } catch {
+      // What is on screen stays: the next poll or action asks again.
+    }
   }
 
   /**
@@ -179,18 +192,9 @@ export function createCollectionFlow(input: {
     });
   }
 
-  /** After a refusal: show what the attempt is now, and keep the refusal's message. */
-  async function reread(attemptId: string, at: number) {
-    try {
-      const view = await call<AttemptView>('GET', `/v1/reward-collections/${attemptId}`);
-      if (live(at) && isAttemptAnswer(view, { attemptId })) showRead(view);
-    } catch {
-      // The refusal is already on screen; the next poll or action asks again.
-    }
-  }
-
   function showAttempt(view: AttemptView, qr: { url: string; expiresAt: string } | null, qrLost = false) {
     const current = store.get();
+    reads += 1;
     store.set({
       kind: 'attempt',
       attempt: view,
@@ -218,8 +222,6 @@ export function createCollectionFlow(input: {
   const settle = (sent: typeof pending, failure: unknown, unknown: boolean) => {
     if (operationEnds(operationOutcome(failure), unknown) && pending === sent) pending = null;
   };
-  /** A successful status whose answer is not this command's: no answer, as if it were lost (P05-16). */
-  const UNUSABLE = { code: 'network' };
 
   async function verify() {
     const state = store.get();
@@ -237,7 +239,7 @@ export function createCollectionFlow(input: {
     store.set({ ...state, busy: true, error: null });
     try {
       const view = await call<unknown>('POST', sent.path, { 'idempotency-key': sent.key }, sent.body);
-      if (!isAttemptAnswer(view)) throw UNUSABLE;
+      if (!isAttemptAnswer(view, { shopId: input.shopId })) throw UNUSABLE;
       if (pending === sent) pending = null;
       if (!live(at)) return;
       showAttempt(view as AttemptView, null);
@@ -268,7 +270,8 @@ export function createCollectionFlow(input: {
       const answer = await call<unknown>('POST', sent.path, { 'idempotency-key': sent.key }, sent.body);
       // The attempt it was sent for; a QR answer with its link, or the note that it cannot be shown again.
       const qr = name === 'qr' ? readQrAnswer(answer, attemptId) : null;
-      if (name === 'qr' ? !qr : !isAttemptAnswer(answer, { attemptId })) throw UNUSABLE;
+      if (name === 'qr' ? !qr : !isAttemptAnswer(answer, { attemptId, statuses: ATTEMPT_AFTER[name] }))
+        throw UNUSABLE;
       if (pending === sent) pending = null;
       if (!live(at)) return;
       showAttempt(answer as AttemptView, qr?.qr ?? null, qr?.lost ?? false);
@@ -276,7 +279,8 @@ export function createCollectionFlow(input: {
       settle(sent, failure, state.unconfirmed !== null);
       if (!live(at)) return;
       fail(failure);
-      if (pending === null) await reread(attemptId, at);
+      // After a refusal: show what the attempt is now, and keep the refusal's message.
+      if (pending === null) await read(attemptId, at);
       if (live(at)) schedulePoll();
     }
   }
