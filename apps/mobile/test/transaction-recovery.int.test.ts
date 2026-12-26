@@ -1,19 +1,20 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { createDb, SYNTHETIC_PERSONAS } from '@tornaki/db';
-import { DEMO_SHOP, prepareCheckoutDemo } from '../../api/src/demo/checkout-demo.js';
-import {
-  freePort,
-  resetTestDatabase,
-  startNode,
-  TEST_CODE_KEYS,
-  testDatabaseUrl,
-  testPool,
-  waitFor,
-  type RunningProcess,
-} from '../../../tests/support/integration.js';
-import { createCheckoutFlow, type CheckoutCall, type CheckoutState } from '../src/checkout-flow';
+import { describe, expect, it } from 'vitest';
+import { DEMO_SHOP } from '../../api/src/demo/checkout-demo.js';
+import { waitFor } from '../../../tests/support/integration.js';
 import { createCollectionFlow } from '../src/collection-flow';
-import { createTransport } from '../src/transport';
+import {
+  cashier,
+  claim,
+  coffee,
+  count,
+  earnedReward,
+  newId,
+  offerId,
+  offersLeft,
+  person,
+  recorded,
+  useRecoveryApi,
+} from './support/recovery-api';
 
 /**
  * Owner decision 65A against the real API process and PostgreSQL: the app's own flows and transport, with
@@ -22,148 +23,7 @@ import { createTransport } from '../src/transport';
  * or collection is finished legitimately. What counts is read from the database. The customer's part is
  * done through the API, as their own app would.
  */
-type Persona = keyof typeof SYNTHETIC_PERSONAS;
-type Lost = 'before' | 'after';
-interface Attempt {
-  attemptId: string;
-}
-const pool = testPool();
-let api: RunningProcess;
-let base = '';
-let coffee = '';
-let offerId = '';
-/** Sales, attempts and entries recorded before a test are not its own; sales can never be deleted. */
-let since = new Date(0);
-let id = 0;
-const newId = () => `recovery-${process.pid}-${(id += 1)}`;
-
-beforeAll(async () => {
-  await resetTestDatabase(pool);
-  const demo = await prepareCheckoutDemo(createDb(pool));
-  coffee = demo.programs.find(({ name }) => name === 'Harbor coffee card')?.id as string;
-  offerId = demo.offerId;
-  for (const [persona, e164] of [
-    ['synthetic-customer-1', '+12025550151'],
-    ['synthetic-customer-2', '+12025550152'],
-  ] as const)
-    await pool.query(
-      `insert into verified_phones (user_id, e164, verified_via, verified_at)
-       values ($1, $2, 'whatsapp_code', now()) on conflict do nothing`,
-      [SYNTHETIC_PERSONAS[persona].userId, e164],
-    );
-  const port = await freePort();
-  api = startNode('apps/api/dist/main.js', {
-    PORT: String(port),
-    APP_ENV: 'test',
-    AUTH_MODE: 'fake',
-    WHATSAPP_MODE: 'disabled',
-    MFA_MODE: 'fake',
-    VERIFICATION_CODE_KEYS: TEST_CODE_KEYS,
-    DATABASE_URL: testDatabaseUrl(),
-  });
-  base = `http://127.0.0.1:${port}`;
-  await waitFor(async () => ((await fetch(`${base}/v1/health/ready`)).ok ? true : undefined), {
-    what: 'the API',
-  });
-});
-afterAll(async () => {
-  await api?.stop();
-  await pool.end();
-});
-beforeEach(async () => {
-  since = (await pool.query('select clock_timestamp() as now')).rows[0].now as Date;
-});
-
-/** A signed-in person whose answers can be lost on the way. */
-async function person(persona: Persona) {
-  const transport = createTransport(base);
-  const session = await transport.call<{ accessToken: string }>('POST', '/v1/auth/sessions', {
-    credential: `fake-${persona}`,
-    client: 'mobile',
-  });
-  const losses: { end: string; when: Lost }[] = [];
-  const sent: { path: string; key?: string; body: unknown }[] = [];
-  const call: CheckoutCall = async (method, path, headers, body, signal) => {
-    if (method === 'POST') sent.push({ path, key: headers?.['idempotency-key'], body });
-    const at = losses.findIndex(({ end }) => method === 'POST' && path.endsWith(end));
-    const loss = at < 0 ? undefined : losses.splice(at, 1)[0];
-    if (loss?.when === 'before') throw { code: 'network' };
-    const answer = await transport.call(method, path, body, session.accessToken, headers, signal);
-    if (loss) throw { code: 'network' };
-    return answer as never;
-  };
-  const requests = (end: string) => {
-    const matching = sent.filter(({ path }) => path.endsWith(end));
-    return { sent: matching.length, keys: new Set(matching.map(({ key }) => key)).size, all: matching };
-  };
-  return { call, requests, lose: (end: string, when: Lost) => void losses.push({ end, when }) };
-}
-type Person = Awaited<ReturnType<typeof person>>;
-
-async function cashier() {
-  const who = await person('synthetic-cashier-b');
-  await who.call('POST', `/v1/shops/${DEMO_SHOP}/shift`, { 'idempotency-key': newId() });
-  const flow = createCheckoutFlow({
-    call: who.call,
-    shopId: DEMO_SHOP,
-    programs: [{ programId: coffee, input: { kind: 'item_quantity', reuseKey: 'item' } }] as never,
-    locale: () => 'en',
-    newId,
-    sleep: () => new Promise(() => undefined),
-  });
-  return {
-    ...who,
-    flow,
-    type: (cups: string) => flow.setField((fields) => ({ ...fields, programs: { [coffee]: cups } })),
-    /** Everything the screen, or a control that forgot to be disabled, could do instead of Try again. */
-    everyWayOut: async () => {
-      flow.back();
-      flow.leave();
-      flow.done();
-      flow.setField((fields) => ({ ...fields, programs: { [coffee]: '9' }, offerId: null }));
-      flow.open(coffee);
-      await Promise.all([flow.openParked(), flow.edit(), flow.regenerate(), flow.voidSale('bill_cancelled')]);
-      flow.pause();
-      flow.resumeVisible();
-    },
-  };
-}
-/** The customer scans the QR and keeps the purchase, as the web page or their app does. */
-async function claim(customer: Person, state: CheckoutState) {
-  if (state.kind !== 'sale' || !state.qr) throw new Error('no QR on screen');
-  const scan = await customer.call<{ pendingToken: string }>(
-    'POST',
-    '/v1/claims/scan',
-    {},
-    {
-      qrToken: state.qr.token,
-    },
-  );
-  await customer.call(
-    'POST',
-    '/v1/claims',
-    { 'idempotency-key': newId() },
-    { pendingToken: scan.pendingToken },
-  );
-}
-const count = async (sql: string, values: unknown[] = []) =>
-  Number((await pool.query(sql, values)).rows[0].count);
-/** What the test's own purchases left in the database. */
-const recorded = async () => ({
-  sales: (await pool.query('select status from sales where created_at > $1', [since])).rows.map(
-    ({ status }) => status as string,
-  ),
-  credits: (
-    await pool.query(
-      `select quantity::int from ledger_entries where entry_kind = 'earn' and recorded_at > $1`,
-      [since],
-    )
-  ).rows.map(({ quantity }) => quantity as number),
-  offerUses: (await pool.query('select status from redemptions where approved_at > $1', [since])).rows.map(
-    ({ status }) => status as string,
-  ),
-});
-const offersLeft = () => count('select global_remaining as count from offers where id = $1', [offerId]);
+useRecoveryApi();
 
 describe('a purchase whose answer is lost', () => {
   it.each([
@@ -256,19 +116,7 @@ describe('a reward verification whose answer is lost', () => {
     await checkout.submit();
     await claim(customer, checkout.getState());
     checkout.close();
-    const rewardId = (
-      await pool.query(
-        `select id from program_rewards where customer_id = $1 and status = 'earned' order by earned_at desc`,
-        [SYNTHETIC_PERSONAS[persona].userId],
-      )
-    ).rows[0].id as string;
-    const { code } = await customer.call<{ code: string }>('POST', `/v1/me/rewards/${rewardId}/code`, {
-      'idempotency-key': newId(),
-    });
-    const attempts = async () =>
-      (
-        await pool.query('select status from reward_collection_attempts where reward_id = $1', [rewardId])
-      ).rows.map(({ status }) => status as string);
+    const { rewardId, code, attempts } = await earnedReward(persona, customer);
 
     let poll: (() => void) | null = null;
     const flow = createCollectionFlow({
@@ -297,7 +145,7 @@ describe('a reward verification whose answer is lost', () => {
     const verification = requests('/reward-collections');
     expect(verification).toMatchObject({ sent: 2, keys: 1 });
     expect(verification.all[1]).toEqual(verification.all[0]);
-    const { attemptId } = (flow.getState() as { attempt: Attempt }).attempt;
+    const { attemptId } = (flow.getState() as { attempt: { attemptId: string } }).attempt;
     expect(await attempts()).toEqual(['reserved']);
     everyWayOut();
     expect(flow.getState()).toMatchObject({ kind: 'attempt', attempt: { attemptId, status: 'reserved' } });

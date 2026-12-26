@@ -1,16 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import {
-  checkoutCanLeave,
-  createCheckoutFlow,
-  purchaseFormChanged,
-  type CheckoutState,
-  type SentCommand,
-} from '../src/checkout-flow';
+import { checkoutCanLeave, purchaseFormChanged, type SentCommand } from '../src/checkout-flow';
 import { collectionCanClose, createCollectionFlow, noteWritten } from '../src/collection-flow';
 import { createCustomerFlow, reportChanged } from '../src/customer-flow';
 import { flush } from './support/controls';
-import { FakeCollections } from './support/fake-collections';
-import { FakeSales, NOW } from './support/fake-sales';
+import { FakeSales, saleId } from './support/fake-sales';
+import { checkout, collection } from './support/recovery-flows';
 
 /**
  * Owner decision 65A: a purchase, a correction or a reward command without a definite answer is never
@@ -19,58 +13,6 @@ import { FakeSales, NOW } from './support/fake-sales';
  * key once. The rendered controls: component/transaction-recovery.test.tsx. The real API and database:
  * transaction-recovery.int.test.ts.
  */
-const PROGRAMS = [
-  { programId: 'p1', input: { kind: 'item_quantity' as const, reuseKey: 'item:Cup' } },
-  { programId: 'p2', input: { kind: 'eligible_spend' as const, currency: 'USD' as const } },
-];
-type Form = Extract<CheckoutState, { kind: 'form' }>;
-type Sale = Extract<CheckoutState, { kind: 'sale' }>;
-
-function checkout(
-  api = new FakeSales(),
-  options: { shopId?: string; unresolved?: Map<string, SentCommand> } = {},
-) {
-  let id = 0;
-  let locale: 'en' | 'ar' = 'en';
-  const flow = createCheckoutFlow({
-    call: api.call,
-    shopId: options.shopId ?? 's1',
-    programs: PROGRAMS as never,
-    locale: () => locale,
-    newId: () => `${options.shopId ?? 'op'}-${(id += 1)}`,
-    sleep: () => new Promise(() => undefined),
-    now: () => Date.parse(NOW),
-    ...(options.unresolved ? { unresolved: options.unresolved } : {}),
-  });
-  const type = (quantity: string) => flow.setField((fields) => ({ ...fields, programs: { p1: quantity } }));
-  return {
-    api,
-    flow,
-    type,
-    speak: (next: 'en' | 'ar') => (locale = next),
-    form: () => flow.getState() as Form,
-    sale: () => flow.getState() as Sale,
-    /** Every action that could leave the form, change it or start something else. */
-    everyWayOut: async () => {
-      flow.back();
-      flow.leave();
-      flow.done();
-      type('7');
-      flow.setField((fields) => ({ ...fields, offerId: 'other', receiptReference: 'R-7' }));
-      flow.open('p2');
-      await Promise.all([
-        flow.show('sale-1'),
-        flow.openParked(),
-        flow.openReconciliation(),
-        flow.reloadList(),
-      ]);
-      await Promise.all([flow.edit(), flow.regenerate(), flow.voidSale('bill_cancelled'), flow.retry()]);
-      flow.pause();
-      flow.resumeVisible();
-      await flush();
-    },
-  };
-}
 const creations = (api: FakeSales) => api.effects.filter((effect) => effect.startsWith('create'));
 
 describe('an unanswered purchase (MDA-056)', () => {
@@ -91,9 +33,9 @@ describe('an unanswered purchase (MDA-056)', () => {
     });
     held.release();
     await sending;
-    expect(sale().sale.id).toBe('sale-1');
+    expect(sale().sale.id).toBe(saleId(1));
     expect(api.keys('create')).toHaveLength(1);
-    expect(creations(api)).toEqual(['create sale-1']);
+    expect(creations(api)).toEqual([`create ${saleId(1)}`]);
   });
 
   it.each(['before', 'after'] as const)(
@@ -114,8 +56,8 @@ describe('an unanswered purchase (MDA-056)', () => {
       const again = api.requests.filter(({ path }) => path.endsWith('/sales'));
       expect(again).toHaveLength(2);
       expect(again[1]).toEqual(first);
-      expect(creations(api)).toEqual(['create sale-1']);
-      expect(sale().sale).toMatchObject({ id: 'sale-1', status: 'issued' });
+      expect(creations(api)).toEqual([`create ${saleId(1)}`]);
+      expect(sale().sale).toMatchObject({ id: saleId(1), status: 'issued' });
       // Answered: a QR is on screen, also when the first answer that carried it was lost.
       expect(sale().qr).not.toBeNull();
     },
@@ -139,7 +81,7 @@ describe('an unanswered purchase (MDA-056)', () => {
     type('3');
     await flow.submit();
     expect(new Set(api.keys('create')).size).toBe(1);
-    expect(creations(api)).toEqual(['create sale-1']);
+    expect(creations(api)).toEqual([`create ${saleId(1)}`]);
   });
 
   it('a refusal ends it: the form may be corrected, sent as a new purchase, or left', async () => {
@@ -154,7 +96,7 @@ describe('an unanswered purchase (MDA-056)', () => {
     type('3');
     await flow.submit();
     expect(api.keys('create')).toEqual(['op-1', 'op-1', 'op-2']);
-    expect(creations(api)).toEqual(['create sale-1']);
+    expect(creations(api)).toEqual([`create ${saleId(1)}`]);
   });
 
   it('a first request that was never judged is not pending', async () => {
@@ -222,17 +164,21 @@ describe('an unanswered correction (MDA-056)', () => {
       const lost = form();
       expect(lost).toMatchObject({
         unconfirmed: true,
-        editing: { id: 'sale-1' },
+        editing: { id: saleId(1) },
         fields: { programs: { p1: '4' } },
       });
       await everyWayOut();
       expect(form()).toEqual(lost);
       await flow.submit();
       expect(api.keys('qr')[0]).toBe(api.keys('qr')[1]);
-      expect(api.effects.slice(0, 3)).toEqual(['create sale-1', 'edit sale-1', 'qr sale-1']);
+      expect(api.effects.slice(0, 3)).toEqual([
+        `create ${saleId(1)}`,
+        `edit ${saleId(1)}`,
+        `qr ${saleId(1)}`,
+      ]);
       // A lost QR cannot be shown again: one more, deliberate, issue replaced it.
-      expect(api.effects.slice(3)).toEqual(when === 'after' ? ['qr sale-1'] : []);
-      expect(sale()).toMatchObject({ sale: { id: 'sale-1', status: 'issued' }, uncertain: null });
+      expect(api.effects.slice(3)).toEqual(when === 'after' ? [`qr ${saleId(1)}`] : []);
+      expect(sale()).toMatchObject({ sale: { id: saleId(1), status: 'issued' }, uncertain: null });
       expect(sale().qr).not.toBeNull();
     },
   );
@@ -240,10 +186,10 @@ describe('an unanswered correction (MDA-056)', () => {
   it('not sent yet: Back keeps it, its own button may leave it, and nothing is recorded', async () => {
     const { api, flow, form } = await correcting();
     flow.back();
-    expect(form().editing).toMatchObject({ id: 'sale-1' });
+    expect(form().editing).toMatchObject({ id: saleId(1) });
     flow.leave();
     expect(flow.getState().kind).toBe('closed');
-    expect(api.effects).toEqual(['create sale-1', 'edit sale-1']);
+    expect(api.effects).toEqual([`create ${saleId(1)}`, `edit ${saleId(1)}`]);
   });
 
   it('a lost Edit answer: the sale the server opened can be corrected without another request', async () => {
@@ -257,12 +203,12 @@ describe('an unanswered correction (MDA-056)', () => {
     await flow.edit();
     expect(form()).toMatchObject({
       kind: 'form',
-      editing: { id: 'sale-1' },
+      editing: { id: saleId(1) },
       fields: { programs: { p1: '2' } },
     });
     expect(api.keys('edit')).toHaveLength(1);
     await flow.submit();
-    expect(api.effects).toEqual(['create sale-1', 'edit sale-1', 'qr sale-1']);
+    expect(api.effects).toEqual([`create ${saleId(1)}`, `edit ${saleId(1)}`, `qr ${saleId(1)}`]);
   });
 });
 
@@ -275,12 +221,12 @@ describe('an unanswered payment', () => {
     const unresolved = new Map<string, SentCommand>();
     const first = checkout(api, { shopId: 's1', unresolved });
     await first.flow.openReconciliation();
-    await first.flow.show('sale-1');
+    await first.flow.show(saleId(1));
     api.fail('confirm-paid', 'before');
     await first.flow.confirmPaid('R-1', 'T-1');
     first.flow.done();
     await flush();
-    await first.flow.show('sale-1');
+    await first.flow.show(saleId(1));
     expect(first.sale().uncertain).toMatchObject({ command: 'confirm-paid', key: 's1-1' });
     first.flow.done();
     await flush();
@@ -289,7 +235,7 @@ describe('an unanswered payment', () => {
     first.flow.open('p1');
     first.type('2');
     await first.flow.submit();
-    api.change('sale-2', { status: 'claimed' });
+    api.change(saleId(2), { status: 'claimed' });
     first.flow.pause();
     first.flow.resumeVisible();
     await flush();
@@ -300,13 +246,15 @@ describe('an unanswered payment', () => {
     const second = checkout(api, { shopId: 's2', unresolved });
     await second.flow.openReconciliation();
     second.flow.close();
-    const back = checkout(api, { shopId: 's1b', unresolved });
+    const back = checkout(api, { shopId: 's1', prefix: 's1b', unresolved });
     await back.flow.openReconciliation();
-    await back.flow.show('sale-1');
+    await back.flow.show(saleId(1));
     expect(back.sale().uncertain).toMatchObject({ command: 'confirm-paid', key: 's1-1' });
     await back.flow.confirmPaid('R-2', '');
     expect(api.keys('confirm-paid')).toEqual(['s1-1', 's1-1']);
-    expect(api.effects.filter((effect) => effect.startsWith('confirm'))).toEqual(['confirm-paid sale-1']);
+    expect(api.effects.filter((effect) => effect.startsWith('confirm'))).toEqual([
+      `confirm-paid ${saleId(1)}`,
+    ]);
     expect(back.sale()).toMatchObject({ sale: { status: 'settled' }, uncertain: null });
     expect(unresolved.size).toBe(0);
   });
@@ -314,7 +262,7 @@ describe('an unanswered payment', () => {
   it('is settled before anything else is done to its sale', async () => {
     const { api, flow, sale } = checkout();
     api.add(approved);
-    await flow.show('sale-1');
+    await flow.show(saleId(1));
     api.fail('confirm-paid', 'before');
     await flow.confirmPaid('R-1', '');
     await flow.voidSale('payment_failed');
@@ -325,63 +273,22 @@ describe('an unanswered payment', () => {
     expect(sale()).toMatchObject({ uncertain: { command: 'confirm-paid' }, error: { code: 'rate_limited' } });
     await flow.retry();
     expect(new Set(api.keys('confirm-paid')).size).toBe(1);
-    expect(api.effects).toEqual(['confirm-paid sale-1']);
+    expect(api.effects).toEqual([`confirm-paid ${saleId(1)}`]);
   });
 
   it('is not inherited: without the panel’s map, as after a new sign-in, there is nothing pending', async () => {
     const api = new FakeSales();
     api.add(approved);
     const first = checkout(api);
-    await first.flow.show('sale-1');
+    await first.flow.show(saleId(1));
     api.fail('confirm-paid', 'before');
     await first.flow.confirmPaid('', '');
     first.flow.close();
     const next = checkout(api);
-    await next.flow.show('sale-1');
+    await next.flow.show(saleId(1));
     expect(next.sale().uncertain).toBeNull();
   });
 });
-
-function collection(api = new FakeCollections()) {
-  let id = 0;
-  let time = Date.parse(NOW);
-  let timer: { run: () => void; ms: number } | null = null;
-  const flow = createCollectionFlow({
-    call: api.call,
-    shopId: 's1',
-    newId: () => `key-${(id += 1)}`,
-    now: () => time,
-    setTimer: (run, ms) => (timer = { run, ms }),
-    clearTimer: () => (timer = null),
-  });
-  const verify = async (code = 'ABCDEF') => {
-    flow.open('p1');
-    flow.setCode(code);
-    await flow.verify();
-  };
-  return {
-    api,
-    flow,
-    verify,
-    timer: () => timer,
-    /** Lets the next read run, `ms` later. */
-    async tick() {
-      const next = timer as { run: () => void; ms: number } | null;
-      timer = null;
-      time += next?.ms ?? 0;
-      next?.run();
-      await flush();
-    },
-    everyWayOut() {
-      flow.back();
-      flow.close();
-      flow.open('p2');
-      flow.setCode('ZZZZZZ');
-      flow.setForeground(false);
-      flow.setForeground(true);
-    },
-  };
-}
 
 describe('an unanswered verification (MDA-057)', () => {
   it.each(['before', 'after'] as const)(

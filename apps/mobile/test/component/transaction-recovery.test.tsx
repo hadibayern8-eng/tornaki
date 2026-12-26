@@ -10,7 +10,8 @@ import { CustomerHome } from '../../src/CustomerHome';
 import { BackProvider } from '../../src/ui';
 import { BACK_REPEAT_MS } from '../../src/ui/back';
 import { FakeCollections } from '../support/fake-collections';
-import { FakeSales, NOW } from '../support/fake-sales';
+import { FakeSales, NOW, saleId } from '../support/fake-sales';
+import { alteredSale, UNREADABLE, wire } from '../support/wire';
 
 /**
  * Owner decision 65A with the controls a person has: every one that is shown is pressed, also the
@@ -119,9 +120,10 @@ function staff({ shops = SHOPS.slice(0, 1), manager = false } = {}) {
       return collections.call(method, path, ...(rest as [])) as Promise<T>;
     return sales.call(method, path, ...(rest as [])) as Promise<T>;
   };
+  const wired = wire(call);
   const view = (locale: Locale = 'en', over: Partial<typeof session> = {}) =>
-    signedIn(<CashierTiles locale={locale} call={call} />, over);
-  return { sales, collections, view };
+    signedIn(<CashierTiles locale={locale} call={wired.call} />, over);
+  return { sales, collections, view, spoil: wired.spoil, left: wired.left };
 }
 const NEW = 'New purchase: Coffee card';
 const VERIFY = 'Verify reward code: Coffee card';
@@ -159,7 +161,7 @@ describe('an unanswered purchase (MDA-056)', () => {
       await press('Try again');
       await screen.findByRole('header', { name: 'Sale ABCD2345' });
       expect(new Set(sales.keys('create')).size).toBe(1);
-      expect(sales.effects.filter((effect) => effect.startsWith('create'))).toEqual(['create sale-1']);
+      expect(sales.effects.filter((effect) => effect.startsWith('create'))).toEqual([`create ${saleId(1)}`]);
     },
   );
 
@@ -176,7 +178,7 @@ describe('an unanswered purchase (MDA-056)', () => {
     expect(valueOf(CUPS)).toBe('2');
     await act(async () => held.release());
     await screen.findByRole('header', { name: 'Sale ABCD2345' });
-    expect(sales.effects).toEqual(['create sale-1']);
+    expect(sales.effects).toEqual([`create ${saleId(1)}`]);
     expect(sales.writes).toBe(1);
   });
 
@@ -213,7 +215,11 @@ describe('an unanswered purchase (MDA-056)', () => {
     await press('Try again');
     await screen.findByRole('header', { name: 'Sale ABCD2345' });
     expect(sales.keys('qr')[1]).toBe(sales.keys('qr')[0]);
-    expect(sales.effects.slice(0, 3)).toEqual(['create sale-1', 'edit sale-1', 'qr sale-1']);
+    expect(sales.effects.slice(0, 3)).toEqual([
+      `create ${saleId(1)}`,
+      `edit ${saleId(1)}`,
+      `qr ${saleId(1)}`,
+    ]);
     expect(sales.sales.size).toBe(1);
   });
 
@@ -255,7 +261,7 @@ describe('an unanswered purchase (MDA-056)', () => {
     await press('Try again');
     await screen.findByText(t('en', 'checkout.status.settled'));
     expect(new Set(sales.keys('confirm-paid')).size).toBe(1);
-    expect(sales.effects).toEqual(['confirm-paid sale-1']);
+    expect(sales.effects).toEqual([`confirm-paid ${saleId(1)}`]);
   });
 });
 
@@ -341,6 +347,105 @@ describe('an unanswered reward command (MDA-057)', () => {
     await screen.findByText(t('en', 'cashierReward.qr.title'));
     expect(collections.effects).toEqual(['verify', 'qr', 'qr']);
   });
+});
+
+describe('a successful answer that cannot be used (decision 65B)', () => {
+  const SPOILS = [
+    ...UNREADABLE.filter(([name]) => ['an empty body', 'an empty object', 'JSON cut off'].includes(name)),
+    ['a sale that cannot be drawn', alteredSale({ credits: null, status: 'paid' })],
+  ] as typeof UNREADABLE;
+
+  it.each(SPOILS)('a purchase answered with %s: every control keeps it', async (_, bad) => {
+    const { sales, view, spoil } = staff();
+    const shown = await render(view());
+    await press(NEW);
+    await type(CUPS, '2');
+    spoil('/sales', bad, { times: 2 });
+    await press('Generate QR');
+    for (let round = 0; round < 2; round += 1) {
+      await screen.findByText(/nothing is recorded twice/);
+      await everyExit();
+      await type(CUPS, '9');
+      await background();
+      expect(valueOf(CUPS)).toBe('2');
+      expect(questions()).toHaveLength(0);
+      expect(button('Back to programs').props).toMatchObject({ accessibilityState: { disabled: true } });
+      if (round === 0) await press('Try again');
+    }
+    await shown.rerender(view('ar'));
+    expect(screen.getByText(/ولا يُسجَّل شيء مرتين/)).toBeTruthy();
+    await shown.rerender(view());
+    await press('Try again');
+    await screen.findByRole('header', { name: 'Sale ABCD2345' });
+    expect(sales.keys('create')).toHaveLength(3);
+    expect(new Set(sales.keys('create')).size).toBe(1);
+    expect(sales.effects.filter((effect) => effect.startsWith('create'))).toHaveLength(1);
+  });
+
+  it('a payment: Settlement pending, never paid, until a valid read says so', async () => {
+    const { sales, view, spoil } = staff({ manager: true });
+    sales.add({ status: 'approved', offerStatus: 'approved', version: 4 });
+    await render(view());
+    await press('Shift close');
+    await fireEvent.press(await screen.findByText('Sale ABCD2345'));
+    spoil('/confirm-paid', () => '');
+    spoil(`/${saleId(1)}`, () => '{}', { method: 'GET' });
+    await press('Confirm paid');
+    await screen.findByText('Settlement pending');
+    expect(screen.queryByText(t('en', 'checkout.status.settled'))).toBeNull();
+    await background();
+    await screen.findByText(t('en', 'checkout.status.settled'));
+    expect(sales.effects).toEqual([`confirm-paid ${saleId(1)}`]);
+  });
+
+  it.each(['en', 'ar'] as const)(
+    'polls of a collection, in %s: the reward and every control stay',
+    async (locale) => {
+      // Every two seconds with a QR, and when a reservation ends; no other timer waits as long.
+      const isPoll = (ms = 0) => ms === 2_000 || ms > 500_000;
+      const polls: (() => void)[] = [];
+      const real = globalThis.setTimeout;
+      jest.spyOn(globalThis, 'setTimeout').mockImplementation(((run: () => void, ms?: number) => {
+        if (!isPoll(ms)) return real(run, ms);
+        polls.push(run);
+        return 0;
+      }) as never);
+      const { collections, view, spoil, left } = staff();
+      const shown = await render(view());
+      await press(VERIFY);
+      await type(CODE, 'ABCDEF');
+      await press('Verify');
+      collections.fail('qr', 'after');
+      await press('Hand over and show QR');
+      await shown.rerender(view(locale));
+      const uncertain = locale === 'en' ? /nothing is recorded twice/ : /ولا يُسجَّل شيء مرتين/;
+      await screen.findByText(uncertain);
+      const poll = async () => act(async () => polls.pop()?.());
+      const exits = [t(locale, 'cashierReward.done'), locale === 'en' ? 'Back' : 'رجوع'];
+      spoil(`/${collections.attempt?.attemptId}`, () => '{}', { method: 'GET', times: 2 });
+      for (let round = 0; round < 2; round += 1) {
+        await poll();
+        for (const name of exits) {
+          clock += BACK_REPEAT_MS;
+          await press(name);
+        }
+        await phoneBack();
+        expect(screen.getByText(uncertain)).toBeTruthy();
+        expect(screen.getByRole('header', { name: /Free coffee/ })).toBeTruthy();
+        expect(button(exits[0] as string).props).toMatchObject({ accessibilityState: { disabled: true } });
+      }
+      expect(left()).toBe(0);
+      await press(t(locale, 'signIn.retry'));
+      await screen.findByText(t(locale, 'cashierReward.qr.lost'));
+      await press(t(locale, 'cashierReward.qr.reissue'));
+      await screen.findByText(t(locale, 'cashierReward.qr.title'));
+      collections.change({ status: 'confirmed', qrExpiresAt: null });
+      await poll();
+      await screen.findByText(t(locale, 'cashierReward.confirmed'));
+      expect(collections.effects).toEqual(['verify', 'qr', 'qr']);
+      expect(collections.keys('qr')[0]).toBe(collections.keys('qr')[1]);
+    },
+  );
 });
 
 describe('unsaved input (D5)', () => {
@@ -460,7 +565,7 @@ describe('unsaved input (D5)', () => {
     await type(CUPS, '2');
     await leaveButton();
     await tiles();
-    expect(sales.effects).toEqual(['create sale-1', 'edit sale-1']);
+    expect(sales.effects).toEqual([`create ${saleId(1)}`, `edit ${saleId(1)}`]);
   });
 
   it('a payment’s receipt: asked about, until the sale is settled elsewhere', async () => {
@@ -473,7 +578,7 @@ describe('unsaved input (D5)', () => {
     await phoneBack();
     expect(questions()).toHaveLength(1);
     // The question never outlives what it asks about.
-    sales.change('sale-1', { status: 'settled' });
+    sales.change(saleId(1), { status: 'settled' });
     await background();
     await screen.findByText(t('en', 'checkout.status.settled'));
     expect(questions()).toHaveLength(0);

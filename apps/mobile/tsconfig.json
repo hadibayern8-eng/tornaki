@@ -11,6 +11,7 @@
     "test/**/*.int.test.ts",
     "test/design-files.test.ts",
     "test/evidence-index.test.ts",
-    "test/support/device-harness.ts"
+    "test/support/device-harness.ts",
+    "test/support/recovery-api.ts"
   ]
 }
