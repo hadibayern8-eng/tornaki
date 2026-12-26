@@ -1,0 +1,56 @@
+# Decision 65B (MDA-059, MDA-060) in English: the server records a purchase and a reward's QR, and its successful
+# answers arrive cut off. Nothing may be left, lost or drawn wrongly, and the same purchase and reward are found
+# again. Android only. Needs the local API on a disposable database prepared by
+# scripts/mobile/phase05-corrections-setup.mjs, behind scripts/mobile/fault-proxy.mjs with the rules
+#   {"breakOnce":[{"method":"POST","pathEndsWith":"/sales"},{"method":"POST","pathEndsWith":"/sales"},
+#                 {"method":"POST","pathEndsWith":"/cancel"},
+#                 {"method":"GET","pathStartsWith":"/v1/reward-collections/"}, ... the last one 60 times]}
+# (a collection is read every two seconds) and, in MAESTRO_ENV_CODE, a fresh collection code of Synthetic Customer
+# 1. The purchase is voided and the reservation cancelled at the end. MAESTRO_ENV_SHOT starts the names of the
+# pictures, which show live codes: cover them before they are kept.
+appId: ${APP_ID}
+name: Decision 65B unusable successful answers (English)
+---
+- runFlow:
+    when:
+      notVisible: Programs at .*
+    commands:
+      - launchApp:
+          stopApp: true
+      # A link sent while Expo Go is still opening its own home screen is lost.
+      - extendedWaitUntil:
+          visible: Development servers
+          timeout: 60000
+      - openLink: ${APP_URL}
+      - extendedWaitUntil:
+          visible: Sign in to Tornaki|Your loyalty wallet|Choose your shop for this shift|Programs at .*
+          timeout: 480000
+      - runFlow:
+          file: ../phase05/signin.yaml
+          env:
+            PERSONA: Synthetic Manager B
+            PROVIDER: Google
+- runFlow:
+    file: recovery-p65b-steps.yaml
+    env:
+      PROGRAMS: Programs at .*
+      NEW: 'New purchase: Harbor coffee card'
+      CUPS: .*Harbor coffee card.*Number of Coffee cup.*
+      BACK: Back
+      TO_PROGRAMS: Back to programs
+      GENERATE: Generate QR
+      RETRY: Try again
+      UNCERTAIN: .*nothing is recorded twice.*
+      WAITING: Waiting for the scan…
+      VALID: 'Valid for .*'
+      VOID: Void sale
+      BILL: Bill cancelled
+      VOIDED: Purchase cancelled.
+      VERIFY_TILE: 'Verify reward code: Harbor coffee card'
+      CODE_LABEL: Customer’s collection code
+      VERIFY: Verify
+      RESERVED: Reserved for you for .*
+      SHOW_QR: Hand over and show QR
+      SCAN: Ask the customer to scan with their phone camera
+      CANCEL: Cancel collection
+      CANCELLED: Collection cancelled.*

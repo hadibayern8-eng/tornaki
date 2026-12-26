@@ -1,0 +1,50 @@
+# recovery-p65b.yaml in Arabic: what it needs is described there. The language is chosen after the sign-in and
+# changed back at the end.
+appId: ${APP_ID}
+name: Decision 65B unusable successful answers (Arabic)
+---
+- runFlow:
+    when:
+      notVisible: Programs at .*
+    commands:
+      - launchApp:
+          stopApp: true
+      # A link sent while Expo Go is still opening its own home screen is lost.
+      - extendedWaitUntil:
+          visible: Development servers
+          timeout: 60000
+      - openLink: ${APP_URL}
+      - extendedWaitUntil:
+          visible: Sign in to Tornaki|Your loyalty wallet|Choose your shop for this shift|Programs at .*
+          timeout: 480000
+      - runFlow:
+          file: ../phase05/signin.yaml
+          env:
+            PERSONA: Synthetic Manager B
+            PROVIDER: Google
+- tapOn: العربية
+- runFlow:
+    file: recovery-p65b-steps.yaml
+    env:
+      PROGRAMS: البرامج في .*
+      NEW: 'عملية شراء جديدة: Harbor coffee card'
+      CUPS: .*Harbor coffee card.*عدد Coffee cup.*
+      BACK: رجوع
+      TO_PROGRAMS: العودة إلى البرامج
+      GENERATE: إنشاء رمز QR
+      RETRY: حاول مجددًا
+      UNCERTAIN: .*ولا يُسجَّل شيء مرتين.*
+      WAITING: بانتظار المسح…
+      VALID: 'صالح لمدة .*'
+      VOID: إلغاء العملية
+      BILL: أُلغيت الفاتورة
+      VOIDED: أُلغيت عملية الشراء.
+      VERIFY_TILE: 'التحقق من رمز المكافأة: Harbor coffee card'
+      CODE_LABEL: رمز الاستلام الخاص بالزبون
+      VERIFY: تحقّق
+      RESERVED: محجوزة لك لمدة .*
+      SHOW_QR: سلّم وأظهر رمز QR
+      SCAN: اطلب من الزبون المسح بكاميرا هاتفه
+      CANCEL: إلغاء الاستلام
+      CANCELLED: أُلغي الاستلام.*
+- tapOn: English

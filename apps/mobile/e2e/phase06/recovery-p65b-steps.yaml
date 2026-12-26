@@ -1,0 +1,147 @@
+# The steps of recovery-p65b.yaml and recovery-p65b-ar.yaml, which give the words of their language. A signed-in
+# cashier or manager at the programs of the demonstration shop, the language already chosen.
+appId: ${APP_ID}
+---
+- extendedWaitUntil:
+    visible: ${PROGRAMS}
+    timeout: 30000
+# A purchase the server recorded, answered twice with JSON that is cut off.
+- scrollUntilVisible:
+    element: ${NEW}
+    direction: UP
+    timeout: 60000
+- tapOn: ${NEW}
+- tapOn: ${CUPS}
+- inputText: '2'
+- hideKeyboard
+- scrollUntilVisible:
+    element: ${GENERATE}
+    timeout: 60000
+- tapOn: ${GENERATE}
+- extendedWaitUntil:
+    visible: ${UNCERTAIN}
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: ${SHOT}-purchase-unusable
+- back
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element: ${TO_PROGRAMS}
+    timeout: 60000
+- tapOn: ${TO_PROGRAMS}
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element: ${CUPS}
+    direction: UP
+    timeout: 60000
+- tapOn: ${CUPS}
+- waitForAnimationToEnd
+- assertVisible: '2'
+- tapOn: ${BACK}
+- assertVisible: '2'
+- scrollUntilVisible:
+    element: ${RETRY}
+    timeout: 60000
+- tapOn: ${RETRY}
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: ${UNCERTAIN}
+    timeout: 30000
+- scrollUntilVisible:
+    element: ${RETRY}
+    timeout: 60000
+- tapOn: ${RETRY}
+- extendedWaitUntil:
+    visible: ${WAITING}
+    timeout: 30000
+# Its code arrives a moment later and moves the buttons down.
+- scrollUntilVisible:
+    element: ${VALID}
+    timeout: 60000
+- takeScreenshot: ${SHOT}-purchase-recovered
+- scrollUntilVisible:
+    element: ${VOID}
+    timeout: 60000
+    speed: 60
+- tapOn: ${VOID}
+- scrollUntilVisible:
+    element: ${BILL}
+    timeout: 60000
+- tapOn: ${BILL}
+- extendedWaitUntil:
+    visible: ${VOIDED}
+    timeout: 30000
+- back
+- extendedWaitUntil:
+    visible: ${PROGRAMS}
+    timeout: 15000
+# A reward: every read of its state is cut off while its QR is shown.
+- scrollUntilVisible:
+    element: ${VERIFY_TILE}
+    timeout: 60000
+- tapOn: ${VERIFY_TILE}
+- tapOn: ${CODE_LABEL}
+- inputText: ${CODE}
+- hideKeyboard
+- scrollUntilVisible:
+    element: ${VERIFY}
+    timeout: 60000
+- tapOn: ${VERIFY}
+- extendedWaitUntil:
+    visible: ${RESERVED}
+    timeout: 30000
+- scrollUntilVisible:
+    element: ${SHOW_QR}
+    timeout: 60000
+    speed: 60
+- tapOn: ${SHOW_QR}
+- extendedWaitUntil:
+    visible: ${SCAN}
+    timeout: 30000
+# Long enough for several reads.
+- extendedWaitUntil:
+    notVisible: ${SCAN}
+    timeout: 7000
+    optional: true
+- assertVisible: ${SCAN}
+- back
+- waitForAnimationToEnd
+- takeScreenshot: ${SHOT}-reward-kept
+# Cancelled on the server, with the answer cut off as well: held until the same request is answered.
+- scrollUntilVisible:
+    element: ${CANCEL}
+    timeout: 60000
+    speed: 60
+- tapOn: ${CANCEL}
+- extendedWaitUntil:
+    visible: ${UNCERTAIN}
+    timeout: 30000
+- back
+- scrollUntilVisible:
+    element: ${TO_PROGRAMS}
+    timeout: 60000
+    speed: 60
+- tapOn: ${TO_PROGRAMS}
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element: ${UNCERTAIN}
+    direction: UP
+    timeout: 60000
+    speed: 60
+- takeScreenshot: ${SHOT}-reward-unusable
+- scrollUntilVisible:
+    element: ${RETRY}
+    timeout: 60000
+    speed: 60
+- tapOn: ${RETRY}
+- extendedWaitUntil:
+    visible: ${CANCELLED}
+    timeout: 30000
+- takeScreenshot: ${SHOT}-reward-ended
+- scrollUntilVisible:
+    element: ${TO_PROGRAMS}
+    timeout: 60000
+- tapOn: ${TO_PROGRAMS}
+- extendedWaitUntil:
+    visible: ${PROGRAMS}
+    timeout: 15000
