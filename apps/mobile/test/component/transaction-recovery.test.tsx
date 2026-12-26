@@ -21,6 +21,7 @@ import {
   wire,
   type Spoil,
 } from '../support/wire';
+import { walletOf } from '../support/cards';
 
 /**
  * Owner decision 65A with the controls a person has: every one that is shown is pressed, also the
@@ -746,8 +747,7 @@ describe('unsaved input (D5)', () => {
         posts += 1;
         throw { code: 'network' };
       }
-      if (path.startsWith('/v1/me/wallet'))
-        return { programs: [], rewards: [reward], nextCursor: null, serverTime: NOW } as T;
+      if (path.startsWith('/v1/me/wallet')) return walletOf([reward]) as T;
       return reward as T;
     };
     await render(signedIn(<CustomerHome locale="en" call={call} />));

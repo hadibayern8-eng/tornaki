@@ -9,6 +9,7 @@ import {
 import { createCustomerFlow, customerCanGoBack } from '../src/customer-flow';
 import { flush } from './support/controls';
 import { FakeSales, NOW, saleId, saleView } from './support/fake-sales';
+import { rewardPage, walletOf } from './support/cards';
 
 /**
  * Owner decision 65, D3 and D4: where Back leads from every screen, and what it can never do to a
@@ -421,8 +422,8 @@ describe('customer: every screen has one parent', () => {
     const flow = createCustomerFlow({
       call: (async (method: string, path: string) => {
         sent.push(`${method} ${path.split('?')[0]}`);
-        if (path.startsWith('/v1/me/rewards/')) return { id: 'r1', state: 'available', shops: [], cases: [] };
-        if (path.startsWith('/v1/me/wallet')) return { programs: [], rewards: [], nextCursor: null };
+        if (path.startsWith('/v1/me/rewards/')) return rewardPage({ id: 'r1' });
+        if (path.startsWith('/v1/me/wallet')) return walletOf([]);
         if (path.startsWith('/v1/me/history')) return { items: [], nextCursor: null };
         return { notices: [], complaints: [], nextCursor: null };
       }) as never,

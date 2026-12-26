@@ -14,6 +14,7 @@ import { BACK_REPEAT_MS } from '../../src/ui/back';
 import { ControlledStorage } from '../support/controls';
 import { FakeApi } from '../support/fake-api';
 import { FakeSales, NOW, saleId } from '../support/fake-sales';
+import { walletOf } from '../support/cards';
 
 /**
  * Owner decision 65 as rendered: one way back for the header's control and the phone's own Back on
@@ -84,7 +85,7 @@ const signedIn = (children: ReactElement, over: Partial<typeof session> = {}) =>
 
 const reward = (n: number) => ({
   id: `r${n}`,
-  programId: 'p1',
+  programId: `p${n}`,
   programName: 'Christmas Royal',
   description: `Free coffee ${n}`,
   kind: 'item',
@@ -121,12 +122,7 @@ function customerApi(rewards = 1) {
       } as T;
     }
     if (path.startsWith('/v1/me/wallet'))
-      return {
-        programs: [],
-        rewards: Array.from({ length: rewards }, (_, i) => reward(i + 1)),
-        nextCursor: null,
-        serverTime: NOW,
-      } as T;
+      return walletOf(Array.from({ length: rewards }, (_, i) => reward(i + 1))) as T;
     if (path.startsWith('/v1/me/rewards/')) return reward(1) as T;
     if (path.startsWith('/v1/me/history')) return { items: [], nextCursor: null } as T;
     if (path.startsWith('/v1/me/deletion'))
@@ -376,8 +372,9 @@ describe('what redraws (MDA-045)', () => {
   it('a wallet of 200 rewards draws the rows near the visible part, not all of them', async () => {
     const { call } = customerApi(200);
     await render(signedIn(<CustomerHome locale="en" call={call} />));
-    await screen.findByText('Free coffee 1');
-    expect(screen.getAllByText(/^Free coffee/).length).toBeLessThan(30);
+    // Its programs come first, each named like its reward.
+    const drawn = await screen.findAllByText('Christmas Royal');
+    expect(drawn.length).toBeLessThan(30);
   });
 });
 

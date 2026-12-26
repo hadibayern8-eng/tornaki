@@ -1,6 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { cardScreens, createCustomerFlow } from '../src/customer-flow';
-import { CURRENT, PAST, POINTS, VISITS, card, cardsApi, detail, earned, wallet } from './support/cards';
+import {
+  CURRENT,
+  NOW,
+  PAST,
+  POINTS,
+  VISITS,
+  card,
+  cardsApi,
+  detail,
+  earned,
+  rewardPage,
+  wallet,
+} from './support/cards';
 
 /**
  * The loyalty cards' flow (owner decision 66, C1), without React Native: opening a program and coming
@@ -95,7 +107,8 @@ describe('opening a program', () => {
   ])('an answer with %s is a failure; Try again reads only the program', async (_, answer) => {
     const { api, flow, state } = await started({ '/v1/me/programs/coffee': answer });
     await flow.openProgram('coffee');
-    expect(state().program).toEqual({ status: 'error', error: { code: 'network' } });
+    // Not the phone's connection: nothing says so.
+    expect(state().program).toEqual({ status: 'error', error: {} });
     expect(state().wallet.items[0]).toMatchObject({ balance: 7 });
     api.answers['/v1/me/programs/coffee'] = detail(COFFEE);
     await flow.retryProgram();
@@ -137,7 +150,7 @@ describe('the way back', () => {
   });
 
   it('a reward, its report form and its report return to the program they were opened from', async () => {
-    const collected = { ...reward, state: 'collected', shops: [{ id: 's1', name: 'Hamra' }], cases: [] };
+    const collected = rewardPage({ ...reward, state: 'collected', collectedAt: NOW, collectedShop: 'Hamra' });
     const { api, flow, state } = await started({
       '/v1/me/programs/coffee': detail(COFFEE, { reward }),
       '/v1/me/rewards/reward-coffee': collected,

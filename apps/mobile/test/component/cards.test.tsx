@@ -1,19 +1,33 @@
-import { describe, expect, it } from '@jest/globals';
+import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { DeviceEventEmitter } from 'react-native';
+import { AppState, DeviceEventEmitter, ScrollView, View } from 'react-native';
 import { t, type Locale } from '@tornaki/i18n';
 import { CustomerHome } from '../../src/CustomerHome';
 import type { ProgramCardView, RewardSummary } from '../../src/customer-flow';
 import { customerUi } from '../../src/customer-page';
 import { BackProvider } from '../../src/ui';
+import { BACK_REPEAT_MS } from '../../src/ui/back';
 import { emblemIcon } from '../../src/wallet/program-text';
-import { CURRENT, END, PAST, POINTS, VISITS, card, cardsApi, detail, earned, wallet } from '../support/cards';
+import {
+  CURRENT,
+  END,
+  PAST,
+  POINTS,
+  VISITS,
+  card,
+  cardsApi,
+  detail,
+  earned,
+  rewardPage,
+  wallet,
+} from '../support/cards';
 
 /**
  * The loyalty cards as rendered (owner decision 66, C1): every kind of card and every state of its
  * program, in both languages, and the wallet left untouched under a program. Synthetic data only.
  */
 const COFFEE = card('coffee');
+const appState = jest.spyOn(AppState, 'addEventListener');
 const plain = (text: string) =>
   text.replace(/[\u2066-\u2069\u200e\u200f]/g, '').replace(/[\u00a0\u202f]/g, ' ');
 const labels = () =>
@@ -33,6 +47,15 @@ async function show(answers: Parameters<typeof cardsApi>[0], locale: Locale = 'e
 }
 const showCard = (program: ProgramCardView, rewards: RewardSummary[] = [], locale: Locale = 'en') =>
   show({ [CURRENT]: wallet([program], rewards) }, locale);
+/** The header's Back, later than the 300 ms in which a second press counts as the same. */
+const goBack = async (locale: Locale) => {
+  await act(async () => new Promise((resolve) => setTimeout(resolve, BACK_REPEAT_MS)));
+  await press(t(locale, 'common.back'));
+};
+/** The app comes back from the background. */
+const comeBack = () => {
+  for (const [event, listener] of appState.mock.calls) if (event === 'change') listener('active');
+};
 const press = async (name: string | RegExp) => {
   await fireEvent.press(await screen.findByRole('button', { name }));
   await act(async () => {});
@@ -157,7 +180,7 @@ describe('the wallet', () => {
     const reward = earned('coffee');
     const { api } = await show({
       [CURRENT]: wallet([card('coffee', { balance: 10, completed: true })], [reward]),
-      '/v1/me/rewards/reward-coffee': { ...reward, shops: [], cases: [], collectedShop: null },
+      '/v1/me/rewards/reward-coffee': rewardPage(reward),
     });
     expect(screen.getByRole('header', { name: 'Ready to collect' })).toBeTruthy();
     await press(/^Free coffee/);
@@ -289,5 +312,170 @@ it.each(['en', 'ar'] as const)('%s: past programs say what became of each', asyn
       row(t(locale, 'past.incomplete', { balance: 8, threshold: 10 }), END),
       t(locale, 'past.history'),
     ]),
+  );
+});
+
+/** Owner decision 66A: what the customer sees when something changed, or could not be read. */
+describe('the wallet after something changed', () => {
+  const FULL = card('coffee', { balance: 10, completed: true });
+  const PROGRAM = '/v1/me/programs/coffee';
+
+  it.each(['en', 'ar'] as const)('%s: a reward earned since is on the wallet after Back', async (locale) => {
+    const { api } = await show({ [CURRENT]: wallet([COFFEE, VISITS]), [PROGRAM]: detail(COFFEE) }, locale);
+    const ready = t(locale, 'wallet.rewards.available');
+    expect(screen.queryByRole('header', { name: ready })).toBeNull();
+    api.answers[PROGRAM] = detail(FULL, { reward: earned('coffee') });
+    await press(/^Coffee card/);
+    await goBack(locale);
+    expect(screen.getByRole('header', { name: ready })).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: /^Free coffee/ })).toHaveLength(1);
+    expect(cardLabel('Coffee card')).toContain(locale === 'ar' ? '10 من 10' : '10 / 10');
+    expect(cardLabel('Coffee card')).toContain(plain(customerUi(locale).moment(END, 'Asia/Beirut')));
+  });
+
+  it.each(['en', 'ar'] as const)('%s: a collected one is among the past programs only', async (locale) => {
+    const collected = earned('coffee', { state: 'collected', collectedAt: '2026-12-14T10:00:00.000Z' });
+    await show(
+      {
+        [CURRENT]: wallet([FULL, VISITS], [earned('coffee')]),
+        [PROGRAM]: detail(FULL, { reward: collected }),
+        [PAST]: wallet([FULL], [collected]),
+      },
+      locale,
+    );
+    await press(/^Coffee card/);
+    await goBack(locale);
+    expect(cardLabel('Bakery visits')).toBeTruthy();
+    expect(cardLabel('Coffee card')).toBeUndefined();
+    expect(screen.queryByRole('button', { name: /^Free coffee/ })).toBeNull();
+    await press(new RegExp(`^${t(locale, 'card.past')}`));
+    expect(cardLabel(t(locale, 'past.collected', { reward: 'Free coffee' }))).toBeTruthy();
+    await goBack(locale);
+    expect(cardLabel('Coffee card')).toBeUndefined();
+  });
+});
+
+describe('an answer that cannot be shown', () => {
+  const FULL = card('coffee', { balance: 10, completed: true });
+  const PROGRAM = '/v1/me/programs/coffee';
+  const BAD = [
+    ['a reward without its deadline', [{ ...earned('coffee'), deadline: undefined } as never]],
+    ['a reward in no real zone', [earned('coffee', { timeZone: 'Bad/Zone' })]],
+  ] as const;
+  const cases = (['en', 'ar'] as const).flatMap((locale) => BAD.map((bad) => [locale, ...bad] as const));
+
+  it.each(cases)('%s: %s at first is a failure with a way out', async (locale, _, rewards) => {
+    const { api } = await show({ [CURRENT]: wallet([FULL], [...rewards]) }, locale);
+    expect(screen.getByRole('header', { name: t(locale, 'card.failed.title') })).toBeTruthy();
+    expect(screen.getByRole('alert')).toHaveTextContent(t(locale, 'error.generic'));
+    expect(screen.queryByText(t(locale, 'card.empty.title'))).toBeNull();
+    api.answers[CURRENT] = wallet([FULL], [earned('coffee')]);
+    await press(t(locale, 'signIn.retry'));
+    expect(screen.getByRole('button', { name: /^Free coffee/ })).toBeTruthy();
+  });
+
+  it.each(cases)('%s: %s later keeps the cards under a warning', async (locale, _, rewards) => {
+    const { api } = await show({ [CURRENT]: wallet([FULL], [earned('coffee')]) }, locale);
+    api.answers[CURRENT] = wallet([FULL], [...rewards]);
+    await press(t(locale, 'wallet.refresh'));
+    // It was answered: nothing says that the phone is offline.
+    expect(screen.getByRole('header', { name: t(locale, 'card.stale.error') })).toBeTruthy();
+    expect(screen.getByRole('alert')).toHaveTextContent(t(locale, 'card.stale.error.body'));
+    expect(screen.getByRole('button', { name: /^Free coffee/ })).toBeTruthy();
+    api.answers[CURRENT] = wallet([FULL], [earned('coffee')]);
+    await press(t(locale, 'signIn.retry'));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it.each(['en', 'ar'] as const)('%s: a program and the past programs keep theirs too', async (locale) => {
+    const { api } = await show(
+      {
+        [CURRENT]: wallet([COFFEE]),
+        [PAST]: wallet([card('old', { name: 'Old card', status: 'ended' })]),
+        [PROGRAM]: detail(COFFEE),
+      },
+      locale,
+    );
+    const away = () => act(async () => void comeBack());
+    const stale = () => screen.queryByRole('header', { name: t(locale, 'card.stale.error') });
+    await press(/^Coffee card/);
+    api.answers[PROGRAM] = detail(card('coffee', { threshold: 999 }));
+    await away();
+    expect(stale()).toBeTruthy();
+    expect(screen.getByRole('header', { name: t(locale, 'program.terms') })).toBeTruthy();
+    api.answers[PROGRAM] = detail(COFFEE);
+    await press(t(locale, 'signIn.retry'));
+    expect(stale()).toBeNull();
+    await goBack(locale);
+    await press(new RegExp(`^${t(locale, 'card.past')}`));
+    api.answers[PAST] = { programs: [], rewards: [] };
+    await away();
+    expect(stale()).toBeTruthy();
+    expect(screen.queryByText(t(locale, 'past.empty'))).toBeNull();
+    expect(labels().some((label) => label.includes('Old card'))).toBe(true);
+    api.answers[PAST] = wallet([]);
+    await press(t(locale, 'signIn.retry'));
+    expect(screen.getByText(t(locale, 'past.empty'))).toBeTruthy();
+  });
+});
+
+describe('a failed refresh from the end of a long wallet', () => {
+  type Measure = (relativeTo: unknown, done: (...at: number[]) => void) => void;
+  const measure = (View as unknown as { prototype: { measureLayout: jest.Mock<Measure> } }).prototype
+    .measureLayout;
+  const scrollTo = (ScrollView as unknown as { prototype: { scrollTo: jest.Mock } }).prototype.scrollTo;
+  const nextFrame = () => act(async () => new Promise((resolve) => setTimeout(resolve, 40)));
+  const page = () => {
+    const found = screen.container.queryAll((element) => element.type === 'RCTScrollView').at(-1);
+    if (!found) throw new Error('no page');
+    return found;
+  };
+  const drag = async (y: number) => {
+    await fireEvent(page(), 'scrollBeginDrag', { nativeEvent: { contentOffset: { y: 0 } } });
+    await fireEvent(page(), 'scroll', {
+      nativeEvent: {
+        contentOffset: { y, x: 0 },
+        contentSize: { height: 3000, width: 360 },
+        layoutMeasurement: { height: 500, width: 360 },
+      },
+    });
+  };
+  afterEach(() => {
+    measure.mockReset();
+  });
+
+  it.each(['en', 'ar'] as const)(
+    '%s: brings the warning and its way out into view, each time; a good one moves nothing',
+    async (locale) => {
+      // The warning stands 60 under the top of the page; the customer is at its end.
+      measure.mockImplementation((_, done) => done(0, 60, 328, 200));
+      const many = Array.from({ length: 12 }, (_, n) => card(`p${n}`, { name: `Card ${n}` }));
+      const { api } = await show({ [CURRENT]: wallet(many) }, locale);
+      await fireEvent(page(), 'layout', { nativeEvent: { layout: { height: 500, width: 360, x: 0, y: 0 } } });
+      await fireEvent(page(), 'contentSizeChange', 360, 3000);
+      await nextFrame();
+      await drag(2500);
+      scrollTo.mockClear();
+      await press(t(locale, 'wallet.refresh'));
+      await nextFrame();
+      expect(scrollTo).not.toHaveBeenCalled();
+      api.answers[CURRENT] = { fail: { code: 'network' } };
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        await drag(2500);
+        scrollTo.mockClear();
+        await press(t(locale, 'wallet.refresh'));
+        await nextFrame();
+        expect(scrollTo).toHaveBeenLastCalledWith(expect.objectContaining({ y: 76 }));
+        expect(screen.getByRole('header', { name: t(locale, 'card.stale.offline') })).toBeTruthy();
+        expect(screen.getAllByRole('button', { name: t(locale, 'signIn.retry') })).toHaveLength(1);
+      }
+      await drag(2500);
+      api.answers[CURRENT] = wallet(many);
+      scrollTo.mockClear();
+      await press(t(locale, 'signIn.retry'));
+      await nextFrame();
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(scrollTo).not.toHaveBeenCalled();
+    },
   );
 });

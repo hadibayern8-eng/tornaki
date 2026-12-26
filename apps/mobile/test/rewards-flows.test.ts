@@ -3,6 +3,7 @@ import { clock, createCollectionFlow, secondsLeft, type AttemptView } from '../s
 import { createCustomerFlow } from '../src/customer-flow';
 import { createHomeFlow } from '../src/home-flow';
 import { customerComplaintView } from './support/complaint-view';
+import { rewardPage } from './support/cards';
 
 /**
  * Phase 05 mobile flows (owner decision 51, D7, D8, D14, D15; review finding P05-03), free of React
@@ -171,20 +172,7 @@ describe('customer flow', () => {
     const { call, sent } = fakeCall((method, path, headers) => {
       if (path.startsWith('/v1/me/wallet'))
         return { programs: [], rewards: [], nextCursor: null, serverTime: '2027-07-01T10:00:00Z' };
-      if (path === `/v1/me/rewards/${R1}`)
-        return {
-          id: R1,
-          programName: 'Christmas Royal',
-          description: 'Free coffee',
-          kind: 'item',
-          state: 'available',
-          shops: [{ id: S1, name: 'Shop 1' }],
-          cases: [],
-          complaint: null,
-          handoverPending: false,
-          deadline: '2027-07-15T19:00:00Z',
-          timeZone: 'Asia/Beirut',
-        };
+      if (path === `/v1/me/rewards/${R1}`) return rewardPage({ id: R1, shops: [{ id: S1, name: 'Shop 1' }] });
       if (path === `/v1/me/rewards/${R1}/complaints` && method === 'POST') {
         const key = headers?.['idempotency-key'] as string;
         reports.set(key, C1);

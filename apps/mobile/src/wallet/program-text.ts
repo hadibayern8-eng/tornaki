@@ -13,8 +13,13 @@ import type { IconName } from '../ui/icon-paths';
  * The approved drawing of each emblem. Astra drew no bag, heart, leaf or scissors: those programs carry
  * the shop until the owner approves more icons.
  */
-const EMBLEMS: Record<string, IconName> = { cup: 'cup', gift: 'gift', star: 'star', book: 'book' };
-export const emblemIcon = (emblem: string): IconName => EMBLEMS[emblem] ?? 'store';
+const EMBLEMS = new Map<string, IconName>([
+  ['cup', 'cup'],
+  ['gift', 'gift'],
+  ['star', 'star'],
+  ['book', 'book'],
+]);
+export const emblemIcon = (emblem: string): IconName => EMBLEMS.get(emblem) ?? 'store';
 
 const digits = (ui: Ui, value: number) =>
   new Intl.NumberFormat(ui.locale === 'ar' ? 'ar-LB-u-nu-latn' : 'en-US').format(value);
@@ -108,7 +113,7 @@ export function noticesOf(detail: ProgramDetail, ui: Ui): Notice[] {
             message: ui.text('program.ended.body'),
           },
         ];
-  if (detail.serverTime < detail.startsAt)
+  if (Date.parse(detail.serverTime) < Date.parse(detail.startsAt))
     return [
       {
         tone: 'info',

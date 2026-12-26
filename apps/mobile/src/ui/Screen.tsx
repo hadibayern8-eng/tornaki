@@ -85,12 +85,13 @@ const MessageContext = createContext<((message: MessageRef) => () => void) | nul
 
 /**
  * A message the customer must see when it appears, such as a refusal and what to do about it. The
- * screen brings it into view, ahead of the field and the actions (owner decision 64B, MDA-055).
+ * screen brings it into view, ahead of the field and the actions (owner decision 64B, MDA-055). A message
+ * that stays while what it is about happens again (`about` changes) is brought back into view.
  */
-export function ScreenMessage({ children }: { children: ReactNode }) {
+export function ScreenMessage({ about, children }: { about?: unknown; children: ReactNode }) {
   const announce = useContext(MessageContext);
   const view = useRef<ViewInstance>(null);
-  useLayoutEffect(() => announce?.(view), [announce]);
+  useLayoutEffect(() => announce?.(view), [announce, about]);
   return (
     <View ref={view} collapsable={false}>
       {children}

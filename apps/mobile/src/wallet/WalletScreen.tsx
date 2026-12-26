@@ -6,6 +6,7 @@ import { AppText, Banner, Button, EmptyState, IconButton, ListRow, LoadingRows }
 import { color, radius, size, space } from '../ui/theme';
 import { ProgramCard } from './ProgramCard';
 import { rewardStatus } from './program-text';
+import { StaleWarning, listEnd } from './StaleWarning';
 
 type Row =
   | { key: string; heading: string }
@@ -88,7 +89,6 @@ export function WalletScreen({ flow, state, ui }: ViewProps) {
         <LoadingRows label={ui.text('wallet.loading')} rows={3} />
       </Page>
     );
-  const offline = wallet.error?.code === 'network';
   const rows = rowsOf(wallet, ui);
   return (
     <Page
@@ -120,8 +120,7 @@ export function WalletScreen({ flow, state, ui }: ViewProps) {
           <View style={styles.footer}>
             <ListFooter
               ui={ui}
-              // A failed refresh is told at the top, over the cards it concerns.
-              list={wallet.stale ? { ...wallet, error: null, nextCursor: null, items: [] } : wallet}
+              list={listEnd(wallet)}
               onMore={() => void flow.moreWallet()}
               onRetry={() => void flow.retryList('wallet')}
             />
@@ -133,24 +132,21 @@ export function WalletScreen({ flow, state, ui }: ViewProps) {
         ),
       }}
       actions={
-        wallet.stale ? (
-          retry
-        ) : (
-          <Button
-            variant="secondary"
-            label={ui.text('wallet.refresh')}
-            busy={wallet.loading}
-            busyLabel={ui.text('wallet.loading')}
-            onPress={() => void flow.refresh()}
-          />
-        )
+        <Button
+          variant="secondary"
+          label={ui.text('wallet.refresh')}
+          busy={wallet.loading}
+          busyLabel={ui.text('wallet.loading')}
+          onPress={() => void flow.refresh()}
+        />
       }
     >
       {wallet.stale && (
-        <State
-          title={ui.text(offline ? 'card.stale.offline' : 'card.stale.error')}
-          tone="error"
-          message={ui.text(offline ? 'card.stale.offline.body' : 'card.stale.error.body')}
+        <StaleWarning
+          ui={ui}
+          error={wallet.error ?? {}}
+          busy={wallet.loading}
+          onRetry={() => void flow.retryList('wallet')}
         />
       )}
       {rows.length > 0 ? (

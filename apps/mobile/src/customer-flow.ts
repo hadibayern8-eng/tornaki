@@ -4,15 +4,17 @@ import {
   isDeletionAnswer,
   isHandoverAnswer,
   isProgramDetail,
+  isRewardDetail,
   isShopsPage,
-  isWalletProgram,
+  isWalletPage,
   readIssuedCode,
 } from '@tornaki/domain/rewards';
-import { UNUSABLE, errorInfo, operationOutcome, type ErrorInfo } from './error-info';
+import { errorInfo, operationOutcome, type ErrorInfo } from './error-info';
 import { newOperationId } from './operation-id';
 import { REQUEST_MS, withDeadline } from './request-deadline';
 import { createStore } from './store';
 import type { CheckoutCall } from './checkout-flow';
+import { createCardLists, type CardList, type Lists } from './wallet/card-lists';
 
 /**
  * The customer's area of the app (phase 05; owner decision 51, D14 and D15; docs/decisions/0021), free
@@ -43,7 +45,11 @@ import type { CheckoutCall } from './checkout-flow';
  *   reward the screen shows as no longer available.
  * - The wallet and the past programs stay as they are while a program is read on top of them (owner
  *   decision 66): their pages have their own order, not the screen's, and a program or a reward read later
- *   brings its own card up to date. They are read again on return only after the app was in the background.
+ *   brings its own card up to date, adds a reward earned since, and moves a program that ended or was
+ *   collected out of the wallet (owner decision 66A, `wallet/card-lists.ts`). They are read again on return
+ *   only after the app was in the background, or when a program now belongs in them.
+ * - An answer about the cards is checked whole before anything of it is kept (owner decision 66A). One that
+ *   cannot be used is a failed read: what was shown before stays, marked as possibly out of date.
  * - Operations live in memory for this signed-in session only: nothing about them is stored on the
  *   device, and another account starts with none.
  * - Every list is read page by page to its end (P05-08); every visible Try again does what it says.
@@ -188,8 +194,9 @@ export interface Paged<T> {
 
 /** Programs with their rewards: the wallet's current ones, or the past ones. */
 export type Cards = Paged<ProgramCardView> & { rewards: RewardSummary[]; serverTime: string | null };
-type CardList = 'wallet' | 'past';
-type Newest<T> = Map<string, { sent: number; value: T }>;
+
+/** The program shown. One read again keeps what it showed: `stale` says why that failed. */
+export type ShownProgram = Loadable<ProgramDetail> & { reading?: boolean; stale?: ErrorInfo };
 
 /** preferences is read by its own flow (preferences-flow.ts), which outlives the tab. */
 export type Tab = 'wallet' | 'history' | 'notices' | 'account' | 'preferences';
@@ -260,7 +267,7 @@ export interface CustomerState {
   wallet: Cards;
   /** Programs with nothing left to earn or collect (owner decision 66). */
   past: Cards;
-  program: Loadable<ProgramDetail> | null;
+  program: ShownProgram | null;
   /** The participating shops of the program shown. */
   shops: Paged<Shop>;
   reward: Loadable<RewardDetail> | null;
@@ -419,9 +426,12 @@ export function createCustomerFlow(input: {
     visit += 1;
   };
 
-  async function load<T>(path: string): Promise<Loadable<T>> {
+  /** A read, and whether its answer can be used (`accept`): one that cannot is a failure. */
+  async function load<T>(path: string, accept?: (value: unknown) => boolean): Promise<Loadable<T>> {
     try {
-      return { status: 'ready', value: await call<T>('GET', path) };
+      const value = await call<T>('GET', path);
+      if (accept && !accept(value)) throw { unreadable: true };
+      return { status: 'ready', value };
     } catch (failure) {
       return { status: 'error', error: errorInfo(failure) };
     }
@@ -479,24 +489,19 @@ export function createCustomerFlow(input: {
   const cardReads: Record<CardList, number> = { wallet: 0, past: 0 };
   /** What to read again when it is next shown: the app was in the background meanwhile. */
   const outdated = new Set<CardList | 'program'>();
-  /** The newest answer about each program and reward, from a list or its own page (P05-21). */
-  const newestPrograms: Newest<ProgramCardView> = new Map();
-  const newestRewards: Newest<RewardSummary> = new Map();
+  /** Every program and reward as last read, and the list each is in (owner decision 66A). */
+  const cardLists = createCardLists();
 
-  /** `value`, or what a request sent after its own already showed. */
-  function newestOf<T extends { id: string }>(newest: Newest<T>, value: T, sent: number): T {
-    const known = newest.get(value.id);
-    if (known && known.sent > sent) return known.value;
-    newest.set(value.id, { sent, value });
-    return value;
+  /** Show both lists as now known. A list that lacks a program moved into it is read again when shown. */
+  function showLists(
+    { wallet, past, missing }: ReturnType<typeof cardLists.page>,
+    change?: Partial<CustomerState>,
+  ) {
+    for (const list of missing) outdated.add(list);
+    const shown = { ...state(), ...change };
+    patch({ ...change, wallet: { ...shown.wallet, ...wallet }, past: { ...shown.past, ...past } });
   }
-
-  /** `added` after `kept`, each record once. */
-  function merge<T extends { id: string }>(kept: T[], added: T[], newest: Newest<T>, sent: number): T[] {
-    const records = new Map(kept.map((record) => [record.id, record]));
-    for (const record of added) records.set(record.id, newestOf(newest, record, sent));
-    return [...records.values()];
-  }
+  const lists = (): Lists => ({ wallet: state().wallet, past: state().past });
 
   /**
    * Read a page of cards. The cards shown stay while they are read again, and stay marked as `stale` when
@@ -509,31 +514,18 @@ export function createCustomerFlow(input: {
     const read = (cardReads[list] += 1);
     tick += 1;
     const sent = tick;
-    patch({ [list]: { ...current, loading: true, error: null } });
+    // The warning over old cards stays, with its reason, until a read succeeds.
+    patch({ [list]: { ...current, loading: true, error: current.stale ? current.error : null } });
+    const view = list === 'past' ? 'past' : 'current';
+    const after = fresh ? null : current.nextCursor;
     try {
-      const view = await call<WalletView>(
-        'GET',
-        withCursor(
-          `/v1/me/wallet?view=${list === 'past' ? 'past' : 'current'}`,
-          fresh ? null : current.nextCursor,
-        ),
-      );
-      if (!Array.isArray(view.programs) || !view.programs.every(isWalletProgram)) throw UNUSABLE;
-      if (!Array.isArray(view.rewards)) throw UNUSABLE;
+      const answer = await call<WalletView>('GET', withCursor(`/v1/me/wallet?view=${view}`, after));
+      if (!isWalletPage(answer, { view, after })) throw { unreadable: true };
       if (read !== cardReads[list]) return;
-      const before = state()[list];
-      patch({
-        [list]: {
-          items: merge(fresh ? [] : before.items, view.programs, newestPrograms, sent),
-          rewards: merge(fresh ? [] : before.rewards, view.rewards, newestRewards, sent),
-          nextCursor: view.nextCursor ?? null,
-          serverTime: view.serverTime,
-          loading: false,
-          error: null,
-          loaded: true,
-          stale: false,
-        },
-      });
+      const { programs: items, rewards, nextCursor, serverTime } = answer;
+      const settled = cardLists.page(lists(), list, { items, rewards }, { fresh, sent });
+      const done = { nextCursor, serverTime, loading: false, error: null, loaded: true, stale: false };
+      showLists(settled, { [list]: { ...state()[list], ...done } });
     } catch (failure) {
       if (read !== cardReads[list]) return;
       const before = state()[list];
@@ -549,18 +541,6 @@ export function createCustomerFlow(input: {
   }
   const walletPage = (fresh: boolean) => cardsPage('wallet', fresh);
 
-  /** Bring the cards of a program and its reward up to date with a read of their own. */
-  function updateCards(sent: number, read: { program?: ProgramCardView; reward?: RewardSummary | null }) {
-    const program = read.program && newestOf(newestPrograms, read.program, sent);
-    const reward = read.reward && newestOf(newestRewards, read.reward, sent);
-    const update = (cards: Cards): Cards => ({
-      ...cards,
-      items: program ? cards.items.map((item) => (item.id === program.id ? program : item)) : cards.items,
-      rewards: reward ? cards.rewards.map((item) => (item.id === reward.id ? reward : item)) : cards.rewards,
-    });
-    patch({ wallet: update(state().wallet), past: update(state().past) });
-  }
-
   /** The latest read of the program or its shops: opening another program drops the earlier ones. */
   let programRead = 0;
 
@@ -568,16 +548,31 @@ export function createCustomerFlow(input: {
     outdated.delete('program');
     const read = (programRead += 1);
     const sent = beginRead(`program:${programId}`);
-    patch({ program: { status: 'loading' }, shops: emptyPage() });
-    let program = await load<ProgramDetail>(`/v1/me/programs/${programId}`);
-    if (program.status === 'ready' && !isProgramDetail(program.value, programId))
-      program = { status: 'error', error: UNUSABLE };
+    const before = state().program;
+    const kept = before?.status === 'ready' && before.value.program.id === programId ? before : null;
+    patch(
+      kept
+        ? { program: { ...kept, reading: true }, shops: { ...state().shops, loading: false } }
+        : { program: { status: 'loading' }, shops: emptyPage() },
+    );
+    const program = await load<ProgramDetail>(`/v1/me/programs/${programId}`, (value) =>
+      isProgramDetail(value, programId),
+    );
     if (read !== programRead || !newer(`program:${programId}`, sent)) return;
-    patch({ program });
-    if (program.status !== 'ready') return;
-    const { shops, nextCursor, reward } = program.value;
-    patch({ shops: { ...emptyPage(), items: shops, nextCursor, loaded: true } });
-    updateCards(sent, { program: program.value.program, reward });
+    if (program.status !== 'ready') {
+      // What was read before stays, marked as possibly out of date, as the cards do.
+      const { program: shown } = state();
+      const stale = kept && shown?.status === 'ready' && program.status === 'error';
+      return patch({ program: stale ? { ...shown, reading: false, stale: program.error } : program });
+    }
+    const { program: card, shops, nextCursor } = program.value;
+    const settled = cardLists.program(lists(), card, program.value.reward, sent);
+    // The reward's own page may have been read since.
+    const value = { ...program.value, reward: cardLists.rewardOf(programId) };
+    showLists(settled, {
+      program: { status: 'ready', value },
+      shops: { ...emptyPage(), items: shops, nextCursor, loaded: true },
+    });
   }
 
   /** The next page of the participating shops; the first one comes with the program. */
@@ -591,7 +586,7 @@ export function createCustomerFlow(input: {
         'GET',
         withCursor(`/v1/me/programs/${screen.programId}/shops`, shops.nextCursor),
       );
-      if (!isShopsPage(page)) throw UNUSABLE;
+      if (!isShopsPage(page, shops.nextCursor)) throw { unreadable: true };
       if (read !== programRead) return;
       const known = new Set(shops.items.map((shop) => shop.id));
       patch({
@@ -674,16 +669,17 @@ export function createCustomerFlow(input: {
       reward.status === 'ready' && reward.value.state !== 'available' ? { reward, code: null } : { reward },
     );
     if (reward.status !== 'ready') return;
-    updateCards(sent, { reward: reward.value });
+    showLists(cardLists.reward(lists(), reward.value, sent));
     const { program } = state();
     if (program?.status === 'ready' && program.value.reward?.id === reward.value.id)
-      patch({ program: { status: 'ready', value: { ...program.value, reward: reward.value } } });
+      patch({ program: { ...program, value: { ...program.value, reward: reward.value } } });
   };
 
   /** A reward, with when it was asked for. */
   async function readReward(rewardId: string) {
     const sent = beginRead(`reward:${rewardId}`);
-    return { sent, value: await load<RewardDetail>(`/v1/me/rewards/${rewardId}`) };
+    const accept = (value: unknown) => isRewardDetail(value, rewardId);
+    return { sent, value: await load<RewardDetail>(`/v1/me/rewards/${rewardId}`, accept) };
   }
 
   /** The program a reward's screens were opened from, or are being opened from now. */
@@ -885,6 +881,8 @@ export function createCustomerFlow(input: {
     openProgram(programId: string) {
       const past = state().screen.kind === 'past';
       outdated.add('program');
+      // Another visit starts afresh; only a program read again on screen keeps what it showed.
+      patch({ program: null });
       return showCards({ kind: 'program', programId, past });
     },
     /** Read the program on screen again after a failure; the cards under it stay as they are. */

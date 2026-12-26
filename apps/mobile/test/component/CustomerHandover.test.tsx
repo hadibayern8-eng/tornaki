@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react-nativ
 import { CustomerHome } from '../../src/CustomerHome';
 import type { CheckoutCall } from '../../src/checkout-flow';
 import { customerComplaintView } from '../support/complaint-view';
+import { walletOf } from '../support/cards';
 
 /**
  * Owner decision 53, P05-15, as rendered: a command whose answer was lost is shown as it was sent and
@@ -77,8 +78,7 @@ function api(options: { handover?: boolean } = {}) {
         replayed: true,
       } as T;
     }
-    if (path.startsWith('/v1/me/wallet'))
-      return { programs: [], rewards: [reward], nextCursor: null, serverTime: NOW } as T;
+    if (path.startsWith('/v1/me/wallet')) return walletOf([reward]) as T;
     if (path === `/v1/me/rewards/${REWARD}`) return reward as T;
     if (path === `/v1/me/complaints/${COMPLAINT}`) return complaint as T;
     return {} as T;

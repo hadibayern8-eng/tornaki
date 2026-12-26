@@ -1,4 +1,4 @@
-import type { ProgramCardView, ProgramDetail, RewardSummary } from '../../src/customer-flow';
+import type { ProgramCardView, ProgramDetail, RewardDetail, RewardSummary } from '../../src/customer-flow';
 
 /** Loyalty cards as the API sends them (owner decision 66): synthetic retailers and amounts only. */
 export const NOW = '2026-12-10T10:00:00.000Z';
@@ -90,6 +90,33 @@ export const wallet = (
   rewards: RewardSummary[] = [],
   nextCursor: string | null = null,
 ) => ({ programs, rewards, nextCursor, serverTime: NOW });
+
+/** A wallet with these rewards, each with its own completed program, as the API always sends them together. */
+export const walletOf = <T extends Pick<RewardSummary, 'programId' | 'programName' | 'deadline'>>(
+  rewards: T[],
+) =>
+  wallet(
+    rewards.map(({ programId, programName, deadline }) =>
+      card(programId, {
+        name: programName,
+        balance: 10,
+        completed: true,
+        endsAt: deadline,
+        reward: 'As published',
+      }),
+    ),
+    rewards as unknown as RewardSummary[],
+  );
+
+/** A reward's own page, whole. */
+export const rewardPage = (over: Partial<RewardDetail> = {}): RewardDetail => ({
+  ...earned('p1'),
+  collectedShop: null,
+  shops: [{ id: 's1', name: 'Shop 1' }],
+  cases: [],
+  serverTime: NOW,
+  ...over,
+});
 
 type Answer = unknown | (() => unknown);
 

@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react-nativ
 import { CustomerHome } from '../../src/CustomerHome';
 import type { CheckoutCall } from '../../src/checkout-flow';
 import { customerComplaintView } from '../support/complaint-view';
+import { walletOf } from '../support/cards';
 
 /**
  * Owner decision 54, P05-20 A, as rendered: an escalation answered with a complaint whose history is
@@ -64,8 +65,7 @@ function api(damaged: (view: Record<string, unknown>) => unknown) {
       }
       return view() as T;
     }
-    if (path.startsWith('/v1/me/wallet'))
-      return { programs: [], rewards: [reward], nextCursor: null, serverTime: NOW } as T;
+    if (path.startsWith('/v1/me/wallet')) return walletOf([reward]) as T;
     if (path === `/v1/me/rewards/${REWARD}`) return reward as T;
     if (path === `/v1/me/complaints/${COMPLAINT}`) return view() as T;
     return {} as T;

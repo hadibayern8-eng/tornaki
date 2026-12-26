@@ -2,6 +2,7 @@ import { describe, expect, it } from '@jest/globals';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { CustomerHome } from '../../src/CustomerHome';
 import type { CheckoutCall } from '../../src/checkout-flow';
+import { walletOf } from '../support/cards';
 
 /**
  * The customer area as rendered (React Native Testing Library; owner decision 52): the notices' Try
@@ -25,33 +26,28 @@ function api() {
   const call: CheckoutCall = async <T,>(method: string, path: string) => {
     sent.push(`${method} ${path}`);
     if (path.startsWith('/v1/me/wallet'))
-      return {
-        programs: [],
-        rewards: [
-          {
-            id: 'r1',
-            programId: 'p1',
-            programName: 'Christmas Royal',
-            description: 'Free coffee',
-            kind: 'item',
-            percent: null,
-            amountMinor: null,
-            currency: null,
-            state: 'available',
-            earnedAt: '2027-11-15T08:00:00.000Z',
-            deadline: '2027-12-31T20:00:00.000Z',
-            individualDeadline: '2027-12-08T08:00:00.000Z',
-            extendedUntil: null,
-            timeZone: 'Asia/Beirut',
-            collectedAt: null,
-            handoverPending: false,
-            handover: null,
-            complaint: null,
-          },
-        ],
-        nextCursor: null,
-        serverTime: '2027-12-01T08:00:00.000Z',
-      } as T;
+      return walletOf([
+        {
+          id: 'r1',
+          programId: 'p1',
+          programName: 'Christmas Royal',
+          description: 'Free coffee',
+          kind: 'item',
+          percent: null,
+          amountMinor: null,
+          currency: null,
+          state: 'available',
+          earnedAt: '2027-11-15T08:00:00.000Z',
+          deadline: '2027-12-31T20:00:00.000Z',
+          individualDeadline: '2027-12-08T08:00:00.000Z',
+          extendedUntil: null,
+          timeZone: 'Asia/Beirut',
+          collectedAt: null,
+          handoverPending: false,
+          handover: null,
+          complaint: null,
+        },
+      ]) as T;
     if (path.startsWith('/v1/me/notices')) {
       if (noticesFail) {
         noticesFail = false;

@@ -1,6 +1,7 @@
 import { Failed, ListFooter, Loading, Page, type ViewProps } from '../customer-page';
 import { AppText, Button, ListRow } from '../ui';
 import { pastText } from './program-text';
+import { StaleWarning, listEnd } from './StaleWarning';
 
 /** Programs with nothing left to earn or collect: their badges and unfinished cards (CUS-05-022). */
 export function PastScreen({ flow, state, ui }: ViewProps) {
@@ -34,7 +35,7 @@ export function PastScreen({ flow, state, ui }: ViewProps) {
         footer: past.loaded && (
           <ListFooter
             ui={ui}
-            list={past}
+            list={listEnd(past)}
             onMore={() => void flow.morePast()}
             onRetry={() => void flow.retryList('past')}
           />
@@ -42,6 +43,14 @@ export function PastScreen({ flow, state, ui }: ViewProps) {
       }}
       actions={<Button label={ui.text('past.history')} onPress={flow.openHistory} />}
     >
+      {past.stale && (
+        <StaleWarning
+          ui={ui}
+          error={past.error ?? {}}
+          busy={past.loading}
+          onRetry={() => void flow.retryList('past')}
+        />
+      )}
       <AppText tone="muted">{ui.text('past.body')}</AppText>
       {!past.loaded &&
         (past.error ? (

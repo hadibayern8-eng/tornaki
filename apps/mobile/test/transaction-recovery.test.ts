@@ -5,6 +5,7 @@ import { createCustomerFlow, reportChanged } from '../src/customer-flow';
 import { flush } from './support/controls';
 import { FakeSales, saleId } from './support/fake-sales';
 import { checkout, collection } from './support/recovery-flows';
+import { rewardPage } from './support/cards';
 
 /**
  * Owner decision 65A: a purchase, a correction or a reward command without a definite answer is never
@@ -519,7 +520,7 @@ describe('what counts as unsaved input', () => {
       { id: 'b', name: 'B' },
     ];
     const flow = createCustomerFlow({
-      call: (async () => ({ id: 'r1', state: 'available', shops, cases: [] })) as never,
+      call: (async () => rewardPage({ id: 'r1', shops })) as never,
     });
     await flow.openReward('r1');
     flow.openComplaintForm();

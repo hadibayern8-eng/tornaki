@@ -5,6 +5,7 @@ import { AppText, Banner, ListRow } from '../ui';
 import { space } from '../ui/theme';
 import { ProgramCard } from './ProgramCard';
 import { noticesOf, rewardStatus, termsOf } from './program-text';
+import { StaleWarning } from './StaleWarning';
 
 function shopsLine({ shops, shopCount }: ProgramDetail, ui: Ui): string {
   const first = shops.slice(0, 2).map((shop) => ui.name(shop.name));
@@ -25,6 +26,14 @@ export function ProgramScreen({ flow, state, ui }: ViewProps) {
     : [...state.wallet.rewards, ...state.past.rewards].find((item) => item.programId === id);
   return (
     <Page flow={flow} state={state} ui={ui} title={card?.name} heading="display">
+      {program?.stale && (
+        <StaleWarning
+          ui={ui}
+          error={program.stale}
+          busy={program.reading === true}
+          onRetry={() => void flow.retryProgram()}
+        />
+      )}
       {ready?.description !== undefined && ready.description !== '' && (
         <AppText tone="muted">{ready.description}</AppText>
       )}
