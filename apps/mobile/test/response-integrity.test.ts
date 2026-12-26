@@ -5,7 +5,16 @@ import { flush } from './support/controls';
 import { FakeCollections } from './support/fake-collections';
 import { FakeSales, OFFER, purchaseQr, saleId, saleView } from './support/fake-sales';
 import { checkout, collection } from './support/recovery-flows';
-import { altered, alteredSale, BAD_LINKS, contradictory, UNREADABLE, wire, type Spoil } from './support/wire';
+import {
+  altered,
+  alteredSale,
+  BAD_LINKS,
+  contradictory,
+  MISREAD_LINKS,
+  UNREADABLE,
+  wire,
+  type Spoil,
+} from './support/wire';
 
 /**
  * Owner decisions 65B and 65C (MDA-059 to MDA-062): a successful status whose body cannot be used, is of
@@ -51,6 +60,7 @@ const BAD_QRS: [string, Spoil][] = [
     altered((body) => ({ ...body, qr: purchaseQr(1, '2027-06-01T10:06:00.000Z') })),
   ],
   ...BAD_LINKS,
+  ...MISREAD_LINKS,
 ];
 
 function shop(options: Parameters<typeof checkout>[1] = {}) {
@@ -639,7 +649,9 @@ describe('a reward command whose successful answer cannot be used', () => {
       [
         ...BAD_ATTEMPTS,
         STILL_OPEN,
-        ...(command === 'qr' ? [['no QR field', without('qr')] as [string, Spoil], ...BAD_LINKS] : []),
+        ...(command === 'qr'
+          ? [['no QR field', without('qr')] as [string, Spoil], ...BAD_LINKS, ...MISREAD_LINKS]
+          : []),
       ].map(([name, spoil]) => [command, name, spoil] as const),
     ),
   )('%s with %s: the command is kept and recorded once', async (command, _, spoil) => {

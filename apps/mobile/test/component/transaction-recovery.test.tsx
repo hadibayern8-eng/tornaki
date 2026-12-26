@@ -15,6 +15,7 @@ import {
   altered,
   alteredSale,
   BAD_LINKS,
+  MISREAD_LINKS,
   contradictory,
   UNREADABLE,
   wire,
@@ -374,6 +375,7 @@ describe('a successful answer that cannot be used (decisions 65B and 65C)', () =
     ['a sale of another shop', foreignSale],
     ['an issued sale that releases the cashier', contradictory],
     ...BAD_LINKS.slice(0, 3),
+    ...MISREAD_LINKS,
   ] as typeof UNREADABLE;
 
   it.each(SPOILS)('a purchase answered with %s: every control keeps it', async (_, bad) => {
@@ -458,27 +460,30 @@ describe('a successful answer that cannot be used (decisions 65B and 65C)', () =
     expect(sales.effects).toEqual([`confirm-paid ${saleId(1)}`]);
   });
 
-  it.each(BAD_LINKS.slice(0, 3))('a reward QR with %s is never drawn; a fresh one is', async (_, bad) => {
-    const { collections, view, spoil } = staff();
-    await render(view());
-    await press(VERIFY);
-    await type(CODE, 'ABCDEF');
-    await press('Verify');
-    spoil('/qr', bad);
-    await press('Hand over and show QR');
-    await screen.findByText(/nothing is recorded twice/);
-    expect(qrs()).toHaveLength(0);
-    await everyExit();
-    expect(screen.getByRole('header', { name: 'Hand over: Free coffee' })).toBeTruthy();
-    await press('Try again');
-    await screen.findByText(t('en', 'cashierReward.qr.lost'));
-    expect(qrs()).toHaveLength(0);
-    await press('Show a fresh QR');
-    await screen.findByText(t('en', 'cashierReward.qr.title'));
-    expect(qrs()).toHaveLength(1);
-    expect(collections.keys('qr')[0]).toBe(collections.keys('qr')[1]);
-    expect(collections.effects).toEqual(['verify', 'qr', 'qr']);
-  });
+  it.each([...BAD_LINKS.slice(0, 3), ...MISREAD_LINKS])(
+    'a reward QR with %s is never drawn; a fresh one is',
+    async (_, bad) => {
+      const { collections, view, spoil } = staff();
+      await render(view());
+      await press(VERIFY);
+      await type(CODE, 'ABCDEF');
+      await press('Verify');
+      spoil('/qr', bad);
+      await press('Hand over and show QR');
+      await screen.findByText(/nothing is recorded twice/);
+      expect(qrs()).toHaveLength(0);
+      await everyExit();
+      expect(screen.getByRole('header', { name: 'Hand over: Free coffee' })).toBeTruthy();
+      await press('Try again');
+      await screen.findByText(t('en', 'cashierReward.qr.lost'));
+      expect(qrs()).toHaveLength(0);
+      await press('Show a fresh QR');
+      await screen.findByText(t('en', 'cashierReward.qr.title'));
+      expect(qrs()).toHaveLength(1);
+      expect(collections.keys('qr')[0]).toBe(collections.keys('qr')[1]);
+      expect(collections.effects).toEqual(['verify', 'qr', 'qr']);
+    },
+  );
 
   it('a payment: Settlement pending, never paid, until a valid read says so', async () => {
     const { sales, view, spoil } = staff({ manager: true });

@@ -34,6 +34,11 @@ export const BAD_LINKS: [string, Spoil][] = [
   ['a link to another page', relinked((link) => link.replace(/\/([cr])\/#/, '/x/#'))],
   ['a link that says more than its token', relinked((link) => `${link}&shop=1`)],
 ];
+/** Links that only look right: the website reads no token from the first, and the second has no host (65D). */
+export const MISREAD_LINKS: [string, Spoil][] = [
+  ['a link with #T= for #t=', relinked((link) => link.replace('#t=', '#T='))],
+  ['a link to an impossible IPv6 address', relinked((link) => link.replace(/\/\/[^/]+/, '//[:::]'))],
+];
 
 /** Bodies that no command or read can use, whatever it asked for. */
 export const UNREADABLE: [string, Spoil][] = [
