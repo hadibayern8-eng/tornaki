@@ -29,6 +29,42 @@ name: Decision 65 Back on every inner screen (English)
 - extendedWaitUntil:
     visible: My wallet
     timeout: 15000
+# Decision 66 (C1): a card, its program and shops, and the past programs, each one level under the last.
+# Pages under the one in front stay mounted and Maestro still sees them, so the Back presses are what counts:
+# one level too few would leave the app.
+- tapOn: Harbor coffee card, .*
+- extendedWaitUntil:
+    visible: Published terms
+    timeout: 30000
+- scrollUntilVisible:
+    element: Participating shops, .*
+- tapOn: Participating shops, .*
+- waitForAnimationToEnd
+- back
+- waitForAnimationToEnd
+- back
+- extendedWaitUntil:
+    notVisible: Back
+    timeout: 15000
+- assertVisible: My wallet
+- scrollUntilVisible:
+    element: Rewards & past cards, .*
+- tapOn: Rewards & past cards, .*
+- extendedWaitUntil:
+    visible: Past programs
+    timeout: 15000
+- tapOn: View history
+- extendedWaitUntil:
+    visible: .*Purchase at.*
+    timeout: 30000
+- back
+- extendedWaitUntil:
+    visible: Past programs
+    timeout: 15000
+- back
+- extendedWaitUntil:
+    visible: Rewards & past cards, .*
+    timeout: 15000
 - tapOn: Notices
 - assertNotVisible: My wallet
 - back

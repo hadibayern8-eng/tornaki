@@ -41,7 +41,7 @@ function Stamps({ balance, threshold }: { balance: number; threshold: number }) 
       {/* One drawing for the row: it shrinks as a whole where the screen is narrow. */}
       <Svg
         viewBox={`0 0 ${width} ${diameter}`}
-        style={{ width: '100%', maxWidth: width, aspectRatio: width / diameter }}
+        style={{ width, flexShrink: 1, aspectRatio: width / diameter }}
       >
         {Array.from({ length: threshold }, (_, step) => {
           const x = middle + (rtl ? threshold - 1 - step : step) * pitch;
@@ -81,7 +81,7 @@ function Stamps({ balance, threshold }: { balance: number; threshold: number }) 
 }
 
 const styles = StyleSheet.create({
-  stamps: { paddingHorizontal: space[2], paddingVertical: space[1] },
+  stamps: { flexDirection: 'row', paddingHorizontal: space[2], paddingVertical: space[1] },
   track: {
     height: BAR,
     borderRadius: BAR / 2,
