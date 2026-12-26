@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ATTEMPT_AFTER,
   isAttemptAnswer,
   isCaseResolution,
   isCollectedAnswer,
@@ -138,10 +139,39 @@ describe('collection attempts, QR answers and confirmations', () => {
     expect(isAttemptAnswer({ ...attempt, reward: { ...facts, kind: 'cash' } })).toBe(false);
   });
 
+  // Owner decision 65B, MDA-060: the same check now stands before every read and poll.
+  it('an attempt of another shop, an expiry without its reason, or a reward of nothing is refused', () => {
+    const at = { ...attempt, shopId: SHOP };
+    expect(isAttemptAnswer(at, { shopId: SHOP })).toBe(true);
+    expect(isAttemptAnswer(at, { shopId: OTHER })).toBe(false);
+    expect(isAttemptAnswer({ ...attempt, status: 'expired', endReason: null })).toBe(false);
+    expect(isAttemptAnswer({ ...attempt, status: 'expired', endReason: 'qr_expired' })).toBe(true);
+    const reward = (patch: object) => isAttemptAnswer({ ...attempt, reward: { ...facts, ...patch } });
+    expect(reward({ kind: 'discount', percent: 10 })).toBe(true);
+    expect(reward({ kind: 'discount', amountMinor: 500, currency: 'USD' })).toBe(true);
+    expect(reward({ kind: 'discount' })).toBe(false);
+    expect(reward({ kind: 'discount', amountMinor: 500 })).toBe(false);
+    expect(reward({ kind: 'discount', percent: 10, amountMinor: 500, currency: 'USD' })).toBe(false);
+    expect(reward({ percent: 10 })).toBe(false);
+  });
+
+  it('a cancelled or reported attempt is not open, and an issued QR is not merely reserved', () => {
+    const after = (command: keyof typeof ATTEMPT_AFTER, status: string) =>
+      isAttemptAnswer({ ...attempt, status, endReason: 'x' }, { statuses: ATTEMPT_AFTER[command] });
+    for (const command of ['qr', 'cancel', 'report'] as const) {
+      expect(after(command, 'reserved'), command).toBe(false);
+      expect(after(command, 'qr_issued'), command).toBe(command === 'qr');
+      for (const status of ['confirmed', 'expired', 'cancelled', 'handover_review', 'review_closed'])
+        expect(after(command, status), command).toBe(true);
+    }
+  });
+
   it('a QR answer: a live QR, or one already issued that cannot be shown again', () => {
     const live = { ...attempt, status: 'qr_issued', qrExpiresAt: LATER, qr: { url: link, expiresAt: LATER } };
     expect(readQrAnswer(live, ATTEMPT)).toEqual({ qr: { url: link, expiresAt: LATER }, lost: false });
     expect(readQrAnswer({ ...live, qr: null }, ATTEMPT)).toEqual({ qr: null, lost: true });
+    expect(readQrAnswer({ ...live, qr: undefined }, ATTEMPT)).toBeNull();
+    expect(readQrAnswer({ ...live, status: 'reserved', qr: null }, ATTEMPT)).toBeNull();
     expect(readQrAnswer(live, OTHER)).toBeNull();
     expect(
       readQrAnswer({ ...live, qr: { url: 'https://tornaki.test/r/', expiresAt: LATER } }, ATTEMPT),

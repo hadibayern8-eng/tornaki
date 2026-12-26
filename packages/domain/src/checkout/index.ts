@@ -4,3 +4,4 @@ export * from './receipt.js';
 export * from './offers.js';
 export * from './purchase-form.js';
 export * from './receipt-match.js';
+export * from './answers.js';

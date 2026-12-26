@@ -1,4 +1,19 @@
+import {
+  isCount,
+  isInstant,
+  isListOf,
+  isNullableCount,
+  isNullableInstant,
+  isNullableText,
+  isObject,
+  isText,
+  isUuid,
+  oneOf,
+  same,
+} from '../answer-checks.js';
 import { REWARD_LIMITS, SHORT_CODE_ALPHABET } from './collection.js';
+
+export { isInstant, isUuid };
 
 /**
  * The successful answers of the phase 05 commands, checked before a client ends the operation that
@@ -13,47 +28,29 @@ import { REWARD_LIMITS, SHORT_CODE_ALPHABET } from './collection.js';
  * decides every state.
  */
 
-type Json = Record<string, unknown>;
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const SHORT_CODE = new RegExp(`^[${SHORT_CODE_ALPHABET}]{${REWARD_LIMITS.codeLength}}$`);
-/** An instant with its date, time and zone (the API sends `Date.toISOString()`). */
-const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?(Z|[+-]\d{2}:\d{2})$/;
-
-const isObject = (value: unknown): value is Json =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-export const isUuid = (value: unknown): value is string => typeof value === 'string' && UUID.test(value);
-export const isInstant = (value: unknown): value is string =>
-  typeof value === 'string' && INSTANT.test(value) && !Number.isNaN(Date.parse(value));
-const isNullableInstant = (value: unknown) => value === null || isInstant(value);
-const isText = (value: unknown): value is string => typeof value === 'string' && value.length > 0;
-const isNullableText = (value: unknown) => value === null || isText(value);
-const isCount = (value: unknown) => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
-const isNullableCount = (value: unknown) => value === null || isCount(value);
 /** A calendar date (`YYYY-MM-DD`) that exists. */
 const isDate = (value: unknown): value is string =>
   typeof value === 'string' &&
   /^\d{4}-\d{2}-\d{2}$/.test(value) &&
   new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
-const same = (value: unknown, expected: string | undefined) => expected === undefined || value === expected;
-const oneOf = (value: unknown, allowed: readonly unknown[]) => allowed.includes(value);
-/** Every entry of an array passes `check` (owner decision 54, P05-20: an entry is never assumed). */
-const isListOf = (value: unknown, check: (entry: unknown) => boolean): value is unknown[] =>
-  Array.isArray(value) && value.every(check);
 
 const REWARD_STATES = ['available', 'paused', 'collected', 'expired'] as const;
 
-/** The reward as every phase 05 answer describes it (`rewardView`). */
+/**
+ * The reward as every phase 05 answer describes it (`rewardView`). An item has no value; a discount has a
+ * percentage, or an amount with its currency (the database's rule, migration 0006): without either it
+ * would read as a discount of nothing (owner decision 65B).
+ */
 function isRewardFacts(value: unknown): boolean {
   if (!isObject(value)) return false;
-  return (
-    typeof value.programName === 'string' &&
-    typeof value.description === 'string' &&
-    (value.kind === 'item' || value.kind === 'discount') &&
-    (value.percent === null || typeof value.percent === 'number') &&
-    (value.amountMinor === null || isCount(value.amountMinor)) &&
-    (value.currency === null || value.currency === 'USD' || value.currency === 'LBP')
-  );
+  if (typeof value.programName !== 'string' || typeof value.description !== 'string') return false;
+  const amount = value.amountMinor !== null || value.currency !== null;
+  if (value.kind === 'item') return value.percent === null && !amount;
+  if (value.kind !== 'discount') return false;
+  return amount
+    ? value.percent === null && isCount(value.amountMinor) && oneOf(value.currency, ['USD', 'LBP'])
+    : typeof value.percent === 'number' && Number.isFinite(value.percent);
 }
 
 // ---- The customer's short code (ADR 0021, section 7) ------------------------------------------------
@@ -104,19 +101,40 @@ const ATTEMPT_STATUSES = new Set([
   'review_closed',
 ]);
 
+/** The states an attempt can be in once it is no longer reserved or shown as a QR. */
+const ENDED = ['confirmed', 'expired', 'cancelled', 'handover_review', 'review_closed'] as const;
 /**
- * The cashier's collection attempt (verification, QR, cancel, handover report). `attemptId`, when
- * given, is the attempt the command was sent for; `statuses` the states that command can leave it in.
+ * The states each command can leave its attempt in, a replay included (it answers with the attempt as it
+ * is now). A cancelled or reported attempt is never open again, and an issued QR never reads as merely
+ * reserved. A verification names no states: its replay may find any.
  */
-export function isAttemptAnswer(value: unknown, expect: { attemptId?: string; statuses?: string[] } = {}) {
+export const ATTEMPT_AFTER = {
+  qr: ['qr_issued', ...ENDED],
+  cancel: ENDED,
+  report: ENDED,
+} as const;
+
+/**
+ * The cashier's collection attempt: every command's answer (verification, QR, cancel, handover report) and
+ * every read of it. `attemptId`, when given, is the attempt asked about; `shopId` the shop a new one was
+ * verified at; `statuses` the states a command can leave it in.
+ *
+ * An expired attempt says why it ended, because what may still be done depends on it. An issued QR may
+ * have no `qrExpiresAt`: a read can meet the customer's confirmation half-way.
+ */
+export function isAttemptAnswer(
+  value: unknown,
+  expect: { attemptId?: string; shopId?: string; statuses?: readonly string[] } = {},
+) {
   if (!isObject(value)) return false;
   return (
     isUuid(value.attemptId) &&
     same(value.attemptId, expect.attemptId) &&
+    same(value.shopId, expect.shopId) &&
     typeof value.status === 'string' &&
     ATTEMPT_STATUSES.has(value.status) &&
     (expect.statuses === undefined || expect.statuses.includes(value.status)) &&
-    (value.endReason === null || typeof value.endReason === 'string') &&
+    (value.status === 'expired' ? isText(value.endReason) : isNullableText(value.endReason)) &&
     isRewardFacts(value.reward) &&
     isInstant(value.collectionDeadline) &&
     typeof value.canReissue === 'boolean' &&
@@ -131,15 +149,16 @@ const COLLECTION_LINK = /#t=tc_[A-Za-z0-9_-]{43}$/;
 
 /**
  * POST /v1/reward-collections/{attemptId}/qr. The attempt is live with this QR (`qr` with its link and
- * expiry), or the request had already issued one, which cannot be shown again (`qr: null`, `lost`).
+ * expiry), or the request had already issued one, which cannot be shown again (`qr: null`, `lost`). The API
+ * says `null` in that case: an answer without the field is incomplete, not a replay (owner decision 65B).
  */
 export function readQrAnswer(
   value: unknown,
   attemptId: string,
 ): { qr: { url: string; expiresAt: string } | null; lost: boolean } | null {
-  if (!isAttemptAnswer(value, { attemptId }) || !isObject(value)) return null;
+  if (!isAttemptAnswer(value, { attemptId, statuses: ATTEMPT_AFTER.qr }) || !isObject(value)) return null;
   const qr = value.qr;
-  if (qr === null || qr === undefined) return { qr: null, lost: value.status === 'qr_issued' };
+  if (qr === null) return { qr: null, lost: value.status === 'qr_issued' };
   if (
     !isObject(qr) ||
     typeof qr.url !== 'string' ||

@@ -1,0 +1,257 @@
+import {
+  isCount,
+  isInstant,
+  isListOf,
+  isNullableInstant,
+  isNullableText,
+  isObject,
+  isText,
+  isUuid,
+  oneOf,
+  same,
+} from '../answer-checks.js';
+import { SPEND_CURRENCIES, type SpendCurrency } from '../programs/terms.js';
+import { isFinalSale, SALE_STATUSES, type SaleStatus } from './state.js';
+
+/**
+ * The successful answers of the cashier's checkout, read before the app uses one or ends the operation that
+ * asked for it (owner decision 65B, MDA-059; docs/architecture/data-api.md, "Phase 04 API"). As with
+ * the rewards (`rewards/answers.ts`), a status of 200 or 201 says that the request was judged, not that
+ * the client can read what was decided. An empty, cut-off, malformed or foreign body is no answer: `null`
+ * here. The caller then keeps the operation's key and exact request, or what it last knew.
+ *
+ * Every field below is one `cashierViews` always sends and the app uses. Fields only the server uses are
+ * not asked for, and a field the contract lets be `null` may be.
+ */
+
+/** A purchase as the cashier's app sees it (`cashierViews` in the API). */
+export interface SaleView {
+  id: string;
+  reference: string;
+  shopId: string;
+  status: SaleStatus;
+  version: number;
+  purchasedAt: string;
+  offerStatus: string;
+  offerRefusal: string | null;
+  offer: {
+    id: string;
+    title: string;
+    valueMinor: number;
+    currency: SpendCurrency;
+    earnsLoyalty: boolean;
+  } | null;
+  posCanPark: boolean;
+  parkExpiresAt: string | null;
+  qrDeadline: string | null;
+  pendingClaimExpiresAt: string | null;
+  receiptRequired: boolean;
+  receiptReference: string | null;
+  tillId: string | null;
+  inputs: {
+    currency?: SpendCurrency;
+    transactionSpendMinor?: number;
+    programs: { programId: string; itemCount?: number; eligibleSpendMinor?: number }[];
+  };
+  /** What the entered details can earn, computed by the server (the purchase review). */
+  selection?: {
+    options: { kind: string; programs: { programId: string; name: string; quantity: number }[] }[];
+  };
+  credits: { programId: string; name: string; quantity: number; status: string }[];
+  voidReason: string | null;
+  /** Credited through an outage claim instead: nothing more to do with it here. */
+  reconciledByOutage?: boolean;
+  releasesCashier: boolean;
+  serverTime: string;
+}
+
+export interface PurchaseQr {
+  token: string;
+  claimUrl: string;
+  deadline: string;
+}
+
+export interface OfferOption {
+  id: string;
+  title: string;
+  valueMinor: number;
+  currency: SpendCurrency;
+  earnsLoyalty: boolean;
+  remainingAtShop: number;
+}
+
+const OFFER_OUTCOMES = [
+  'none',
+  'open',
+  'approved',
+  'settled',
+  'released',
+  'closed_without_offer',
+  'lapsed',
+] as const;
+
+const optional = (value: unknown, check: (value: unknown) => boolean) => value === undefined || check(value);
+const isCurrency = (value: unknown) => oneOf(value, SPEND_CURRENCIES);
+const isFlag = (value: unknown) => typeof value === 'boolean';
+
+/** The purchase as it was entered: a correction starts from it. */
+const isInputs = (value: unknown) =>
+  isObject(value) &&
+  optional(value.currency, isCurrency) &&
+  optional(value.transactionSpendMinor, isCount) &&
+  isListOf(
+    value.programs,
+    (entry) =>
+      isObject(entry) &&
+      isText(entry.programId) &&
+      optional(entry.itemCount, isCount) &&
+      optional(entry.eligibleSpendMinor, isCount),
+  );
+
+const isProgramQuantity = (value: unknown) =>
+  isObject(value) && isText(value.programId) && typeof value.name === 'string' && isCount(value.quantity);
+
+const isSelection = (value: unknown) =>
+  isObject(value) &&
+  isListOf(
+    value.options,
+    (option) => isObject(option) && isText(option.kind) && isListOf(option.programs, isProgramQuantity),
+  );
+
+const isOfferFacts = (value: unknown) =>
+  isObject(value) &&
+  isText(value.id) &&
+  typeof value.title === 'string' &&
+  isCount(value.valueMinor) &&
+  isCurrency(value.currency) &&
+  isFlag(value.earnsLoyalty);
+
+/** What the asker already knows about the sale an answer must describe. */
+export interface ExpectedSale {
+  /** The sale asked about. A new purchase has none: its ID is the server's to give. */
+  saleId?: string;
+  /** The shop it was asked for. */
+  shopId?: string;
+  /** The version already known: a sale never goes back to an earlier one. */
+  since?: number;
+}
+
+function isSale(value: unknown, expect: ExpectedSale): boolean {
+  return (
+    isObject(value) &&
+    isUuid(value.id) &&
+    same(value.id, expect.saleId) &&
+    isText(value.shopId) &&
+    same(value.shopId, expect.shopId) &&
+    isText(value.reference) &&
+    oneOf(value.status, SALE_STATUSES) &&
+    isCount(value.version) &&
+    value.version >= Math.max(1, expect.since ?? 1) &&
+    isInstant(value.purchasedAt) &&
+    oneOf(value.offerStatus, OFFER_OUTCOMES) &&
+    isNullableText(value.offerRefusal) &&
+    (value.offer === null || isOfferFacts(value.offer)) &&
+    isFlag(value.posCanPark) &&
+    isNullableInstant(value.parkExpiresAt) &&
+    isNullableInstant(value.qrDeadline) &&
+    isNullableInstant(value.pendingClaimExpiresAt) &&
+    isFlag(value.receiptRequired) &&
+    isNullableText(value.receiptReference) &&
+    isNullableText(value.tillId) &&
+    isInputs(value.inputs) &&
+    optional(value.selection, isSelection) &&
+    isListOf(
+      value.credits,
+      (credit) => isProgramQuantity(credit) && isObject(credit) && isText(credit.status),
+    ) &&
+    isNullableText(value.voidReason) &&
+    optional(value.reconciledByOutage, isFlag) &&
+    isFlag(value.releasesCashier) &&
+    isInstant(value.serverTime)
+  );
+}
+
+/** One sale: a read, a long poll, or the current state a refusal carries (`{ sale }`). */
+export function readSale(answer: unknown, expect: ExpectedSale = {}): SaleView | null {
+  return isObject(answer) && isSale(answer.sale, expect) ? (answer.sale as unknown as SaleView) : null;
+}
+
+/** The claim link of a purchase QR: the web base, `/c/#t=` and the bearer token. */
+const PURCHASE_TOKEN = /^tq_[A-Za-z0-9_-]{43}$/;
+
+const isPurchaseQr = (value: unknown) =>
+  isObject(value) &&
+  typeof value.token === 'string' &&
+  PURCHASE_TOKEN.test(value.token) &&
+  typeof value.claimUrl === 'string' &&
+  value.claimUrl.endsWith(`/c/#t=${value.token}`) &&
+  isInstant(value.deadline);
+
+/**
+ * A sale whose QR was asked for. The first answer carries the QR and the sale waits for its scan. A
+ * replay (`replayed: true`) carries `qr: null`, since only the token's digest is kept, and the sale as it
+ * is now. Anything between the two, such as a first answer without its QR, is incomplete.
+ */
+function readIssued(answer: unknown, expect: ExpectedSale): { sale: SaleView; qr: PurchaseQr | null } | null {
+  const sale = readSale(answer, expect);
+  if (!sale || !isObject(answer)) return null;
+  if (answer.replayed === true) return answer.qr === null ? { sale, qr: null } : null;
+  if (answer.replayed !== false || sale.status !== 'issued' || !isPurchaseQr(answer.qr)) return null;
+  return { sale, qr: answer.qr as unknown as PurchaseQr };
+}
+
+/** POST /v1/shops/{shopId}/sales: the new purchase with its QR, or the one this key already created. */
+export const readCreatedSale = (answer: unknown, shopId: string) => readIssued(answer, { shopId });
+
+/**
+ * The status each command writes, by the last part of its address, and how that status reads once its time
+ * is over (`effectiveStatus`: a lapsed QR, claim or parking). Finishing without the offer keeps the status.
+ */
+const WRITES = {
+  qr: ['issued', 'qr_expired'],
+  edit: ['editing'],
+  park: ['parked', 'expired'],
+  resume: ['scanned', 'expired'],
+  'finish-without-offer': ['issued', 'editing', 'qr_expired', 'scanned', 'expired'],
+  'confirm-paid': ['settled'],
+  void: ['voided'],
+} as const satisfies Record<string, readonly SaleStatus[]>;
+export type SaleCommandName = keyof typeof WRITES;
+
+/**
+ * POST /v1/sales/{saleId}/{command}: that sale, moved on by the command. Each command raises the version
+ * by exactly one, so the version after the one it was sent for is its own work and has the status it
+ * writes. A replay may find a later version, moved on by something else, except after a payment or a
+ * void: nothing follows those. An answer that still reads as before the command does not report it.
+ */
+export function readCommandAnswer(
+  answer: unknown,
+  sent: { command: SaleCommandName; saleId: string; version: number },
+): { sale: SaleView; qr: PurchaseQr | null } | null {
+  const expect = { saleId: sent.saleId, since: sent.version + 1 };
+  const sale = readSale(answer, expect);
+  if (!sale) return null;
+  const writes: readonly SaleStatus[] = WRITES[sent.command];
+  const own = sale.version === expect.since || writes.every(isFinalSale);
+  if (own && !writes.includes(sale.status)) return null;
+  if (own && sent.command === 'finish-without-offer' && sale.offerStatus !== 'closed_without_offer')
+    return null;
+  return sent.command === 'qr' ? readIssued(answer, expect) : { sale, qr: null };
+}
+
+/** GET /v1/shops/{shopId}/sales: one page of that shop's sales, every one of them usable. */
+export function readSaleList(
+  answer: unknown,
+  shopId: string,
+): { sales: SaleView[]; nextCursor: string | null } | null {
+  if (!isObject(answer) || !isNullableText(answer.nextCursor)) return null;
+  if (!isListOf(answer.sales, (sale) => isSale(sale, { shopId }))) return null;
+  return { sales: answer.sales as SaleView[], nextCursor: answer.nextCursor as string | null };
+}
+
+/** GET /v1/shops/{shopId}/offers: what the cashier can attach now. */
+export function readOffers(answer: unknown): OfferOption[] | null {
+  if (!isObject(answer)) return null;
+  const usable = (offer: unknown) => isOfferFacts(offer) && isObject(offer) && isCount(offer.remainingAtShop);
+  return isListOf(answer.offers, usable) ? (answer.offers as OfferOption[]) : null;
+}
