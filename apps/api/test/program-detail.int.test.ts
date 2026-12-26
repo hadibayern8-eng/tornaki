@@ -2,7 +2,14 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { Kysely, PostgresDialect, sql } from 'kysely';
 import type { Database } from '@tornaki/db';
 import { earningRuleOf } from '@tornaki/domain';
-import { isProgramDetail, isShopsPage, isWalletProgram } from '@tornaki/domain/rewards';
+import {
+  isPastProgram,
+  isProgramDetail,
+  isRewardDetail,
+  isShopsPage,
+  isWalletPage,
+  isWalletProgram,
+} from '@tornaki/domain/rewards';
 import { WalletService } from '../src/wallet/wallet.service.js';
 import {
   A,
@@ -272,6 +279,21 @@ describe('current and past programs', () => {
           .map((program) => program.name)
           .sort();
       const [all, current, past] = [await names(), await names('current'), await names('past')];
+      // What a program or a reward says on its own places it in the same view as the query does (the app
+      // moves cards by it, owner decision 66A), and the app can use every one of these answers.
+      for (const view of ['current', 'past'] as const) {
+        const page = await r.wallet.wallet(customer, { limit: 50, view });
+        expect(isWalletPage(page, { view, after: null })).toBe(true);
+        for (const { id, name } of page.programs) {
+          const detail = await r.wallet.program(customer, id);
+          expect(isProgramDetail(detail, id), name).toBe(true);
+          expect(isPastProgram(detail.program.status, detail.reward), name).toBe(view === 'past');
+          if (!detail.reward) continue;
+          const own = await r.wallet.reward(customer, detail.reward.id);
+          expect(isRewardDetail(own, detail.reward.id), name).toBe(true);
+          expect(isPastProgram('active', own), name).toBe(view === 'past');
+        }
+      }
       expect([...current, ...past].sort()).toEqual(all);
       return past;
     };
@@ -293,6 +315,26 @@ describe('current and past programs', () => {
     expect(await views()).toEqual(['Collected', 'Expired', 'Running', 'Unfinished']);
     h.clock.set('2027-07-20T19:00:00.000Z');
     expect(await views()).toEqual(['Collected', 'Expired', 'Longer pickup', 'Running', 'Unfinished']);
+    // A new pickup window, as an upheld complaint gives one, brings an expired reward back.
+    await db
+      .updateTable('program_rewards')
+      .set({ individual_collect_until: new Date('2027-07-27T19:00:00.000Z') })
+      .where('id', '=', await rewardId('expired'))
+      .execute();
+    expect(await views()).toEqual(['Collected', 'Longer pickup', 'Running', 'Unfinished']);
+    // The customer answers the question, by now with nothing left to collect.
+    const asked = await r.wallet.reward(customer, await rewardId('asked'));
+    await r.collection.answerHandover(await sessionFor(CUSTOMER_1), asked.id, 'asked-answer-1', {
+      reviewId: asked.handover?.reviewId as string,
+      answer: 'not_received',
+    });
+    expect(await views()).toEqual([
+      'Collected',
+      'Handover question',
+      'Longer pickup',
+      'Running',
+      'Unfinished',
+    ]);
   });
 
   it('a cursor continues only the view it came from', async () => {
@@ -306,6 +348,8 @@ describe('current and past programs', () => {
     expect(first.programs.map((program) => program.name)).toEqual(['Three', 'Two']);
     expect(cursor).toMatch(/^wallet-current\./);
     const second = await r.wallet.wallet(customer, { limit: 2, view: 'current', cursor });
+    expect(isWalletPage(first, { view: 'current', after: null })).toBe(true);
+    expect(isWalletPage(second, { view: 'current', after: cursor })).toBe(true);
     expect(second.programs.map((program) => program.name)).toEqual(['One']);
     expect(second.nextCursor).toBeNull();
     expect(await code(r.wallet.wallet(customer, { limit: 2, cursor }))).toBe('invalid_request');
@@ -357,7 +401,7 @@ describe('participating shops', () => {
       const svc = counted();
       const page = await svc.wallet.programShops(customer, large, { limit: 20, cursor });
       perPage.push(svc.sent.length);
-      expect(isShopsPage(page)).toBe(true);
+      expect(isShopsPage(page, cursor)).toBe(true);
       seen.push(...page.shops);
       cursor = page.nextCursor;
     }

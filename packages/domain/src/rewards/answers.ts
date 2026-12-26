@@ -36,7 +36,7 @@ const isDate = (value: unknown): value is string =>
   /^\d{4}-\d{2}-\d{2}$/.test(value) &&
   new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
 
-const REWARD_STATES = ['available', 'paused', 'collected', 'expired'] as const;
+export const REWARD_STATES = ['available', 'paused', 'collected', 'expired'] as const;
 
 /**
  * The reward as every phase 05 answer describes it (`rewardView`). An item has no value; a discount has a
