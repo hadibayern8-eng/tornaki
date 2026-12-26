@@ -116,11 +116,21 @@ export const ATTEMPT_AFTER = {
 } as const;
 
 /**
+ * Why it ended, as the API records it: an attempt that still holds the reward has no reason, the customer's
+ * confirmation is the reason of a confirmed one only, and any other end has its own (owner decision 65C).
+ */
+function isEndOf(status: string, reason: unknown): boolean {
+  if (['reserved', 'qr_issued', 'handover_review'].includes(status)) return reason === null;
+  return isText(reason) && (reason === 'customer_confirmed') === (status === 'confirmed');
+}
+
+/**
  * The cashier's collection attempt: every command's answer (verification, QR, cancel, handover report) and
  * every read of it. `shopId` is the shop the cashier works in, always known (owner decision 65C, MDA-061);
  * `attemptId`, when given, the attempt asked about; `statuses` the states it can be in by now.
  *
- * An expired attempt says why it ended, because what may still be done depends on it. An issued QR may have no `qrExpiresAt`: a read can meet the customer's confirmation
+ * An ended attempt says why it ended, because what may still be done depends on it, and only an expired one
+ * may offer a fresh QR. An issued QR may have no `qrExpiresAt`: a read can meet the customer's confirmation
  * half-way.
  */
 export function isAttemptAnswer(
@@ -135,10 +145,11 @@ export function isAttemptAnswer(
     typeof value.status === 'string' &&
     ATTEMPT_STATUSES.has(value.status) &&
     (expect.statuses === undefined || expect.statuses.includes(value.status)) &&
-    (value.status === 'expired' ? isText(value.endReason) : isNullableText(value.endReason)) &&
+    isEndOf(value.status, value.endReason) &&
     isRewardFacts(value.reward) &&
     isInstant(value.collectionDeadline) &&
     typeof value.canReissue === 'boolean' &&
+    (!value.canReissue || value.status === 'expired') &&
     isInstant(value.activeUntil) &&
     isNullableInstant(value.qrExpiresAt) &&
     isInstant(value.serverTime)
@@ -150,7 +161,7 @@ const COLLECTION_TOKEN = /^tc_[A-Za-z0-9_-]{43}$/;
 
 /**
  * POST /v1/reward-collections/{attemptId}/qr. The attempt is live with this QR (`qr` with its link and
- * expiry), or the request had already issued one, which cannot be shown again
+ * expiry, the same as the attempt's), or the request had already issued one, which cannot be shown again
  * (`qr: null`, `lost`). The API says `null` in that case: an answer without the field is incomplete, not a
  * replay (owner decision 65B).
  */
@@ -165,7 +176,8 @@ export function readQrAnswer(
     !isObject(qr) ||
     typeof qr.url !== 'string' ||
     !COLLECTION_TOKEN.test(linkToken(qr.url, '/r/') ?? '') ||
-    !isInstant(qr.expiresAt)
+    !isInstant(qr.expiresAt) ||
+    qr.expiresAt !== value.qrExpiresAt
   )
     return null;
   if (value.status !== 'qr_issued') return null;

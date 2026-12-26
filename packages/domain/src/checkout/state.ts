@@ -69,6 +69,16 @@ export function canSaleTransition(from: SaleStatus, to: SaleStatus): boolean {
   return TRANSITIONS[from].includes(to);
 }
 
+/**
+ * What an open status reads as once its time is over, before a sweep has written it (`effectiveStatus` in
+ * the API). The stored sale and its version have not changed then.
+ */
+export const LAPSED_STATUS: Partial<Record<SaleStatus, SaleStatus>> = {
+  issued: 'qr_expired',
+  scanned: 'expired',
+  parked: 'expired',
+};
+
 /** The commands a cashier (or manager) sends about one sale. */
 export type SaleCommand =
   'edit' | 'issue_qr' | 'park' | 'resume' | 'confirm_paid' | 'void' | 'finish_without_offer';
@@ -135,6 +145,33 @@ export function commandOutcome(
       // A parked sale returns to the ordinary path: scanned, with the offer closed.
       return { ok: true, next: status === 'parked' ? 'scanned' : status };
   }
+}
+
+/** The offer outcomes each status can come with, by the commands above, the claim and the worker's sweeps. */
+const BEFORE_APPROVAL: readonly OfferOutcome[] = ['none', 'open', 'closed_without_offer'];
+const OFFER_OUTCOMES: Readonly<Record<SaleStatus, readonly OfferOutcome[]>> = {
+  issued: BEFORE_APPROVAL,
+  editing: BEFORE_APPROVAL,
+  qr_expired: BEFORE_APPROVAL,
+  scanned: BEFORE_APPROVAL,
+  // Only a sale waiting for its offer is parked; closing the offer or approving it ends the parking.
+  parked: ['open'],
+  approved: ['approved'],
+  // A claim with an open offer is an approval instead, and Confirm paid settles both together.
+  claimed: ['none', 'closed_without_offer'],
+  settled: ['settled'],
+  voided: ['none', 'closed_without_offer', 'released'],
+  // Still `open` while only the clock ended it; the sweep then writes `lapsed`.
+  expired: [...BEFORE_APPROVAL, 'lapsed'],
+};
+
+/**
+ * Whether these facts can be one committed sale (owner decision 65C, MDA-062). An outage claim never
+ * closes a purchase that holds stock or credit, nor a voided one (`sales_outage_reconciled_check`).
+ */
+export function isPossibleSale(facts: Omit<SaleFacts, 'posCanPark'>): boolean {
+  if (!OFFER_OUTCOMES[facts.status].includes(facts.offerStatus)) return false;
+  return !facts.reconciledByOutage || !['approved', 'claimed', 'settled', 'voided'].includes(facts.status);
 }
 
 /**

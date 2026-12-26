@@ -12,7 +12,15 @@ import {
   same,
 } from '../answer-checks.js';
 import { SPEND_CURRENCIES, type SpendCurrency } from '../programs/terms.js';
-import { isFinalSale, SALE_STATUSES, type SaleStatus } from './state.js';
+import {
+  isFinalSale,
+  isPossibleSale,
+  LAPSED_STATUS,
+  releasesCashier,
+  SALE_STATUSES,
+  type OfferOutcome,
+  type SaleStatus,
+} from './state.js';
 
 /**
  * The successful answers of the cashier's checkout, read before the app uses one or ends the operation that
@@ -24,7 +32,9 @@ import { isFinalSale, SALE_STATUSES, type SaleStatus } from './state.js';
  * Every field below is one `cashierViews` always sends and the app uses. Fields only the server uses are
  * not asked for, and a field the contract lets be `null` may be.
  *
- * The sale is always one of the shop the cashier works in (owner decision 65C, MDA-061).
+ * Fields that are valid one by one must also agree (owner decision 65C): the sale is of the shop the cashier
+ * works in (MDA-061), and its status, offer and release are ones the state machine (`state.ts`) can produce
+ * together (MDA-062). An answer that contradicts itself is refused, never repaired.
  */
 
 /** A purchase as the cashier's app sees it (`cashierViews` in the API). */
@@ -35,7 +45,7 @@ export interface SaleView {
   status: SaleStatus;
   version: number;
   purchasedAt: string;
-  offerStatus: string;
+  offerStatus: OfferOutcome;
   offerRefusal: string | null;
   offer: {
     id: string;
@@ -145,15 +155,46 @@ export interface ExpectedSale {
   known?: KnownSale;
 }
 
-/** The same sale, not an earlier state of it. */
-const follows = (sale: SaleView, known: KnownSale) =>
-  sale.id === known.id && sale.reference === known.reference && sale.version >= known.version;
+type Facts = Pick<SaleView, 'status' | 'offerStatus' | 'reconciledByOutage'>;
+const factsOf = (sale: Facts) => ({
+  status: sale.status,
+  offerStatus: sale.offerStatus,
+  reconciledByOutage: sale.reconciledByOutage === true,
+});
+
+/** The parts of a sale, each valid by now, agree with each other as the API derives them. */
+function agrees(sale: SaleView): boolean {
+  const facts = factsOf(sale);
+  return (
+    isPossibleSale(facts) &&
+    // The sale names its offer exactly when it has one (`sales_offer_consistency_check`).
+    (sale.offer === null) === (sale.offerStatus === 'none') &&
+    sale.releasesCashier === releasesCashier(facts)
+  );
+}
+
+/**
+ * The same sale, not an earlier state of it. Every change raises the version, so at the version already
+ * known only the clock can have moved it.
+ */
+function follows(sale: SaleView, known: KnownSale): boolean {
+  if (sale.id !== known.id || sale.reference !== known.reference || sale.version < known.version)
+    return false;
+  if (sale.version > known.version) return true;
+  const [now, before] = [factsOf(sale), factsOf(known)];
+  return (
+    (now.status === before.status || now.status === LAPSED_STATUS[before.status]) &&
+    now.offerStatus === before.offerStatus &&
+    now.reconciledByOutage === before.reconciledByOutage
+  );
+}
 
 function isSale(value: unknown, expect: ExpectedSale): value is SaleView {
   return (
     isSaleShape(value) &&
     value.shopId === expect.shopId &&
     same(value.id, expect.saleId) &&
+    agrees(value) &&
     (expect.known === undefined || follows(value, expect.known))
   );
 }
@@ -198,13 +239,14 @@ export function readSale(answer: unknown, expect: ExpectedSale): SaleView | null
 
 const PURCHASE_TOKEN = /^tq_[A-Za-z0-9_-]{43}$/;
 
-/** A QR the shopper's camera can open, for exactly this token. */
-const isPurchaseQr = (value: unknown) =>
+/** A QR the shopper's camera can open, for exactly this token, that ends when its sale says. */
+const isPurchaseQr = (value: unknown, sale: SaleView) =>
   isObject(value) &&
   typeof value.token === 'string' &&
   PURCHASE_TOKEN.test(value.token) &&
   linkToken(value.claimUrl, '/c/') === value.token &&
-  isInstant(value.deadline);
+  isInstant(value.deadline) &&
+  value.deadline === sale.qrDeadline;
 
 /**
  * A sale whose QR was asked for. The first answer carries the QR and the sale waits for its scan. A
@@ -215,47 +257,66 @@ function readIssued(answer: unknown, expect: ExpectedSale): { sale: SaleView; qr
   const sale = readSale(answer, expect);
   if (!sale || !isObject(answer)) return null;
   if (answer.replayed === true) return answer.qr === null ? { sale, qr: null } : null;
-  if (answer.replayed !== false || sale.status !== 'issued' || !isPurchaseQr(answer.qr)) return null;
+  if (answer.replayed !== false || sale.status !== 'issued' || !isPurchaseQr(answer.qr, sale)) return null;
   return { sale, qr: answer.qr as unknown as PurchaseQr };
 }
 
 /** POST /v1/shops/{shopId}/sales: the new purchase with its QR, or the one this key already created. */
 export const readCreatedSale = (answer: unknown, shopId: string) => readIssued(answer, { shopId });
 
+/** A status as a command writes it, or as it reads once its time is over. */
+const written = (status: SaleStatus): readonly SaleStatus[] => {
+  const lapsed = LAPSED_STATUS[status];
+  return lapsed ? [status, lapsed] : [status];
+};
 /**
- * The status each command writes, by the last part of its address, and how that status reads once its time
- * is over (`effectiveStatus`: a lapsed QR, claim or parking). Finishing without the offer keeps the status.
+ * The status each command writes, by the last part of its address. Finishing without the offer keeps the
+ * status, or returns a parked sale to its scan.
  */
 const WRITES = {
-  qr: ['issued', 'qr_expired'],
-  edit: ['editing'],
-  park: ['parked', 'expired'],
-  resume: ['scanned', 'expired'],
-  'finish-without-offer': ['issued', 'editing', 'qr_expired', 'scanned', 'expired'],
-  'confirm-paid': ['settled'],
-  void: ['voided'],
+  qr: written('issued'),
+  edit: written('editing'),
+  park: written('parked'),
+  resume: written('scanned'),
+  'finish-without-offer': [...written('issued'), 'editing', ...written('scanned')],
+  'confirm-paid': written('settled'),
+  void: written('voided'),
 } as const satisfies Record<string, readonly SaleStatus[]>;
 export type SaleCommandName = keyof typeof WRITES;
 
+/** The offer outcome each command leaves: only finishing, paying and voiding touch it. */
+function offerAfter(command: SaleCommandName, before: OfferOutcome): OfferOutcome {
+  if (command === 'finish-without-offer') return 'closed_without_offer';
+  if (command === 'confirm-paid') return 'settled';
+  if (command === 'void' && (before === 'open' || before === 'approved')) return 'released';
+  return before;
+}
+
 /**
  * POST /v1/sales/{saleId}/{command}: that sale, moved on by the command. Each command raises the version
- * by exactly one, so the version after the one it was sent for is its own work and has the status it
- * writes. A replay may find a later version, moved on by something else, except after a payment or a
- * void: nothing follows those. An answer that still reads as before the command does not report it.
+ * by exactly one, so the version after the one it was sent for is its own work, with the status and offer
+ * outcome it writes. Only a replay may find a later version, moved on by something else, and never after a
+ * payment or a void: nothing follows those. An answer that still reads as before does not report it.
  */
 export function readCommandAnswer(
   answer: unknown,
-  sent: { command: SaleCommandName; shopId: string; sale: KnownSale },
+  sent: {
+    command: SaleCommandName;
+    shopId: string;
+    /** The sale the command was sent for, at the version it named. */
+    sale: KnownSale;
+  },
 ): { sale: SaleView; qr: PurchaseQr | null } | null {
-  const expect = { shopId: sent.shopId, known: sent.sale };
+  const { command, sale: before } = sent;
+  const expect = { shopId: sent.shopId, known: before };
   const sale = readSale(answer, expect);
-  if (!sale || sale.version <= sent.sale.version) return null;
-  const writes: readonly SaleStatus[] = WRITES[sent.command];
-  const own = sale.version === sent.sale.version + 1 || writes.every(isFinalSale);
-  if (own && !writes.includes(sale.status)) return null;
-  if (own && sent.command === 'finish-without-offer' && sale.offerStatus !== 'closed_without_offer')
-    return null;
-  return sent.command === 'qr' ? readIssued(answer, expect) : { sale, qr: null };
+  if (!sale || !isObject(answer) || !isFlag(answer.replayed) || sale.version <= before.version) return null;
+  const writes: readonly SaleStatus[] = WRITES[command];
+  if (sale.version === before.version + 1) {
+    if (!writes.includes(sale.status) || sale.offerStatus !== offerAfter(command, before.offerStatus))
+      return null;
+  } else if (!answer.replayed || writes.every(isFinalSale)) return null;
+  return command === 'qr' ? readIssued(answer, expect) : { sale, qr: null };
 }
 
 /** GET /v1/shops/{shopId}/sales: one page of that shop's sales, every one of them usable. */
