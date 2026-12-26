@@ -5,7 +5,9 @@ import { readQrAnswer } from '../src/rewards/answers.js';
 
 /**
  * Owner decision 65C, MDA-R08: the link in a QR is a complete web address to the page that reads its token.
- * The API's own links are the positive control in apps/api/test/qr-links.test.ts. Synthetic tokens only.
+ * Decision 65D: its fragment is exactly `#t=`, and a bracketed host is a real IPv6 address.
+ * The API's own links are the positive control in apps/api/test/qr-links.test.ts, and the website's own
+ * readers in apps/web/e2e/qr-links.spec.ts. Synthetic tokens only.
  */
 const KINDS = [
   ['purchase', '/c/', 'tq_', '/r/', 'tc_'],
@@ -74,6 +76,57 @@ const accepts = {
     ) !== null,
 };
 
+const VALID_IPV6 = [
+  '::1',
+  '::',
+  'fe80::1',
+  '2001:db8::8:800:200c:417a',
+  '2001:db8::',
+  '2001:db8:0:0:8:800:200c:417a',
+  '2001:0DB8:0000:0000:0008:0800:200C:417A',
+  '1:2:3:4:5:6:7::',
+  '::2:3:4:5:6:7:8',
+  '1:2:3::5:6:7:8',
+  '::ffff:192.168.1.20',
+  '::192.168.1.20',
+  '64:ff9b::192.0.2.33',
+  '1:2:3:4:5:6:192.168.1.20',
+  '1:2:3:4:5::192.168.1.20',
+  '::ffff:0.0.0.0',
+  '::ffff:255.255.255.255',
+];
+const INVALID_IPV6 = [
+  ['nothing', ''],
+  ['one colon', ':'],
+  ['three colons', ':::'],
+  ['three colons before a group', ':::1'],
+  ['three colons between groups', '1:::2'],
+  ['four colons', '::::'],
+  ['two compressions', '1::2::3'],
+  ['nine groups', '1:2:3:4:5:6:7:8:9'],
+  ['a compression of no group', '1:2:3:4::5:6:7:8'],
+  ['a compression after eight groups', '1:2:3:4:5:6:7:8::'],
+  ['seven groups', '1:2:3:4:5:6:7'],
+  ['one group', '1'],
+  ['a group of five digits', '2001:db8::12345'],
+  ['a letter that is no hexadecimal digit', '2001:db8::g'],
+  ['a colon first', ':1:2:3:4:5:6:7'],
+  ['a colon last', '1:2:3:4:5:6:7:'],
+  ['a colon after a compressed address', '::1:'],
+  ['a zone', 'fe80::1%25eth0'],
+  ['a space', ':: 1'],
+  ['only an IPv4 address', '192.168.1.20'],
+  ['an IPv4 number too high', '::ffff:192.168.1.256'],
+  ['an IPv4 address of three numbers', '::ffff:192.168.1'],
+  ['an IPv4 address of five numbers', '::ffff:192.168.1.20.1'],
+  ['an IPv4 number with a zero before it', '::ffff:192.168.01.20'],
+  ['an empty IPv4 number', '::ffff:192..1.20'],
+  ['an IPv4 address that is not last', '::192.168.1.20:1'],
+  ['an IPv4 address before the compression', '192.168.1.20::'],
+  ['an IPv4 address after seven groups', '1:2:3:4:5:6:7:192.168.1.20'],
+  ['an IPv4 address after five groups', '1:2:3:4:5:192.168.1.20'],
+] as const;
+
 describe.each(KINDS)('the link of a %s QR', (kind, route, prefix, otherRoute, otherPrefix) => {
   const token = `${prefix}${'aZ0_-'.repeat(8)}abc`;
   const used = (url: unknown) => accepts[kind](url, token);
@@ -130,8 +183,10 @@ describe.each(KINDS)('the link of a %s QR', (kind, route, prefix, otherRoute, ot
     ['the token in the query', `https://tornaki.example${route}?t=${token}`],
     ['no fragment', `https://tornaki.example${route}`],
     ['no token', `https://tornaki.example${route}#t=`],
+    ['the token’s name in capitals', `https://tornaki.example${route}#T=${token}`],
     ['another name for the token', `https://tornaki.example${route}#token=${token}`],
     ['more before the token', `https://tornaki.example${route}#a=1&t=${token}`],
+    ['the token twice', `${good}&t=${token}`],
     ['more after the token', `${good}&a=1`],
     ['a second fragment', `${good}#x`],
     ['the token of the other QR', good.replace(prefix, otherPrefix)],
@@ -146,6 +201,40 @@ describe.each(KINDS)('the link of a %s QR', (kind, route, prefix, otherRoute, ot
     ['an object', { href: good }],
   ])('is not one with %s', (_, url) => {
     expect(used(url)).toBe(false);
+  });
+
+  describe('on an IPv6 address', () => {
+    const at = (host: string) => `http://${host}${route}#t=${token}`;
+
+    // Node's own URL parser agrees with each table; the app does not use it.
+    it.each(VALID_IPV6)('[%s] is a host, with and without a port', (address) => {
+      expect(URL.canParse(at(`[${address}]`))).toBe(true);
+      for (const port of ['', ':1', ':3001', ':65535']) expect(used(at(`[${address}]${port}`))).toBe(true);
+    });
+
+    it.each(INVALID_IPV6)('%s is no host: [%s]', (_, address) => {
+      expect(URL.canParse(at(`[${address}]`))).toBe(false);
+      for (const port of ['', ':3001']) expect(used(at(`[${address}]${port}`))).toBe(false);
+    });
+
+    it.each([
+      ['no brackets', '::1'],
+      ['no closing bracket', '[::1'],
+      ['no opening bracket', '::1]'],
+      ['two opening brackets', '[[::1]'],
+      ['two closing brackets', '[::1]]'],
+      ['text after the bracket', '[::1]a'],
+      ['text before the bracket', 'a[::1]'],
+      ['a port without its colon', '[::1]3001'],
+      ['port 0', '[::1]:0'],
+      ['a port too high', '[::1]:65536'],
+      ['a port of six digits', '[::1]:100000'],
+      ['a port of letters', '[::1]:web'],
+      ['a negative port', '[::1]:-1'],
+      ['two ports', '[::1]:3001:3001'],
+    ])('is not one with %s', (_, host) => {
+      expect(used(at(host))).toBe(false);
+    });
   });
 });
 

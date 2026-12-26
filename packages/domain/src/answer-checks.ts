@@ -25,10 +25,20 @@ export const same = (value: unknown, expected: string | undefined) =>
 /** A host name: labels of letters, digits, `-` and `_`, in any script (`localhost`, a domain, a test host). */
 const HOST_NAME = /^[\w\-\u00a1-\uffff]+(\.[\w\-\u00a1-\uffff]+)*\.?$/;
 const IPV4 = /^((25[0-5]|2[0-4]\d|1?\d?\d)(\.(?!$)|$)){4}$/;
-const IPV6 = /^\[(?=[^\]]*:[^\]]*:)[0-9a-f:.]+\]$/i;
+const IPV6_GROUP = /^[0-9a-f]{1,4}$/i;
+/** An IPv4 address at the end of an IPv6 one, where it stands for the last two groups. */
+const IPV4_TAIL = /:((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(?!$)|$)){4}$/;
+
+/** Eight groups, or fewer with one `::` for the missing ones (RFC 4291, section 2.2). No zone. */
+function isIpv6(address: string): boolean {
+  const sides = address.replace(IPV4_TAIL, ':0:0').split('::');
+  const groups = sides.flatMap((side) => (side === '' ? [] : side.split(':')));
+  const complete = sides.length === 1 ? groups.length === 8 : sides.length === 2 && groups.length < 8;
+  return complete && groups.every((group) => IPV6_GROUP.test(group));
+}
 
 function isHost(host: string): boolean {
-  if (host.startsWith('[')) return IPV6.test(host);
+  if (host.startsWith('[')) return host.endsWith(']') && isIpv6(host.slice(1, -1));
   // A name that ends in a number is an IPv4 address, or nothing.
   return /(^|\.)\d+\.?$/.test(host) ? IPV4.test(host) : HOST_NAME.test(host);
 }
@@ -37,11 +47,14 @@ function isHost(host: string): boolean {
  * The bearer token of a link the API builds for a QR (owner decision 65C, MDA-R08): the web base, `route`
  * and `#t=` with the token, and nothing else. `null` for any other text, such as a link without its host,
  * which a phone's camera could not open. The web serves both routes at its root, so nothing stands before
- * them. Read without `URL`, whose support differs between the app's engines.
+ * them. Only the scheme and the host may be in capitals: the web reads its token from `#t=`, never `#T=`
+ * (owner decision 65D). Read without `URL`, whose support differs between the app's engines.
  */
 export function linkToken(value: unknown, route: '/c/' | '/r/'): string | null {
   const parts =
-    typeof value === 'string' ? /^https?:\/\/([^/?#]+?)(?::(\d{1,5}))?(\/[^?#]*)#t=(.+)$/i.exec(value) : null;
+    typeof value === 'string'
+      ? /^[Hh][Tt][Tt][Pp][Ss]?:\/\/([^/?#]+?)(?::(\d{1,5}))?(\/[^?#]*)#t=(.+)$/.exec(value)
+      : null;
   if (!parts) return null;
   const [, host = '', port, path, token = ''] = parts;
   const validPort = port === undefined || (Number(port) >= 1 && Number(port) <= 65_535);

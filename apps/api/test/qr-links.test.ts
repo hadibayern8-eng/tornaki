@@ -9,6 +9,8 @@ describe.each([
   'http://localhost:3001/',
   'http://localhost:4173',
   'http://192.168.1.20:3001',
+  'http://10.0.2.2:3001',
+  'http://[::1]:3001',
   'https://tornaki.example',
 ])('links on the web base %s', (base) => {
   it('are read back with their token', () => {
