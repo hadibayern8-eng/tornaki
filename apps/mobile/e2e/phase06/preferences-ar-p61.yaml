@@ -10,7 +10,7 @@ name: Decision 61 preferences in Arabic
     timeout: 60000
 - openLink: ${APP_URL}
 - extendedWaitUntil:
-    visible: Your loyalty wallet
+    visible: My wallet
     timeout: 480000
 - tapOn: العربية
 - extendedWaitUntil:

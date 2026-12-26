@@ -9,7 +9,7 @@ name: Phase 05 customer area (wallet, reward, code, history, deletion request)
     stopApp: true
 - openLink: ${APP_URL}
 - extendedWaitUntil:
-    visible: Sign in to Tornaki|Your loyalty wallet|Choose your shop for this shift|Programs at .*
+    visible: Sign in to Tornaki|My wallet|Choose your shop for this shift|Programs at .*
     timeout: 480000
 - runFlow:
     file: signin.yaml
@@ -17,14 +17,14 @@ name: Phase 05 customer area (wallet, reward, code, history, deletion request)
       PERSONA: Synthetic Customer 1
       PROVIDER: Google
 - extendedWaitUntil:
-    visible: Your loyalty wallet
+    visible: My wallet
     timeout: 60000
 - takeScreenshot: p05-customer-wallet-en
 # Backgrounding and foregrounding re-reads the screen; the session stays.
 - pressKey: Home
 - openLink: ${APP_URL}
 - extendedWaitUntil:
-    visible: Your loyalty wallet
+    visible: My wallet
     timeout: 60000
 - scrollUntilVisible:
     element: Free coffee
@@ -49,7 +49,7 @@ name: Phase 05 customer area (wallet, reward, code, history, deletion request)
 - takeScreenshot: p05-customer-code-ar
 - tapOn: رجوع
 - extendedWaitUntil:
-    visible: محفظة الولاء الخاصة بك
+    visible: محفظتي
     timeout: 30000
 - takeScreenshot: p05-customer-wallet-ar
 - tapOn: السجل
@@ -74,7 +74,7 @@ name: Phase 05 customer area (wallet, reward, code, history, deletion request)
     direction: UP
 - tapOn: المحفظة
 - extendedWaitUntil:
-    visible: محفظة الولاء الخاصة بك
+    visible: محفظتي
     timeout: 30000
 - scrollUntilVisible:
     element: English

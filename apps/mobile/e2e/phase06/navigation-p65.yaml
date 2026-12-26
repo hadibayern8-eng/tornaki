@@ -10,7 +10,7 @@ name: Decision 65 Back on every inner screen (English)
     stopApp: true
 - openLink: ${APP_URL}
 - extendedWaitUntil:
-    visible: Sign in to Tornaki|Your loyalty wallet|Choose your shop for this shift|Programs at .*
+    visible: Sign in to Tornaki|My wallet|Choose your shop for this shift|Programs at .*
     timeout: 480000
 - runFlow:
     file: ../phase05/signin.yaml
@@ -19,7 +19,7 @@ name: Decision 65 Back on every inner screen (English)
       PROVIDER: Google
 # The customer: each area and each inner screen has one parent.
 - extendedWaitUntil:
-    visible: Your loyalty wallet
+    visible: My wallet
     timeout: 60000
 - tapOn: History
 - extendedWaitUntil:
@@ -27,13 +27,13 @@ name: Decision 65 Back on every inner screen (English)
     timeout: 30000
 - back
 - extendedWaitUntil:
-    visible: Your loyalty wallet
+    visible: My wallet
     timeout: 15000
 - tapOn: Notices
-- assertNotVisible: Your loyalty wallet
+- assertNotVisible: My wallet
 - back
 - extendedWaitUntil:
-    visible: Your loyalty wallet
+    visible: My wallet
     timeout: 15000
 - tapOn: Account
 - tapOn: Preferences
@@ -46,7 +46,7 @@ name: Decision 65 Back on every inner screen (English)
     timeout: 15000
 - back
 - extendedWaitUntil:
-    visible: Your loyalty wallet
+    visible: My wallet
     timeout: 15000
 - scrollUntilVisible:
     element: Free coffee.*
@@ -66,7 +66,7 @@ name: Decision 65 Back on every inner screen (English)
     timeout: 15000
 - back
 - extendedWaitUntil:
-    visible: Your loyalty wallet
+    visible: My wallet
     timeout: 15000
 - runFlow:
     file: ../phase05/signin.yaml

@@ -11,7 +11,7 @@ name: Decision 52 customer recovery, deadline and notices (English)
     stopApp: true
 - openLink: ${APP_URL}
 - extendedWaitUntil:
-    visible: Sign in to Tornaki|Your loyalty wallet|Choose your shop for this shift|Programs at .*
+    visible: Sign in to Tornaki|My wallet|Choose your shop for this shift|Programs at .*
     timeout: 480000
 - runFlow:
     file: signin.yaml
@@ -19,7 +19,7 @@ name: Decision 52 customer recovery, deadline and notices (English)
       PERSONA: Synthetic Customer 1
       PROVIDER: Google
 - extendedWaitUntil:
-    visible: Your loyalty wallet
+    visible: My wallet
     timeout: 60000
 # P05-10: the reward's deadline is the program's end; its earlier seven-day window is no "extension".
 - scrollUntilVisible:
@@ -34,7 +34,7 @@ name: Decision 52 customer recovery, deadline and notices (English)
 - tapOn: Show my collection code
 - tapOn: Back
 - extendedWaitUntil:
-    visible: Your loyalty wallet
+    visible: My wallet
     timeout: 30000
 - extendedWaitUntil:
     visible: A text that never appears

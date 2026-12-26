@@ -13,10 +13,10 @@ name: Decision 54 complaint answers and a late escalation (English)
     stopApp: true
 - openLink: ${APP_URL}
 - extendedWaitUntil:
-    visible: Sign in to Tornaki|Your loyalty wallet|Choose your shop for this shift|Programs at .*
+    visible: Sign in to Tornaki|My wallet|Choose your shop for this shift|Programs at .*
     timeout: 480000
 - extendedWaitUntil:
-    visible: Your loyalty wallet|Sign in to Tornaki
+    visible: My wallet|Sign in to Tornaki
     timeout: 60000
 - waitForAnimationToEnd
 - runFlow:
@@ -25,7 +25,7 @@ name: Decision 54 complaint answers and a late escalation (English)
       PERSONA: Synthetic Customer 1
       PROVIDER: Google
 - extendedWaitUntil:
-    visible: Your loyalty wallet
+    visible: My wallet
     timeout: 60000
 # P05-20 A: an incomplete successful answer is no answer; the screen renders and the operation is held.
 - tapOn: Account

@@ -13,10 +13,20 @@ interface ListRowProps {
   /** One of several choices, currently chosen: shown by tint and a check, and announced. */
   selected?: boolean;
   disabled?: boolean;
+  /** Set apart from the white rows around it, as the wallet's way to the past programs is drawn. */
+  tinted?: boolean;
 }
 
 /** A row that opens or chooses something (components C69 and C74). The whole row is the target. */
-export function ListRow({ title, icon, supporting, onPress, selected, disabled = false }: ListRowProps) {
+export function ListRow({
+  title,
+  icon,
+  supporting,
+  onPress,
+  selected,
+  disabled = false,
+  tinted = false,
+}: ListRowProps) {
   const { focused, focusHandlers } = useFocus();
   const tint = disabled ? color['control.disabled.text'] : color['icon.default'];
   return (
@@ -29,7 +39,7 @@ export function ListRow({ title, icon, supporting, onPress, selected, disabled =
       onPress={onPress}
       style={({ pressed }) => [
         styles.row,
-        selected && styles.selected,
+        (selected || tinted) && styles.selected,
         pressed && styles.pressed,
         disabled && styles.disabled,
         focused && focusRing,

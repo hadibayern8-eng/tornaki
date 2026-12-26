@@ -62,7 +62,7 @@ describe('react-native-svg', () => {
 describe('shared components', () => {
   it('are never placed by a physical left or right, so Arabic mirrors them', () => {
     const physical = /\b(margin|padding|border)(Left|Right)|\b(left|right):/;
-    const found = ['src/ui', 'src/sign-in'].flatMap((dir) =>
+    const found = ['src/ui', 'src/sign-in', 'src/wallet'].flatMap((dir) =>
       readdirSync(join(MOBILE, dir)).filter((file) =>
         physical.test(readFileSync(join(MOBILE, dir, file), 'utf8')),
       ),
@@ -72,7 +72,7 @@ describe('shared components', () => {
 
   it('take every color from the tokens', () => {
     const literal = /#[0-9a-f]{3,8}\b|\brgba?\(/i;
-    const found = ['src/ui', 'src/sign-in'].flatMap((dir) =>
+    const found = ['src/ui', 'src/sign-in', 'src/wallet'].flatMap((dir) =>
       readdirSync(join(MOBILE, dir)).filter((file) =>
         literal.test(readFileSync(join(MOBILE, dir, file), 'utf8')),
       ),

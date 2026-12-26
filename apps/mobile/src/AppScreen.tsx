@@ -19,6 +19,10 @@ export const SessionProvider = SessionContext.Provider;
 interface AppScreenProps<Row> {
   locale: Locale;
   title?: string;
+  /** The editorial face for the title, on the screens drawn with it. */
+  heading?: 'display';
+  /** A control at the end of the header, beside the language. */
+  trailing?: ReactNode;
   /** Under the header, small: where the person is working. */
   context?: string;
   /** Absent on a first screen. While `held`, the screen may not be left this way. */
@@ -33,6 +37,8 @@ interface AppScreenProps<Row> {
 function Frame<Row>({
   locale,
   title,
+  heading,
+  trailing,
   back,
   children,
   staff = false,
@@ -56,19 +62,26 @@ function Frame<Row>({
               }
             }
             trailing={
-              session && (
-                <Button
-                  variant="link"
-                  label={t(locale, 'signIn.language')}
-                  onPress={session.onSwitchLanguage}
-                />
-              )
+              <>
+                {session && (
+                  <Button
+                    variant="link"
+                    label={t(locale, 'signIn.language')}
+                    onPress={session.onSwitchLanguage}
+                  />
+                )}
+                {trailing}
+              </>
             }
           />
         }
       >
         {title !== undefined && (
-          <AppText variant="title" accessibilityRole="header">
+          <AppText
+            variant={heading ?? 'title'}
+            tone={heading ? 'brand' : 'primary'}
+            accessibilityRole="header"
+          >
             {title}
           </AppText>
         )}

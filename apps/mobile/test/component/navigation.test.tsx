@@ -269,12 +269,12 @@ describe('the customer’s area', () => {
       await heading(text('history.title'));
       expect(screen.queryByRole('tab')).toBeNull();
       expect(await phoneBack()).toBe(true);
-      await heading(text('wallet.title'));
+      await heading(text('card.title'));
 
       await tab('notices');
       await heading(text('notices.title'));
       expect(await phoneBack()).toBe(true);
-      await heading(text('wallet.title'));
+      await heading(text('card.title'));
 
       await tab('account');
       await screen.findByText(text('signIn.done.as', { name: 'Synthetic Person' }));
@@ -291,7 +291,7 @@ describe('the customer’s area', () => {
       expect(await phoneBack()).toBe(true);
       await screen.findByRole('button', { name: text('reward.code.show') });
       expect(await phoneBack()).toBe(true);
-      await heading(text('wallet.title'));
+      await heading(text('card.title'));
       expect(await phoneBack()).toBe(false);
       expect(posts).toEqual([]);
     },

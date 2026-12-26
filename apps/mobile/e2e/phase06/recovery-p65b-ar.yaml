@@ -15,7 +15,7 @@ name: Decision 65B unusable successful answers (Arabic)
           timeout: 60000
       - openLink: ${APP_URL}
       - extendedWaitUntil:
-          visible: Sign in to Tornaki|Your loyalty wallet|Choose your shop for this shift|Programs at .*
+          visible: Sign in to Tornaki|My wallet|Choose your shop for this shift|Programs at .*
           timeout: 480000
       - runFlow:
           file: ../phase05/signin.yaml

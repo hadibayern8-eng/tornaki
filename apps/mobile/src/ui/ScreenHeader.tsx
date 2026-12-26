@@ -1,11 +1,10 @@
 import type { ReactNode } from 'react';
-import { Image, Pressable, StyleSheet, View } from 'react-native';
+import { Image, StyleSheet, View } from 'react-native';
 // The approved in-app header artwork, byte for byte (docs/brand/README.md#mobile-runtime-files).
 import LOGO from '../../assets/brand/header-primary.png';
 import { useBack, type BackAction } from './back';
-import { Icon } from './Icon';
-import { color, focusRing, radius, size, space } from './theme';
-import { useFocus } from './use-focus';
+import { IconButton } from './IconButton';
+import { size, space } from './theme';
 
 interface ScreenHeaderProps {
   /** The accessible name of Logo A. The artwork is never mirrored or scaled with the text. */
@@ -37,7 +36,7 @@ export function ScreenHeader({ logoLabel, back, trailing }: ScreenHeaderProps) {
       {back ? (
         <>
           <View style={styles.side}>
-            <BackControl {...back} onPress={goBack} />
+            <IconButton {...back} icon="arrow" back onPress={goBack} style={styles.back} />
           </View>
           {logo}
           <View style={[styles.side, styles.end]}>{trailing}</View>
@@ -45,33 +44,10 @@ export function ScreenHeader({ logoLabel, back, trailing }: ScreenHeaderProps) {
       ) : (
         <>
           {logo}
-          {trailing}
+          <View style={styles.trailing}>{trailing}</View>
         </>
       )}
     </View>
-  );
-}
-
-function BackControl({ label, hint, onPress, disabled = false }: NonNullable<ScreenHeaderProps['back']>) {
-  const { focused, focusHandlers } = useFocus();
-  return (
-    <Pressable
-      {...focusHandlers}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ disabled }}
-      accessibilityHint={disabled ? hint : undefined}
-      disabled={disabled}
-      onPress={onPress}
-      style={({ pressed }) => [styles.control, pressed && styles.pressed, focused && focusRing]}
-    >
-      <Icon
-        name="arrow"
-        back
-        size={size.icon.header}
-        tint={disabled ? color['control.disabled.text'] : color['icon.default']}
-      />
-    </Pressable>
   );
 }
 
@@ -86,13 +62,6 @@ const styles = StyleSheet.create({
   leading: { marginStart: space[4] },
   side: { flex: 1, flexDirection: 'row' },
   end: { justifyContent: 'flex-end' },
-  control: {
-    width: size.header,
-    height: size.header,
-    marginStart: space[2],
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: radius.large,
-  },
-  pressed: { backgroundColor: color['action.secondary.hover'] },
+  trailing: { flexDirection: 'row', alignItems: 'center' },
+  back: { marginStart: space[2] },
 });

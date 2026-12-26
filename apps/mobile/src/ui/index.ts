@@ -8,6 +8,7 @@ export { Card } from './Card';
 export { ConfirmDialog } from './ConfirmDialog';
 export { FontProvider } from './fonts';
 export { Icon } from './Icon';
+export { IconButton } from './IconButton';
 export { ListRow } from './ListRow';
 export { LocaleArea, useLocale } from './locale';
 export { Screen, ScreenMessage, type ScreenRows } from './Screen';

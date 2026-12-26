@@ -4,7 +4,7 @@ appId: ${APP_ID}
 ---
 - runFlow:
     when:
-      visible: Your loyalty wallet|Choose your shop for this shift|Programs at .*
+      visible: My wallet|Choose your shop for this shift|Programs at .*
     file: signout.yaml
 - extendedWaitUntil:
     visible: Continue with Google
@@ -18,5 +18,5 @@ appId: ${APP_ID}
     element: ${PERSONA}
 - tapOn: ${PERSONA}
 - extendedWaitUntil:
-    visible: Your loyalty wallet|Choose your shop for this shift|Programs at .*
+    visible: My wallet|Choose your shop for this shift|Programs at .*
     timeout: 60000

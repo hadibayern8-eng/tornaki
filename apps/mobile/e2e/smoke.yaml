@@ -17,7 +17,7 @@ tags:
 # on a slow runner the prompt appeared after an immediate optional tap had already given up
 # (run 49511435711).
 - extendedWaitUntil:
-    visible: Open|Sign in to Tornaki|Your loyalty wallet|Choose your shop for this shift|Programs at .*
+    visible: Open|Sign in to Tornaki|My wallet|Choose your shop for this shift|Programs at .*
     timeout: 180000
 - tapOn:
     text: Open
@@ -25,7 +25,7 @@ tags:
 # The first bundle can take minutes on a cold or overloaded runner (169 s in run 49514939847; the app
 # appeared after 330 s in run 49519453351, whose simulator log was flooded by apsd).
 - extendedWaitUntil:
-    visible: Sign in to Tornaki|Your loyalty wallet|Choose your shop for this shift|Programs at .*
+    visible: Sign in to Tornaki|My wallet|Choose your shop for this shift|Programs at .*
     timeout: 480000
 - assertVisible: العربية
 # The header logo (owner decision 34) is an image whose accessibility label is exactly "Tornaki".
@@ -33,14 +33,14 @@ tags:
 - takeScreenshot: smoke-en
 - tapOn: العربية
 - extendedWaitUntil:
-    visible: تسجيل الدخول إلى Tornaki|محفظة الولاء الخاصة بك|اختر متجرك لهذه المناوبة|البرامج في .*
+    visible: تسجيل الدخول إلى Tornaki|محفظتي|اختر متجرك لهذه المناوبة|البرامج في .*
     timeout: 60000
 - assertVisible: English
 - assertVisible: Tornaki
 - takeScreenshot: smoke-ar
 - tapOn: English
 - extendedWaitUntil:
-    visible: Sign in to Tornaki|Your loyalty wallet|Choose your shop for this shift|Programs at .*
+    visible: Sign in to Tornaki|My wallet|Choose your shop for this shift|Programs at .*
     timeout: 60000
 # Visible text cannot show alignment; these screenshots are the runtime evidence for the Arabic
 # RTL correction (smoke-ar: right-aligned title and alert; smoke-en-again: English restored).

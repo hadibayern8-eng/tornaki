@@ -7,7 +7,7 @@ name: Phase 05 customer handover answer and complaint (Arabic)
     stopApp: true
 - openLink: ${APP_URL}
 - extendedWaitUntil:
-    visible: Sign in to Tornaki|Your loyalty wallet|Choose your shop for this shift|Programs at .*
+    visible: Sign in to Tornaki|My wallet|Choose your shop for this shift|Programs at .*
     timeout: 480000
 - runFlow:
     file: signin.yaml
@@ -15,11 +15,11 @@ name: Phase 05 customer handover answer and complaint (Arabic)
       PERSONA: Synthetic Customer 2
       PROVIDER: Apple
 - extendedWaitUntil:
-    visible: Your loyalty wallet
+    visible: My wallet
     timeout: 60000
 - tapOn: العربية
 - extendedWaitUntil:
-    visible: محفظة الولاء الخاصة بك
+    visible: محفظتي
     timeout: 30000
 - scrollUntilVisible:
     element: Free coffee

@@ -1,40 +1,27 @@
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { AppState, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { formatSpend } from '@tornaki/domain/programs';
-import { isolateLtr, t, type Locale, type MessageKey } from '@tornaki/i18n';
+import type { Locale } from '@tornaki/i18n';
 import { roles } from '@tornaki/tokens';
-import { CustomerScreen, SignedInAs, SignOut } from './AppScreen';
+import { SignedInAs, SignOut } from './AppScreen';
 import type { CheckoutCall } from './checkout-flow';
 import { clock, secondsLeft } from './collection-flow';
+import { cardScreens, createCustomerFlow, reportChanged, type ComplaintView } from './customer-flow';
 import {
-  createCustomerFlow,
-  customerCanGoBack,
-  reportChanged,
-  type ComplaintView,
-  type CustomerFlow,
-  type CustomerState,
-  type Paged,
-  type RewardSummary,
-  type Tab,
-} from './customer-flow';
+  Failed,
+  ListFooter,
+  Loading,
+  Page,
+  customerUi,
+  rewardLine,
+  type Ui,
+  type ViewProps,
+} from './customer-page';
 import { appNotifications } from './device-setup';
-import { describeError } from './error-info';
 import { useLeaveGuard } from './leave-guard';
 import { createPreferencesFlow } from './preferences-flow';
 import { PreferencesScreen } from './PreferencesScreen';
-import { startAligned } from './text-direction';
-import {
-  Banner,
-  BottomBar,
-  Button,
-  ErrorState,
-  ListRow,
-  LoadingState,
-  ScreenMessage,
-  useBack,
-  type Destination,
-  type ScreenRows,
-} from './ui';
+import { Button, ListRow } from './ui';
+import { CardScreens } from './wallet/CardScreens';
 
 /**
  * The customer's area of the app (phase 05; owner decision 51, D14): wallet, reward record and short
@@ -59,281 +46,33 @@ export function CustomerHome({ locale, call }: { locale: Locale; call: CheckoutC
       flow.dispose();
     };
   }, [flow]);
-  const text = (key: MessageKey, params?: Record<string, string | number>) => t(locale, key, params);
-  const align = startAligned(locale);
-  const ltr = (value: string) => (locale === 'ar' ? isolateLtr(value) : value);
-  const date = (iso: string, timeZone?: string) =>
-    new Intl.DateTimeFormat(locale === 'ar' ? 'ar-LB-u-nu-latn' : 'en-GB', {
-      dateStyle: 'medium',
-      timeStyle: 'short',
-      ...(timeZone ? { timeZone } : {}),
-    }).format(new Date(iso));
-  const view = { flow, state, ui: { text, align, ltr, date, locale } };
+  const ui = customerUi(locale);
+  const view = { flow, state, ui };
   const { screen, tab } = state;
+  const cards = cardScreens(screen);
 
+  // The wallet's own screens stay under what is shown over them, so Back finds each as it was left.
+  if (cards.length > 0 || (screen.kind === 'tabs' && tab === 'wallet'))
+    return (
+      <CardScreens {...view} cards={cards}>
+        {screen.kind === 'reward' && <Reward {...view} />}
+        {screen.kind === 'complaintForm' && <ComplaintForm {...view} />}
+        {screen.kind === 'complaint' && <Complaint {...view} />}
+      </CardScreens>
+    );
   if (screen.kind === 'reward') return <Reward {...view} />;
   if (screen.kind === 'complaintForm') return <ComplaintForm {...view} />;
   if (screen.kind === 'complaint') return <Complaint {...view} />;
   if (tab === 'history') return <History {...view} />;
   if (tab === 'notices') return <Notices {...view} />;
   if (tab === 'account') return <Account {...view} />;
-  if (tab === 'preferences')
-    return (
-      <PreferencesScreen
-        locale={locale}
-        flow={preferences}
-        notifications={appNotifications}
-        onBack={flow.back}
-      />
-    );
-  return <Wallet {...view} />;
-}
-
-interface Ui {
-  text: (key: MessageKey, params?: Record<string, string | number>) => string;
-  align: ReturnType<typeof startAligned>;
-  ltr: (value: string) => string;
-  date: (iso: string, timeZone?: string) => string;
-  locale: Locale;
-}
-
-interface ViewProps {
-  flow: CustomerFlow;
-  state: CustomerState;
-  ui: Ui;
-}
-
-/**
- * The areas of the bottom bar: only those that exist (owner decision 65). Home and Discover join it with
- * their own features, and Account becomes part of Profile; where notices end up is not decided (OD-08).
- */
-const AREAS = [
-  { key: 'wallet', icon: 'wallet' },
-  { key: 'notices', icon: 'bell' },
-  { key: 'account', icon: 'profile' },
-] as const satisfies readonly { key: Tab; icon: Destination['icon'] }[];
-
-/**
- * A screen of the customer's area: the first one of each area carries the bottom bar, every other one a
- * way back. An action's failure, or its unknown outcome, comes first.
- */
-function Page<Row>({
-  flow,
-  state,
-  ui,
-  title,
-  rows,
-  actions,
-  onBack = flow.back,
-  children,
-}: ViewProps & {
-  title?: string;
-  rows?: ScreenRows<Row>;
-  actions?: ReactNode;
-  /** Back from a screen that asks first. */
-  onBack?: () => void;
-  children?: ReactNode;
-}) {
-  const area = state.screen.kind === 'tabs' ? AREAS.find(({ key }) => key === state.tab) : undefined;
-  // The wallet is the first screen of the app: Back on another area returns to it, as Android expects.
-  useBack(area && customerCanGoBack(state) ? { onPress: flow.back } : undefined);
   return (
-    <CustomerScreen
-      locale={ui.locale}
-      title={title}
-      back={area ? undefined : { onPress: onBack }}
-      bar={
-        area && (
-          <BottomBar
-            destinations={AREAS.map((entry) => ({ ...entry, label: ui.text(`customer.tab.${entry.key}`) }))}
-            selected={area.key}
-            onSelect={flow.selectTab}
-          />
-        )
-      }
-      rows={rows}
-      actions={actions}
-    >
-      {(state.error || state.uncertain) && (
-        <ScreenMessage>
-          <View style={styles.stack}>
-            <Banner
-              tone="error"
-              message={
-                state.uncertain ? ui.text('collect.uncertain') : describeError(ui.locale, state.error ?? {})
-              }
-            />
-            <Button variant="secondary" label={ui.text('signIn.retry')} onPress={() => void flow.retry()} />
-          </View>
-        </ScreenMessage>
-      )}
-      {children}
-    </CustomerScreen>
-  );
-}
-
-function Loading({ ui, label }: { ui: Ui; label: MessageKey }) {
-  return <LoadingState label={ui.text(label)} />;
-}
-
-function Failed({ ui, error, onRetry }: { ui: Ui; error: { code?: string }; onRetry: () => void }) {
-  return (
-    <ErrorState
-      message={describeError(ui.locale, error)}
-      retryLabel={ui.text('signIn.retry')}
-      onRetry={onRetry}
+    <PreferencesScreen
+      locale={locale}
+      flow={preferences}
+      notifications={appNotifications}
+      onBack={flow.back}
     />
-  );
-}
-
-/**
- * The end of a paged list (owner decision 52, P05-08): loading, a failed page with a Try again that reads
- * it again, "Show more" while pages remain, and a note once everything is shown.
- */
-function ListFooter({
-  ui,
-  list,
-  onMore,
-  onRetry,
-}: {
-  ui: Ui;
-  list: Paged<unknown>;
-  onMore: () => void;
-  onRetry: () => void;
-}) {
-  if (list.error) return <Failed ui={ui} error={list.error} onRetry={onRetry} />;
-  if (list.loading) return <Loading ui={ui} label="list.loading" />;
-  if (list.nextCursor) return <Button variant="secondary" label={ui.text('list.more')} onPress={onMore} />;
-  if (list.items.length > 0) return <Text style={[styles.muted, ui.align]}>{ui.text('list.end')}</Text>;
-  return null;
-}
-
-function rewardLine(
-  reward: Pick<RewardSummary, 'kind' | 'description' | 'percent' | 'amountMinor' | 'currency'>,
-  ui: Ui,
-) {
-  if (reward.kind === 'item') return reward.description;
-  if (reward.percent !== null) return `${reward.description} (${reward.percent}%)`;
-  return `${reward.description} (${ui.ltr(formatSpend(reward.amountMinor ?? 0, reward.currency ?? 'USD', ui.locale))})`;
-}
-
-type WalletRow =
-  | { key: string; heading: MessageKey }
-  | { key: string; program: CustomerState['wallet']['items'][number] }
-  | { key: string; reward: RewardSummary };
-
-const REWARD_GROUPS: RewardSummary['state'][] = ['available', 'paused', 'collected', 'expired'];
-
-/** The wallet as one list: the programs, then the rewards by state, each part under its heading. */
-function walletRows({ items, rewards }: CustomerState['wallet']): WalletRow[] {
-  return [
-    ...(items.length > 0 ? [{ key: 'programs', heading: 'wallet.programs' as const }] : []),
-    ...items.map((program) => ({ key: `program:${program.id}`, program })),
-    ...REWARD_GROUPS.flatMap((group) => {
-      const own = rewards.filter((reward) => reward.state === group);
-      if (own.length === 0) return [];
-      return [
-        { key: group, heading: `wallet.rewards.${group}` as const },
-        ...own.map((reward) => ({ key: `reward:${reward.id}`, reward })),
-      ];
-    }),
-  ];
-}
-
-function Wallet({ flow, state, ui }: ViewProps) {
-  const { wallet } = state;
-  const page = { flow, state, ui, title: ui.text('wallet.title') };
-  if (!wallet.loaded && wallet.loading)
-    return (
-      <Page {...page}>
-        <Loading ui={ui} label="wallet.loading" />
-      </Page>
-    );
-  if (!wallet.loaded && wallet.error)
-    return (
-      <Page {...page}>
-        <Failed ui={ui} error={wallet.error} onRetry={() => void flow.retryList('wallet')} />
-      </Page>
-    );
-  const row = (item: WalletRow) => {
-    if ('heading' in item)
-      return (
-        <Text accessibilityRole="header" style={[styles.subtitle, styles.group, ui.align]}>
-          {ui.text(item.heading)}
-        </Text>
-      );
-    if ('program' in item) return <ProgramCard program={item.program} ui={ui} />;
-    const { reward } = item;
-    return (
-      <Pressable
-        accessibilityRole="button"
-        onPress={() => void flow.openReward(reward.id)}
-        style={styles.card}
-      >
-        <Text style={[styles.cardTitle, ui.align]}>{rewardLine(reward, ui)}</Text>
-        <Text style={[styles.muted, ui.align]}>{reward.programName}</Text>
-        {reward.state === 'available' && (
-          <Text style={[styles.muted, ui.align]}>
-            {ui.text('reward.state.available', { date: ui.date(reward.deadline, reward.timeZone) })}
-          </Text>
-        )}
-      </Pressable>
-    );
-  };
-  return (
-    <Page
-      {...page}
-      rows={{
-        data: walletRows(wallet),
-        keyOf: (item) => item.key,
-        render: row,
-        footer: (
-          <ListFooter
-            ui={ui}
-            list={wallet}
-            onMore={() => void flow.moreWallet()}
-            onRetry={() => void flow.retryList('wallet')}
-          />
-        ),
-      }}
-      actions={
-        <Button variant="secondary" label={ui.text('wallet.refresh')} onPress={() => void flow.refresh()} />
-      }
-    >
-      <Text style={[styles.muted, ui.align]}>{ui.text('wallet.note')}</Text>
-      <ListRow
-        icon="receipt"
-        title={ui.text('customer.tab.history')}
-        onPress={() => flow.selectTab('history')}
-      />
-      {wallet.items.length === 0 && <Text style={[styles.body, ui.align]}>{ui.text('wallet.empty')}</Text>}
-    </Page>
-  );
-}
-
-function ProgramCard({ program, ui }: { program: CustomerState['wallet']['items'][number]; ui: Ui }) {
-  return (
-    <View style={styles.card} accessible>
-      <Text style={[styles.cardTitle, ui.align]}>
-        {program.name} · {program.brand}
-      </Text>
-      <Text style={[styles.body, ui.align]}>
-        {program.status === 'ended' && !program.completed
-          ? ui.text('wallet.program.incomplete', { balance: program.balance, threshold: program.threshold })
-          : ui.text('wallet.progress', { balance: program.balance, threshold: program.threshold })}
-      </Text>
-      <View style={styles.bar}>
-        <View
-          style={[styles.fill, { width: `${Math.min(100, (program.balance / program.threshold) * 100)}%` }]}
-        />
-      </View>
-      <Text style={[styles.muted, ui.align]}>
-        {program.completed ? `${ui.text('wallet.program.completed')} · ` : ''}
-        {ui.text(program.status === 'ended' ? 'wallet.program.ended' : 'wallet.program.active', {
-          date: ui.date(program.endsAt, program.timeZone),
-        })}
-      </Text>
-    </View>
   );
 }
 
@@ -788,10 +527,7 @@ function Account({ flow, state, ui }: ViewProps) {
 }
 
 const styles = StyleSheet.create({
-  stack: { gap: 8 },
   subtitle: { fontSize: 17, fontWeight: '700', color: roles['text.primary'] },
-  /** Sets a part of the list apart from the one before. */
-  group: { marginTop: 8 },
   label: { fontSize: 16, fontWeight: '600', color: roles['text.primary'] },
   body: { fontSize: 15, color: roles['text.primary'] },
   muted: { fontSize: 14, color: roles['text.muted'] },
@@ -805,14 +541,6 @@ const styles = StyleSheet.create({
     backgroundColor: roles['surface.card'],
   },
   cardTitle: { fontSize: 16, fontWeight: '700', color: roles['action.primary.background'] },
-  bar: {
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: roles['control.disabled'],
-    overflow: 'hidden',
-    direction: 'ltr',
-  },
-  fill: { height: 8, backgroundColor: roles['action.primary.background'] },
   code: {
     fontSize: 40,
     fontWeight: '700',

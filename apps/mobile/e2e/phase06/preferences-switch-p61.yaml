@@ -11,7 +11,7 @@ name: Decision 61 account switch on one installation
     timeout: 60000
 - openLink: ${APP_URL}
 - extendedWaitUntil:
-    visible: Your loyalty wallet
+    visible: My wallet
     timeout: 480000
 - runFlow:
     file: ../phase05/signin.yaml
@@ -19,7 +19,7 @@ name: Decision 61 account switch on one installation
       PERSONA: Synthetic Customer 1
       PROVIDER: Google
 - extendedWaitUntil:
-    visible: Your loyalty wallet
+    visible: My wallet
     timeout: 60000
 - tapOn: Account
 - tapOn: Preferences

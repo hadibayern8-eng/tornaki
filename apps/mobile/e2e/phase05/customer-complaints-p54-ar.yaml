@@ -9,11 +9,11 @@ name: Decision 54 incomplete escalation answer (Arabic)
     stopApp: true
 - openLink: ${APP_URL}
 - extendedWaitUntil:
-    visible: Sign in to Tornaki|Your loyalty wallet|Choose your shop for this shift|Programs at .*
+    visible: Sign in to Tornaki|My wallet|Choose your shop for this shift|Programs at .*
     timeout: 480000
 # A restored session: let the wallet finish loading, so the shared sign-out taps a settled screen.
 - extendedWaitUntil:
-    visible: Your loyalty wallet|Sign in to Tornaki
+    visible: My wallet|Sign in to Tornaki
     timeout: 60000
 - waitForAnimationToEnd
 - runFlow:
@@ -22,11 +22,11 @@ name: Decision 54 incomplete escalation answer (Arabic)
       PERSONA: Synthetic Customer 1
       PROVIDER: Google
 - extendedWaitUntil:
-    visible: Your loyalty wallet
+    visible: My wallet
     timeout: 60000
 - tapOn: العربية
 - extendedWaitUntil:
-    visible: محفظة الولاء الخاصة بك
+    visible: محفظتي
     timeout: 30000
 - tapOn: الحساب
 - extendedWaitUntil:
