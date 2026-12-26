@@ -8,6 +8,7 @@ import {
   isObject,
   isText,
   isUuid,
+  linkToken,
   oneOf,
   same,
 } from '../answer-checks.js';
@@ -144,8 +145,8 @@ export function isAttemptAnswer(
   );
 }
 
-/** The collection link in a QR answer: the web base, `/r/#t=` and the bearer token. */
-const COLLECTION_LINK = /#t=tc_[A-Za-z0-9_-]{43}$/;
+/** The bearer token of a collection link (`linkToken`). */
+const COLLECTION_TOKEN = /^tc_[A-Za-z0-9_-]{43}$/;
 
 /**
  * POST /v1/reward-collections/{attemptId}/qr. The attempt is live with this QR (`qr` with its link and
@@ -162,7 +163,7 @@ export function readQrAnswer(
   if (
     !isObject(qr) ||
     typeof qr.url !== 'string' ||
-    !COLLECTION_LINK.test(qr.url) ||
+    !COLLECTION_TOKEN.test(linkToken(qr.url, '/r/') ?? '') ||
     !isInstant(qr.expiresAt)
   )
     return null;

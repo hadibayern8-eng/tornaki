@@ -7,6 +7,7 @@ import {
   isObject,
   isText,
   isUuid,
+  linkToken,
   oneOf,
   same,
 } from '../answer-checks.js';
@@ -176,15 +177,14 @@ export function readSale(answer: unknown, expect: ExpectedSale = {}): SaleView |
   return isObject(answer) && isSale(answer.sale, expect) ? (answer.sale as unknown as SaleView) : null;
 }
 
-/** The claim link of a purchase QR: the web base, `/c/#t=` and the bearer token. */
 const PURCHASE_TOKEN = /^tq_[A-Za-z0-9_-]{43}$/;
 
+/** A QR the shopper's camera can open, for exactly this token. */
 const isPurchaseQr = (value: unknown) =>
   isObject(value) &&
   typeof value.token === 'string' &&
   PURCHASE_TOKEN.test(value.token) &&
-  typeof value.claimUrl === 'string' &&
-  value.claimUrl.endsWith(`/c/#t=${value.token}`) &&
+  linkToken(value.claimUrl, '/c/') === value.token &&
   isInstant(value.deadline);
 
 /**
