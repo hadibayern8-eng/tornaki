@@ -13,7 +13,7 @@ import { BackProvider, BottomBar, LocaleArea, Screen, ScreenHeader } from '../..
 import { BACK_REPEAT_MS } from '../../src/ui/back';
 import { ControlledStorage } from '../support/controls';
 import { FakeApi } from '../support/fake-api';
-import { FakeSales, NOW } from '../support/fake-sales';
+import { FakeSales, NOW, saleId } from '../support/fake-sales';
 
 /**
  * Owner decision 65 as rendered: one way back for the header's control and the phone's own Back on
@@ -459,7 +459,7 @@ describe('the cashier’s area', () => {
       accessibilityState: { disabled: true },
       accessibilityHint: 'Finish this step first, with the buttons on this screen.',
     });
-    expect(sales.effects).toEqual(['create sale-1']);
+    expect(sales.effects).toEqual([`create ${saleId(1)}`]);
     await press('Sign out');
     expect(onSignOut).toHaveBeenCalledTimes(1);
   });

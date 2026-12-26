@@ -52,6 +52,13 @@ export function operationOutcome(failure: unknown): OperationOutcome {
 export const operationEnds = (outcome: OperationOutcome, unknown: boolean): boolean =>
   outcome === 'refused' || (outcome === 'not_sent' && !unknown);
 
+/**
+ * A successful status whose answer cannot be used: empty, cut off, incomplete, or about something else. It
+ * says nothing about the operation, so it counts as lost, exactly like no answer (owner decisions 53,
+ * P05-16, and 65B).
+ */
+export const UNUSABLE = { code: 'network' } as const;
+
 /** What to say while an operation's outcome is unknown, with the reason when the server gave one. */
 export function describeUnconfirmed(locale: Locale, info: ErrorInfo | null): string {
   const wait = t(locale, 'collect.uncertain');

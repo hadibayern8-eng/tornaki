@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { CheckoutScreen } from '../../src/CheckoutScreen';
 import { createCheckoutFlow, type CheckoutCall, type SaleView } from '../../src/checkout-flow';
 import type { Tile } from '../../src/cashier-tiles';
+import { purchaseQr, saleId, saleView } from '../support/fake-sales';
 
 /**
  * Cashier checkout screens (phase 04; mobile design revision 01, CSH-04) rendered with React Native
@@ -32,31 +33,7 @@ const tile: Tile = {
   status: 'available',
 };
 
-function sale(patch: Partial<SaleView> = {}): SaleView {
-  return {
-    id: 'sale-1',
-    reference: 'ABCD2345',
-    status: 'issued',
-    version: 1,
-    purchasedAt: '2027-06-01T10:00:00.000Z',
-    offerStatus: 'none',
-    offerRefusal: null,
-    offer: null,
-    posCanPark: false,
-    parkExpiresAt: null,
-    qrDeadline: '2027-06-01T10:05:00.000Z',
-    pendingClaimExpiresAt: null,
-    receiptRequired: false,
-    receiptReference: null,
-    tillId: null,
-    inputs: { programs: [{ programId: 'p1', itemCount: 2 }] },
-    credits: [],
-    voidReason: null,
-    releasesCashier: false,
-    serverTime: '2027-06-01T10:00:00.000Z',
-    ...patch,
-  };
-}
+const sale = (patch: Partial<SaleView> = {}) => saleView({ posCanPark: false, ...patch });
 
 interface Sent {
   method: string;
@@ -87,11 +64,8 @@ function fakeApi(initial: SaleView | null = null) {
       state.current = sale();
       return {
         sale: state.current,
-        qr: {
-          token: 'tq_x',
-          claimUrl: 'http://192.168.1.20:3001/c/#t=tq_x',
-          deadline: '2027-06-01T10:05:00.000Z',
-        },
+        qr: purchaseQr(),
+        replayed: false,
       } as T;
     }
     if (path.endsWith('/confirm-paid')) {
@@ -230,7 +204,7 @@ describe('awaiting payment and Settlement pending', () => {
       }),
     );
     const flow = flowWith(api.call);
-    await act(async () => flow.show('sale-1'));
+    await act(async () => flow.show(saleId(1)));
     await render(<CheckoutScreen flow={flow} locale="en" tiles={[tile]} />);
     expect(screen.getByText('Offer approved · awaiting payment')).toBeTruthy();
     expect(screen.queryByText('Edit')).toBeNull();
@@ -250,7 +224,7 @@ describe('awaiting payment and Settlement pending', () => {
   it('disables actions while a request is out: a double press sends one request', async () => {
     const api = fakeApi(sale({ status: 'approved', offerStatus: 'approved', version: 4, qrDeadline: null }));
     const flow = flowWith(api.call);
-    await act(async () => flow.show('sale-1'));
+    await act(async () => flow.show(saleId(1)));
     let release!: () => void;
     api.state.hold = new Promise<void>((resolve) => (release = resolve));
     await render(<CheckoutScreen flow={flow} locale="en" tiles={[tile]} />);
@@ -274,7 +248,7 @@ describe('awaiting payment and Settlement pending', () => {
       }),
     );
     const flow = flowWith(api.call);
-    await act(async () => flow.show('sale-1'));
+    await act(async () => flow.show(saleId(1)));
     await render(<CheckoutScreen flow={flow} locale="en" tiles={[tile]} />);
     expect(screen.getByText('Park sale')).toBeTruthy();
     expect(screen.getByText('Finish without offer')).toBeTruthy();
@@ -299,7 +273,7 @@ describe('a shop without POS parking (owner decision 42)', () => {
       sale({ status: 'scanned', offerStatus: 'open', version: 2, qrDeadline: null, offer }),
     );
     const flow = flowWith(api.call);
-    await act(async () => flow.show('sale-1'));
+    await act(async () => flow.show(saleId(1)));
     await render(<CheckoutScreen flow={flow} locale="en" tiles={[tile]} />);
     expect(screen.queryByText('Park sale')).toBeNull();
     expect(screen.queryByRole('switch')).toBeNull();
@@ -323,7 +297,7 @@ describe('shift-close reconciliation (P04-04)', () => {
       tillId: '3',
     });
     const api = fakeApi(approved);
-    let next: string | null = 'sale-1';
+    let next: string | null = saleId(1);
     const call: CheckoutCall = async <T,>(
       method: string,
       path: string,
@@ -333,7 +307,7 @@ describe('shift-close reconciliation (P04-04)', () => {
       if (!path.includes('scope=reconciliation')) return api.call<T>(method, path, headers, body);
       const more = path.includes('cursor=');
       const answer = more
-        ? { sales: [sale({ id: 'sale-2', reference: 'WXYZ2345', status: 'scanned' })], nextCursor: null }
+        ? { sales: [sale({ id: saleId(2), reference: 'WXYZ2345', status: 'scanned' })], nextCursor: null }
         : { sales: [approved], nextCursor: next };
       return answer as T;
     };
@@ -371,7 +345,7 @@ describe('a purchase credited through an outage claim', () => {
         sale({ status, version: 3, qrDeadline: null, reconciledByOutage: true, releasesCashier: true }),
       );
       const flow = flowWith(api.call);
-      await act(async () => flow.show('sale-1'));
+      await act(async () => flow.show(saleId(1)));
       const names = () => screen.getAllByRole('button').map((button) => button.props.accessibilityLabel);
       const view = await render(<CheckoutScreen flow={flow} locale="en" tiles={[tile]} />);
       expect(screen.getByText('This purchase was already credited through an outage claim.')).toBeTruthy();

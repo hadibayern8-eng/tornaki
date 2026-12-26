@@ -1,6 +1,18 @@
-import { buildPurchaseInputs, type FormProgram } from '@tornaki/domain/checkout';
+import {
+  buildPurchaseInputs,
+  readCommandAnswer,
+  readCreatedSale,
+  readOffers,
+  readSale,
+  readSaleList,
+  type FormProgram,
+  type OfferOption,
+  type PurchaseQr,
+  type SaleCommandName,
+  type SaleView,
+} from '@tornaki/domain/checkout';
 import type { SpendCurrency } from '@tornaki/domain/programs';
-import { errorInfo, operationEnds, operationOutcome, type ErrorInfo } from './error-info';
+import { errorInfo, operationEnds, operationOutcome, UNUSABLE, type ErrorInfo } from './error-info';
 import { newOperationId } from './operation-id';
 import { REQUEST_MS, withDeadline } from './request-deadline';
 import { createStore } from './store';
@@ -24,6 +36,9 @@ import { createStore } from './store';
  *   whole session, so neither does a shop change (owner decision 65A).
  * - A purchase or a correction without a definite answer keeps the form as it was sent: it cannot be left,
  *   edited or replaced, by any control, until the server answers (owner decision 65A, MDA-056).
+ * - A successful status is not an answer by itself. Every answer is read with `@tornaki/domain/checkout`
+ *   first: one that is empty, cut off, incomplete, about another sale or older than what is known counts
+ *   as lost. It ends no operation and replaces nothing on screen (owner decision 65B, MDA-059).
  * - Two paged lists open a sale: the cashier's parked and awaiting-payment sales, and the manager's
  *   shift-close reconciliation (the API refuses it to a cashier). A sale opened from the second goes
  *   back to it. Lists only read: every change is one of the commands above.
@@ -36,65 +51,7 @@ export type CheckoutCall = <T>(
   signal?: AbortSignal,
 ) => Promise<T>;
 
-export interface SaleView {
-  id: string;
-  reference: string;
-  status:
-    | 'issued'
-    | 'editing'
-    | 'qr_expired'
-    | 'scanned'
-    | 'parked'
-    | 'approved'
-    | 'claimed'
-    | 'settled'
-    | 'voided'
-    | 'expired';
-  version: number;
-  purchasedAt: string;
-  offerStatus: string;
-  offerRefusal: string | null;
-  offer: {
-    id: string;
-    title: string;
-    valueMinor: number;
-    currency: SpendCurrency;
-    earnsLoyalty: boolean;
-  } | null;
-  posCanPark: boolean;
-  parkExpiresAt: string | null;
-  qrDeadline: string | null;
-  pendingClaimExpiresAt: string | null;
-  receiptRequired: boolean;
-  receiptReference: string | null;
-  tillId: string | null;
-  inputs: unknown;
-  /** What the entered details can earn, computed by the server (the purchase review). */
-  selection?: {
-    options: { kind: string; programs: { programId: string; name: string; quantity: number }[] }[];
-  };
-  credits: { programId: string; name: string; quantity: number; status: string }[];
-  voidReason: string | null;
-  /** Credited through an outage claim instead: nothing more to do with it here. */
-  reconciledByOutage?: boolean;
-  releasesCashier: boolean;
-  serverTime: string;
-}
-
-export interface IssuedQr {
-  token: string;
-  claimUrl: string;
-  deadline: string;
-}
-
-export interface OfferOption {
-  id: string;
-  title: string;
-  valueMinor: number;
-  currency: SpendCurrency;
-  earnsLoyalty: boolean;
-  remainingAtShop: number;
-}
+export type { SaleView };
 
 export interface FormFields {
   /** Per program: typed item count or eligible spend. */
@@ -106,8 +63,7 @@ export interface FormFields {
   tillId: string;
 }
 
-export type SaleCommand =
-  'edit' | 'qr' | 'park' | 'resume' | 'finish-without-offer' | 'confirm-paid' | 'void';
+export type SaleCommand = SaleCommandName;
 
 /** A command as it was sent: resent with this key and body until its outcome is known. */
 export interface SentCommand {
@@ -138,7 +94,7 @@ export type CheckoutState =
   | {
       kind: 'sale';
       sale: SaleView;
-      qr: IssuedQr | null;
+      qr: PurchaseQr | null;
       /** Client time minus server time, for countdowns only. */
       skewMs: number;
       busy: SaleCommand | null;
@@ -238,14 +194,15 @@ const emptyFields = (): FormFields => ({
   tillId: '',
 });
 
-const COMMAND_PATH: Record<Exclude<SaleCommand, 'qr'>, string> = {
-  edit: 'edit',
-  park: 'park',
-  resume: 'resume',
-  'finish-without-offer': 'finish-without-offer',
-  'confirm-paid': 'confirm-paid',
-  void: 'void',
-};
+/** An answer once it is read; one that cannot be used counts as lost. */
+function usable<T>(read: T | null): T {
+  if (read === null) throw UNUSABLE;
+  return read;
+}
+
+/** The sale as it is now, when a refusal carries it. */
+const saleOf = (failure: unknown, saleId: string) =>
+  readSale((failure as { details?: unknown } | null)?.details, { saleId });
 
 export function createCheckoutFlow(deps: CheckoutDeps) {
   const newId = deps.newId ?? newOperationId;
@@ -282,7 +239,7 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
     if (unresolved.get(saleId) === sent) unresolved.delete(saleId);
   }
 
-  function setSale(sale: SaleView, qr: IssuedQr | null) {
+  function setSale(sale: SaleView, qr: PurchaseQr | null) {
     const current = store.get();
     const keepQr =
       current.kind === 'sale' && current.sale.id === sale.id && sale.status === 'issued' ? current.qr : null;
@@ -299,7 +256,7 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
     });
   }
 
-  function showSale(sale: SaleView, qr: IssuedQr | null, gen: number) {
+  function showSale(sale: SaleView, qr: PurchaseQr | null, gen: number) {
     setSale(sale, qr);
     void pollLoop(gen);
   }
@@ -318,27 +275,24 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
       const sale = current.sale;
       if (FINAL.has(sale.status) || sale.releasesCashier) return;
       try {
-        const answer = await call<{ sale: SaleView }>(
-          'GET',
-          `/v1/sales/${sale.id}/status?since=${sale.version}`,
-        );
+        const answer = await call<unknown>('GET', `/v1/sales/${sale.id}/status?since=${sale.version}`);
         if (!live(gen)) return;
-        failures = 0;
         const after = store.get();
         if (after.kind !== 'sale' || after.sale.id !== sale.id) return;
-        if (answer.sale.version >= after.sale.version) {
-          // A lost command the server committed is no longer pending, nor is its connection error.
-          const committed = after.uncertain !== null && unresolvedOn(answer.sale) === null;
-          store.set({
-            ...after,
-            sale: answer.sale,
-            qr: answer.sale.status === 'issued' ? after.qr : null,
-            skewMs: skewOf(answer.sale),
-            connection: 'live',
-            uncertain: committed ? null : after.uncertain,
-            error: committed ? null : after.error,
-          });
-        }
+        // An unusable read is a failed one: the sale stays as it was, and the next read waits its turn.
+        const read = usable(readSale(answer, { saleId: sale.id, since: after.sale.version }));
+        failures = 0;
+        // A lost command the server committed is no longer pending, nor is its connection error.
+        const committed = after.uncertain !== null && unresolvedOn(read) === null;
+        store.set({
+          ...after,
+          sale: read,
+          qr: read.status === 'issued' ? after.qr : null,
+          skewMs: skewOf(read),
+          connection: 'live',
+          uncertain: committed ? null : after.uncertain,
+          error: committed ? null : after.error,
+        });
       } catch (failure) {
         if (!live(gen)) return;
         const info = errorInfo(failure);
@@ -356,9 +310,9 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
 
   async function loadOffers(gen: number) {
     try {
-      const answer = await call<{ offers: OfferOption[] }>('GET', `/v1/shops/${deps.shopId}/offers`);
+      const offers = usable(readOffers(await call<unknown>('GET', `/v1/shops/${deps.shopId}/offers`)));
       const current = store.get();
-      if (live(gen) && current.kind === 'form') store.set({ ...current, offers: answer.offers });
+      if (live(gen) && current.kind === 'form') store.set({ ...current, offers });
     } catch {
       // Offers are optional: the purchase can still be issued without one.
     }
@@ -367,12 +321,13 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
   /** Read the committed sale after a lost answer; resend only if nothing moved. */
   async function reread(gen: number, saleId: string) {
     try {
-      const answer = await call<{ sale: SaleView }>('GET', `/v1/sales/${saleId}`);
+      const answer = await call<unknown>('GET', `/v1/sales/${saleId}`);
       const current = store.get();
       if (!live(gen) || current.kind !== 'sale') return;
-      const uncertain = unresolvedOn(answer.sale);
-      if (current.uncertain && !uncertain) setSale(answer.sale, null);
-      else store.set({ ...current, sale: answer.sale, skewMs: skewOf(answer.sale), busy: null, uncertain });
+      const sale = usable(readSale(answer, { saleId, since: current.sale.version }));
+      const uncertain = unresolvedOn(sale);
+      if (current.uncertain && !uncertain) setSale(sale, null);
+      else store.set({ ...current, sale, skewMs: skewOf(sale), busy: null, uncertain });
     } catch {
       if (!live(gen)) return;
       patchSale({ busy: null, connection: 'retrying', uncertain: unresolved.get(saleId) ?? null });
@@ -398,32 +353,34 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
     };
     unresolved.set(sale.id, sent);
     store.set({ ...current, busy: name, error: null });
-    const path = name === 'qr' ? `/v1/sales/${sale.id}/qr` : `/v1/sales/${sale.id}/${COMMAND_PATH[name]}`;
     try {
-      const answer = await call<{ sale: SaleView; qr?: IssuedQr | null }>(
+      const answer = await call<unknown>(
         'POST',
-        path,
+        `/v1/sales/${sale.id}/${name}`,
         { 'idempotency-key': sent.key },
         sent.body,
       );
+      const done = usable(
+        readCommandAnswer(answer, { command: name, saleId: sale.id, version: sent.version }),
+      );
       resolve(sale.id, sent);
       if (!live(gen)) return;
-      if (name === 'edit') return openCorrection(answer.sale);
-      if (answer.sale.status === 'issued' && !answer.qr && name === 'qr') {
-        // A replayed issue never repeats the token: issue a fresh one (a new operation).
-        showSale(answer.sale, null, gen);
-        await command('qr', {});
-        return;
-      }
-      showSale(answer.sale, answer.qr ?? null, gen);
+      // A replay may find the sale already moved on: then there is nothing left to correct.
+      if (name === 'edit' && done.sale.status === 'editing') return openCorrection(done.sale);
+      showSale(done.sale, done.qr, gen);
+      // A replayed issue never repeats the token: issue a fresh one (a new operation).
+      if (name === 'qr' && done.sale.status === 'issued' && !done.qr) await command('qr', {});
     } catch (failure) {
       const info = errorInfo(failure);
       const outcome = operationOutcome(failure);
       const ended = operationEnds(outcome, reuse !== null);
       if (ended) resolve(sale.id, sent);
       if (!live(gen)) return;
-      const details = (failure as { details?: { sale?: SaleView } }).details;
-      if (!ended && outcome === 'not_sent') return patchSale({ busy: null, error: info, uncertain: sent });
+      if (!ended && outcome === 'not_sent') {
+        patchSale({ busy: null, error: info, uncertain: sent });
+        void pollLoop(gen);
+        return;
+      }
       if (!ended) {
         patchSale({ busy: null, error: info, uncertain: sent });
         await reread(gen, sale.id);
@@ -433,8 +390,10 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
       // A definite answer (here a refusal) ends any uncertainty about this command: its message
       // is shown, and a new attempt is a new operation (found on the Android emulator, where a
       // refusal stayed hidden behind Settlement pending).
-      if (details?.sale) showSale(details.sale, null, gen);
+      const now = saleOf(failure, sale.id);
+      if (now) setSale(now, null);
       patchSale({ busy: null, error: info, uncertain: null });
+      void pollLoop(gen);
     }
   }
 
@@ -456,13 +415,9 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
   }
 
   function fieldsFromSale(sale: SaleView): FormFields {
-    const inputs = (sale.inputs ?? {}) as {
-      currency?: SpendCurrency;
-      transactionSpendMinor?: number;
-      programs?: { programId: string; itemCount?: number; eligibleSpendMinor?: number }[];
-    };
+    const { inputs } = sale;
     const fields = emptyFields();
-    for (const entry of inputs.programs ?? []) {
+    for (const entry of inputs.programs) {
       const program = deps.programs.find((candidate) => candidate.programId === entry.programId);
       if (entry.itemCount !== undefined) fields.programs[entry.programId] = String(entry.itemCount);
       if (entry.eligibleSpendMinor !== undefined && program?.input.kind === 'eligible_spend')
@@ -530,16 +485,17 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
     };
     store.set({ ...base, error: null, busy: true });
     try {
-      const answer = await call<{ sales: SaleView[]; nextCursor: string | null }>(
+      const answer = await call<unknown>(
         'GET',
         `/v1/shops/${deps.shopId}/sales?scope=${scope}${shown ? `&cursor=${shown.nextCursor}` : ''}`,
       );
+      const page = usable(readSaleList(answer, deps.shopId));
       if (!live(gen)) return;
       const known = new Set(base.sales.map((sale) => sale.id));
       store.set({
         ...base,
-        sales: [...base.sales, ...answer.sales.filter((sale) => !known.has(sale.id))],
-        nextCursor: answer.nextCursor,
+        sales: [...base.sales, ...page.sales.filter((sale) => !known.has(sale.id))],
+        nextCursor: page.nextCursor,
         error: null,
         busy: false,
       });
@@ -612,24 +568,25 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
       const gen = ++generation;
       store.set({ ...current, busy: true, error: null });
       try {
-        const answer = await call<{ sale: SaleView; qr: IssuedQr | null }>(
-          'POST',
-          sent.path,
-          { 'idempotency-key': sent.key },
-          sent.body,
+        const answer = await call<unknown>('POST', sent.path, { 'idempotency-key': sent.key }, sent.body);
+        const { editing } = current;
+        const done = usable(
+          editing
+            ? readCommandAnswer(answer, { command: 'qr', saleId: editing.id, version: editing.version })
+            : readCreatedSale(answer, deps.shopId),
         );
         if (pendingPurchase === sent) pendingPurchase = null;
         if (!live(gen)) return;
-        showSale(answer.sale, answer.qr, gen);
+        showSale(done.sale, done.qr, gen);
         // The first answer was lost: the purchase exists, its token was never shown. Replace it.
-        if (!answer.qr && answer.sale.status === 'issued') await command('qr', {});
+        if (!done.qr && done.sale.status === 'issued') await command('qr', {});
       } catch (failure) {
         if (operationEnds(operationOutcome(failure), current.unconfirmed) && pendingPurchase === sent)
           pendingPurchase = null;
         if (!live(gen)) return;
         // Closed by an outage approval meanwhile: show the sale, there is nothing left to correct.
-        const committed = (failure as { details?: { sale?: SaleView } }).details?.sale;
-        if (current.editing && committed?.reconciledByOutage) return showSale(committed, null, gen);
+        const committed = current.editing && saleOf(failure, current.editing.id);
+        if (committed?.reconciledByOutage) return showSale(committed, null, gen);
         formFailed(errorInfo(failure));
       }
     },
@@ -684,10 +641,10 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
       const gen = ++generation;
       const origin = list.kind === 'list' ? list.scope : null;
       try {
-        const answer = await call<{ sale: SaleView }>('GET', `/v1/sales/${saleId}`);
+        const sale = usable(readSale(await call<unknown>('GET', `/v1/sales/${saleId}`), { saleId }));
         if (!live(gen)) return;
         openedFrom = origin;
-        showSale(answer.sale, null, gen);
+        showSale(sale, null, gen);
       } catch (failure) {
         const current = store.get();
         if (live(gen) && current.kind === 'list') store.set({ ...current, error: errorInfo(failure) });

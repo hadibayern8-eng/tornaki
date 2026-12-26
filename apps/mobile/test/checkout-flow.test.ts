@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createCheckoutFlow, type CheckoutCall, type SaleView } from '../src/checkout-flow';
 import { qrMatrix, qrText } from '../src/qr-matrix';
+import { purchaseQr, saleId, saleView } from './support/fake-sales';
 
 /**
  * The cashier checkout flow (phase 04; docs/decisions/0017): status-driven screens, one operation
@@ -17,31 +18,7 @@ const programs = [
   { programId: 'p2', input: { kind: 'eligible_spend' as const, currency: 'USD' as const } },
 ];
 
-function sale(patch: Partial<SaleView> = {}): SaleView {
-  return {
-    id: 'sale-1',
-    reference: 'ABCD2345',
-    status: 'issued',
-    version: 1,
-    purchasedAt: '2027-06-01T10:00:00.000Z',
-    offerStatus: 'none',
-    offerRefusal: null,
-    offer: null,
-    posCanPark: false,
-    parkExpiresAt: null,
-    qrDeadline: '2027-06-01T10:05:00.000Z',
-    pendingClaimExpiresAt: null,
-    receiptRequired: false,
-    receiptReference: null,
-    tillId: null,
-    inputs: { programs: [{ programId: 'p1', itemCount: 2 }] },
-    credits: [],
-    voidReason: null,
-    releasesCashier: false,
-    serverTime: '2027-06-01T10:00:00.000Z',
-    ...patch,
-  };
-}
+const sale = (patch: Partial<SaleView> = {}) => saleView({ posCanPark: false, ...patch });
 
 class FakeApi {
   current: SaleView | null = null;
@@ -90,34 +67,28 @@ class FakeApi {
     }
     if (method === 'GET' && path.startsWith('/v1/sales/')) return { sale: this.current } as T;
     if (method === 'POST' && path === '/v1/shops/s1/sales') {
-      if (key && this.applied.has(key)) return respond({ sale: this.current, qr: null });
+      if (key && this.applied.has(key)) return respond({ sale: this.current, qr: null, replayed: true });
       this.applied.set(key as string, body);
       this.current = sale();
       this.tokens += 1;
       return respond({
         sale: this.current,
-        qr: {
-          token: `tq_${this.tokens}`,
-          claimUrl: `http://web/c/#t=tq_${this.tokens}`,
-          deadline: '2027-06-01T10:05:00.000Z',
-        },
+        qr: purchaseQr(this.tokens, '2027-06-01T10:05:00.000Z'),
+        replayed: false,
       });
     }
-    if (method === 'POST' && path === '/v1/sales/sale-1/qr') {
-      if (key && this.applied.has(key)) return respond({ sale: this.current, qr: null });
+    if (method === 'POST' && path === `/v1/sales/${saleId(1)}/qr`) {
+      if (key && this.applied.has(key)) return respond({ sale: this.current, qr: null, replayed: true });
       this.applied.set(key as string, body);
       this.change({ status: 'issued' });
       this.tokens += 1;
       return respond({
         sale: this.current,
-        qr: {
-          token: `tq_${this.tokens}`,
-          claimUrl: `http://web/c/#t=tq_${this.tokens}`,
-          deadline: '2027-06-01T10:10:00.000Z',
-        },
+        qr: purchaseQr(this.tokens, '2027-06-01T10:10:00.000Z'),
+        replayed: false,
       });
     }
-    if (method === 'POST' && path === '/v1/sales/sale-1/confirm-paid') {
+    if (method === 'POST' && path === `/v1/sales/${saleId(1)}/confirm-paid`) {
       if (key && this.applied.has(key)) return respond({ sale: this.current });
       const expected = (body as { expectedVersion: number }).expectedVersion;
       if (this.current && expected !== this.current.version) {
@@ -189,7 +160,7 @@ describe('QR, long poll and release', () => {
     flow.setField((fields) => ({ ...fields, programs: { p1: '2' } }));
     await flow.submit();
     const shown = flow.getState();
-    expect(shown.kind === 'sale' && shown.qr?.claimUrl).toBe('http://web/c/#t=tq_1');
+    expect(shown.kind === 'sale' && shown.qr?.claimUrl).toBe(purchaseQr(1).claimUrl);
     await flush();
     api.change({ status: 'scanned', releasesCashier: true, qrDeadline: null });
     await flush();
@@ -214,11 +185,11 @@ describe('QR, long poll and release', () => {
     await flush();
     const creates = api.requests.filter((request) => request.path === '/v1/shops/s1/sales');
     expect(creates.map((request) => request.key)).toEqual(['op-1', 'op-1']);
-    const qr = api.requests.filter((request) => request.path === '/v1/sales/sale-1/qr');
+    const qr = api.requests.filter((request) => request.path === `/v1/sales/${saleId(1)}/qr`);
     expect(qr).toHaveLength(1);
     expect(qr[0]?.key).toBe('op-2');
     const state = flow.getState();
-    expect(state.kind === 'sale' && state.qr?.token).toBe('tq_2');
+    expect(state.kind === 'sale' && state.qr?.token).toBe(purchaseQr(2).token);
     flow.leave();
     api.release();
   });
@@ -234,7 +205,7 @@ describe('Settlement pending after a lost Confirm paid', () => {
       return original(method, path, headers, body);
     }) as CheckoutCall;
     const { flow } = setup(api);
-    await flow.show('sale-1');
+    await flow.show(saleId(1));
     await flow.confirmPaid('R-1', '');
     await flush();
     expect(flow.getState()).toMatchObject({
@@ -251,8 +222,8 @@ describe('Settlement pending after a lost Confirm paid', () => {
     const api = new FakeApi();
     api.current = sale({ status: 'approved', offerStatus: 'approved', version: 4, qrDeadline: null });
     const { flow } = setup(api);
-    await flow.show('sale-1');
-    api.losing.add('/v1/sales/sale-1/confirm-paid');
+    await flow.show(saleId(1));
+    api.losing.add(`/v1/sales/${saleId(1)}/confirm-paid`);
     // The server applied it, the answer was lost.
     await flow.confirmPaid('R-1', '');
     await flush();
@@ -263,13 +234,13 @@ describe('Settlement pending after a lost Confirm paid', () => {
 
     // Lost before the server applied it: pending, then Try again repeats the same key.
     api.current = sale({
-      id: 'sale-1',
+      id: saleId(1),
       status: 'approved',
       offerStatus: 'approved',
       version: 7,
       qrDeadline: null,
     });
-    await flow.show('sale-1');
+    await flow.show(saleId(1));
     const original = api.call;
     let dropOnce = true;
     api.call = (async (method: string, path: string, headers?: Record<string, string>, body?: unknown) => {
@@ -281,7 +252,7 @@ describe('Settlement pending after a lost Confirm paid', () => {
       return original(method, path, headers, body);
     }) as CheckoutCall;
     const { flow: second } = setup(api, 'second');
-    await second.show('sale-1');
+    await second.show(saleId(1));
     await second.confirmPaid('R-2', '');
     await flush();
     state = second.getState();
@@ -304,7 +275,7 @@ describe('Settlement pending after a lost Confirm paid', () => {
     const api = new FakeApi();
     api.current = sale({ status: 'approved', offerStatus: 'approved', version: 4, qrDeadline: null });
     const { flow } = setup(api);
-    await flow.show('sale-1');
+    await flow.show(saleId(1));
     api.current = { ...api.current, status: 'voided', version: 5, releasesCashier: true };
     await flow.confirmPaid('R-1', '');
     const state = flow.getState();
@@ -333,7 +304,7 @@ describe('a purchase credited through an outage claim', () => {
       return original(method, path, headers, body);
     }) as CheckoutCall;
     const { flow } = setup(api);
-    await flow.show('sale-1');
+    await flow.show(saleId(1));
     await flow.edit();
     flow.setField((fields) => ({ ...fields, programs: { p1: '2' }, receiptReference: '' }));
     await flow.submit();
@@ -368,7 +339,7 @@ describe('a refusal after a lost answer', () => {
       newId: () => `op-${(id += 1)}`,
       sleep: () => new Promise(() => undefined),
     });
-    await flow.show('sale-1');
+    await flow.show(saleId(1));
     await flow.confirmPaid('', '');
     expect(flow.getState()).toMatchObject({ uncertain: { command: 'confirm-paid' } });
     await flow.retry();
@@ -389,12 +360,15 @@ describe('Edit in Arabic', () => {
     });
     const bodies: unknown[] = [];
     const call: CheckoutCall = async (method, path, headers, body) => {
-      if (path.endsWith('/edit')) return { sale: { ...api.current, status: 'editing', version: 2 } } as never;
+      if (path.endsWith('/edit')) {
+        api.change({ status: 'editing' });
+        return { sale: api.current } as never;
+      }
       if (path.endsWith('/qr')) bodies.push(body);
       return api.call(method, path, headers, body);
     };
     const flow = createCheckoutFlow({ call, shopId: 's1', programs, locale: () => 'ar' });
-    await flow.show('sale-1');
+    await flow.show(saleId(1));
     await flow.edit();
     expect(flow.getState()).toMatchObject({ kind: 'form', fields: { programs: { p2: '4,50' } } });
     await flow.submit();
@@ -424,7 +398,7 @@ describe('AppState events', () => {
 
 describe('shift-close reconciliation (P04-04)', () => {
   const numbered = (index: number) =>
-    sale({ id: `sale-${index}`, reference: `REF${index}`, status: 'scanned', version: 2 });
+    sale({ id: saleId(index), reference: `REF${index}`, status: 'scanned', version: 2 });
 
   it('pages through every unresolved sale, retries a failed page, and only reads', async () => {
     const all = Array.from({ length: 130 }, (_, index) => numbered(index));
@@ -446,7 +420,7 @@ describe('shift-close reconciliation (P04-04)', () => {
     expect(flow.getState()).toMatchObject({
       kind: 'list',
       error: { code: 'network' },
-      nextCursor: 'sale-19',
+      nextCursor: saleId(19),
     });
     failing = false;
     for (let state = flow.getState(); state.kind === 'list' && state.nextCursor; state = flow.getState())
@@ -477,9 +451,9 @@ describe('shift-close reconciliation (P04-04)', () => {
       sleep: () => new Promise(() => undefined),
     });
     await flow.openReconciliation();
-    await flow.show('sale-1');
+    await flow.show(saleId(1));
     expect(flow.getState()).toMatchObject({ kind: 'sale', openedFrom: 'reconciliation' });
-    api.losing.add('/v1/sales/sale-1/confirm-paid');
+    api.losing.add(`/v1/sales/${saleId(1)}/confirm-paid`);
     await flow.confirmPaid('R-1', '');
     // The server had settled it: shown as settled, sent once, and gone from the list.
     expect(flow.getState()).toMatchObject({ sale: { status: 'settled' }, uncertain: null });
@@ -489,7 +463,7 @@ describe('shift-close reconciliation (P04-04)', () => {
     expect(flow.getState()).toMatchObject({ kind: 'list', scope: 'reconciliation', sales: [], busy: false });
     // A sale opened from the cashier's own list goes back to the tiles.
     flow.leave();
-    await flow.show('sale-1');
+    await flow.show(saleId(1));
     flow.done();
     expect(flow.getState().kind).toBe('closed');
     api.release();
@@ -521,7 +495,7 @@ describe('a request that never answers', () => {
       sleep: () => new Promise(() => undefined),
       deadlines: { request: 20, poll: 1_000 },
     });
-    await flow.show('sale-1');
+    await flow.show(saleId(1));
     await flow.confirmPaid('R-1', '');
     let state = flow.getState();
     expect(state.kind === 'sale' && [state.busy, state.uncertain?.command]).toEqual([null, 'confirm-paid']);
@@ -558,17 +532,17 @@ describe('stale answers, background and sign-out', () => {
     const api = new FakeApi();
     api.current = sale({ status: 'scanned', offerStatus: 'open', version: 2, qrDeadline: null });
     const { flow } = setup(api);
-    await flow.show('sale-1');
+    await flow.show(saleId(1));
     await flush();
     flow.pause();
     expect(flow.getState()).toMatchObject({ kind: 'sale', connection: 'paused' });
     api.change({ status: 'approved', offerStatus: 'approved' });
     await flush();
-    const reads = api.count('GET /v1/sales/sale-1');
+    const reads = api.count(`GET /v1/sales/${saleId(1)}`);
     flow.resumeVisible();
     await flush();
     await flush();
-    expect(api.count('GET /v1/sales/sale-1')).toBeGreaterThan(reads);
+    expect(api.count(`GET /v1/sales/${saleId(1)}`)).toBeGreaterThan(reads);
     expect(flow.getState()).toMatchObject({ kind: 'sale', sale: { status: 'approved' } });
     flow.leave();
     api.release();

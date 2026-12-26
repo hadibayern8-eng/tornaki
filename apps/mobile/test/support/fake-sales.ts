@@ -3,10 +3,19 @@ import { gate, type Gate } from './controls';
 
 export const NOW = '2027-06-01T10:00:00.000Z';
 
+/** The IDs and tokens the API issues have a fixed form, and the app refuses any other. */
+export const saleId = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+/** The `n`th purchase QR, as the answer that issues it carries it. */
+export function purchaseQr(n = 1, deadline = '2027-06-01T10:05:00.000Z') {
+  const token = `tq_${String(n).padStart(43, 'x')}`;
+  return { token, claimUrl: `http://web/c/#t=${token}`, deadline };
+}
+
 export function saleView(patch: Partial<SaleView> = {}): SaleView {
   return {
-    id: 'sale-1',
+    id: saleId(1),
     reference: 'ABCD2345',
+    shopId: 's1',
     status: 'issued',
     version: 1,
     purchasedAt: NOW,
@@ -56,6 +65,8 @@ export class FakeSales {
   /** One entry per purchase created or command applied, never per request. */
   effects: string[] = [];
   requests: { method: string; path: string; key?: string; body?: unknown }[] = [];
+  /** How many long polls still answer. */
+  polls = 0;
   private applied = new Map<string, string>();
   private failures = new Map<string, Failure[]>();
   private holds = new Map<string, ReturnType<typeof gate>>();
@@ -99,14 +110,20 @@ export class FakeSales {
     const key = headers?.['idempotency-key'];
     this.requests.push({ method, path, ...(key ? { key } : {}), body });
     if (path.endsWith('/offers')) return { offers: [] } as T;
-    // The long poll answers only through a change the test makes and a new read.
-    if (path.includes('/status?since=')) return new Promise<T>(() => undefined);
+    // The long poll waits for ever, unless the test lets some answer with the sale as it is.
+    if (path.includes('/status?since=')) {
+      if (this.polls === 0) return new Promise<T>(() => undefined);
+      this.polls -= 1;
+    }
     if (path.includes('scope='))
       return {
-        sales: [...this.sales.values()].filter(({ status }) =>
-          (path.includes('scope=open') ? ['parked', 'approved'] : ['parked', 'approved', 'scanned']).includes(
-            status,
-          ),
+        sales: [...this.sales.values()].filter(
+          ({ status, shopId }) =>
+            shopId === path.split('/')[3] &&
+            (path.includes('scope=open')
+              ? ['parked', 'approved']
+              : ['parked', 'approved', 'scanned']
+            ).includes(status),
         ),
         nextCursor: null,
       } as T;
@@ -127,17 +144,17 @@ export class FakeSales {
     this.applied.set(key as string, id);
     if (failure === 'after') throw { code: 'network' };
     const sale = this.sales.get(id) as SaleView;
-    const issues = (name === 'create' || name === 'qr') && !replay;
     return {
       sale,
-      qr: issues ? { token: 'tq_x', claimUrl: 'http://w/c/#t=tq_x', deadline: sale.qrDeadline } : null,
+      ...(name === 'create' || name === 'qr' ? { qr: replay ? null : purchaseQr() } : {}),
+      replayed: replay !== undefined,
     } as T;
   };
 
   private apply(name: string, path: string, body: unknown): string {
     if (name === 'create') {
-      const id = `sale-${this.sales.size + 1}`;
-      this.add({ id });
+      const id = saleId(this.sales.size + 1);
+      this.add({ id, shopId: path.split('/')[3] as string });
       this.effects.push(`create ${id}`);
       return id;
     }
