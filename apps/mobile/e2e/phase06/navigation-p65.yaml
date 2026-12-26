@@ -98,7 +98,7 @@ name: Decision 65 Back on every inner screen (English)
 - extendedWaitUntil:
     visible: This code is not valid here.*
     timeout: 30000
-- hideKeyboard
+# The keyboard closed when the code was sent: the field is locked meanwhile (decision 65A).
 - back
 - extendedWaitUntil:
     visible: Programs at .*
