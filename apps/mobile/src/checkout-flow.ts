@@ -6,6 +6,7 @@ import {
   readSale,
   readSaleList,
   type FormProgram,
+  type KnownSale,
   type OfferOption,
   type PurchaseQr,
   type SaleCommandName,
@@ -38,7 +39,8 @@ import { createStore } from './store';
  *   edited or replaced, by any control, until the server answers (owner decision 65A, MDA-056).
  * - A successful status is not an answer by itself. Every answer is read with `@tornaki/domain/checkout`
  *   first: one that is empty, cut off, incomplete, about another sale or older than what is known counts
- *   as lost. It ends no operation and replaces nothing on screen (owner decision 65B, MDA-059).
+ *   as lost. It ends no operation and replaces nothing on screen (owner decision 65B, MDA-059). So does one
+ *   of another shop or one that contradicts itself (owner decision 65C, MDA-061 and MDA-062).
  * - Two paged lists open a sale: the cashier's parked and awaiting-payment sales, and the manager's
  *   shift-close reconciliation (the API refuses it to a cashier). A sale opened from the second goes
  *   back to it. Lists only read: every change is one of the commands above.
@@ -200,11 +202,12 @@ function usable<T>(read: T | null): T {
   return read;
 }
 
-/** The sale as it is now, when a refusal carries it. */
-const saleOf = (failure: unknown, saleId: string) =>
-  readSale((failure as { details?: unknown } | null)?.details, { saleId });
+/** The sale as it is now, when a refusal carries it and it can be used; the refusal counts either way. */
+const saleOf = (failure: unknown, shopId: string, known: KnownSale) =>
+  readSale((failure as { details?: unknown } | null)?.details, { shopId, known });
 
 export function createCheckoutFlow(deps: CheckoutDeps) {
+  const { shopId } = deps;
   const newId = deps.newId ?? newOperationId;
   const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   const random = deps.random ?? Math.random;
@@ -280,7 +283,7 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
         const after = store.get();
         if (after.kind !== 'sale' || after.sale.id !== sale.id) return;
         // An unusable read is a failed one: the sale stays as it was, and the next read waits its turn.
-        const read = usable(readSale(answer, { saleId: sale.id, since: after.sale.version }));
+        const read = usable(readSale(answer, { shopId, known: after.sale }));
         failures = 0;
         // A lost command the server committed is no longer pending, nor is its connection error.
         const committed = after.uncertain !== null && unresolvedOn(read) === null;
@@ -310,7 +313,7 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
 
   async function loadOffers(gen: number) {
     try {
-      const offers = usable(readOffers(await call<unknown>('GET', `/v1/shops/${deps.shopId}/offers`)));
+      const offers = usable(readOffers(await call<unknown>('GET', `/v1/shops/${shopId}/offers`)));
       const current = store.get();
       if (live(gen) && current.kind === 'form') store.set({ ...current, offers });
     } catch {
@@ -324,7 +327,7 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
       const answer = await call<unknown>('GET', `/v1/sales/${saleId}`);
       const current = store.get();
       if (!live(gen) || current.kind !== 'sale') return;
-      const sale = usable(readSale(answer, { saleId, since: current.sale.version }));
+      const sale = usable(readSale(answer, { shopId, known: current.sale }));
       const uncertain = unresolvedOn(sale);
       if (current.uncertain && !uncertain) setSale(sale, null);
       else store.set({ ...current, sale, skewMs: skewOf(sale), busy: null, uncertain });
@@ -360,9 +363,7 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
         { 'idempotency-key': sent.key },
         sent.body,
       );
-      const done = usable(
-        readCommandAnswer(answer, { command: name, saleId: sale.id, version: sent.version }),
-      );
+      const done = usable(readCommandAnswer(answer, { command: name, shopId, sale }));
       resolve(sale.id, sent);
       if (!live(gen)) return;
       // A replay may find the sale already moved on: then there is nothing left to correct.
@@ -390,7 +391,7 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
       // A definite answer (here a refusal) ends any uncertainty about this command: its message
       // is shown, and a new attempt is a new operation (found on the Android emulator, where a
       // refusal stayed hidden behind Settlement pending).
-      const now = saleOf(failure, sale.id);
+      const now = saleOf(failure, shopId, sale);
       if (now) setSale(now, null);
       patchSale({ busy: null, error: info, uncertain: null });
       void pollLoop(gen);
@@ -464,7 +465,7 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
         }
       : {
           key: newId(),
-          path: `/v1/shops/${deps.shopId}/sales`,
+          path: `/v1/shops/${shopId}/sales`,
           body: { ...details, ...(fields.offerId ? { offerId: fields.offerId } : {}) },
         };
   }
@@ -487,9 +488,9 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
     try {
       const answer = await call<unknown>(
         'GET',
-        `/v1/shops/${deps.shopId}/sales?scope=${scope}${shown ? `&cursor=${shown.nextCursor}` : ''}`,
+        `/v1/shops/${shopId}/sales?scope=${scope}${shown ? `&cursor=${shown.nextCursor}` : ''}`,
       );
-      const page = usable(readSaleList(answer, deps.shopId));
+      const page = usable(readSaleList(answer, shopId));
       if (!live(gen)) return;
       const known = new Set(base.sales.map((sale) => sale.id));
       store.set({
@@ -572,8 +573,8 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
         const { editing } = current;
         const done = usable(
           editing
-            ? readCommandAnswer(answer, { command: 'qr', saleId: editing.id, version: editing.version })
-            : readCreatedSale(answer, deps.shopId),
+            ? readCommandAnswer(answer, { command: 'qr', shopId, sale: editing })
+            : readCreatedSale(answer, shopId),
         );
         if (pendingPurchase === sent) pendingPurchase = null;
         if (!live(gen)) return;
@@ -585,7 +586,7 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
           pendingPurchase = null;
         if (!live(gen)) return;
         // Closed by an outage approval meanwhile: show the sale, there is nothing left to correct.
-        const committed = current.editing && saleOf(failure, current.editing.id);
+        const committed = current.editing && saleOf(failure, shopId, current.editing);
         if (committed?.reconciledByOutage) return showSale(committed, null, gen);
         formFailed(errorInfo(failure));
       }
@@ -640,8 +641,10 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
       if (closed || !checkoutCanLeave(list)) return;
       const gen = ++generation;
       const origin = list.kind === 'list' ? list.scope : null;
+      const known = list.kind === 'list' ? list.sales.find(({ id }) => id === saleId) : undefined;
+      const expect = { shopId, saleId, ...(known ? { known } : {}) };
       try {
-        const sale = usable(readSale(await call<unknown>('GET', `/v1/sales/${saleId}`), { saleId }));
+        const sale = usable(readSale(await call<unknown>('GET', `/v1/sales/${saleId}`), expect));
         if (!live(gen)) return;
         openedFrom = origin;
         showSale(sale, null, gen);

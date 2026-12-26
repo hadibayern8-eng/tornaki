@@ -24,8 +24,9 @@ import type { CheckoutCall } from './checkout-flow';
  * - The status is polled every two seconds while a QR is shown and the app is in the foreground. A
  *   reservation is read again when its time is up, so that a lapsed one does not hold the screen.
  * - Every read is checked before it changes anything, as a command's answer is: one that is empty, cut off,
- *   incomplete or about another attempt is a failed read, never an outcome. The last valid attempt stays,
- *   with its unanswered command, and the next poll asks again (owner decision 65B, MDA-060).
+ *   incomplete, contradictory or about another attempt or shop is a failed read, never an outcome. The
+ *   last valid attempt stays, with its unanswered command, and the next poll asks again (owner decisions
+ *   65B, MDA-060, and 65C, MDA-061).
  * - Answers that arrive after the screen closed or a newer action began are dropped, and so is a read
  *   overtaken by a newer read or by a command's answer. An attempt has no version: this order is the
  *   app's own, of when it asked, not the server's.
@@ -123,6 +124,7 @@ export function createCollectionFlow(input: {
   /** Per request (default 15 s). */
   deadlineMs?: number;
 }) {
+  const { shopId } = input;
   const call = withDeadline(input.call, () => input.deadlineMs ?? REQUEST_MS);
   const newId = input.newId ?? newOperationId;
   const now = input.now ?? (() => Date.now());
@@ -163,9 +165,14 @@ export function createCollectionFlow(input: {
   /** Ask what the attempt is now. A read that fails or cannot be used is never an outcome. */
   async function read(attemptId: string, at: number) {
     const mine = (reads += 1);
+    const state = store.get();
+    // An attempt never returns to a mere reservation once its QR was issued.
+    const statuses =
+      state.kind === 'attempt' && state.attempt.status !== 'reserved' ? ATTEMPT_AFTER.qr : undefined;
+    const expect = { shopId, attemptId, ...(statuses ? { statuses } : {}) };
     try {
       const view = await call<unknown>('GET', `/v1/reward-collections/${attemptId}`);
-      if (live(at) && mine === reads && isAttemptAnswer(view, { attemptId })) showRead(view as AttemptView);
+      if (live(at) && mine === reads && isAttemptAnswer(view, expect)) showRead(view as AttemptView);
     } catch {
       // What is on screen stays: the next poll or action asks again.
     }
@@ -231,7 +238,7 @@ export function createCollectionFlow(input: {
       pending = {
         command: 'verify',
         key: newId(),
-        path: `/v1/shops/${input.shopId}/reward-collections`,
+        path: `/v1/shops/${shopId}/reward-collections`,
         body: { code: state.code },
       };
     const sent = pending;
@@ -239,7 +246,7 @@ export function createCollectionFlow(input: {
     store.set({ ...state, busy: true, error: null });
     try {
       const view = await call<unknown>('POST', sent.path, { 'idempotency-key': sent.key }, sent.body);
-      if (!isAttemptAnswer(view, { shopId: input.shopId })) throw UNUSABLE;
+      if (!isAttemptAnswer(view, { shopId })) throw UNUSABLE;
       if (pending === sent) pending = null;
       if (!live(at)) return;
       showAttempt(view as AttemptView, null);
@@ -269,8 +276,9 @@ export function createCollectionFlow(input: {
     try {
       const answer = await call<unknown>('POST', sent.path, { 'idempotency-key': sent.key }, sent.body);
       // The attempt it was sent for; a QR answer with its link, or the note that it cannot be shown again.
-      const qr = name === 'qr' ? readQrAnswer(answer, attemptId) : null;
-      if (name === 'qr' ? !qr : !isAttemptAnswer(answer, { attemptId, statuses: ATTEMPT_AFTER[name] }))
+      const expect = { shopId, attemptId };
+      const qr = name === 'qr' ? readQrAnswer(answer, expect) : null;
+      if (name === 'qr' ? !qr : !isAttemptAnswer(answer, { ...expect, statuses: ATTEMPT_AFTER[name] }))
         throw UNUSABLE;
       if (pending === sent) pending = null;
       if (!live(at)) return;

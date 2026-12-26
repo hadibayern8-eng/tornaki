@@ -117,21 +117,21 @@ export const ATTEMPT_AFTER = {
 
 /**
  * The cashier's collection attempt: every command's answer (verification, QR, cancel, handover report) and
- * every read of it. `attemptId`, when given, is the attempt asked about; `shopId` the shop a new one was
- * verified at; `statuses` the states a command can leave it in.
+ * every read of it. `shopId` is the shop the cashier works in, always known (owner decision 65C, MDA-061);
+ * `attemptId`, when given, the attempt asked about; `statuses` the states it can be in by now.
  *
- * An expired attempt says why it ended, because what may still be done depends on it. An issued QR may
- * have no `qrExpiresAt`: a read can meet the customer's confirmation half-way.
+ * An expired attempt says why it ended, because what may still be done depends on it. An issued QR may have no `qrExpiresAt`: a read can meet the customer's confirmation
+ * half-way.
  */
 export function isAttemptAnswer(
   value: unknown,
-  expect: { attemptId?: string; shopId?: string; statuses?: readonly string[] } = {},
+  expect: { shopId: string; attemptId?: string; statuses?: readonly string[] },
 ) {
   if (!isObject(value)) return false;
   return (
     isUuid(value.attemptId) &&
     same(value.attemptId, expect.attemptId) &&
-    same(value.shopId, expect.shopId) &&
+    value.shopId === expect.shopId &&
     typeof value.status === 'string' &&
     ATTEMPT_STATUSES.has(value.status) &&
     (expect.statuses === undefined || expect.statuses.includes(value.status)) &&
@@ -150,14 +150,15 @@ const COLLECTION_TOKEN = /^tc_[A-Za-z0-9_-]{43}$/;
 
 /**
  * POST /v1/reward-collections/{attemptId}/qr. The attempt is live with this QR (`qr` with its link and
- * expiry), or the request had already issued one, which cannot be shown again (`qr: null`, `lost`). The API
- * says `null` in that case: an answer without the field is incomplete, not a replay (owner decision 65B).
+ * expiry), or the request had already issued one, which cannot be shown again
+ * (`qr: null`, `lost`). The API says `null` in that case: an answer without the field is incomplete, not a
+ * replay (owner decision 65B).
  */
 export function readQrAnswer(
   value: unknown,
-  attemptId: string,
+  expect: { shopId: string; attemptId: string },
 ): { qr: { url: string; expiresAt: string } | null; lost: boolean } | null {
-  if (!isAttemptAnswer(value, { attemptId, statuses: ATTEMPT_AFTER.qr }) || !isObject(value)) return null;
+  if (!isAttemptAnswer(value, { ...expect, statuses: ATTEMPT_AFTER.qr }) || !isObject(value)) return null;
   const qr = value.qr;
   if (qr === null) return { qr: null, lost: value.status === 'qr_issued' };
   if (

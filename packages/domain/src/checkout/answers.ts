@@ -23,6 +23,8 @@ import { isFinalSale, SALE_STATUSES, type SaleStatus } from './state.js';
  *
  * Every field below is one `cashierViews` always sends and the app uses. Fields only the server uses are
  * not asked for, and a field the contract lets be `null` may be.
+ *
+ * The sale is always one of the shop the cashier works in (owner decision 65C, MDA-061).
  */
 
 /** A purchase as the cashier's app sees it (`cashierViews` in the API). */
@@ -127,27 +129,44 @@ const isOfferFacts = (value: unknown) =>
   isCurrency(value.currency) &&
   isFlag(value.earnsLoyalty);
 
+/** The last valid state of a sale, as far as a later answer about it is bound by it. */
+export type KnownSale = Pick<
+  SaleView,
+  'id' | 'reference' | 'version' | 'status' | 'offerStatus' | 'reconciledByOutage'
+>;
+
 /** What the asker already knows about the sale an answer must describe. */
 export interface ExpectedSale {
+  /** The shop the cashier works in: always known, so always asked for. */
+  shopId: string;
   /** The sale asked about. A new purchase has none: its ID is the server's to give. */
   saleId?: string;
-  /** The shop it was asked for. */
-  shopId?: string;
-  /** The version already known: a sale never goes back to an earlier one. */
-  since?: number;
+  /** That sale as it was last read. */
+  known?: KnownSale;
 }
 
-function isSale(value: unknown, expect: ExpectedSale): boolean {
+/** The same sale, not an earlier state of it. */
+const follows = (sale: SaleView, known: KnownSale) =>
+  sale.id === known.id && sale.reference === known.reference && sale.version >= known.version;
+
+function isSale(value: unknown, expect: ExpectedSale): value is SaleView {
+  return (
+    isSaleShape(value) &&
+    value.shopId === expect.shopId &&
+    same(value.id, expect.saleId) &&
+    (expect.known === undefined || follows(value, expect.known))
+  );
+}
+
+function isSaleShape(value: unknown): value is SaleView {
   return (
     isObject(value) &&
     isUuid(value.id) &&
-    same(value.id, expect.saleId) &&
     isText(value.shopId) &&
-    same(value.shopId, expect.shopId) &&
     isText(value.reference) &&
     oneOf(value.status, SALE_STATUSES) &&
     isCount(value.version) &&
-    value.version >= Math.max(1, expect.since ?? 1) &&
+    value.version >= 1 &&
     isInstant(value.purchasedAt) &&
     oneOf(value.offerStatus, OFFER_OUTCOMES) &&
     isNullableText(value.offerRefusal) &&
@@ -173,8 +192,8 @@ function isSale(value: unknown, expect: ExpectedSale): boolean {
 }
 
 /** One sale: a read, a long poll, or the current state a refusal carries (`{ sale }`). */
-export function readSale(answer: unknown, expect: ExpectedSale = {}): SaleView | null {
-  return isObject(answer) && isSale(answer.sale, expect) ? (answer.sale as unknown as SaleView) : null;
+export function readSale(answer: unknown, expect: ExpectedSale): SaleView | null {
+  return isObject(answer) && isSale(answer.sale, expect) ? answer.sale : null;
 }
 
 const PURCHASE_TOKEN = /^tq_[A-Za-z0-9_-]{43}$/;
@@ -226,13 +245,13 @@ export type SaleCommandName = keyof typeof WRITES;
  */
 export function readCommandAnswer(
   answer: unknown,
-  sent: { command: SaleCommandName; saleId: string; version: number },
+  sent: { command: SaleCommandName; shopId: string; sale: KnownSale },
 ): { sale: SaleView; qr: PurchaseQr | null } | null {
-  const expect = { saleId: sent.saleId, since: sent.version + 1 };
+  const expect = { shopId: sent.shopId, known: sent.sale };
   const sale = readSale(answer, expect);
-  if (!sale) return null;
+  if (!sale || sale.version <= sent.sale.version) return null;
   const writes: readonly SaleStatus[] = WRITES[sent.command];
-  const own = sale.version === expect.since || writes.every(isFinalSale);
+  const own = sale.version === sent.sale.version + 1 || writes.every(isFinalSale);
   if (own && !writes.includes(sale.status)) return null;
   if (own && sent.command === 'finish-without-offer' && sale.offerStatus !== 'closed_without_offer')
     return null;
