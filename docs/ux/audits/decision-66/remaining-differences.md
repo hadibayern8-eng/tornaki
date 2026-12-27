@@ -1,6 +1,6 @@
 # Remaining differences
 
-What still differs from Astra on the wallet, past programs and program details, and why. *Approved* names the decision. *Temporary* is approved until the point named, where it is decided again. *Not approved* waits for the owner. Decision 66A (December 27, 2026) ruled on 6 to 18 and decision 66B (the same day) on 22; the numbers are unchanged. Approving a difference is not the visual acceptance of C1. Boards: [decision 66](visual-comparison.md), [decision 66A](../decision-66a/visual-comparison.md), [decision 66B](../decision-66b/visual-comparison.md).
+What still differs from Astra on the wallet, past programs and program details, and why. *Approved* names the decision. *Temporary* is approved until the point named, where it is decided again. *Not approved* waits for the owner. Decision 66A (December 27, 2026) ruled on 6 to 18 and decision 66B (the same day) on 22; the numbers are unchanged. C1 was accepted with these differences by [decision 67](../decision-67/README.md#2-acceptance-of-stage-c1); *temporary* and *open* items stay as they are. Boards: [decision 66](visual-comparison.md), [decision 66A](../decision-66a/visual-comparison.md), [decision 66B](../decision-66b/visual-comparison.md).
 
 ## Approved
 

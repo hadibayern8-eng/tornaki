@@ -2,7 +2,7 @@
 
 The independent review of [decision 66A](../decision-66a/README.md) found two cases it had missed and one flaw in Arabic. This folder records their correction.
 
-**State: verified independently and accepted by decision [66C](../decision-66c/README.md) (D1), which corrects two cases it had missed (C1-06, C1-07). C1 is not accepted.** It waits for independent verification and the owner's formal acceptance. C2 to C8, stage D and phase 06 checkpoint 4 stay on hold.
+**State: verified independently and accepted by decision [66C](../decision-66c/README.md) (D1), which corrects two cases it had missed (C1-06, C1-07). C1 is accepted by [decision 67](../decision-67/README.md#2-acceptance-of-stage-c1).** C2 to C8, stage D and phase 06 checkpoint 4 stay on hold.
 
 | Read | For |
 |---|---|

@@ -2,7 +2,7 @@
 
 The independent review of [decision 66](../decision-66/README.md) found that the wallet, the program page and *Past programs* could say different things, that answers which make no sense were accepted, and that some pictures were missing. This folder records the corrections.
 
-**State: corrected and checked on the Android emulator by the implementer. C1 is not accepted.** The independent review found two more cases, corrected by [decision 66B](../decision-66b/README.md). C1 waits for verification and the owner's formal acceptance. C2 to C8, stage D and phase 06 checkpoint 4 stay on hold.
+**State: accepted with C1 by [decision 67](../decision-67/README.md#2-acceptance-of-stage-c1).** The corrections were checked on the Android emulator by the implementer. The independent review found two more cases, corrected by [decision 66B](../decision-66b/README.md). C2 to C8, stage D and phase 06 checkpoint 4 stay on hold.
 
 | Read | For |
 |---|---|

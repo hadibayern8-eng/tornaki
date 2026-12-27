@@ -2,7 +2,7 @@
 
 The independent review of [decision 66B](../decision-66b/README.md) accepted its corrections and pictures and found two cases they had missed. This page records their correction.
 
-**State: corrected and tested by the implementer. C1 is not accepted.** It waits for independent verification and the owner's formal acceptance. C2 to C8, stage D and phase 06 checkpoint 4 stay on hold.
+**State: accepted with C1 by [decision 67](../decision-67/README.md#2-acceptance-of-stage-c1).** The table below is the record of its own day. C2 to C8, stage D and phase 06 checkpoint 4 stay on hold.
 
 ## Owner decisions (December 27, 2026)
 
