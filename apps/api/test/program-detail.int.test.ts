@@ -24,6 +24,7 @@ import {
   OWNER_A,
   code,
   createRewardsHarness,
+  key,
 } from './support/rewards-harness.js';
 import { seedProgram } from './support/volume.js';
 
@@ -252,6 +253,80 @@ describe('one program', () => {
       expect(closed.reward?.state).toBe('available');
     },
   );
+});
+
+describe('one reward (owner decision 68)', () => {
+  /** A reward earned with ten cups, and the return of `cups` of them. */
+  async function returned(cups: number, terms: Record<string, unknown> = {}) {
+    const program = await published(terms);
+    const customer = await sessionFor(CUSTOMER_1);
+    const { saleId } = await buy({ customer, programs: [{ programId: program.id, itemCount: 10 }] });
+    const rewardId = (await rewardOf(program.id, CUSTOMER_1))?.id as string;
+    await r.returns.recordReturn(await sessionFor(MANAGER_A), CEDAR1, 'sale', saleId, key(), {
+      reason: 'Returned',
+      full: false,
+      returned: { programs: [{ programId: program.id, itemCount: cups }] },
+    });
+    return { program, customer, rewardId };
+  }
+
+  it('names its brand, the progress now and the published rule, as the program’s card does; writes nothing', async () => {
+    const { program, customer, rewardId } = await returned(1);
+    const before = await writes();
+    const svc = counted();
+    const reward = await svc.wallet.reward(customer, rewardId);
+    // The row, the shops and the reviews: as many reads as before these fields.
+    expect(svc.sent).toHaveLength(3);
+    expect(await writes()).toBe(before);
+    expect(isRewardDetail(reward, rewardId)).toBe(true);
+    // Honored after the return: still to be collected, and the progress is told as it is.
+    expect(reward).toMatchObject({
+      state: 'available',
+      brand: 'Cedar Cup',
+      balance: 9,
+      threshold: 10,
+      earning: { mechanic: 'stamps', threshold: 10, stampsPerItem: 1, qualifyingItem: 'Coffee cup' },
+      returnPolicy: 'honor_until_deadline',
+    });
+    const card = (await r.wallet.program(customer, program.id)).program;
+    const { brand, balance, threshold, earning, returnPolicy } = card;
+    expect(reward).toMatchObject({ brand, balance, threshold, earning, returnPolicy });
+  });
+
+  it('paused by its policy, then owed by an upheld report: available below the target, not honored', async () => {
+    const { customer, rewardId } = await returned(2, { returnPolicy: 'pause_until_requalified' });
+    expect(await r.wallet.reward(customer, rewardId)).toMatchObject({
+      state: 'paused',
+      balance: 8,
+      returnPolicy: 'pause_until_requalified',
+    });
+    const report = await r.complaints.file(customer, rewardId, key(), {
+      shopId: CEDAR1,
+      description: 'Refused',
+    });
+    await r.complaints.decideAsManager(await sessionFor(MANAGER_A), CEDAR1, report.id, key(), {
+      outcome: 'upheld',
+      reason: 'It was due',
+    });
+    const owed = await r.wallet.reward(customer, rewardId);
+    expect(isRewardDetail(owed, rewardId)).toBe(true);
+    expect(owed).toMatchObject({
+      state: 'available',
+      balance: 8,
+      returnPolicy: 'pause_until_requalified',
+      complaint: { status: 'upheld' },
+    });
+  });
+
+  it('exists only for its customer, and tells nothing of the shop’s people or another customer', async () => {
+    const { customer, rewardId } = await returned(1);
+    for (const user of [CUSTOMER_2, MANAGER_A, CASHIER_A, OWNER_A])
+      expect(await code(r.wallet.reward(await sessionFor(user), rewardId))).toBe('reward_not_found');
+    const shown = JSON.stringify(await r.wallet.reward(customer, rewardId));
+    for (const secret of [A.id, OWNER_A, CASHIER_A, MANAGER_A, CUSTOMER_1, CUSTOMER_2])
+      expect(shown).not.toContain(secret);
+    expect(shown).not.toMatch(/retailer|staff|subscription|customer|email|created|paidThrough/i);
+  });
 });
 
 describe('current and past programs', () => {

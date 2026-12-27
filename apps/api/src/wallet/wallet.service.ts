@@ -426,8 +426,15 @@ export class WalletService {
           .where('id', '=', reward.collected_shop_id)
           .executeTakeFirst()
       : undefined;
+    const { brand, balance, threshold, earning, returnPolicy } = progressOf(row, now);
     return {
       ...summaryOf(row, now),
+      // The progress now and the published rule, from the same row (owner decision 68, D4).
+      brand,
+      balance,
+      threshold,
+      earning,
+      returnPolicy,
       collectedShop: collectedShop?.name ?? null,
       shops,
       // Customers see review outcomes (D6) and handover reports (D7), never staff identities.

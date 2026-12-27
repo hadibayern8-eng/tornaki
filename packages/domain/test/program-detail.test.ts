@@ -237,6 +237,43 @@ describe('a reward', () => {
     for (const bad of [{ shops: null }, { cases: [{}] }, { collectedShop: 4 }, { timeZone: 'Bad/Zone' }])
       expect(isRewardDetail({ ...own, ...bad }, 'r1')).toBe(false);
   });
+
+  // Owner decision 68: what its page says of the program. Each fact is there and whole, or not there.
+  describe('with the facts of its program', () => {
+    const { brand, balance, threshold, earning, returnPolicy } = program;
+    const facts = { brand, balance, threshold, earning, returnPolicy };
+    const own = { ...reward, ...facts, collectedShop: null, shops: detail.shops, cases: [] };
+
+    it.each([
+      ['all of them', {}],
+      ['none, from an older API', Object.fromEntries(Object.keys(facts).map((name) => [name, undefined]))],
+      ...Object.keys(facts)
+        .filter((name) => name !== 'threshold')
+        .map((name): [string, object] => [`all but the ${name}`, { [name]: undefined }]),
+      ['progress below nothing', { balance: -1 }],
+      ['progress above the target', { balance: 12 }],
+      ['paused by the policy that pauses', { state: 'paused', returnPolicy: 'pause_until_requalified' }],
+      ['paused, by a policy not told', { state: 'paused', returnPolicy: undefined }],
+      ['available below the target under it', { balance: 8, returnPolicy: 'pause_until_requalified' }],
+    ])('is accepted: %s', (_, over) => {
+      expect(isRewardDetail({ ...own, ...over }, 'r1')).toBe(true);
+    });
+
+    it.each([
+      ['a nameless brand', { brand: ' ' }],
+      ['no brand, said so', { brand: null }],
+      ['part of a stamp', { balance: 7.5 }],
+      ['progress in words', { balance: '7' }],
+      ['no target', { threshold: 0 }],
+      ['a rule with another target', { threshold: 8 }],
+      ['a rule without the target', { threshold: undefined }],
+      ['half a rule', { earning: { mechanic: 'stamps', threshold: 10 } }],
+      ['an unknown policy', { returnPolicy: 'keep' }],
+      ['paused although it is honored', { state: 'paused' }],
+    ])('is refused: %s', (_, over) => {
+      expect(isRewardDetail({ ...own, ...over }, 'r1')).toBe(false);
+    });
+  });
 });
 
 describe('a page of the wallet', () => {

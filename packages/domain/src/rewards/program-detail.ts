@@ -251,6 +251,23 @@ export function isProgramDetail(value: unknown, programId: string): boolean {
 }
 
 /**
+ * The facts of its program that a reward's page may carry (owner decision 68): an answer from before them
+ * has none, and each one that is there must be whole. A reward the retailer honors after a return is never
+ * paused.
+ */
+function hasProgramFacts(reward: Json): boolean {
+  const { brand, balance, threshold, earning, returnPolicy } = reward;
+  return (
+    (brand === undefined || isName(brand)) &&
+    (balance === undefined || Number.isSafeInteger(balance)) &&
+    (threshold === undefined || isWithin(threshold, PROGRAM_LIMITS.thresholdMax)) &&
+    (earning === undefined || (threshold !== undefined && isEarningOf(earning, { threshold }))) &&
+    (returnPolicy === undefined || oneOf(returnPolicy, RETURN_POLICIES)) &&
+    !(returnPolicy === 'honor_until_deadline' && reward.state === 'paused')
+  );
+}
+
+/**
  * `GET /v1/me/rewards/{rewardId}`: this reward, with where it can be collected and its reviews. It also
  * brings the reward's card up to date, so it is checked like the card's own answers.
  */
@@ -259,6 +276,7 @@ export function isRewardDetail(value: unknown, rewardId: string): boolean {
     isRewardSummary(value) &&
     isObject(value) &&
     value.id === rewardId &&
+    hasProgramFacts(value) &&
     isNullableText(value.collectedShop) &&
     isListOf(value.shops, (shop) => isObject(shop) && isText(shop.id) && isName(shop.name)) &&
     isListOf(
