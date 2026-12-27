@@ -17,7 +17,7 @@ Run on `a79cc01`, the commit under review, before anything was changed.
 
 | Check | Result |
 |---|---|
-| Unit tests: shared rules, app and website | 3,110 passed, 66 files |
+| Unit tests, whole repository | 3,272 passed, 78 files |
 | Mobile component tests, complete suite | 243 passed |
 | PostgreSQL: program details, wallet pages and privacy, history, reward collection and integrity, complaints, response integrity, recovery | 132 passed, 10 files |
 | Type check of the whole repository, lint of every tracked file, format | Clean |

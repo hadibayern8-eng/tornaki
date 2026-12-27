@@ -71,6 +71,19 @@ The shared parts import no feature. A feature gives them an action to run, never
 
 **Lists keep their place (decision 66).** The wallet, *Past programs* and an open program stay mounted under the screen in front, out of reach of touch and screen readers. Back therefore shows the same loaded pages at the same position, without a request. Only a read that really changed something behind them (a collected reward, a return from the background) refreshes them.
 
+**One truth about each card (decision 66A).** [`card-lists.ts`](../../apps/mobile/src/wallet/card-lists.ts) keeps the newest answer about each program and reward, by the order the requests were sent, whichever screen asked:
+
+| What a read shows | What the lists do |
+|---|---|
+| New progress, or a reward just earned | The card and the reward appear in the wallet, once, without a request |
+| Collected, or ended with nothing left | The card leaves the wallet at once. *Past programs* is read again when next opened |
+| Current again (a new pickup window) | The card leaves *Past programs*. The wallet is read again when next shown, from its first page |
+| An older answer arrives late | It changes nothing newer |
+
+A card is never put into a list the app has only partly loaded: its place there is not known. The rule for *past* is `isPastProgram`, from the server's states, tested against the server's own query.
+
+**Old information says so (decision 66A).** When a read fails or its answer cannot be used, the earlier cards, past programs or program stay under a warning with **Try again**. The warning comes into view at each failure, wherever the customer had scrolled. A successful refresh and Back keep the position.
+
 An unanswered request (code, answer to a handover, report, escalation, deletion, preference) is remembered by the store under its own key, as before. Leaving the screen does not end it, so these screens are not held.
 
 ### Cashier and manager

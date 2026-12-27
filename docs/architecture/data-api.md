@@ -289,7 +289,22 @@ Owner decision 66, D4 (OD-05). Read-only additions for the wallet cards and the 
 - **Shops** carry ID and name only: no staff, no settings, nothing of the retailer's account.
 - **An ended or fulfilled card stays readable** with the terms it was earned under: the customer's own progress grants access, not the program's present state.
 - **Queries:** the first wallet page takes 1 and a later one 2, as before; the program page 4 and a page of shops 3, for 1 or 130 shops. `apps/api/test/program-detail.int.test.ts` counts them.
-- The app checks each answer with `packages/domain/src/rewards/program-detail.ts` before showing it.
+- The app checks each answer with `packages/domain/src/rewards/program-detail.ts` before showing it ([what makes it usable](#answers-about-cards)).
+
+### Answers about cards
+
+Owner decision 66A (C1-03). The server's contract is unchanged; this is what the app relies on. An answer is used whole or not at all.
+
+| Answer | Usable when |
+|---|---|
+| Any | Instants name a real day and have a zone; time zones are known; amounts are whole, positive, USD or LBP; required text is not blank; the server's time is there |
+| Program card | The published rule, when sent, has the card's kind and threshold. Without `earning` (an older answer) the card is shown without its rule |
+| Reward | It belongs to its program, in that program's zone. It has a collection time exactly when it is collected. Its deadline is not before the program's end, and an extension equals the deadline |
+| Wallet page | Every reward belongs to a program of the same page, one for each program. Repeated records are identical. Which list a program is in is not refused but settled: [navigation](mobile-navigation.md#customer) |
+| Next page | The cursor belongs to that list, differs from the one sent, and does not follow an empty page |
+| Program page | That program; starts before it ends; the reward and its terms promise the same; `shopCount` agrees with the shops listed and the cursor |
+
+**Not judged:** whether a state fits the dates. The server decides that with its own clock, and the app never replaces it with the phone's. An unknown extra field is ignored. A new kind of card, state or list needs a compatible app first.
 
 ### Command answers of the checkout
 

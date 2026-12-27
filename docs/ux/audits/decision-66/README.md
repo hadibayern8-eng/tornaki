@@ -2,7 +2,7 @@
 
 The owner accepted Stage B and authorized the redesign of the customer screens in eight checkpoints. This folder records the acceptance and the first checkpoint: the wallet, the loyalty cards and program details.
 
-**State of C1: implemented and checked on the Android emulator. Not independently reviewed. Not visually accepted by the owner.** C2 to C8 are not authorized. Stage D and phase 06 checkpoint 4 stay on hold.
+**State of C1: implemented, reviewed independently, and corrected by [decision 66A](../decision-66a/README.md), which awaits verification. Not accepted by the owner.** This page describes C1 as first delivered. C2 to C8 are not authorized. Stage D and phase 06 checkpoint 4 stay on hold.
 
 | Read | For |
 |---|---|

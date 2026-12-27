@@ -379,6 +379,23 @@ Synthetic data only; no message is ever sent. With the local stack (`pnpm local:
 
 The consent wording seeded here is synthetic and marked as not legally approved; the API refuses it outside `local` and `test`.
 
+## Processes and cleanup
+
+Permanent rules for every person, script and coding agent working in this repository (owner decision 66A, D9). The computer also runs the owner's other work. During decision 66 a script ended every Python process on it; that must not happen again.
+
+| When | Rule |
+|---|---|
+| Starting | Use disposable resources of your own: a container named and labelled for the task (`--label tornaki.task=<task>`), its own port, `--rm`, no named volume. Never test on the development database, its containers or volumes |
+| | Write down each process you start: its ID, start time and command line, and for a container its ID and label |
+| Before stopping | Look the ID up again. The start time and command line must be the ones written down: Windows gives old IDs to new processes |
+| Stopping | Stop that ID only. Ask first (`docker stop`, `adb -s <serial> emu kill`, closing the program), force only your own process that does not answer |
+| Never | End processes by program name (`taskkill /IM`, `Stop-Process -Name`, `pkill`, `killall`) or by any filter that can match someone else's |
+| Never | `docker system prune` and other broad cleanup; deleting containers, images, volumes, databases, temporary folders or files you did not create; restarting unrelated programs |
+| In doubt | Leave it running and report it |
+| A mistake | Say so at once: what was stopped or changed, when, and what may be affected |
+
+Shared services such as the `adb` server on port 5037 are not yours if they ran before you. A read-only emulator (`emulator -avd Tornaki_Pixel_7 -read-only`) leaves the saved device unchanged.
+
 ## Troubleshooting
 
 - **`apps/web/AGENTS.md` appears as untracked.** `next dev` writes it. Leave it uncommitted (owner decision 62, D7): stage files by name, not whole folders, and look at `git status` before committing.

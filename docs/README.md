@@ -46,6 +46,7 @@ Start every task here. Then read the [current status](delivery/status.md), the [
 | QR links, last corrections (decision 65D) | [ux/audits/decision-65d/README.md](ux/audits/decision-65d/README.md) | The fragment is exactly `#t=` and an IPv6 host is a real one: accepted addresses, evidence with the website's own pages, limits. |
 | Mobile application structure (decision 65) | [ux/audits/decision-65/README.md](ux/audits/decision-65/README.md) | Stage B: every screen owns its page, Back works everywhere, a temporary bottom bar; seven findings, their evidence and what still differs from Astra. |
 | Wallet and program details (decision 66) | [ux/audits/decision-66/README.md](ux/audits/decision-66/README.md) | Stage B accepted; Stage C1: the wallet, loyalty cards, past programs and program details after Astra, with side-by-side boards in both languages, what still differs, and the read-only API additions. |
+| Wallet corrections (decision 66A) | [ux/audits/decision-66a/README.md](ux/audits/decision-66a/README.md) | One truth about each card, answers checked whole, a warning that is seen, and the missing pictures. C1 not accepted yet. |
 | Mobile navigation | [architecture/mobile-navigation.md](architecture/mobile-navigation.md) | Where Back leads from every screen of the app, who owns that state, when a screen is held, and how later destinations join. |
 | Landing page design | [landing/design.md](landing/design.md) | The approved (owner decision 6) editorial direction, hero copy, sections as implemented, deliberate deviations from the [concept image](landing/landing-concept.png), and screenshots. Behavior comes from the business flow, screens from [screens](ux/screens.md), and colors from [colors](ux/colors.md). |
 
@@ -65,7 +66,7 @@ Start every task here. Then read the [current status](delivery/status.md), the [
 
 | Topic | Authoritative file | What belongs there |
 |---|---|---|
-| Local development | [operations/local-development.md](operations/local-development.md) | Commands to boot, reset, lint, test and build; environment variables; local fakes and their guards; the Android emulator, Maestro and the manual iOS simulator workflow. |
+| Local development | [operations/local-development.md](operations/local-development.md) | Commands to boot, reset, lint, test and build; environment variables; local fakes and their guards; the Android emulator, Maestro and the manual iOS simulator workflow; [rules for processes and cleanup](operations/local-development.md#processes-and-cleanup). |
 | Deployment, monitoring and recovery | [operations/deployment-and-recovery.md](operations/deployment-and-recovery.md) | Environments per stage, release process, monitoring signals, the incident runbook order and recovery drills. |
 
 ## Delivery

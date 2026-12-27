@@ -3,7 +3,7 @@
 Astra's effective reference (revision 01 where it replaces the original) beside the app. The app pictures are whole emulator screenshots, unaltered. The assessment is the implementer's; the independent review and the owner's acceptance are pending.
 
 - **Everything not named in the last column is compliant:** layout, type, colour, spacing and components follow the reference.
-- **Approved deviation** and **unapproved, proposed** give the numbers of the [list of differences](remaining-differences.md). The unapproved ones wait for the owner.
+- **Approved deviation** and **unapproved, proposed** give the numbers of the [list of differences](remaining-differences.md). The unapproved ones waited for the owner when this page was written; decision 66A has since ruled on them.
 - **No reference:** Astra drew no such state. It is built from the same parts, and **unverified** against a design.
 - No difference was found that is not listed. Nothing is claimed for states or devices that are not in the table.
 

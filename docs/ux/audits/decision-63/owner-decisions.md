@@ -63,7 +63,7 @@ Also to confirm: Astra's separate "Select a program" screen is not needed, becau
 
 ## OD-07
 
-**Answered (decision 66, D5): approved icons, brand colours and authorized assets only.** No photograph whose rights are not confirmed. Layouts leave room for pictures later.
+**Answered (decision 66, D5): approved icons, brand colours and authorized assets only.** No photograph whose rights are not confirmed. Layouts leave room for pictures later. Four program emblems have no approved icon: [decision 66A](../decision-66/remaining-differences.md#four-icons-for-astra) keeps the shop icon for them until Astra draws them.
 
 The café photograph in the design has no confirmed licence. Recommendation: launch with icons and colours; decide on retailer photographs with the shop pages in checkpoint 4.
 

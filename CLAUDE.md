@@ -29,6 +29,7 @@ Tornaki is an international retail loyalty platform launching first in Lebanon. 
 - Work one phase at a time, end to end: migrations, UI, authorization, automated tests and evidence. Stop at its boundary.
 - Start from a local synthetic retailer and synthetic data.
 - Keep vendors behind adapters with local fakes. Never send real messages, process real charges or provision paid infrastructure in a local phase.
+- Stop and delete only what this task started. Before starting or stopping any process, container or other resource, follow [Processes and cleanup](docs/operations/local-development.md#processes-and-cleanup).
 - Never put credentials, tokens, signing keys, claim tokens, raw identity documents or production customer data in documentation or Git.
 
 ## Reporting
