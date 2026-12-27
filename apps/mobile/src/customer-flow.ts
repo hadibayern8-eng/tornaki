@@ -14,6 +14,7 @@ import {
 import { errorInfo, operationOutcome, type ErrorInfo } from './error-info';
 import { newOperationId } from './operation-id';
 import { REQUEST_MS, withDeadline } from './request-deadline';
+import { countedFrom, readClocks, timeLeft, type ClockReading, type IssuedCode } from './rewards/code-time';
 import { createStore } from './store';
 import type { CheckoutCall } from './checkout-flow';
 import { createCardLists, type CardList, type Lists } from './wallet/card-lists';
@@ -62,6 +63,10 @@ import { createPageTrail, type PageTrail } from './wallet/page-trail';
  *   passing reason leaves both under a warning; one that says the reward is gone, or whose session is no
  *   longer good, takes both away. The code keeps its own end and is never asked for again by itself. It
  *   outlasts the pages opened from its reward (shops, terms, a report), and nothing else.
+ * - A code is shown only while the time it has left is known (owner decision 68A, C2-01, `rewards/
+ *   code-time.ts`). At its end it is dropped from memory, so nothing can bring it back. When the phone's
+ *   clocks disagree it is hidden until a read of its reward brings the server's time. It is also hidden
+ *   while the app is not in front, so that none is on screen on return before its time was checked.
  * - Operations live in memory for this signed-in session only: nothing about them is stored on the
  *   device, and another account starts with none.
  * - Every list is read page by page to its end (P05-08); every visible Try again does what it says.
@@ -328,12 +333,17 @@ export interface CustomerState {
   shops: Paged<Shop>;
   reward: ShownReward | null;
   /**
-   * The short code of `rewardId`, or `recovered` when a retried request had issued one that cannot be shown.
+   * The short code of `rewardId`, `recovered` when a retried request had issued one that cannot be shown, or
+   * `expired` when the one shown ended: the code itself is then gone. Whether it may be drawn now is
+   * `codeNow()`.
    */
   code:
-    | { rewardId: string; code: string; expiresAt: string; skewMs: number }
+    | ({ rewardId: string } & IssuedCode)
     | { rewardId: string; recovered: true }
+    | { rewardId: string; expired: true }
     | null;
+  /** The app is not in front. */
+  away: boolean;
   complaint: Loadable<ComplaintView> | null;
   complaints: Paged<ComplaintView>;
   history: Paged<HistoryItem>;
@@ -390,10 +400,17 @@ interface Operation {
   visit: number;
   /** When it was sent last: a read of its record started later is newer than its answer (P05-21). */
   sentAt: number;
-  /** The phone's clock then: a countdown started from it never runs longer than the server's. */
-  sentClock: number;
+  /** The phone's clocks then: a countdown started from them never runs longer than the server's. */
+  sentClocks: ClockReading;
   sending: boolean;
   unknown: boolean;
+}
+
+/** An answer about a reward, with when it was asked for. */
+interface RewardRead {
+  value: Loadable<RewardDetail>;
+  sent: number;
+  asked: ClockReading;
 }
 
 /** Whether the API refused the place a page was asked from: the same request can only fail again. */
@@ -424,13 +441,13 @@ export function createCustomerFlow(input: {
   call: CheckoutCall;
   channel?: 'app';
   newId?: () => string;
-  now?: () => number;
+  clocks?: () => ClockReading;
   /** Per request (default 15 s). */
   deadlineMs?: number;
 }) {
   const call = withDeadline(input.call, () => input.deadlineMs ?? REQUEST_MS);
   const newId = input.newId ?? newOperationId;
-  const now = input.now ?? (() => Date.now());
+  const clocks = input.clocks ?? readClocks;
   const store = createStore<CustomerState>({
     tab: 'wallet',
     screen: { kind: 'tabs' },
@@ -440,6 +457,7 @@ export function createCustomerFlow(input: {
     shops: emptyPage(),
     reward: null,
     code: null,
+    away: false,
     complaint: null,
     complaints: emptyPage(),
     history: emptyPage(),
@@ -491,12 +509,22 @@ export function createCustomerFlow(input: {
     return `${screen.kind}:${screen.rewardId}`;
   };
   const screenKey = () => screenOf(state());
+  /**
+   * The command of this screen that Try again sends again. An answer the customer gave comes before a
+   * request for a code, which may no longer matter (owner decision 68A, C2-02).
+   */
+  const unansweredOf = (shown: CustomerState) => {
+    const waiting = [...operations.values()].filter(
+      ({ screen, unknown, sending }) => screen === screenOf(shown) && unknown && !sending,
+    );
+    return waiting.find(({ name }) => name !== 'code') ?? waiting[0];
+  };
   /** The command state of the screen shown, from its slots' operations. */
   const commandsOf = (shown: CustomerState): Pick<CustomerState, 'busy' | 'uncertain' | 'held'> => {
     const here = [...operations.values()].filter((operation) => operation.screen === screenOf(shown));
     return {
       busy: here.find((operation) => operation.sending)?.name ?? null,
-      uncertain: here.find((operation) => operation.unknown && !operation.sending)?.name ?? null,
+      uncertain: unansweredOf(shown)?.name ?? null,
       held: here.map((operation) => ({
         ...operation.held,
         sending: operation.sending,
@@ -797,10 +825,33 @@ export function createCustomerFlow(input: {
   }
 
   /**
+   * Milliseconds the code in memory can still be shown: 0 once it ended, null when there is none or the
+   * phone cannot tell. The same clocks and rule for every screen, timer and answer.
+   */
+  function codeLeft(): number | null {
+    const { code, reward } = state();
+    if (!code || !('code' in code)) return null;
+    const own = reward?.status === 'ready' && reward.value.id === code.rewardId ? reward.value : null;
+    return timeLeft(code, own?.deadline ?? null, clocks());
+  }
+
+  /** Let go of a code that ended; ask the server about one whose time left the phone can no longer tell. */
+  function checkCode() {
+    const { code, reward, away } = state();
+    if (!code || !('code' in code)) return;
+    const left = codeLeft();
+    if (left === 0) return patch({ code: { rewardId: code.rewardId, expired: true } });
+    if (left !== null || code.unchecked) return;
+    patch({ code: { ...code, unchecked: true } });
+    const reading = reward?.status !== 'ready' || reward.reading;
+    if (!away && !reading && rewardScreen() === code.rewardId) void rereadReward(code.rewardId);
+  }
+
+  /**
    * Show a reward read. The code goes with it only while the reward can be collected with one. A passing
    * failure tells nothing new: what is shown stays, marked, and so does the code until its own end.
    */
-  const showReward = (rewardId: string, read: Loadable<RewardDetail>, sent: number) => {
+  const showReward = (rewardId: string, { value: read, sent, asked }: RewardRead) => {
     const reward = agreed(read, (value) => cardLists.consistent([value], { alone: true }));
     const { reward: shown } = state();
     if (reward.status !== 'ready') {
@@ -811,22 +862,32 @@ export function createCustomerFlow(input: {
       return;
     }
     const { value } = reward;
-    patch({ reward, ...(value.state === 'available' && !value.handover ? {} : { code: null }) });
+    const { code } = state();
+    if (value.state !== 'available' || value.handover) patch({ reward, code: null });
+    else {
+      const moment = { serverMs: Date.parse(value.serverTime), at: asked };
+      const counted =
+        code && 'code' in code ? { rewardId: code.rewardId, ...countedFrom(code, moment, clocks()) } : code;
+      patch({ reward, code: counted });
+      checkCode();
+    }
     showLists(cardLists.reward(lists(), value, sent));
     const { program } = state();
     if (program?.status === 'ready' && program.value.reward?.id === value.id)
       patch({ program: { ...program, value: { ...program.value, reward: value } } });
   };
 
-  /** A reward, with when it was asked for. */
-  async function readReward(rewardId: string) {
+  /** A reward, with when it was asked for: in the order of requests, and on the phone's clocks. */
+  async function readReward(rewardId: string): Promise<RewardRead> {
     const sent = beginRead(`reward:${rewardId}`);
+    const asked = clocks();
     const accept = (value: unknown) => isRewardDetail(value, rewardId);
-    return { sent, value: await load<RewardDetail>(`/v1/me/rewards/${rewardId}`, accept) };
+    return { sent, asked, value: await load<RewardDetail>(`/v1/me/rewards/${rewardId}`, accept) };
   }
 
   /** Show a reward; one shown already, or left for one of its own pages, stays while it is read again. */
   async function openReward(rewardId: string, origin?: RewardOrigin) {
+    checkCode();
     const { screen, reward: shown, code } = state();
     const again = rewardUnder(screen) === rewardId;
     const kept = again && shown?.status === 'ready' && shown.value.id === rewardId ? shown : null;
@@ -842,8 +903,7 @@ export function createCustomerFlow(input: {
       done: null,
     });
     const reward = await readReward(rewardId);
-    if (at === screenGeneration && newer(`reward:${rewardId}`, reward.sent))
-      showReward(rewardId, reward.value, reward.sent);
+    if (at === screenGeneration && newer(`reward:${rewardId}`, reward.sent)) showReward(rewardId, reward);
   }
 
   /** Read the reward on screen again, without a new visit (after an answer that changed it). */
@@ -855,7 +915,7 @@ export function createCustomerFlow(input: {
       screenKey() === `reward:${rewardId}` &&
       newer(`reward:${rewardId}`, reward.sent)
     )
-      showReward(rewardId, reward.value, reward.sent);
+      showReward(rewardId, reward);
   }
 
   /** A complaint, with when it was asked for. */
@@ -902,7 +962,7 @@ export function createCustomerFlow(input: {
     slot: string,
     create: (
       key: string,
-    ) => Omit<Operation, 'key' | 'visit' | 'sentAt' | 'sentClock' | 'sending' | 'unknown' | 'slot'>,
+    ) => Omit<Operation, 'key' | 'visit' | 'sentAt' | 'sentClocks' | 'sending' | 'unknown' | 'slot'>,
     after: (value: unknown, operation: Operation) => void,
   ) {
     let operation = operations.get(slot);
@@ -915,7 +975,7 @@ export function createCustomerFlow(input: {
         key,
         visit,
         sentAt: 0,
-        sentClock: 0,
+        sentClocks: clocks(),
         sending: false,
         unknown: false,
       };
@@ -926,7 +986,7 @@ export function createCustomerFlow(input: {
     sent.visit = visit;
     tick += 1;
     sent.sentAt = tick;
-    sent.sentClock = now();
+    sent.sentClocks = clocks();
     patch({ error: null, done: null });
     try {
       const value = await call<unknown>(sent.method, sent.path, { 'idempotency-key': sent.key }, sent.body);
@@ -1145,17 +1205,15 @@ export function createCustomerFlow(input: {
             void rereadReward(rewardId);
             if (shown?.status === 'ready' && shown.value.state !== 'available') return;
           }
+          const from = { serverMs: Date.parse(issued.serverTime), at: operation.sentClocks };
           patch({
             code:
               issued.kind === 'recovered'
                 ? { rewardId, recovered: true }
-                : {
-                    rewardId,
-                    code: issued.code,
-                    expiresAt: issued.expiresAt,
-                    skewMs: operation.sentClock - new Date(issued.serverTime).getTime(),
-                  },
+                : { rewardId, code: issued.code, expiresAt: issued.expiresAt, from },
           });
+          // The answer may have taken longer than the code lasts.
+          checkCode();
         },
       );
     },
@@ -1278,15 +1336,32 @@ export function createCustomerFlow(input: {
      * screen is read again.
      */
     retry() {
-      const failed = [...operations.values()].find(
-        (operation) => operation.screen === screenKey() && operation.unknown && !operation.sending,
-      );
+      const failed = unansweredOf(state());
       if (!failed) return flow.refresh();
       if (failed.name === 'code') return flow.showCode();
       if (failed.name === 'handover') return flow.answerHandover(failed.held.answer ?? 'received');
       if (failed.name === 'complaint') return flow.fileComplaint();
       if (failed.name === 'escalate') return flow.escalate();
       return flow.requestDeletion();
+    },
+    codeLeft,
+    checkCode,
+    /**
+     * What may be drawn of the code now: the code itself only while it is `valid`. `unchecked`: there is one,
+     * but the app is not in front or the time it has left is not known.
+     */
+    codeNow(): 'valid' | 'unchecked' | 'expired' | 'recovered' | null {
+      const { code, away } = state();
+      if (!code) return null;
+      if ('recovered' in code) return 'recovered';
+      const left = 'expired' in code ? 0 : codeLeft();
+      if (left === 0) return 'expired';
+      return left === null || away ? 'unchecked' : 'valid';
+    },
+    /** The app left the front or came back: the code is looked at before anything is drawn again. */
+    setForeground(active: boolean) {
+      checkCode();
+      if (state().away === active) patch({ away: !active });
     },
     /** The session ended or changed: drop the code, and every answer still on its way. */
     dispose() {

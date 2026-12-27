@@ -180,8 +180,21 @@ export const rewardsEn = {
   'pickup.code.expired.title': 'This code has expired',
   'pickup.code.expired.body': 'Your reward is still yours. Get a new code when you are with the cashier.',
   'pickup.code.expired': 'Code expired',
-  'pickup.code.replacing':
-    'We do not know yet whether a new code was issued. If it was, the code on this screen no longer works. Tap Try again to find out.',
+  'pickup.code.check.title': 'Checking your code…',
+  'pickup.code.check.body': 'We are checking how long it can still be used.',
+  'pickup.code.hidden': 'Code hidden',
+  'pickup.code.hidden.title': 'Your code is hidden for now',
+  'pickup.code.hidden.body':
+    'We cannot tell how long it can still be used. Connect and tap Try again, or get a new code. Your reward is still yours.',
+  'pickup.code.replacing.title': 'Getting a new code…',
+  'pickup.code.replacing.body': 'Wait for the new code before you show one to the cashier.',
+  'pickup.code.replacing.label': 'Being replaced',
+  'pickup.code.doubt.title': 'New code not confirmed',
+  'pickup.code.doubt.body':
+    'The code below may no longer work, because a new one may have replaced it. Tap Try again before you show a code.',
+  'pickup.code.doubt.none': 'We do not know yet whether your new code was issued. Tap Try again to find out.',
+  'pickup.code.doubt.left': 'May no longer work · {time} left at most',
+  'pickup.code.earlier.accessible': 'Earlier collection code {code}, may no longer work',
   'pickup.code.show': 'Show pickup code',
   'pickup.reserved':
     'A cashier is already completing a pickup of this reward. Finish it with that cashier, or try again in a few minutes.',
@@ -653,8 +666,21 @@ export const rewardsAr: Record<keyof typeof rewardsEn, string> = {
   'pickup.code.expired.title': 'انتهت صلاحية هذا الرمز',
   'pickup.code.expired.body': 'ما زالت المكافأة لك. اطلب رمزًا جديدًا عندما تكون عند أمين الصندوق.',
   'pickup.code.expired': 'رمز منتهي الصلاحية',
-  'pickup.code.replacing':
-    'لا نعرف بعد إن صدر رمز جديد. إذا صدر، فالرمز الظاهر هنا لم يعد صالحًا. اضغط حاول مجددًا للتأكد.',
+  'pickup.code.check.title': 'جارٍ التحقق من رمزك…',
+  'pickup.code.check.body': 'نتحقق من المدة المتبقية لاستخدامه.',
+  'pickup.code.hidden': 'الرمز مخفي',
+  'pickup.code.hidden.title': 'رمزك مخفي مؤقتًا',
+  'pickup.code.hidden.body':
+    'تعذّر تحديد المدة المتبقية لاستخدامه. اتصل بالإنترنت واضغط حاول مجددًا، أو اطلب رمزًا جديدًا. ما زالت المكافأة لك.',
+  'pickup.code.replacing.title': 'جارٍ طلب رمز جديد…',
+  'pickup.code.replacing.body': 'انتظر الرمز الجديد قبل أن تُظهر رمزًا لأمين الصندوق.',
+  'pickup.code.replacing.label': 'قيد الاستبدال',
+  'pickup.code.doubt.title': 'لم يتأكد الرمز الجديد',
+  'pickup.code.doubt.body':
+    'قد لا يعمل الرمز أدناه بعد الآن، فربما حلّ محله رمز جديد. اضغط حاول مجددًا قبل أن تُظهر رمزًا.',
+  'pickup.code.doubt.none': 'لا نعرف بعد إن صدر رمزك الجديد. اضغط حاول مجددًا للتأكد.',
+  'pickup.code.doubt.left': 'قد لا يعمل بعد الآن · يتبقى {time} كحد أقصى',
+  'pickup.code.earlier.accessible': 'رمز الاستلام السابق {code}، قد لا يعمل بعد الآن',
   'pickup.code.show': 'عرض رمز الاستلام',
   'pickup.reserved': 'يُتمّ أمين صندوق استلام هذه المكافأة الآن. أكمله معه، أو حاول مجددًا بعد بضع دقائق.',
   'pickup.stale.offline':

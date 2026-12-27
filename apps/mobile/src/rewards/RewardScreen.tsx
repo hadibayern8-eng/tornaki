@@ -1,11 +1,12 @@
 import { StyleSheet, View } from 'react-native';
-import type { RewardDetail } from '../customer-flow';
+import type { CustomerFlow, RewardDetail } from '../customer-flow';
 import { Failed, Loading, Page, rewardLine, type Ui, type ViewProps } from '../customer-page';
 import type { ErrorInfo } from '../error-info';
+import type { MessageKey } from '@tornaki/i18n';
 import { AppText, Banner, Button, ListRow, ScreenMessage } from '../ui';
 import { color, space } from '../ui/theme';
 import { shopsLine } from '../wallet/ProgramScreen';
-import { CodeTicket, useCodeRunning, type ShownCode } from './CodeTicket';
+import { CodeTicket, RunningCode } from './CodeTicket';
 import { HandoverAnswers, HandoverQuestion } from './HandoverQuestion';
 import { completedText, dateOf, pausedText, situationOf, type Situation } from './reward-text';
 import { RewardTicket } from './RewardTicket';
@@ -32,8 +33,10 @@ export function RewardScreen(props: ViewProps) {
   // Never another reward's code, nor one of a reward that cannot be collected with it now.
   const collectable = situation === 'ready' || situation === 'extended' || situation === 'honored';
   const code = collectable && state.code?.rewardId === reward?.id ? state.code : null;
-  const shown = code && 'code' in code ? code : null;
-  const running = useCodeRunning(shown, reward);
+  const now = code && flow.codeNow();
+  const recovered = now === 'recovered';
+  /** There is, or was, a code of this visit: its page, and not the reward's own. */
+  const coded = now !== null && !recovered;
 
   if (state.reward?.status === 'error') return <NotShown {...props} error={state.reward.error} />;
   if (!loaded || !reward || !situation)
@@ -43,25 +46,27 @@ export function RewardScreen(props: ViewProps) {
       </Page>
     );
 
-  const recovered = code !== null && 'recovered' in code;
-  // A new code may exist, until a definite answer: also while the request is on its way again.
-  const doubtful = state.held.some((item) => item.name === 'code' && (!item.sending || item.resending));
+  const asked = state.held.find((item) => item.name === 'code');
+  // Another code may have replaced this one, until a definite answer: also while the request is sent again.
+  const doubtful = coded && asked !== undefined && (!asked.sending || asked.resending === true);
+  const replacing = coded && asked !== undefined && !doubtful;
+  const reading = loaded.reading === true || state.away;
   const fromNotice = situation === 'ready' && state.screen.kind === 'reward' && state.screen.notice === true;
   const review = reward.cases.find((item) => item.kind === 'post_collection_return');
   const refusable =
     (reward.state === 'available' || reward.state === 'paused') &&
     reward.complaint?.status !== 'open' &&
     reward.complaint?.status !== 'rejected';
-  const title = shown
-    ? running
-      ? situation === 'extended'
-        ? 'pickup.code.personal'
-        : 'pickup.code.title'
-      : 'pickup.code.expired.title'
-    : fromNotice
-      ? 'pickup.notice.title'
-      : TITLES[situation];
-  const editorial = shown ? running : EDITORIAL.has(situation) && !fromNotice;
+  const codeTitle = (): MessageKey => {
+    if (doubtful) return 'pickup.code.doubt.title';
+    if (now === 'expired') return 'pickup.code.expired.title';
+    if (now === 'unchecked') return reading ? 'pickup.code.check.title' : 'pickup.code.hidden.title';
+    if (replacing) return 'pickup.code.replacing.title';
+    return situation === 'extended' ? 'pickup.code.personal' : 'pickup.code.title';
+  };
+  const usable = now === 'valid' && !doubtful && !replacing;
+  const editorial = coded ? usable : EDITORIAL.has(situation) && !fromNotice;
+  const title = coded ? codeTitle() : fromNotice ? 'pickup.notice.title' : TITLES[situation];
 
   return (
     <Page
@@ -69,13 +74,19 @@ export function RewardScreen(props: ViewProps) {
       title={ui.text(title)}
       heading={editorial ? 'display' : undefined}
       problem={state.error?.code === 'reward_reserved' ? ui.text('pickup.reserved') : undefined}
+      notice={
+        doubtful ? (
+          <Doubt flow={flow} ui={ui} visible={now === 'valid'} busy={asked.sending} />
+        ) : // The reward's own state comes first: no code can be shown now, whatever became of the request.
+        !collectable && state.uncertain === 'code' ? null : undefined
+      }
       actions={
         <>
-          {collectable && (
+          {collectable && !doubtful && (
             <Button
-              variant={running ? 'secondary' : 'primary'}
+              variant={now === 'valid' ? 'secondary' : 'primary'}
               label={ui.text(
-                recovered ? 'reward.code.new' : shown ? 'reward.code.refresh' : 'pickup.code.show',
+                recovered ? 'reward.code.new' : coded ? 'reward.code.refresh' : 'pickup.code.show',
               )}
               busy={state.busy === 'code'}
               busyLabel={ui.text('signIn.loading')}
@@ -105,19 +116,29 @@ export function RewardScreen(props: ViewProps) {
       )}
       {situation === 'handover' ? (
         <HandoverQuestion {...props} reward={reward} />
+      ) : coded ? (
+        !doubtful && <CodeLead {...{ reward, now, replacing, reading, flow, ui }} />
       ) : (
-        <Lead {...{ reward, situation, shown, running, fromNotice, ui }} />
+        <Lead {...{ reward, situation, fromNotice, ui }} />
       )}
       {recovered && <Banner tone="info" message={ui.text('reward.code.recovered')} />}
-      {shown ? (
-        <CodeTicket shown={shown} reward={reward} ui={ui} />
+      {coded ? (
+        <CodeTicket reward={reward} ui={ui}>
+          {now === 'valid' && code && 'code' in code ? (
+            <RunningCode
+              flow={flow}
+              code={code.code}
+              standing={doubtful ? 'doubtful' : replacing ? 'replacing' : 'valid'}
+              ui={ui}
+            />
+          ) : (
+            ui.text(now === 'expired' ? 'pickup.code.expired' : 'pickup.code.hidden')
+          )}
+        </CodeTicket>
       ) : (
         <Standing reward={reward} situation={situation} ui={ui} />
       )}
-      {shown && running && doubtful && (
-        <Banner tone="warning" alert message={ui.text('pickup.code.replacing')} />
-      )}
-      {loaded.stale && (
+      {loaded.stale && !doubtful && now !== 'unchecked' && (
         <Stale
           ui={ui}
           error={loaded.stale}
@@ -125,7 +146,7 @@ export function RewardScreen(props: ViewProps) {
           onRetry={() => void flow.refresh()}
         />
       )}
-      {shown && running && <AppText tone="muted">{ui.text('pickup.code.next')}</AppText>}
+      {usable && <AppText tone="muted">{ui.text('pickup.code.next')}</AppText>}
       {review && (
         <Banner
           tone="info"
@@ -166,25 +187,82 @@ export function RewardScreen(props: ViewProps) {
   );
 }
 
+/**
+ * A new code was asked for and no answer came: said before the code, so that nobody relies on it first
+ * (owner decision 68A, C2-02). Try again sends the same request.
+ */
+function Doubt({ flow, ui, visible, busy }: { flow: CustomerFlow; ui: Ui; visible: boolean; busy: boolean }) {
+  return (
+    <ScreenMessage>
+      <View style={styles.stack}>
+        <Banner
+          tone="warning"
+          alert
+          message={ui.text(visible ? 'pickup.code.doubt.body' : 'pickup.code.doubt.none')}
+        />
+        <Button
+          label={ui.text('signIn.retry')}
+          busy={busy}
+          busyLabel={ui.text('signIn.loading')}
+          onPress={() => void flow.showCode()}
+        />
+      </View>
+    </ScreenMessage>
+  );
+}
+
+/** Under the title of a code's page: what to do with the code, or why there is none to show. */
+function CodeLead({
+  reward,
+  now,
+  replacing,
+  reading,
+  flow,
+  ui,
+}: {
+  reward: RewardDetail;
+  now: ReturnType<CustomerFlow['codeNow']>;
+  replacing: boolean;
+  reading: boolean;
+  flow: CustomerFlow;
+  ui: Ui;
+}) {
+  if (now === 'unchecked' && !reading)
+    return (
+      <Retry
+        ui={ui}
+        message={ui.text('pickup.code.hidden.body')}
+        busy={false}
+        onRetry={() => void flow.refresh()}
+      />
+    );
+  return <AppText tone="muted">{text()}</AppText>;
+
+  function text(): string {
+    if (now === 'expired') return ui.text('pickup.code.expired.body');
+    if (now === 'unchecked') return ui.text('pickup.code.check.body');
+    if (replacing) return ui.text('pickup.code.replacing.body');
+    return reward.brand === undefined
+      ? ui.text('pickup.code.any')
+      : ui.text('pickup.code.body', { brand: ui.name(reward.brand) });
+  }
+}
+
 /** Under the title: what this state means for the customer. */
 function Lead({
   reward,
   situation,
-  shown,
-  running,
   fromNotice,
   ui,
 }: {
   reward: RewardDetail;
   situation: Exclude<Situation, 'handover'>;
-  shown: ShownCode | null;
-  running: boolean;
   fromNotice: boolean;
   ui: Ui;
 }) {
   if (situation === 'paused') return <Banner tone="info" message={pausedText(reward, ui)} />;
   if (situation === 'expired') return <Banner tone="error" message={ui.text('pickup.expired.body')} />;
-  if (fromNotice && !shown)
+  if (fromNotice)
     return (
       // As drawn, in the tone of the notice; it is no failure, so it is not read out as one.
       <Banner
@@ -196,11 +274,6 @@ function Lead({
   return <AppText tone="muted">{leadText()}</AppText>;
 
   function leadText(): string {
-    if (shown && !running) return ui.text('pickup.code.expired.body');
-    if (shown)
-      return reward.brand === undefined
-        ? ui.text('pickup.code.any')
-        : ui.text('pickup.code.body', { brand: ui.name(reward.brand) });
     if (situation === 'collected') {
       const when = dateOf(reward.collectedAt ?? reward.deadline, reward, ui);
       return reward.collectedShop
@@ -259,14 +332,36 @@ function Stale({
   busy: boolean;
   onRetry: () => void;
 }) {
+  const offline = error.code === 'network';
   return (
-    <ScreenMessage about={error}>
+    <Retry
+      ui={ui}
+      about={error}
+      message={ui.text(offline ? 'pickup.stale.offline' : 'pickup.stale.error')}
+      busy={busy}
+      onRetry={onRetry}
+    />
+  );
+}
+
+/** A warning about a read of this page, with the way to repeat it. */
+function Retry({
+  ui,
+  about,
+  message,
+  busy,
+  onRetry,
+}: {
+  ui: Ui;
+  about?: unknown;
+  message: string;
+  busy: boolean;
+  onRetry: () => void;
+}) {
+  return (
+    <ScreenMessage about={about}>
       <View style={styles.stack}>
-        <Banner
-          tone="warning"
-          alert
-          message={ui.text(error.code === 'network' ? 'pickup.stale.offline' : 'pickup.stale.error')}
-        />
+        <Banner tone="warning" alert message={message} />
         <Button
           variant="secondary"
           label={ui.text('signIn.retry')}

@@ -103,6 +103,7 @@ export function Page<Row>({
   trailing,
   heading,
   problem,
+  notice,
   children,
 }: ViewProps & {
   title?: string;
@@ -114,6 +115,8 @@ export function Page<Row>({
   heading?: 'display';
   /** What the action's failure means here, when the shared wording says too little. */
   problem?: string;
+  /** Stands in for the message about a failed or unanswered action; null for none. */
+  notice?: ReactNode;
   /** Back from a screen that asks first. */
   onBack?: () => void;
   children?: ReactNode;
@@ -140,7 +143,8 @@ export function Page<Row>({
       rows={rows}
       actions={actions}
     >
-      {(state.error || state.uncertain) && (
+      {notice}
+      {notice === undefined && (state.error || state.uncertain) && (
         <ScreenMessage>
           <View style={styles.stack}>
             <Banner

@@ -1,30 +1,18 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Platform, StyleSheet, useWindowDimensions } from 'react-native';
-import { clock, secondsLeft } from '../collection-flow';
-import type { CustomerState, RewardDetail } from '../customer-flow';
+import { clock } from '../collection-flow';
+import type { CustomerFlow, RewardDetail } from '../customer-flow';
 import type { Ui } from '../customer-page';
 import { AppText } from '../ui';
 import { color, size, space, typeStyle } from '../ui/theme';
 import { dateOf } from './reward-text';
 import { RewardTicket } from './RewardTicket';
 
-export type ShownCode = Extract<NonNullable<CustomerState['code']>, { code: string }>;
-
-/** Seconds a code can still be shown: to its own end, and never past the reward's deadline. */
-const codeLeft = ({ expiresAt, skewMs }: ShownCode, { deadline }: RewardDetail) =>
-  Math.min(secondsLeft(expiresAt, skewMs), secondsLeft(deadline, skewMs));
-
-/** Whether the code can still be shown; the screen is drawn again when it no longer can. */
-export function useCodeRunning(shown: ShownCode | null, reward: RewardDetail | null): boolean {
-  const [, tick] = useState(0);
-  const left = shown && reward ? codeLeft(shown, reward) : 0;
-  useEffect(() => {
-    if (left <= 0) return;
-    const timer = setTimeout(() => tick((value) => value + 1), left * 1000);
-    return () => clearTimeout(timer);
-  });
-  return left > 0;
-}
+/**
+ * How sure the code is: usable, about to be replaced by one just asked for, or perhaps replaced already,
+ * because the answer to that request never came (owner decision 68A, C2-02).
+ */
+export type CodeStanding = 'valid' | 'replacing' | 'doubtful';
 
 /** A monospaced character is this wide, for each unit of its size. */
 const ADVANCE = 0.6;
@@ -39,42 +27,84 @@ function useCodeSpacing(length: number, ui: Ui): number {
   return Math.floor(Math.min(space[4], Math.max(space[1], free - 1))) / fontScale;
 }
 
-/** The ticket with its short code and countdown: the only part of the page that redraws every second. */
-export function CodeTicket({ shown, reward, ui }: { shown: ShownCode; reward: RewardDetail; ui: Ui }) {
+/** The code and its countdown: the only part of the page that redraws every second. */
+export function RunningCode({
+  flow,
+  code,
+  standing,
+  ui,
+}: {
+  flow: CustomerFlow;
+  code: string;
+  standing: CodeStanding;
+  ui: Ui;
+}) {
   const [, tick] = useState(0);
-  const spacing = useCodeSpacing(shown.code.length, ui);
-  const seconds = codeLeft(shown, reward);
-  const running = seconds > 0;
+  const spacing = useCodeSpacing(code.length, ui);
+  // At every whole second, and at the end: the flow then decides whether there still is a code to show.
   useEffect(() => {
-    if (!running) return;
-    const timer = setInterval(() => tick((value) => value + 1), 1000);
-    return () => clearInterval(timer);
-  }, [running]);
+    let timer: ReturnType<typeof setTimeout>;
+    const next = () => {
+      const left = flow.codeLeft() ?? 0;
+      timer = setTimeout(
+        () => {
+          flow.checkCode();
+          tick((value) => value + 1);
+          next();
+        },
+        left > 0 ? Math.ceil(left % 1000) || 1000 : 1000,
+      );
+    };
+    next();
+    return () => clearTimeout(timer);
+  }, [flow]);
+  const seconds = Math.ceil((flow.codeLeft() ?? 0) / 1000);
+  if (seconds === 0) return null;
+  const spelled = { code: code.split('').join(' ') };
+  const time = ui.ltr(clock(seconds));
+  return (
+    <>
+      <AppText
+        variant="ticketCode"
+        center
+        accessible
+        accessibilityLabel={ui.text(
+          standing === 'valid' ? 'reward.code.accessible' : 'pickup.code.earlier.accessible',
+          spelled,
+        )}
+        // iOS also adds the space after the last character, which would push the code off the middle.
+        style={[styles.code, { letterSpacing: spacing, paddingLeft: Platform.OS === 'ios' ? spacing : 0 }]}
+      >
+        {code}
+      </AppText>
+      <AppText variant="ticketLabel" center style={styles.text}>
+        {standing === 'replacing'
+          ? ui.text('pickup.code.replacing.label')
+          : ui.text(standing === 'valid' ? 'reward.code.validFor' : 'pickup.code.doubt.left', { time })}
+      </AppText>
+    </>
+  );
+}
+
+/** The ticket of a reward with a code: the running one, or what stands in its place. */
+export function CodeTicket({
+  reward,
+  ui,
+  children,
+}: {
+  reward: RewardDetail;
+  ui: Ui;
+  /** The running code, or a few words. */
+  children: ReactNode;
+}) {
   return (
     <RewardTicket reward={reward} ui={ui}>
-      {running ? (
-        <>
-          <AppText
-            variant="ticketCode"
-            center
-            accessible
-            accessibilityLabel={ui.text('reward.code.accessible', { code: shown.code.split('').join(' ') })}
-            // iOS also adds the space after the last character, which would push the code off the middle.
-            style={[
-              styles.code,
-              { letterSpacing: spacing, paddingLeft: Platform.OS === 'ios' ? spacing : 0 },
-            ]}
-          >
-            {shown.code}
-          </AppText>
-          <AppText variant="ticketLabel" center style={styles.text}>
-            {ui.text('reward.code.validFor', { time: ui.ltr(clock(seconds)) })}
-          </AppText>
-        </>
-      ) : (
+      {typeof children === 'string' ? (
         <AppText variant="section" center style={styles.text}>
-          {ui.text('pickup.code.expired')}
+          {children}
         </AppText>
+      ) : (
+        children
       )}
       <AppText variant="ticketLabel" center style={styles.text}>
         {ui.text('pickup.until', dateOf(reward.deadline, reward, ui))}
