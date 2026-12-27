@@ -341,6 +341,12 @@ describe('the customer’s area', () => {
   });
 });
 
+// Both clocks of the phone follow the test's (owner decision 68A).
+jest.mock('../../src/rewards/code-time', () => ({
+  ...(jest.requireActual('../../src/rewards/code-time') as object),
+  readClocks: () => ({ steady: Date.now(), wall: Date.now() }),
+}));
+
 describe('what redraws (MDA-045)', () => {
   afterEach(() => void jest.useRealTimers());
 

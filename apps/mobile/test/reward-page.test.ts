@@ -50,7 +50,7 @@ async function started(answers: Parameters<typeof cardsApi>[0] = {}, clock = { m
     '/v1/me/history': { items: [], nextCursor: null },
     ...answers,
   });
-  const flow = createCustomerFlow({ call: api.call, now: () => clock.ms });
+  const flow = createCustomerFlow({ call: api.call, clocks: () => ({ steady: clock.ms, wall: clock.ms }) });
   await flow.start();
   return { api, flow, state: flow.getState, clock };
 }
@@ -192,9 +192,7 @@ describe('C2-R01: the code on screen when the reward is read again', () => {
     all.clock.ms += 9_000;
     release();
     await shown;
-    const { code } = all.state();
-    if (!code || !('code' in code)) throw new Error('no code');
-    expect(Date.parse(code.expiresAt) + code.skewMs).toBe(asked + 600_000);
+    expect(all.clock.ms + (all.flow.codeLeft() ?? 0)).toBe(asked + 600_000);
   });
 });
 

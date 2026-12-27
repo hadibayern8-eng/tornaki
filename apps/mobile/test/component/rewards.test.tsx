@@ -76,8 +76,33 @@ async function open(reward: unknown, locale: Locale = 'en', answers: Record<stri
   return { api, speak: (language: Locale) => rerender(view(language)) };
 }
 
+/** The phone's two clocks (owner decision 68A): `mockAsleep` is time its steady clock did not count. */
+let mockAsleep = 0;
+let mockReadings = 0;
+jest.mock('../../src/rewards/code-time', () => ({
+  ...(jest.requireActual('../../src/rewards/code-time') as object),
+  readClocks: () => {
+    mockReadings += 1;
+    return { steady: Date.now() - mockAsleep, wall: Date.now() };
+  },
+}));
+/** Someone moves the phone's clock; no time passes. */
+const setClock = (ms: number) => {
+  mockAsleep += ms;
+  jest.setSystemTime(Date.now() + ms);
+};
+const toApp = async (status: 'active' | 'background') => {
+  await act(async () => {
+    for (const [event, listener] of appState.mock.calls) if (event === 'change') listener(status);
+  });
+};
+
 const freeze = () => jest.useFakeTimers({ now: Date.parse(NOW), doNotFake: ['performance'] });
-afterEach(() => void jest.useRealTimers());
+afterEach(() => {
+  jest.useRealTimers();
+  appState.mockClear();
+  mockAsleep = 0;
+});
 
 const EXTENDED = {
   deadline: '2027-01-07T08:00:00.000Z',
@@ -302,25 +327,6 @@ describe('C2-R01: the code on screen', () => {
     expect(screen.queryByText('ABCDE2')).toBeNull();
   });
 
-  it('a replacement with an unknown outcome warns that the code shown may no longer work', async () => {
-    freeze();
-    const { api } = await open(page());
-    await press('Show pickup code');
-    api.answers[CODE] = { fail: { code: 'network' } };
-    await press('Show a new code');
-    expect(screen.getByText('ABCDE2')).toBeTruthy();
-    expect(screen.getByText(t('en', 'pickup.code.replacing'))).toBeTruthy();
-    api.answers[CODE] = issued({ code: null, recovered: true });
-    // The doubt stays while the request is on its way again.
-    const answer = api.hold(CODE);
-    await press('Try again');
-    expect(screen.getByText(t('en', 'pickup.code.replacing'))).toBeTruthy();
-    await act(async () => answer());
-    expect(screen.queryByText('ABCDE2')).toBeNull();
-    expect(screen.getByText(t('en', 'reward.code.recovered'))).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Get a new code' })).toBeTruthy();
-  });
-
   it('refused because a cashier is completing a pickup: explained, and the code goes', async () => {
     freeze();
     const { api } = await open(page());
@@ -340,6 +346,186 @@ describe('C2-R01: the code on screen', () => {
     expect(screen.getByText('ABCDE2')).toBeTruthy();
     title(t('ar', 'pickup.code.title'));
     expect(api.sent).toHaveLength(requests);
+  });
+});
+
+describe('decision 68A, C2-01: the countdown as drawn', () => {
+  it('the reviewed case: the clock set back five minutes with two left adds nothing', async () => {
+    freeze();
+    const { api } = await open(page());
+    await press('Show pickup code');
+    await act(async () => jest.advanceTimersByTime(480_000));
+    expect(screen.getByText('Valid for 2:00')).toBeTruthy();
+    api.answers[PAGE] = page({ serverTime: later(481) });
+    setClock(-300_000);
+    await act(async () => jest.advanceTimersByTime(1_000));
+    expect(texts()).not.toMatch(/Valid for [2-9]/);
+    expect(screen.getByText('Valid for 1:59')).toBeTruthy();
+    await act(async () => jest.advanceTimersByTime(119_000));
+    expect(screen.queryByText('ABCDE2')).toBeNull();
+    title('This code has expired');
+    setClock(-300_000);
+    await toApp('active');
+    expect(screen.queryByText('ABCDE2')).toBeNull();
+  });
+
+  it.each(['en', 'ar'] as const)('hidden while its time is not known, and explained: %s', async (locale) => {
+    const text = (key: Parameters<typeof t>[1]) => t(locale, key);
+    freeze();
+    const { api } = await open(page(), locale);
+    await press(text('pickup.code.show'));
+    await toApp('background');
+    expect(screen.queryByText('ABCDE2')).toBeNull();
+    // Three minutes asleep, then no connection.
+    mockAsleep += 180_000;
+    jest.setSystemTime(Date.now() + 180_000);
+    api.answers[PAGE] = { fail: { code: 'network' } };
+    const answer = api.hold(PAGE);
+    await toApp('active');
+    title(text('pickup.code.check.title'));
+    expect(screen.getByText(text('pickup.code.hidden'))).toBeTruthy();
+    expect(screen.queryByText('ABCDE2')).toBeNull();
+    await act(async () => answer());
+    title(text('pickup.code.hidden.title'));
+    expect(screen.getByRole('alert')).toHaveTextContent(text('pickup.code.hidden.body'));
+    // One warning, not a second one about the same failure.
+    expect(screen.queryByText(text('pickup.stale.offline'))).toBeNull();
+    api.answers[PAGE] = page({ serverTime: later(180) });
+    await press(text('signIn.retry'));
+    expect(screen.getByText('ABCDE2')).toBeTruthy();
+    expect(texts()).toContain(plain(t(locale, 'reward.code.validFor', { time: '7:00' })));
+    expect(api.sent.filter((path) => path.startsWith('POST'))).toHaveLength(1);
+  });
+
+  it('its timer ends with the page, and a page opened again counts on', async () => {
+    freeze();
+    const { api } = await open(page());
+    await press('Show pickup code');
+    await press(/^Pickup locations/);
+    const readings = mockReadings;
+    await act(async () => jest.advanceTimersByTime(30_000));
+    expect(mockReadings).toBe(readings);
+    api.answers[PAGE] = page({ serverTime: later(30) });
+    await press('Back');
+    expect(screen.getByText('Valid for 9:30')).toBeTruthy();
+    await screen.unmount();
+    const last = mockReadings;
+    await act(async () => jest.advanceTimersByTime(600_000));
+    expect(mockReadings).toBe(last);
+  });
+});
+
+describe.each(['en', 'ar'] as const)('decision 68A, C2-02: a replacement without an answer: %s', (locale) => {
+  const text = (key: Parameters<typeof t>[1], params = {}) => t(locale, key, params);
+  /** Nothing on the page says that the earlier code works. */
+  const promises = () => {
+    for (const key of [
+      'pickup.code.title',
+      'pickup.code.personal',
+      'pickup.code.any',
+      'pickup.code.next',
+    ] as const)
+      expect(screen.queryByText(text(key))).toBeNull();
+    expect(texts()).not.toContain(plain(text('pickup.code.body', { brand: 'Cedar Cup' })));
+    expect(texts()).not.toContain(plain(text('reward.code.validFor', { time: '' })).trim());
+  };
+  async function doubt() {
+    freeze();
+    const all = await open(page(), locale);
+    await press(text('pickup.code.show'));
+    all.api.answers[CODE] = { fail: { code: 'network' } };
+    await press(text('reward.code.refresh'));
+    return all;
+  }
+  const again = () => screen.getByRole('button', { name: text('signIn.retry') });
+
+  it('warns before the code, once, and leaves one thing to do; also while it is sent again', async () => {
+    const { api } = await doubt();
+    const check = () => {
+      title(text('pickup.code.doubt.title'));
+      promises();
+      const all = texts();
+      const warning = all.indexOf(plain(text('pickup.code.doubt.body')));
+      expect(warning).toBeGreaterThan(-1);
+      expect(warning).toBeLessThan(all.indexOf('ABCDE2'));
+      expect(all).toContain(plain(text('pickup.code.doubt.left', { time: '10:00' })));
+      expect(all).not.toContain(plain(text('collect.uncertain')));
+      expect(screen.getAllByRole('alert')).toHaveLength(1);
+      expect(screen.queryByRole('button', { name: text('reward.code.refresh') })).toBeNull();
+      expect(
+        screen.getByLabelText(text('pickup.code.earlier.accessible', { code: 'A B C D E 2' })),
+      ).toBeTruthy();
+    };
+    check();
+    api.answers[CODE] = issued({ code: null, recovered: true });
+    const answer = api.hold(CODE);
+    await press(text('signIn.retry'));
+    check();
+    expect(again().props.accessibilityState).toMatchObject({ busy: true });
+    await act(async () => answer());
+    expect(screen.queryByText('ABCDE2')).toBeNull();
+    expect(screen.getByText(text('reward.code.recovered'))).toBeTruthy();
+    expect(screen.getByRole('button', { name: text('reward.code.new') })).toBeTruthy();
+  });
+
+  it('the earlier code ends: it goes, and Try again still finds the new one', async () => {
+    const { api } = await doubt();
+    await act(async () => jest.advanceTimersByTime(600_000));
+    title(text('pickup.code.doubt.title'));
+    expect(screen.queryByText('ABCDE2')).toBeNull();
+    expect(screen.getByRole('alert')).toHaveTextContent(text('pickup.code.doubt.none'));
+    expect(screen.getByText(text('pickup.code.expired'))).toBeTruthy();
+    api.answers[CODE] = issued({ code: 'FGHJK3', serverTime: later(600), expiresAt: later(1200) });
+    await press(text('signIn.retry'));
+    title(text('pickup.code.title'));
+    expect(screen.getByText('FGHJK3')).toBeTruthy();
+    expect(texts()).toContain(plain(text('reward.code.validFor', { time: '10:00' })));
+  });
+
+  it('while the first request is on its way, the earlier code is not recommended either', async () => {
+    freeze();
+    const { api } = await open(page(), locale);
+    await press(text('pickup.code.show'));
+    api.answers[CODE] = issued({ code: 'FGHJK3' });
+    const answer = api.hold(CODE);
+    await press(text('reward.code.refresh'));
+    title(text('pickup.code.replacing.title'));
+    promises();
+    expect(screen.getByText('ABCDE2')).toBeTruthy();
+    expect(screen.getByText(text('pickup.code.replacing.label'))).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+    await act(async () => answer());
+    title(text('pickup.code.title'));
+    expect(screen.queryByText('ABCDE2')).toBeNull();
+    expect(screen.getByText('FGHJK3')).toBeTruthy();
+  });
+
+  it('a failed refresh alone doubts nothing; together with it there is still one warning', async () => {
+    const { api } = await doubt();
+    api.answers[PAGE] = { fail: { code: 'network' } };
+    await toApp('active');
+    expect(screen.queryByText(text('pickup.stale.offline'))).toBeNull();
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    api.answers[CODE] = issued({ code: 'FGHJK3' });
+    await press(text('signIn.retry'));
+    // The new code is certain; that the page is old is said again.
+    title(text('pickup.code.title'));
+    expect(screen.getByText(text('pickup.stale.offline'))).toBeTruthy();
+    expect(screen.getByText('FGHJK3')).toBeTruthy();
+  });
+
+  it.each([
+    ['paused', { state: 'paused', balance: 9 }],
+    ['collected', { state: 'collected', collectedAt: NOW, collectedShop: 'Hamra' }],
+    ['expired', { state: 'expired', deadline: later(-60) }],
+  ] as const)('the reward is %s meanwhile: only that is said', async (state, over) => {
+    const { api } = await doubt();
+    api.answers[PAGE] = page(over);
+    await toApp('active');
+    title(text(`pickup.${state}.title`));
+    expect(screen.queryByText('ABCDE2')).toBeNull();
+    expect(screen.queryByRole('button', { name: text('signIn.retry') })).toBeNull();
+    expect(texts()).not.toContain(plain(text('collect.uncertain')));
   });
 });
 
