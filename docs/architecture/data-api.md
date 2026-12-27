@@ -293,15 +293,15 @@ Owner decision 66, D4 (OD-05). Read-only additions for the wallet cards and the 
 
 ### Answers about cards
 
-Owner decisions 66A (C1-03) and 66B (C1-04, C1-05). The server's contract is unchanged; this is what the app relies on. An answer is used whole or not at all.
+Owner decisions 66A (C1-03), 66B (C1-04, C1-05) and 66C (C1-06, C1-07). The server's contract is unchanged; this is what the app relies on. An answer is used whole or not at all.
 
 | Answer | Usable when |
 |---|---|
 | Any | Instants name a real day and have a zone; time zones are known; amounts are whole, positive, USD or LBP; required text is not blank; the server's time is there |
 | Program card | The published rule, when sent, has the card's kind and threshold. Without `earning` (an older answer) the card is shown without its rule |
-| Reward | It belongs to its program, in that program's zone. It has a collection time exactly when it is collected. Its deadline is not before the program's end, and an extension equals the deadline. A reward has one program for good and a program one reward for a customer (`program_rewards`, unique and immutable), so an answer that gives a known reward to another program, or a program another reward, is unusable |
+| Reward | It belongs to its program, in that program's zone. It has a collection time exactly when it is collected. Its deadline is not before the program's end, and an extension equals the deadline. A reward has one program for good and a program one reward for a customer (`program_rewards`, unique and immutable), so an answer that gives a known reward to another program, or a program another reward, is unusable, also after answers without that reward. An answer without a reward known before is usable: the reward is then not shown |
 | Wallet page | Every reward belongs to a program of the same page, one for each program. Repeated records are identical. Which list a program is in is not refused but settled: [navigation](mobile-navigation.md#customer) |
-| Next page | The cursor is whole (`<list>.<id>`, as the API reads it), belongs to that list and differs from the one sent. A page that promises another brings at least one record not shown before |
+| Next page | The cursor is whole (`<list>.<id>`, as the API reads it), belongs to that list and was not given by an earlier page of the same reading. A page that promises another brings at least one record that no earlier page brought; programs the list does not show count (`goesRound`) |
 | Wallet page of an API without `view` | Its cursor is `wallet.<id>`. It is accepted on the first page and continued on the same route **without** `view`, as that API gave it; the current API would refuse it with one. The app then places each program by `isPastProgram` |
 | Program page | That program; starts before it ends; the reward and its terms promise the same; `shopCount` agrees with the shops listed and the cursor |
 

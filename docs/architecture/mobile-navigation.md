@@ -79,11 +79,13 @@ The shared parts import no feature. A feature gives them an action to run, never
 | Collected, or ended with nothing left | The card leaves the wallet at once. *Past programs* is read again when next opened |
 | Current again (a new pickup window) | The card leaves *Past programs*. The wallet is read again when next shown, from its first page |
 | An older answer arrives late | It changes nothing newer |
-| A reward under another program, or another reward for a program (decision 66B) | The whole answer is a failed read. No card, reward or list changes |
+| A reward under another program, or another reward for a program (decision 66B) | The whole answer is a failed read. No card, reward or list changes. This holds also when answers in between left the reward out: it leaves the screen, but whose it is stays known until sign-out (decision 66C) |
 
 A card is never put into a list the app has only partly loaded: its place there is not known. The rule for *past* is `isPastProgram`, from the server's states, tested against the server's own query.
 
 **A next page that fails (decision 66B).** The pages shown stay and **Try again** repeats from the last valid place. When the server itself refuses that place, repeating it cannot help: the wallet and *Past programs* are then read again from the first page, and the shops with their program.
+
+**Pages that lead back (decision 66C).** Each list remembers the places and records of the pages it was read through, also programs it does not show ([`page-trail.ts`](../../apps/mobile/src/wallet/page-trail.ts)). A page that leads to an earlier place, or promises more without a new record, is a failed page. **Try again** repeats it once; if it leads back again, the list is read from its first page, as when the server refuses the place.
 
 **Old information says so (decision 66A).** When a read fails or its answer cannot be used, the earlier cards, past programs or program stay under a warning with **Try again**. The warning comes into view at each failure, wherever the customer had scrolled. A successful refresh and Back keep the position.
 
