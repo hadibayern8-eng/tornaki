@@ -16,6 +16,7 @@ import { REQUEST_MS, withDeadline } from './request-deadline';
 import { createStore } from './store';
 import type { CheckoutCall } from './checkout-flow';
 import { createCardLists, type CardList, type Lists } from './wallet/card-lists';
+import { createPageTrail, type PageTrail } from './wallet/page-trail';
 
 /**
  * The customer's area of the app (phase 05; owner decision 51, D14 and D15; docs/decisions/0021), free
@@ -54,7 +55,8 @@ import { createCardLists, type CardList, type Lists } from './wallet/card-lists'
  *   that gives a known reward to another program (owner decision 66B, C1-04), also when answers in between
  *   left the reward out (owner decision 66C, C1-06).
  * - Try again on a page repeats that page from the last valid place. A place the API itself refuses is not
- *   sent again: the list is read from its start (owner decision 66B, C1-05).
+ *   sent again: the list is read from its start (owner decision 66B, C1-05). So is one whose page led back
+ *   to earlier pages twice (owner decision 66C, C1-07, `wallet/page-trail.ts`).
  * - Operations live in memory for this signed-in session only: nothing about them is stored on the
  *   device, and another account starts with none.
  * - Every list is read page by page to its end (P05-08); every visible Try again does what it says.
@@ -503,6 +505,12 @@ export function createCustomerFlow(input: {
 
   /** The latest read of each card list: only its answer is applied, whatever screen is shown. */
   const cardReads: Record<CardList, number> = { wallet: 0, past: 0 };
+  /** The pages each list was read through: the wallet, the past programs, the shops of the program. */
+  const trails: Record<CardList | 'shops', PageTrail> = {
+    wallet: createPageTrail(),
+    past: createPageTrail(),
+    shops: createPageTrail(),
+  };
   /** What to read again when it is next shown: the app was in the background meanwhile. */
   const outdated = new Set<CardList | 'program'>();
   /** Every program and reward as last read, and the list each is in (owner decision 66A). */
@@ -534,15 +542,20 @@ export function createCustomerFlow(input: {
     patch({ [list]: { ...current, loading: true, error: current.stale ? current.error : null } });
     const view = list === 'past' ? 'past' : 'current';
     const after = fresh ? null : current.nextCursor;
-    const shown = new Set(fresh ? [] : current.items.map(({ id }) => id));
+    let givenUp = false;
     // An API that knows no views is continued without one: with it, its cursor would be refused.
     const path = continuesWholeWallet(after) ? '/v1/me/wallet' : `/v1/me/wallet?view=${view}`;
     try {
       const answer = await call<WalletView>('GET', withCursor(path, after));
-      if (!isWalletPage(answer, { view, after, shown }) || !cardLists.consistent(answer.rewards))
-        throw { unreadable: true };
       if (read !== cardReads[list]) return;
+      if (!fresh && trails[list].leadsBack(answer.nextCursor, answer.programs)) {
+        givenUp = trails[list].giveUp();
+        throw UNREADABLE;
+      }
+      if (!isWalletPage(answer, { view, after }) || !cardLists.consistent(answer.rewards)) throw UNREADABLE;
       const { programs: items, rewards, nextCursor, serverTime } = answer;
+      if (fresh) trails[list] = createPageTrail({ rows: items, nextCursor });
+      else trails[list].follow({ rows: items, nextCursor });
       const whole = continuesWholeWallet(after) || continuesWholeWallet(nextCursor);
       const settled = cardLists.page(lists(), list, { items, rewards }, { fresh, sent, whole });
       const done = { nextCursor, serverTime, loading: false, error: null, loaded: true, stale: false };
@@ -551,7 +564,7 @@ export function createCustomerFlow(input: {
       if (read !== cardReads[list]) return;
       const before = state()[list];
       const error = errorInfo(failure);
-      const refused = placeRefused(error, after);
+      const refused = givenUp || placeRefused(error, after);
       patch({
         [list]: {
           ...before,
@@ -599,6 +612,7 @@ export function createCustomerFlow(input: {
     const settled = cardLists.program(lists(), card, program.value.reward, sent);
     // The reward's own page may have been read since.
     const value = { ...program.value, reward: cardLists.rewardOf(programId) };
+    trails.shops = createPageTrail({ rows: shops, nextCursor });
     showLists(settled, {
       program: { status: 'ready', value },
       shops: { ...emptyPage(), items: shops, nextCursor, loaded: true },
@@ -612,15 +626,21 @@ export function createCustomerFlow(input: {
     if (shops.stale) return readProgram(screen.programId);
     if (!shops.nextCursor) return;
     const read = programRead;
+    let givenUp = false;
     patch({ shops: { ...shops, loading: true, error: null } });
     try {
       const page = await call<{ shops: Shop[]; nextCursor: string | null }>(
         'GET',
         withCursor(`/v1/me/programs/${screen.programId}/shops`, shops.nextCursor),
       );
-      const known = new Set(shops.items.map((shop) => shop.id));
-      if (!isShopsPage(page, shops.nextCursor, known)) throw { unreadable: true };
       if (read !== programRead) return;
+      if (trails.shops.leadsBack(page.nextCursor, page.shops)) {
+        givenUp = trails.shops.giveUp();
+        throw UNREADABLE;
+      }
+      if (!isShopsPage(page, shops.nextCursor)) throw UNREADABLE;
+      trails.shops.follow({ rows: page.shops, nextCursor: page.nextCursor });
+      const known = new Set(shops.items.map((shop) => shop.id));
       patch({
         shops: {
           ...emptyPage(),
@@ -632,8 +652,9 @@ export function createCustomerFlow(input: {
     } catch (failure) {
       if (read !== programRead) return;
       const error = errorInfo(failure);
-      const refused = placeRefused(error, shops.nextCursor) ? { nextCursor: null, stale: true } : {};
-      patch({ shops: { ...shops, loading: false, error, ...refused } });
+      const refused = givenUp || placeRefused(error, shops.nextCursor);
+      const over = refused ? { nextCursor: null, stale: true } : {};
+      patch({ shops: { ...shops, loading: false, error, ...over } });
     }
   }
 

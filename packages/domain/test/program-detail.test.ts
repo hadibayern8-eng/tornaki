@@ -9,6 +9,7 @@ import {
   isWalletPage,
   isWalletProgram,
 } from '../src/rewards/index.js';
+import { goesRound } from '../src/list-cursor.js';
 
 /** The loyalty card answers an app may show (owner decision 66). */
 const program = {
@@ -313,6 +314,25 @@ describe('a page of the wallet', () => {
     const again = { ...page, nextCursor: `wallet-past.${AT}` };
     expect(isWalletPage(again, { view: 'past', after: `wallet-past.${EARLIER}` })).toBe(true);
     expect(isWalletPage(again, { view: 'past', after: `wallet-past.${AT}` })).toBe(false);
+  });
+});
+
+/** Owner decision 66C, C1-07: what the app asks of an answer before it is checked. */
+describe('a page that goes round', () => {
+  const read = { cursors: new Set(['A', 'B']), records: new Set(['1', '2']) };
+  it.each<[string, unknown, unknown, boolean]>([
+    ['the last page, whatever it repeats', null, [{ id: '1' }], false],
+    ['a new place and a new record', 'C', [{ id: '1' }, { id: '3' }], false],
+    ['an earlier place, even with a new record', 'A', [{ id: '3' }], true],
+    ['the place it was read from', 'B', [{ id: '3' }], true],
+    ['a new place, and only records read before', 'C', [{ id: '2' }, { id: '1' }], true],
+    ['a new place, and nothing', 'C', [], true],
+    // Answers that are unusable for another reason.
+    ['no list', 'C', undefined, false],
+    ['no records', 'C', [null, 7], false],
+    ['no cursor', undefined, [{ id: '1' }], false],
+  ])('%s', (_, next, rows, round) => {
+    expect(goesRound(next, rows, read)).toBe(round);
   });
 });
 

@@ -243,3 +243,216 @@ describe('pages of the shops', () => {
     await flush();
   });
 });
+
+/**
+ * Pages that go in a circle (owner decision 66C, C1-07). Progress is what the pages brought, shown or not:
+ * an API without views sends current and past programs together, and each list shows its own.
+ */
+describe.each(LISTS)('pages in a circle, $name', ({ name, path, list }) => {
+  const WHOLE = 'wallet';
+  const place = (n: number, of: string = list) => `${of}.${uuid(n)}`;
+  const at = (n: number, of: string = list) =>
+    of === WHOLE ? `/v1/me/wallet?cursor=${place(n, of)}` : next(path, place(n, of));
+  /** A program of the list shown, and one of the other list. */
+  const own = (n: number) => card(uuid(n), { status: name === 'past' ? 'ended' : 'active' });
+  const filtered = (n: number) => card(uuid(n), { status: name === 'past' ? 'active' : 'ended' });
+  const page = (items: ReturnType<typeof card>[], to: number | null, of: string = list) =>
+    wallet(items, [], to === null ? null : place(to, of));
+
+  async function opened(answers: Parameters<typeof cardsApi>[0]) {
+    const api = cardsApi({ [CURRENT]: wallet([]), [PAST]: wallet([]), ...answers });
+    const flow = createCustomerFlow({ call: api.call });
+    await flow.start();
+    if (name === 'past') await flow.openPast();
+    api.sent.length = 0;
+    const more = () => (name === 'past' ? flow.morePast() : flow.moreWallet());
+    const shown = () => flow.getState()[name].items.map(({ id }) => id);
+    return { api, flow, more, shown, paged: () => flow.getState()[name] };
+  }
+  const ids = (...numbers: number[]) => numbers.map(uuid);
+
+  it.each([
+    ['A, A', [2]],
+    ['A, B, A', [3, 2]],
+    ['A, B, C, A', [3, 4, 2]],
+    ['A, B, C, B', [3, 4, 3]],
+  ])('%s, each page with a new card: refused where it closes', async (_, places) => {
+    // Page n+1 is asked for from the place page n named.
+    const from = [2, ...places.slice(0, -1)];
+    const answers = Object.fromEntries(from.map((n, i) => [at(n), page([own(10 + i)], places[i] as number)]));
+    const { api, more, shown, paged } = await opened({ [path]: page([own(1), own(2)], 2), ...answers });
+    for (const _place of places) await more();
+    expect(paged()).toMatchObject({ error: {}, stale: false, nextCursor: place(from.at(-1) as number) });
+    expect(shown()).toEqual(ids(1, 2, ...from.slice(0, -1).map((_n, i) => 10 + i)));
+    expect(api.sent).toEqual(from.map((n) => at(n)));
+  });
+
+  const circle = {
+    [path]: page([own(1), filtered(2)], 2, WHOLE),
+    [at(2, WHOLE)]: page([filtered(3)], 3, WHOLE),
+    [at(3, WHOLE)]: page([filtered(2)], 2, WHOLE),
+  };
+
+  it('without views, through cards this list does not show: it ends, and starts over', async () => {
+    const { api, flow, more, shown, paged } = await opened(circle);
+    await more();
+    expect(paged()).toMatchObject({ error: null, nextCursor: place(3, WHOLE) });
+    await more();
+    // Once more from the last valid place, in case only that answer was wrong.
+    expect(paged()).toMatchObject({ error: {}, stale: false, nextCursor: place(3, WHOLE) });
+    await flow.retryList(name);
+    // The same again: that place is given up. The cards stay, marked; nothing goes round.
+    expect(paged()).toMatchObject({ error: {}, stale: true, nextCursor: null });
+    expect(shown()).toEqual(ids(1));
+    await more();
+    expect(api.sent).toEqual([at(2, WHOLE), at(3, WHOLE), at(3, WHOLE)]);
+    // From the first page, with nothing remembered of the circle.
+    api.answers[at(3, WHOLE)] = page([own(4)], null, WHOLE);
+    await flow.retryList(name);
+    expect(paged()).toMatchObject({ error: null, stale: false, nextCursor: place(2, WHOLE) });
+    await more();
+    await more();
+    expect(shown()).toEqual(ids(1, 4));
+    expect(paged()).toMatchObject({ error: null, nextCursor: null });
+  });
+
+  it('a circle that was one wrong answer: Try again goes on from there', async () => {
+    const { api, flow, more, shown, paged } = await opened(circle);
+    await more();
+    await more();
+    api.answers[at(3, WHOLE)] = page([filtered(4)], 4, WHOLE);
+    api.answers[at(4, WHOLE)] = page([own(5)], null, WHOLE);
+    await flow.retryList(name);
+    await more();
+    expect(shown()).toEqual(ids(1, 5));
+    expect(paged()).toMatchObject({ error: null, stale: false, nextCursor: null });
+  });
+
+  it('cards it does not show, sent again under another place, are no progress', async () => {
+    const { more, paged } = await opened({ ...circle, [at(3, WHOLE)]: page([filtered(2)], 9, WHOLE) });
+    await more();
+    await more();
+    expect(paged()).toMatchObject({ error: {}, nextCursor: place(3, WHOLE) });
+  });
+
+  it('several pages with nothing to show are followed to the end', async () => {
+    const { api, more, shown, paged } = await opened({
+      [path]: page([filtered(1)], 1, WHOLE),
+      ...Object.fromEntries([1, 2, 3, 4].map((n) => [at(n, WHOLE), page([filtered(n + 1)], n + 1, WHOLE)])),
+      [at(5, WHOLE)]: page([own(6), filtered(5)], null, WHOLE),
+    });
+    for (let n = 1; n <= 5; n += 1) {
+      expect(paged()).toMatchObject({ error: null, nextCursor: place(n, WHOLE), items: [] });
+      await more();
+    }
+    expect(shown()).toEqual(ids(6));
+    expect(paged()).toMatchObject({ error: null, nextCursor: null });
+    await more();
+    expect(api.sent).toHaveLength(5);
+  });
+
+  it('a lost answer is no step: the same page is asked for as often as needed', async () => {
+    const lost = { fail: { code: 'network' } };
+    const { api, flow, more, shown, paged } = await opened({ ...circle, [at(3, WHOLE)]: lost });
+    await more();
+    await more();
+    for (let time = 0; time < 3; time += 1) await flow.retryList(name);
+    expect(paged()).toMatchObject({ error: { code: 'network' }, stale: false });
+    api.answers[at(3, WHOLE)] = page([own(4)], null, WHOLE);
+    await flow.retryList(name);
+    expect(shown()).toEqual(ids(1, 4));
+    expect(api.sent.slice(1)).toEqual(Array(5).fill(at(3, WHOLE)));
+  });
+
+  it('a list read again starts over; a read that fails keeps the cards and their history', async () => {
+    const { api, flow, more, shown, paged } = await opened({
+      [path]: page([own(1), own(2)], 2),
+      [at(2)]: page([own(3)], 3),
+      [at(3)]: page([own(4)], 2),
+    });
+    await more();
+    const first = api.answers[path];
+    api.answers[path] = { fail: { code: 'network' } };
+    await flow.refresh();
+    expect(paged()).toMatchObject({ stale: true, nextCursor: place(3) });
+    expect(shown()).toEqual(ids(1, 2, 3));
+    // Still the pages read before: leading back to one of them is still a circle.
+    await more();
+    expect(paged()).toMatchObject({ error: {}, nextCursor: place(3) });
+    api.answers[path] = first;
+    await flow.retryList(name);
+    // The same pages again are no circle now.
+    await more();
+    expect(paged()).toMatchObject({ error: null, stale: false, nextCursor: place(3) });
+    expect(shown()).toEqual(ids(1, 2, 3));
+  });
+
+  it('an answer that comes too late leaves no trace', async () => {
+    const { api, flow, more, shown, paged } = await opened({
+      [path]: page([own(1), own(2)], 2),
+      [at(2)]: page([own(3)], 3),
+    });
+    const release = api.hold(at(2));
+    const late = more();
+    await flow.refresh();
+    release();
+    await late;
+    expect(shown()).toEqual(ids(1, 2));
+    // The page the late answer brought is new to the list read since.
+    await more();
+    expect(shown()).toEqual(ids(1, 2, 3));
+    expect(paged()).toMatchObject({ error: null, nextCursor: place(3) });
+  });
+});
+
+it('the wallet and the past programs are followed separately, and so is each customer', async () => {
+  const shared = (n: number) => `wallet.${uuid(n)}`;
+  const both = wallet([card(uuid(1)), card(uuid(2), { status: 'ended' })], [], shared(2));
+  const answers = {
+    [CURRENT]: both,
+    [PAST]: both,
+    [`/v1/me/wallet?cursor=${shared(2)}`]: wallet([card(uuid(3), { status: 'ended' })], [], shared(3)),
+  };
+  const customer = async () => {
+    const flow = createCustomerFlow({ call: cardsApi(answers).call });
+    await flow.start();
+    await flow.moreWallet();
+    await flow.openPast();
+    await flow.morePast();
+    const { wallet: current, past } = flow.getState();
+    expect(current).toMatchObject({ error: null, nextCursor: shared(3) });
+    expect(past).toMatchObject({ error: null, nextCursor: shared(3) });
+    expect(past.items.map(({ id }) => id)).toEqual([uuid(2), uuid(3)]);
+    return flow;
+  };
+  // Signing out and in again, or another customer: the same places are new.
+  (await customer()).dispose();
+  await customer();
+});
+
+it('shops in a circle: refused where it closes, then read again with the program', async () => {
+  const shop = (n: number) => ({ id: uuid(n), name: `Shop ${n}` });
+  const place = (n: number) => `program-shops.${uuid(n)}`;
+  const program = '/v1/me/programs/coffee';
+  const from = (n: number) => next(SHOPS, place(n));
+  const api = cardsApi({
+    [CURRENT]: wallet([card('coffee')]),
+    [program]: detail(card('coffee'), { shopCount: 9, shops: [shop(1)], nextCursor: place(1) }),
+    [from(1)]: { shops: [shop(2)], nextCursor: place(2) },
+    [from(2)]: { shops: [shop(3)], nextCursor: place(1) },
+  });
+  const flow = createCustomerFlow({ call: api.call });
+  await flow.start();
+  await flow.openProgram('coffee');
+  flow.openShops();
+  api.sent.length = 0;
+  for (let time = 0; time < 2; time += 1) await flow.moreShops();
+  expect(flow.getState().shops).toMatchObject({ error: {}, nextCursor: place(2), items: [{}, {}] });
+  await flow.moreShops();
+  expect(flow.getState().shops).toMatchObject({ error: {}, stale: true, nextCursor: null, items: [{}, {}] });
+  await flow.moreShops();
+  expect(flow.getState().shops).toMatchObject({ error: null, nextCursor: place(1), items: [shop(1)] });
+  await flow.moreShops();
+  expect(flow.getState().shops).toMatchObject({ error: null, nextCursor: place(2) });
+  expect(api.sent).toEqual([from(1), from(2), from(2), program, from(1)]);
+});

@@ -9,7 +9,7 @@ import {
   oneOf,
   type Json,
 } from '../answer-checks.js';
-import { readListCursor } from '../list-cursor.js';
+import { goesRound, readListCursor } from '../list-cursor.js';
 import {
   PROGRAM_LIMITS,
   RETURN_POLICIES,
@@ -57,8 +57,8 @@ const NONE: Shown = new Set();
 
 /**
  * Where the next page starts: a cursor of one of `lists`, as the API reads it (`readListCursor`), or null
- * after the last one. A page that promises another one brings something not `shown` yet, so the pages come
- * to an end; it never leads to itself (`after`).
+ * after the last one. A page that promises another one gets further than itself (`after`) and what was
+ * `shown` (`goesRound`), so the pages come to an end.
  */
 function isNextCursor(
   value: unknown,
@@ -68,9 +68,10 @@ function isNextCursor(
   shown: Shown,
 ): boolean {
   if (value === null) return true;
-  if (typeof value !== 'string' || value === after) return false;
+  if (typeof value !== 'string') return false;
   const cursor = readListCursor(value);
-  return cursor !== null && lists.includes(cursor.list) && rows.some((row) => !shown.has((row as Json).id));
+  const read = { cursors: new Set([after]), records: shown };
+  return cursor !== null && lists.includes(cursor.list) && !goesRound(value, rows, read);
 }
 
 /** The cursor list of a wallet read without a view: every program, past ones among them. */

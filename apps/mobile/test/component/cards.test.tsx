@@ -354,6 +354,30 @@ describe.each(['en', 'ar'] as const)('%s: an answer that cannot be used', (local
     expect(cardLabel('Lunch card')).toBeTruthy();
     expect(api.sent).toEqual([CURRENT, `${CURRENT}&cursor=${place}`, CURRENT]);
   });
+
+  it('pages in a circle (decision 66C): a message, then the warning, then the list from its start', async () => {
+    const at = (n: number) => `wallet.00000000-0000-4000-8000-0000000000a${n}`;
+    const from = (n: number) => `/v1/me/wallet?cursor=${at(n)}`;
+    // An API without views: ended programs come along, and the wallet does not show them.
+    const ended = (n: number) => wallet([card(at(n), { status: 'ended', name: `Ended ${n}` })], [], at(n));
+    const first = wallet([COFFEE, ...ended(1).programs], [], at(1));
+    const { api } = await show({ [CURRENT]: first, [from(1)]: ended(2), [from(2)]: ended(1) }, locale);
+    await press(text('list.more'));
+    expect(screen.queryByRole('alert')).toBeNull();
+    await press(text('list.more'));
+    expect(screen.getByRole('alert')).toBeTruthy();
+    expect(screen.queryByRole('header', { name: text('card.stale.error') })).toBeNull();
+    await press(text('signIn.retry'));
+    expect(screen.getByRole('header', { name: text('card.stale.error') })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: text('list.more') })).toBeNull();
+    expect(labels().filter((label) => label === text('signIn.retry'))).toHaveLength(1);
+    expect(cardLabel('Coffee card')).toBeTruthy();
+    expect(cardLabel('Ended')).toBeUndefined();
+    await press(text('signIn.retry'));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('button', { name: text('list.more') })).toBeTruthy();
+    expect(api.sent).toEqual([CURRENT, from(1), from(2), from(2), CURRENT]);
+  });
 });
 
 it.each(['en', 'ar'] as const)('%s: past programs say what became of each', async (locale) => {
