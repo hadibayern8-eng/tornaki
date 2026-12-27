@@ -132,6 +132,10 @@ describe('a card, field by field', () => {
     ['reward', undefined],
     ['emblem', { name: 'cup' }],
     ['endsAt', '2026-02-31T99:00:00.000Z'],
+    ['endsAt', '2027-02-30T20:00:00.000Z'],
+    ['endsAt', '2027-02-29T20:00:00.000Z'],
+    ['endsAt', '2027-04-31T20:00:00+02:00'],
+    ['endsAt', '2027-00-10T20:00:00.000Z'],
     ['mechanic', 'visits'],
     ['earning', { mechanic: 'stamps', threshold: 9, stampsPerItem: 1 }],
     ['earning', { mechanic: 'stamps', threshold: 10, stampsPerItem: 11 }],
@@ -145,6 +149,7 @@ describe('a card, field by field', () => {
 
   it.each([
     ['no progress yet', { balance: 0 }],
+    ['the last day of a leap February', { endsAt: '2028-02-29T20:00:00.000Z' }],
     ['more than the target', { balance: 250 }],
     ['a correction below nothing', { balance: -3 }],
     ['the largest target', { threshold: 1_000_000, earning: undefined }],

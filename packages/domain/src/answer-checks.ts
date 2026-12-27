@@ -6,13 +6,18 @@ export type Json = Record<string, unknown>;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /** An instant with its date, time and zone (the API sends `Date.toISOString()`). */
-const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?(Z|[+-]\d{2}:\d{2})$/;
+const INSTANT = /^(\d{4})-(\d{2})-(\d{2})T\d{2}:\d{2}:\d{2}(\.\d{1,9})?(Z|[+-]\d{2}:\d{2})$/;
 
 export const isObject = (value: unknown): value is Json =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 export const isUuid = (value: unknown): value is string => typeof value === 'string' && UUID.test(value);
-export const isInstant = (value: unknown): value is string =>
-  typeof value === 'string' && INSTANT.test(value) && !Number.isNaN(Date.parse(value));
+/** `Date.parse` reads 30 February as 2 March, so the day is checked against its month. */
+export function isInstant(value: unknown): value is string {
+  const parts = typeof value === 'string' ? INSTANT.exec(value) : null;
+  if (!parts || Number.isNaN(Date.parse(parts[0]))) return false;
+  const [, year, month, day] = parts.map(Number) as [number, number, number, number];
+  return day <= new Date(Date.UTC(year, month, 0)).getUTCDate();
+}
 export const isNullableInstant = (value: unknown) => value === null || isInstant(value);
 export const isText = (value: unknown): value is string => typeof value === 'string' && value.length > 0;
 export const isNullableText = (value: unknown) => value === null || isText(value);
