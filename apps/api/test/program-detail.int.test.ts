@@ -3,6 +3,7 @@ import { Kysely, PostgresDialect, sql } from 'kysely';
 import type { Database } from '@tornaki/db';
 import { earningRuleOf } from '@tornaki/domain';
 import {
+  continuesWholeWallet,
   isPastProgram,
   isProgramDetail,
   isRewardDetail,
@@ -354,6 +355,17 @@ describe('current and past programs', () => {
     expect(second.nextCursor).toBeNull();
     expect(await code(r.wallet.wallet(customer, { limit: 2, cursor }))).toBe('invalid_request');
     expect(await code(r.wallet.wallet(customer, { limit: 2, view: 'past', cursor }))).toBe('invalid_request');
+    // An API from before the views ignores the view (decision 66B): its cursor is continued without one.
+    const whole = await r.wallet.wallet(customer, { limit: 2 });
+    const before = whole.nextCursor as string;
+    expect(isWalletPage(whole, { view: 'current', after: null })).toBe(true);
+    expect([cursor, before].map(continuesWholeWallet)).toEqual([false, true]);
+    expect(await code(r.wallet.wallet(customer, { limit: 2, view: 'current', cursor: before }))).toBe(
+      'invalid_request',
+    );
+    const rest = await r.wallet.wallet(customer, { limit: 2, cursor: before });
+    expect(isWalletPage(rest, { view: 'current', after: before })).toBe(true);
+    expect(rest.programs.map((program) => program.name)).toEqual(['One']);
     const stranger = await sessionFor(CUSTOMER_2);
     expect(await code(r.wallet.wallet(stranger, { limit: 2, view: 'current', cursor }))).toBe(
       'invalid_request',
@@ -401,7 +413,7 @@ describe('participating shops', () => {
       const svc = counted();
       const page = await svc.wallet.programShops(customer, large, { limit: 20, cursor });
       perPage.push(svc.sent.length);
-      expect(isShopsPage(page, cursor)).toBe(true);
+      expect(isShopsPage(page, cursor, new Set(seen.map((shop) => shop.id)))).toBe(true);
       seen.push(...page.shops);
       cursor = page.nextCursor;
     }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  continuesWholeWallet,
   isPastProgram,
   isProgramDetail,
   isRewardDetail,
@@ -60,6 +61,9 @@ const reward = {
 };
 const page = { programs: [program], rewards: [reward], nextCursor: null, serverTime: detail.serverTime };
 const FIRST = { view: 'current', after: null } as const;
+/** The place of a record in a list, as the API names it. */
+const AT = '00000000-0000-4000-8000-0000000000a1';
+const EARLIER = '00000000-0000-4000-8000-0000000000a0';
 
 describe('a card', () => {
   it('may be below nothing after a return, or without the rule older answers lacked', () => {
@@ -239,8 +243,8 @@ describe('a page of the wallet', () => {
   it.each([
     ['whole', {}],
     ['empty', { programs: [], rewards: [] }],
-    ['with a next page', { nextCursor: 'wallet-current.p1' }],
-    ['with the cursor of before the views', { nextCursor: 'wallet.p1' }],
+    ['with a next page', { nextCursor: `wallet-current.${AT}` }],
+    ['with the cursor of before the views', { nextCursor: `wallet.${AT}` }],
     ['with the same card twice', { programs: [program, { ...program }] }],
   ])('is accepted: %s', (_, over) => {
     expect(isWalletPage({ ...page, ...over }, FIRST)).toBe(true);
@@ -267,18 +271,48 @@ describe('a page of the wallet', () => {
     ['no word on the next page', { ...page, nextCursor: undefined }],
     ['a number as cursor', { ...page, nextCursor: 2 }],
     ['an empty cursor', { ...page, nextCursor: '' }],
-    ['the cursor of the past programs', { ...page, nextCursor: 'wallet-past.p1' }],
-    ['the cursor of another list', { ...page, nextCursor: 'program-shops.p1' }],
+    ['the cursor of the past programs', { ...page, nextCursor: `wallet-past.${AT}` }],
+    ['the cursor of another list', { ...page, nextCursor: `program-shops.${AT}` }],
     ['a cursor without its place', { ...page, nextCursor: 'wallet-current.' }],
-    ['a next page after nothing', { ...page, programs: [], rewards: [], nextCursor: 'wallet-current.p1' }],
+    ['a cursor without its separator', { ...page, nextCursor: 'wallet-currentX' }],
+    ['a cursor without its separator, before a real place', { ...page, nextCursor: `wallet-current${AT}` }],
+    ['a place that is no UUID', { ...page, nextCursor: 'wallet-current.bad' }],
+    ['a place in capitals', { ...page, nextCursor: `wallet-current.${AT.toUpperCase()}` }],
+    ['a place with something after it', { ...page, nextCursor: `wallet-current.${AT} ` }],
+    ['a place alone', { ...page, nextCursor: AT }],
+    ['a next page after nothing', { ...page, programs: [], rewards: [], nextCursor: `wallet-current.${AT}` }],
   ])('is refused with %s', (_, value) => {
     expect(isWalletPage(value, FIRST)).toBe(false);
   });
 
+  it('brings something new when it promises another one', () => {
+    const next = { ...page, nextCursor: `wallet-current.${AT}` };
+    const asked = { view: 'current', after: `wallet-current.${EARLIER}` } as const;
+    expect(isWalletPage(next, { ...asked, shown: new Set(['p0']) })).toBe(true);
+    expect(isWalletPage(next, { ...asked, shown: new Set(['p0', 'p1']) })).toBe(false);
+    // The last page may repeat what is shown: nothing follows it.
+    expect(isWalletPage(page, { ...asked, shown: new Set(['p1']) })).toBe(true);
+    const shops = { shops: detail.shops, nextCursor: `program-shops.${AT}` };
+    expect(isShopsPage(shops, null, new Set(['s0']))).toBe(true);
+    expect(isShopsPage(shops, null, new Set(['s1']))).toBe(false);
+  });
+
+  it.each(['current', 'past'] as const)('stays in the list it started in: %s', (view) => {
+    const whole = `wallet.${EARLIER}`;
+    const own = `wallet-${view}.${EARLIER}`;
+    const says = (list: string) => ({ ...page, nextCursor: `${list}.${AT}` });
+    expect(isWalletPage(says('wallet'), { view, after: null })).toBe(true);
+    expect(isWalletPage(says('wallet'), { view, after: whole })).toBe(true);
+    expect(isWalletPage(says(`wallet-${view}`), { view, after: whole })).toBe(false);
+    expect(isWalletPage(says(`wallet-${view}`), { view, after: own })).toBe(true);
+    expect(isWalletPage(says('wallet'), { view, after: own })).toBe(false);
+    expect([null, own, whole].map(continuesWholeWallet)).toEqual([false, false, true]);
+  });
+
   it('never leads back to itself', () => {
-    const again = { ...page, nextCursor: 'wallet-past.p1' };
-    expect(isWalletPage(again, { view: 'past', after: 'wallet-past.p0' })).toBe(true);
-    expect(isWalletPage(again, { view: 'past', after: 'wallet-past.p1' })).toBe(false);
+    const again = { ...page, nextCursor: `wallet-past.${AT}` };
+    expect(isWalletPage(again, { view: 'past', after: `wallet-past.${EARLIER}` })).toBe(true);
+    expect(isWalletPage(again, { view: 'past', after: `wallet-past.${AT}` })).toBe(false);
   });
 });
 
@@ -287,7 +321,7 @@ describe('a program’s page against itself', () => {
   it.each([
     ['with its reward', { reward }],
     ['extended', { extendedFrom: '2026-12-20T20:00:00.000Z' }],
-    ['with more shops to read', { shopCount: 21, nextCursor: 'program-shops.s1' }],
+    ['with more shops to read', { shopCount: 21, nextCursor: `program-shops.${AT}` }],
     [
       'published when a reward could be in another currency',
       {
@@ -312,7 +346,7 @@ describe('a program’s page against itself', () => {
     ['extended backwards', { extendedFrom: '2027-01-01T20:00:00.000Z' }],
     ['counting shops nobody can see', { shopCount: 5 }],
     ['counting fewer shops than it names', { shopCount: 0 }],
-    ['with more to read and nothing more', { nextCursor: 'program-shops.s1' }],
+    ['with more to read and nothing more', { nextCursor: `program-shops.${AT}` }],
     ['with one shop under two names', { shops: [...detail.shops, { id: 's1', name: 'Jbeil' }] }],
     ['without the server’s time', { serverTime: undefined }],
   ])('is refused %s', (_, over) => {

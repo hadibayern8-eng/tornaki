@@ -1,4 +1,5 @@
 import type { PageQuery } from '@tornaki/contracts';
+import { readListCursor } from '@tornaki/domain';
 import { invalidRequest } from './errors.js';
 
 /**
@@ -25,8 +26,6 @@ export function pageOf<T extends { id: string }>(
   return { rows: page, nextCursor };
 }
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-
 /** The cursor that continues `list` after the row `id`. */
 export function listCursor(list: string, id: string): string {
   return `${list}.${id}`;
@@ -38,8 +37,7 @@ export function listCursor(list: string, id: string): string {
  */
 export function cursorAnchor(cursor: string | undefined, list: string): string | undefined {
   if (cursor === undefined) return undefined;
-  const dot = cursor.lastIndexOf('.');
-  const id = cursor.slice(dot + 1);
-  if (dot < 0 || cursor.slice(0, dot) !== list || !UUID.test(id)) throw invalidRequest('Unknown cursor');
-  return id;
+  const read = readListCursor(cursor);
+  if (read?.list !== list) throw invalidRequest('Unknown cursor');
+  return read.id;
 }

@@ -9,6 +9,7 @@ import {
   oneOf,
   type Json,
 } from '../answer-checks.js';
+import { readListCursor } from '../list-cursor.js';
 import {
   PROGRAM_LIMITS,
   RETURN_POLICIES,
@@ -50,16 +51,37 @@ function agree(entries: readonly unknown[], identity: string): boolean {
   });
 }
 
+/** The identities already shown before a page. */
+type Shown = ReadonlySet<unknown>;
+const NONE: Shown = new Set();
+
 /**
- * Where the next page starts: `<list>.<id>` of one of `lists` (docs/architecture/data-api.md, "Paged
- * lists"), or null after the last one. Never the page just read again (`after`), nor after an empty page.
+ * Where the next page starts: a cursor of one of `lists`, as the API reads it (`readListCursor`), or null
+ * after the last one. A page that promises another one brings something not `shown` yet, so the pages come
+ * to an end; it never leads to itself (`after`).
  */
-function isNextCursor(value: unknown, lists: readonly string[], after: string | null, rows: number): boolean {
+function isNextCursor(
+  value: unknown,
+  lists: readonly string[],
+  after: string | null,
+  rows: readonly unknown[],
+  shown: Shown,
+): boolean {
   if (value === null) return true;
-  if (typeof value !== 'string' || value === after || rows === 0) return false;
-  const dot = value.lastIndexOf('.');
-  return lists.includes(value.slice(0, dot)) && /^\S+$/.test(value.slice(dot + 1));
+  if (typeof value !== 'string' || value === after) return false;
+  const cursor = readListCursor(value);
+  return cursor !== null && lists.includes(cursor.list) && rows.some((row) => !shown.has((row as Json).id));
 }
+
+/** The cursor list of a wallet read without a view: every program, past ones among them. */
+const WHOLE_WALLET = 'wallet';
+
+/**
+ * Whether a cursor continues the wallet read without a view. An API from before owner decision 66 ignores
+ * `view` and answers this way; only the route without a view accepts such a cursor.
+ */
+export const continuesWholeWallet = (cursor: string | null): boolean =>
+  cursor !== null && readListCursor(cursor)?.list === WHOLE_WALLET;
 
 /** What a reward is worth, within the published limits: an item, a percentage, or an amount of money. */
 function isRewardWorth({ kind, percent, amountMinor, currency }: Json): boolean {
@@ -151,33 +173,37 @@ export function isWalletProgram(value: unknown): boolean {
 }
 
 /**
- * One page of `GET /v1/me/wallet?view=…`, read after the cursor `after` (null for the first page). Every
- * reward belongs to a program of the same page: the server reads both from one row.
+ * One page of `GET /v1/me/wallet?view=…`, read after the cursor `after` (null for the first page), with the
+ * programs already `shown` before it. Every reward belongs to a program of the same page: the server reads
+ * both from one row. The next cursor is of that view, or of the whole wallet when the API knows no views;
+ * later pages stay in the list they started in.
  */
 export function isWalletPage(
   value: unknown,
-  { view, after }: { view: 'current' | 'past'; after: string | null },
+  { view, after, shown = NONE }: { view: 'current' | 'past'; after: string | null; shown?: Shown },
 ): boolean {
   if (!isObject(value) || !isInstant(value.serverTime)) return false;
   const { programs, rewards } = value;
   if (!isListOf(programs, isWalletProgram) || !isListOf(rewards, isRewardSummary)) return false;
   if (!agree(programs, 'id') || !agree(rewards, 'programId') || !agree(rewards, 'id')) return false;
+  const own = `wallet-${view}`;
+  const lists = after === null ? [own, WHOLE_WALLET] : [continuesWholeWallet(after) ? WHOLE_WALLET : own];
   const byId = new Map(programs.map((program) => [(program as Json).id, program as Json]));
   return (
     rewards.every((reward) => {
       const program = byId.get((reward as Json).programId);
       return program !== undefined && isRewardOf(reward as Json, program);
-    }) && isNextCursor(value.nextCursor, [`wallet-${view}`, 'wallet'], after, programs.length)
+    }) && isNextCursor(value.nextCursor, lists, after, programs, shown)
   );
 }
 
-/** A page of participating shops, read after the cursor `after`. */
-export function isShopsPage(value: unknown, after: string | null = null): boolean {
+/** A page of participating shops, read after the cursor `after`, with the shops already `shown` before it. */
+export function isShopsPage(value: unknown, after: string | null = null, shown: Shown = NONE): boolean {
   return (
     isObject(value) &&
     isListOf(value.shops, (shop) => isObject(shop) && isText(shop.id) && isName(shop.name)) &&
     agree(value.shops, 'id') &&
-    isNextCursor(value.nextCursor, ['program-shops'], after, value.shops.length)
+    isNextCursor(value.nextCursor, ['program-shops'], after, value.shops, shown)
   );
 }
 
