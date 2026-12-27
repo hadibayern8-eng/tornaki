@@ -76,7 +76,7 @@ React Native stops drawing before Android takes that picture (`onHostPause`), an
 
 ### Journeys (Maestro)
 
-Unchanged files, all passed the first time: `customer-recovery-p52` (a slow code), `customer-operations-p53` (a first code whose answer was cut off, then recovered) and `customer`. The other journeys do not show a pickup code and were not run.
+Unchanged files, all passed the first time: `customer-recovery-p52` (a slow code), `customer-operations-p53` (a first code whose answer was cut off, then recovered), `customer`, and `navigation-p65` (Back from every inner page). These are the journeys that show a pickup code; the others were not run.
 
 ## Observations carried over from decision 68
 
