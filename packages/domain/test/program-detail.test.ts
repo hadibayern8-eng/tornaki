@@ -244,7 +244,7 @@ describe('a reward', () => {
     const facts = { brand, balance, threshold, earning, returnPolicy };
     const own = { ...reward, ...facts, collectedShop: null, shops: detail.shops, cases: [] };
 
-    it.each([
+    it.each<[string, object]>([
       ['all of them', {}],
       ['none, from an older API', Object.fromEntries(Object.keys(facts).map((name) => [name, undefined]))],
       ...Object.keys(facts)
