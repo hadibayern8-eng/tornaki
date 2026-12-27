@@ -30,6 +30,20 @@ export function isolateLtr(text: string): string {
   return `⁦${text}⁩`;
 }
 
+/** The longest time zone kept on one line: it fits a 360 dp screen at text size 1.5. */
+const ZONE_IN_ONE_PIECE = 22;
+
+/**
+ * A time zone's identifier inside a sentence (owner decision 66B): left to right, and never cut inside a
+ * name. A usual one stays in one piece (word joiners after its separators, which allow a line break); a
+ * longer one may go on after a slash, which a left-to-right mark keeps beside the name before it.
+ */
+export function timeZoneText(locale: Locale, zone: string): string {
+  const afterSlash = zone.length > ZONE_IN_ONE_PIECE ? '\u200e' : '\u2060';
+  const text = zone.replaceAll('-', '-\u2060').replaceAll('/', `/${afterSlash}`);
+  return locale === 'ar' ? isolateLtr(text) : text;
+}
+
 /**
  * Isolate a name whose script runs against the language around it, so that a number or date beside it
  * stays with its own words: "Cedar Cup · 14 كانون الأول". Other text is returned as it is.

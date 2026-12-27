@@ -8,10 +8,37 @@ import {
   isolateLtr,
   isolateName,
   t,
+  timeZoneText,
   toAsciiDigits,
 } from '../src/index.js';
 
 const placeholders = (text: string) => [...text.matchAll(/\{(\w+)\}/g)].map((match) => match[1]).sort();
+
+describe('a time zone in a sentence', () => {
+  it('stays in one piece, left to right inside Arabic', () => {
+    expect(timeZoneText('en', 'Asia/Beirut')).toBe('Asia/\u2060Beirut');
+    expect(timeZoneText('ar', 'Asia/Beirut')).toBe('\u2066Asia/\u2060Beirut\u2069');
+    expect(timeZoneText('ar', 'America/Port-au-Prince')).toBe(
+      '\u2066America/\u2060Port-\u2060au-\u2060Prince\u2069',
+    );
+    expect(timeZoneText('en', 'UTC')).toBe('UTC');
+  });
+
+  it('a longer one may break after a slash only, which stays with the name before it', () => {
+    expect(timeZoneText('ar', 'America/Argentina/ComodRivadavia')).toBe(
+      '\u2066America/\u200eArgentina/\u200eComodRivadavia\u2069',
+    );
+  });
+
+  it.each(['en', 'ar'] as const)('changes no letter of any zone: %s', (locale) => {
+    for (const zone of Intl.supportedValuesOf('timeZone')) {
+      const shown = timeZoneText(locale, zone);
+      expect(shown.replace(/[\u2060\u200e\u2066\u2069]/g, '')).toBe(zone);
+      // No part that must hold together is too long for a small screen with larger text.
+      for (const part of shown.split('\u200e')) expect(part.length).toBeLessThanOrEqual(30);
+    }
+  });
+});
 
 describe('a name of the other script', () => {
   it('is isolated, so that the number after it stays with its own words', () => {

@@ -183,7 +183,7 @@ export function termsOf(detail: ProgramDetail, ui: Ui): string[] {
       start: ui.day(detail.startsAt, timeZone),
       end: ui.day(program.endsAt, timeZone),
       cutoff,
-      zone: ui.ltr(timeZone),
+      zone: ui.zone(timeZone),
     }),
     ui.text(sharing === 'sharing' ? 'prog.preview.sharing' : 'prog.preview.exclusive'),
     ui.text(program.returnPolicy === 'honor_until_deadline' ? 'prog.preview.honor' : 'prog.preview.pause'),

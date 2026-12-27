@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { formatSpend } from '@tornaki/domain/programs';
-import { isolateLtr, isolateName, t, type Locale, type MessageKey } from '@tornaki/i18n';
+import { isolateLtr, isolateName, t, timeZoneText, type Locale, type MessageKey } from '@tornaki/i18n';
 import { CustomerScreen } from './AppScreen';
 import {
   customerCanGoBack,
@@ -35,6 +35,8 @@ export interface Ui {
   ltr: (value: string) => string;
   /** A name written by a retailer, set inside a sentence or beside a number. */
   name: (value: string) => string;
+  /** A time zone's identifier, set inside a sentence. */
+  zone: (value: string) => string;
   date: (iso: string, timeZone?: string) => string;
   /** On the loyalty cards: the month in words, as drawn, in the program's own zone. */
   day: (iso: string, timeZone: string) => string;
@@ -64,6 +66,7 @@ export function customerUi(locale: Locale): Ui {
     align: startAligned(locale),
     ltr: (value) => (locale === 'ar' ? isolateLtr(value) : value),
     name: (value) => isolateName(locale, value),
+    zone: (value) => timeZoneText(locale, value),
     date: (iso, timeZone) =>
       new Intl.DateTimeFormat(locale === 'ar' ? 'ar-LB-u-nu-latn' : 'en-GB', {
         dateStyle: 'medium',
