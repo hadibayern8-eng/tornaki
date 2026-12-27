@@ -10,6 +10,7 @@ import { appNotifications } from './device-setup';
 import { useLeaveGuard } from './leave-guard';
 import { createPreferencesFlow } from './preferences-flow';
 import { PreferencesScreen } from './PreferencesScreen';
+import { PickupScreen } from './rewards/PickupScreen';
 import { RewardScreen } from './rewards/RewardScreen';
 import { Button, ListRow } from './ui';
 import { CardScreens } from './wallet/CardScreens';
@@ -42,20 +43,26 @@ export function CustomerHome({ locale, call }: { locale: Locale; call: CheckoutC
   const { screen, tab } = state;
   const cards = cardScreens(screen);
 
-  // The wallet's own screens stay under what is shown over them, so Back finds each as it was left.
-  if (cards.length > 0 || (screen.kind === 'tabs' && tab === 'wallet'))
+  const over = (
+    <>
+      {screen.kind === 'reward' && <RewardScreen {...view} />}
+      {screen.kind === 'pickup' && <PickupScreen {...view} />}
+      {screen.kind === 'complaintForm' && <ComplaintForm {...view} />}
+      {screen.kind === 'complaint' && <Complaint {...view} />}
+    </>
+  );
+  const front = 'rewardId' in screen || screen.kind === 'complaint' ? over : null;
+
+  // The first screen and those opened from it stay under what is shown over them, so Back finds each as
+  // it was left: the wallet with its cards, or the notices with the reward one of them opened.
+  if (tab === 'wallet' || tab === 'notices')
     return (
-      <CardScreens {...view} cards={cards}>
-        {screen.kind === 'reward' && <RewardScreen {...view} />}
-        {screen.kind === 'complaintForm' && <ComplaintForm {...view} />}
-        {screen.kind === 'complaint' && <Complaint {...view} />}
+      <CardScreens {...view} base={tab} cards={cards}>
+        {front}
       </CardScreens>
     );
-  if (screen.kind === 'reward') return <RewardScreen {...view} />;
-  if (screen.kind === 'complaintForm') return <ComplaintForm {...view} />;
-  if (screen.kind === 'complaint') return <Complaint {...view} />;
+  if (front) return front;
   if (tab === 'history') return <History {...view} />;
-  if (tab === 'notices') return <Notices {...view} />;
   if (tab === 'account') return <Account {...view} />;
   return (
     <PreferencesScreen
@@ -234,46 +241,6 @@ function History({ flow, state, ui }: ViewProps) {
     >
       {history.items.length === 0 && !history.loading && !history.error && (
         <Text style={[styles.body, ui.align]}>{ui.text('history.empty')}</Text>
-      )}
-    </Page>
-  );
-}
-
-function Notices({ flow, state, ui }: ViewProps) {
-  const { notices } = state;
-  return (
-    <Page
-      flow={flow}
-      state={state}
-      ui={ui}
-      title={ui.text('notices.title')}
-      rows={{
-        data: notices.items,
-        keyOf: (notice) => notice.id,
-        render: (notice) => (
-          <View style={styles.card}>
-            <Text style={[styles.body, ui.align]}>
-              {ui.text(`notice.${notice.kind as 'reward_ready'}`, {
-                // The reward's effective deadline, in the program's zone (P05-10).
-                date: notice.pickupUntil ? ui.date(notice.pickupUntil, notice.timeZone ?? undefined) : '',
-              })}
-            </Text>
-            <Text style={[styles.muted, ui.align]}>{ui.date(notice.deliveredAt)}</Text>
-          </View>
-        ),
-        // P05-09: Try again reads the notices again (it did nothing before).
-        footer: (
-          <ListFooter
-            ui={ui}
-            list={notices}
-            onMore={() => void flow.moreNotices()}
-            onRetry={() => void flow.retryList('notices')}
-          />
-        ),
-      }}
-    >
-      {notices.loaded && notices.items.length === 0 && (
-        <Text style={[styles.body, ui.align]}>{ui.text('notices.empty')}</Text>
       )}
     </Page>
   );

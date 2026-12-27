@@ -2,6 +2,7 @@ import { Children, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { CardScreen, Screen } from '../customer-flow';
 import type { ViewProps } from '../customer-page';
+import { NoticesScreen } from '../NoticesScreen';
 import { PastScreen } from './PastScreen';
 import { ProgramScreen } from './ProgramScreen';
 import { ShopsScreen } from './ShopsScreen';
@@ -10,7 +11,8 @@ import { WalletScreen } from './WalletScreen';
 const SCREENS = { past: PastScreen, program: ProgramScreen, shops: ShopsScreen };
 
 /**
- * The wallet and the screens opened over it (owner decision 66), each kept in place under the next, so
+ * The wallet and the screens opened over it (owner decision 66), or the notices with the reward one of
+ * them opened (owner decision 68), each kept in place under the next, so
  * Back shows it unchanged, with its pages and where it was scrolled to. Only the one in front can
  * be touched or read out. The flow decides which are shown; `children` is a screen over all of them.
  */
@@ -18,18 +20,20 @@ export function CardScreens({
   flow,
   state,
   ui,
+  base = 'wallet',
   cards,
   children,
-}: ViewProps & { cards: CardScreen[]; children?: ReactNode }) {
+}: ViewProps & { base?: 'wallet' | 'notices'; cards: CardScreen[]; children?: ReactNode }) {
   const over = Children.toArray(children);
   const behind = (screen: Screen) => ({
     flow,
     ui,
     // A command's failure belongs to the screen in front.
-    state: { ...state, tab: 'wallet' as const, screen, error: null, uncertain: null },
+    state: { ...state, tab: base, screen, error: null, uncertain: null },
   });
+  const Base = base === 'wallet' ? WalletScreen : NoticesScreen;
   const layers = [
-    { key: 'wallet', view: <WalletScreen {...behind({ kind: 'tabs' })} /> },
+    { key: base, view: <Base {...behind({ kind: 'tabs' })} /> },
     ...cards.map((screen) => {
       const Card = SCREENS[screen.kind];
       return { key: screen.kind, view: <Card {...behind(screen)} /> };

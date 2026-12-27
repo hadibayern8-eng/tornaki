@@ -185,7 +185,7 @@ describe('the wallet', () => {
     expect(screen.getByRole('header', { name: 'Ready to collect' })).toBeTruthy();
     await press(/^Free coffee/);
     expect(api.sent.at(-1)).toBe('/v1/me/rewards/reward-coffee');
-    expect(screen.getByRole('button', { name: t('en', 'reward.code.show') })).toBeTruthy();
+    expect(screen.getByRole('button', { name: t('en', 'pickup.code.show') })).toBeTruthy();
   });
 });
 

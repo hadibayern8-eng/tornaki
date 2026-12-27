@@ -125,7 +125,8 @@ describe('CustomerHome (decision 52)', () => {
     const { call } = api();
     await render(<CustomerHome locale="en" call={call} />);
     fireEvent.press(await screen.findByText('Free coffee'));
-    expect(await screen.findByText('Ready to collect until 31 Dec 2027, 22:00')).toBeTruthy();
-    expect(screen.queryByText(/pickup window was extended/)).toBeNull();
+    expect(await screen.findByText(/^Collect by 31 Dec 2027, 22:00/)).toBeTruthy();
+    expect(screen.queryByText(/extra time to collect/)).toBeNull();
+    expect(screen.queryByRole('header', { name: 'Pickup only' })).toBeNull();
   });
 });

@@ -7,7 +7,7 @@ import { ProgramCard } from './ProgramCard';
 import { noticesOf, rewardStatus, termsOf } from './program-text';
 import { StaleWarning } from './StaleWarning';
 
-function shopsLine({ shops, shopCount }: ProgramDetail, ui: Ui): string {
+export function shopsLine({ shops, shopCount }: Pick<ProgramDetail, 'shops' | 'shopCount'>, ui: Ui): string {
   const first = shops.slice(0, 2).map((shop) => ui.name(shop.name));
   const names = first.join(ui.locale === 'ar' ? '، ' : ', ');
   return shopCount > first.length

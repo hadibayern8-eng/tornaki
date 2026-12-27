@@ -94,7 +94,7 @@ describe('CustomerHome: unresolved commands (decision 53, P05-15)', () => {
     const { posts, call } = api();
     await render(<CustomerHome locale="en" call={call} />);
     fireEvent.press(await screen.findByText(/Free coffee/, {}, { timeout: 5000 }));
-    fireEvent.press(await screen.findByText('Report a refused reward'));
+    fireEvent.press(await screen.findByText('Report refusal'));
     fireEvent.press(await screen.findByText('Shop A'));
     fireEvent.changeText(screen.getByLabelText('What happened?'), 'Refused at Shop A');
     await waitFor(() =>

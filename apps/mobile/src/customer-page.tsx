@@ -102,6 +102,7 @@ export function Page<Row>({
   onBack = flow.back,
   trailing,
   heading,
+  problem,
   children,
 }: ViewProps & {
   title?: string;
@@ -111,6 +112,8 @@ export function Page<Row>({
   trailing?: ReactNode;
   /** An editorial heading, for the screens drawn with one (owner decision 66). */
   heading?: 'display';
+  /** What the action's failure means here, when the shared wording says too little. */
+  problem?: string;
   /** Back from a screen that asks first. */
   onBack?: () => void;
   children?: ReactNode;
@@ -143,7 +146,9 @@ export function Page<Row>({
             <Banner
               tone="error"
               message={
-                state.uncertain ? ui.text('collect.uncertain') : describeError(ui.locale, state.error ?? {})
+                state.uncertain
+                  ? ui.text('collect.uncertain')
+                  : (problem ?? describeError(ui.locale, state.error ?? {}))
               }
             />
             <Button variant="secondary" label={ui.text('signIn.retry')} onPress={() => void flow.retry()} />

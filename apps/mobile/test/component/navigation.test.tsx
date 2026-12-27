@@ -282,10 +282,10 @@ describe('the customer’s area', () => {
       expect(await phoneBack()).toBe(true);
 
       await fireEvent.press(await screen.findByText(/Free coffee 1/));
-      await press(text('reward.complain'));
+      await press(text('pickup.refusal'));
       await heading(text('complaint.title'));
       expect(await phoneBack()).toBe(true);
-      await screen.findByRole('button', { name: text('reward.code.show') });
+      await screen.findByRole('button', { name: text('pickup.code.show') });
       expect(await phoneBack()).toBe(true);
       await heading(text('card.title'));
       expect(await phoneBack()).toBe(false);
@@ -328,7 +328,7 @@ describe('the customer’s area', () => {
     };
     const view = await render(signedIn(<CustomerHome locale="en" call={counted} />));
     await fireEvent.press(await screen.findByText(/Free coffee 1/));
-    await press(t('en', 'reward.complain'));
+    await press(t('en', 'pickup.refusal'));
     await fireEvent.changeText(screen.getByLabelText(t('en', 'complaint.description')), 'Refused');
     const before = requests;
     await view.rerender(signedIn(<CustomerHome locale="ar" call={counted} />));
@@ -337,7 +337,7 @@ describe('the customer’s area', () => {
     // A typed report is not lost without a question (owner decision 65A).
     await headerBack(t('ar', 'signIn.cancel'));
     await press(t('ar', 'discard.confirm'));
-    expect(await screen.findByRole('button', { name: t('ar', 'reward.code.show') })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: t('ar', 'pickup.code.show') })).toBeTruthy();
   });
 });
 
@@ -359,14 +359,14 @@ describe('what redraws (MDA-045)', () => {
     expect(commits).toBe(0);
 
     await fireEvent.press(screen.getByText(/Free coffee 1/));
-    const title = await screen.findByRole('header', { name: 'Free coffee 1' });
-    await press(t('en', 'reward.code.show'));
+    await press(t('en', 'pickup.code.show'));
     await screen.findByText('Valid for 10:00');
-    const props = title.props;
+    const title = () => screen.getByRole('header', { name: 'Show this code' });
+    const { props } = title();
     await act(async () => jest.advanceTimersByTime(5000));
     expect(screen.getByText('Valid for 9:55')).toBeTruthy();
     // The same element: the reward around the countdown was not drawn again.
-    expect(screen.getByRole('header', { name: 'Free coffee 1' }).props).toBe(props);
+    expect(title().props).toBe(props);
   });
 
   it('a wallet of 200 rewards draws the rows near the visible part, not all of them', async () => {

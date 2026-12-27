@@ -21,14 +21,14 @@ const EMBLEMS = new Map<string, IconName>([
 ]);
 export const emblemIcon = (emblem: string): IconName => EMBLEMS.get(emblem) ?? 'store';
 
-const digits = (ui: Ui, value: number) =>
+export const digits = (ui: Ui, value: number) =>
   new Intl.NumberFormat(ui.locale === 'ar' ? 'ar-LB-u-nu-latn' : 'en-US').format(value);
 
 const unit = (ui: Ui, mechanic: ProgramMechanic, count: number) =>
   ui.text(`card.unit.${mechanic}.${countForm(ui.locale, count)}`);
 
 /** "2 stamps". Arabic says one and two with the word alone. */
-function creditText(ui: Ui, mechanic: 'stamps' | 'points', count: number): string {
+export function creditText(ui: Ui, mechanic: ProgramMechanic, count: number): string {
   if (count === 1) return ui.text(`card.earn.${mechanic}.one`);
   if (count === 2) return ui.text(`card.earn.${mechanic}.two`);
   return `${digits(ui, count)} ${unit(ui, mechanic, count)}`;

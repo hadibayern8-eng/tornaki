@@ -16,12 +16,7 @@ export function ShopsScreen({ flow, state, ui }: ViewProps) {
       rows={{
         data: shops.items,
         keyOf: (shop) => shop.id,
-        render: (shop) => (
-          <View style={styles.shop}>
-            <Icon name="pin" />
-            <AppText style={styles.name}>{shop.name}</AppText>
-          </View>
-        ),
+        render: (shop) => <ShopRow name={shop.name} />,
         footer: (
           <ListFooter
             ui={ui}
@@ -34,6 +29,15 @@ export function ShopsScreen({ flow, state, ui }: ViewProps) {
     >
       {program?.status === 'ready' && <AppText tone="muted">{program.value.program.name}</AppText>}
     </Page>
+  );
+}
+
+export function ShopRow({ name }: { name: string }) {
+  return (
+    <View style={styles.shop}>
+      <Icon name="pin" />
+      <AppText style={styles.name}>{name}</AppText>
+    </View>
   );
 }
 

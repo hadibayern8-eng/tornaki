@@ -85,6 +85,10 @@ export const mobileType = {
   input: role('text', 700, 19, 27, 32),
   navigation: role('text', 600, 13, 18, 22),
   value: role('text', 700, 22, 31, 37),
+  /** On a reward ticket: whose it is and until when, what it is, and its code (CUS-05-050 and 051). */
+  ticketLabel: role('text', 700, 15, 21, 26),
+  ticketTitle: role('text', 700, 19, 27, 32),
+  ticketCode: role('mono', 700, 27, 38, 44),
   receipt: role('mono', 600, 16, 23, 27),
   code: role('mono', 700, 24, 34, 40),
   status: role('text', 600, 14, 20, 24),
@@ -109,6 +113,11 @@ export const mobileSizes = {
   iconStroke: 1.85,
   /** The bottom bar above the gesture area, and the tint behind the icon of the area shown. */
   navigation: { bar: 72, pill: { width: 60, height: 32 } },
+  /**
+   * A reward ticket: its icon, the start of its icon and of its text from the edge, the part above the
+   * perforation, the radius of the two notches and the dashes between them (CUS-05-050).
+   */
+  ticket: { icon: 30, edge: 22, text: 70, head: 92, notch: 9, dash: 5 },
   /** From the bottom actions to the edge of the system's gesture area. */
   actionsBottom: 20,
   /** A single reading column on wide screens. */

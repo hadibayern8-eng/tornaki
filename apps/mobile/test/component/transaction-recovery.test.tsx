@@ -752,8 +752,8 @@ describe('unsaved input (D5)', () => {
     };
     await render(signedIn(<CustomerHome locale="en" call={call} />));
     await fireEvent.press(await screen.findByText(/Free coffee/));
-    const open = () => press(t('en', 'reward.complain'));
-    const onReward = () => screen.findByRole('button', { name: t('en', 'reward.complain') });
+    const open = () => press(t('en', 'pickup.refusal'));
+    const onReward = () => screen.findByRole('button', { name: t('en', 'pickup.refusal') });
     const words = t('en', 'complaint.description');
     await open();
     await screen.findByLabelText(words);
