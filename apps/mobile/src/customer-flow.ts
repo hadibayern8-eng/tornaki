@@ -307,6 +307,8 @@ export interface HeldRequest {
   name: CommandName;
   /** Still on its way, or sent without a definite answer. */
   sending: boolean;
+  /** On its way again, after an earlier sending without a definite answer. */
+  resending?: true;
   rewardId?: string;
   reviewId?: string;
   answer?: 'received' | 'not_received';
@@ -381,7 +383,7 @@ interface Operation {
   readonly body: unknown;
   /** Whether a successful answer is this request's (P05-16); anything else is no answer. */
   readonly accept: (value: unknown) => boolean;
-  readonly held: Omit<HeldRequest, 'sending'>;
+  readonly held: Omit<HeldRequest, 'sending' | 'resending'>;
   /** The API judged it and recorded nothing. */
   readonly refused?: (error: ErrorInfo) => void;
   /** The visit that sent it last: only that visit shows its notice or error. */
@@ -495,7 +497,11 @@ export function createCustomerFlow(input: {
     return {
       busy: here.find((operation) => operation.sending)?.name ?? null,
       uncertain: here.find((operation) => operation.unknown && !operation.sending)?.name ?? null,
-      held: here.map((operation) => ({ ...operation.held, sending: operation.sending })),
+      held: here.map((operation) => ({
+        ...operation.held,
+        sending: operation.sending,
+        ...(operation.sending && operation.unknown && { resending: true as const }),
+      })),
     };
   };
   const patch = (next: Partial<CustomerState>) => {

@@ -44,6 +44,8 @@ export function RewardScreen(props: ViewProps) {
     );
 
   const recovered = code !== null && 'recovered' in code;
+  // A new code may exist, until a definite answer: also while the request is on its way again.
+  const doubtful = state.held.some((item) => item.name === 'code' && (!item.sending || item.resending));
   const fromNotice = situation === 'ready' && state.screen.kind === 'reward' && state.screen.notice === true;
   const review = reward.cases.find((item) => item.kind === 'post_collection_return');
   const refusable =
@@ -112,7 +114,7 @@ export function RewardScreen(props: ViewProps) {
       ) : (
         <Standing reward={reward} situation={situation} ui={ui} />
       )}
-      {shown && running && state.held.some((item) => item.name === 'code') && state.busy !== 'code' && (
+      {shown && running && doubtful && (
         <Banner tone="warning" alert message={ui.text('pickup.code.replacing')} />
       )}
       {loaded.stale && (

@@ -311,7 +311,11 @@ describe('C2-R01: the code on screen', () => {
     expect(screen.getByText('ABCDE2')).toBeTruthy();
     expect(screen.getByText(t('en', 'pickup.code.replacing'))).toBeTruthy();
     api.answers[CODE] = issued({ code: null, recovered: true });
+    // The doubt stays while the request is on its way again.
+    const answer = api.hold(CODE);
     await press('Try again');
+    expect(screen.getByText(t('en', 'pickup.code.replacing'))).toBeTruthy();
+    await act(async () => answer());
     expect(screen.queryByText('ABCDE2')).toBeNull();
     expect(screen.getByText(t('en', 'reward.code.recovered'))).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Get a new code' })).toBeTruthy();
