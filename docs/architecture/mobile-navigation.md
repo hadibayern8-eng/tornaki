@@ -1,6 +1,6 @@
 # Navigation in the mobile app
 
-How the app moves between screens since owner decision 65 (Stage B), corrected by decisions 65A to 65D. Decision 66 added the wallet's inner screens. Read this before adding a screen. What each business state means stays with the [business flow](../product/business-flow.md) and the [transaction rules](../decisions/0017-checkout-transactions.md).
+How the app moves between screens since owner decision 65 (Stage B), corrected by decisions 65A to 65D. Decision 66 added the wallet's inner screens, decision 68 the pages under a reward and rewards opened from a notice. Read this before adding a screen. What each business state means stays with the [business flow](../product/business-flow.md) and the [transaction rules](../decisions/0017-checkout-transactions.md).
 
 There is no navigation library and no navigation store. Each flow store already knew which screen is shown; it now also answers one question: **where does Back lead from here?**
 
@@ -12,7 +12,8 @@ App.tsx
    └─ SignInScreen              sign-in-flow.ts · signed out, or the session
       └─ SessionProvider        name, language switch and sign-out for the screens below
          ├─ CustomerHome        customer-flow.ts · CustomerScreen (cream, bottom bar)
-         │   ├─ CardScreens     wallet, past programs, a program, its shops
+         │   ├─ CardScreens     wallet, past programs, a program, its shops, or the notices list
+         │   │   └─ rewards/     a reward, its code, its shops, its handover question
          │   └─ PreferencesScreen
          └─ CashierTiles        cashier-flow.ts · StaffScreen (grey, never the customer's bar)
              ├─ CheckoutScreen    checkout-flow.ts
@@ -62,10 +63,11 @@ The shared parts import no feature. A feature gives them an action to run, never
 | Past programs (decision 66) | — | Wallet, where it was left |
 | Program (decision 66) | — | The list it was opened from, where it was left |
 | Participating shops (decision 66) | — | The program |
-| History | Tab | Wallet, or *Past programs* when opened there |
+| History | Tab | Wallet, or where it was opened: *Past programs*, or a reward that is collected or expired |
 | Notices, Account | Tab | Wallet |
 | Preferences | Tab | Account |
-| Reward, with its code | *Back* link | Where it was opened: the wallet, *Past programs* or the program |
+| Reward, with its code | *Back* link | Where it was opened: the wallet, *Past programs*, the program or a notice (decision 68) |
+| Pickup locations; published terms opened from a reward (decision 68) | — | The reward, with the same code while it is valid |
 | Report form | *Back* link, to the wallet | The reward, asking first when something was typed. A report already sent stays held and is shown again |
 | Report status | *Back* link, to the tab | The reward it was sent from, or Account |
 
@@ -88,6 +90,10 @@ A card is never put into a list the app has only partly loaded: its place there 
 **Pages that lead back (decision 66C).** Each list remembers the places and records of the pages it was read through, also programs it does not show ([`page-trail.ts`](../../apps/mobile/src/wallet/page-trail.ts)). A page that leads to an earlier place, or promises more without a new record, is a failed page. **Try again** repeats it once; if it leads back again, the list is read from its first page, as when the server refuses the place.
 
 **Old information says so (decision 66A).** When a read fails or its answer cannot be used, the earlier cards, past programs or program stay under a warning with **Try again**. The warning comes into view at each failure, wherever the customer had scrolled. A successful refresh and Back keep the position.
+
+**A reward from a notice (decision 68).** *Reward ready*, *reward resumed* and *pickup available* open the reward they name. The notices stay mounted underneath, so Back shows them where they were left. Any other notice, or one without a valid identifier, opens nothing. A late answer never replaces a screen opened since.
+
+**A code stays while it is valid (decision 68, C2-R01).** A reward that cannot be read again keeps its page, and its code until the code's own end or the deadline, under a warning with **Try again**. An answer that the reward can no longer be collected, another reward, a tab, sign-out or the end of the session removes it. [The whole table](../ux/audits/decision-68/README.md#c2-r01-the-code-on-screen).
 
 An unanswered request (code, answer to a handover, report, escalation, deletion, preference) is remembered by the store under its own key, as before. Leaving the screen does not end it, so these screens are not held.
 

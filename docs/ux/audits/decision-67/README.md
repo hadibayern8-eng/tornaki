@@ -4,6 +4,8 @@ The owner accepted the redesigned wallet, asked for one unreliable test to be co
 
 **State: C1 is formally accepted. The test is corrected. C2 is assessed, not started.** C2 to C8 are not authorized. Stage D and phase 06 checkpoint 4 stay on hold. OD-06 stays undecided.
 
+**Since then:** [decision 68](../decision-68/README.md) accepts this decision, answers C2-D01 to C2-D07, corrects Q67-02 and authorizes C2. Gap G3 below is partly wrong: a customer's request for a code is never refused because of a reservation ([correction](../decision-68/README.md#reservation-a-correction-to-decision-67)). The rest of this page is the record as it was.
+
 Baseline of everything below: `fa2d2ad`.
 
 | Part | Content |

@@ -37,7 +37,7 @@ What still differs from Astra on the wallet, past programs and program details, 
 | # | Difference | Reason | Decided again |
 |---|---|---|---|
 | 6 | **Refresh** takes the place of *Scan purchase* on the wallet | The wallet must offer a way to read again; it already did | When the app gets its scanner |
-| 10 | Ready and paused rewards are listed under the cards as well | They were one touch away before | Review of C2 |
+| 10 | Ready and paused rewards are listed under the cards as well | They were one touch away before | Kept until Home exists (decision 68, C2-D02) |
 | 15 | Coming back from **History** opens the wallet at its top, read again. Coming back from a program or past programs keeps the place | History is an area of its own, as before | C6 |
 | 18 | Programs with a **bag, heart, leaf or scissors** emblem show the shop icon | Astra drew no icon for them | When Astra delivers the [four icons](#four-icons-for-astra) |
 
@@ -50,7 +50,7 @@ None. The last one, 22, was approved by decision 66B.
 | # | Item | Who |
 |---|---|---|
 | 19 | *Not started yet* cannot be reached: nobody has progress in a program before it starts. The text exists; it has no picture | None needed |
-| 21 | Reward, code, report, history, notices, account and preferences keep their earlier look | C2 to C7, not authorized |
+| 21 | Reward, code, report, history, notices, account and preferences keep their earlier look | Reward and code: [decision 68](../decision-68/README.md). The others: C3 to C7, not authorized |
 
 ## Four icons for Astra
 
