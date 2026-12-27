@@ -6,6 +6,7 @@ import {
   cashier,
   claim,
   count,
+  hold,
   offerId,
   offersLeft,
   person,
@@ -48,7 +49,10 @@ describe('a payment answered by another shop', () => {
     // The first answer and the read after it, then the same for Try again.
     spoil('/confirm-paid', foreignSale, { times: 2 });
     spoil(`/${sale.id}`, foreignSale, { method: 'GET', times: 2 });
+    // The status poll that follows learns of the payment at once: its answer waits until the end (Q67-02).
+    const poll = hold(`/${sale.id}/status`);
     await flow.confirmPaid('R-65C-1', '');
+    expect(JSON.parse(await poll.waiting())).toMatchObject({ sale: { id: sale.id, status: 'settled' } });
     const held = flow.getState() as Sale;
     expect(held).toMatchObject({
       sale: { shopId: DEMO_SHOP, status: 'approved', version: sale.version },
@@ -71,6 +75,7 @@ describe('a payment answered by another shop', () => {
       uncertain: null,
       error: null,
     });
+    poll.release();
     const { all, sent, keys } = requests('/confirm-paid');
     expect({ sent, keys }).toEqual({ sent: 3, keys: 1 });
     expect(new Set(all.map((request) => JSON.stringify(request))).size).toBe(1);
