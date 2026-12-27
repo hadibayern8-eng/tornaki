@@ -2,9 +2,14 @@
 # through the local fake provider (synthetic personas only).
 appId: ${APP_ID}
 ---
+# The bar's Account also counts: a wallet left scrolled down has its title out of view (decision 66).
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: Sign in to Tornaki|My wallet|Account|Choose your shop for this shift|Programs at .*
+    timeout: 60000
 - runFlow:
     when:
-      visible: My wallet|Choose your shop for this shift|Programs at .*
+      visible: My wallet|Account|Choose your shop for this shift|Programs at .*
     file: signout.yaml
 - extendedWaitUntil:
     visible: Continue with Google

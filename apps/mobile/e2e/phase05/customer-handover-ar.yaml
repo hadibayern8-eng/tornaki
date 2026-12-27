@@ -40,10 +40,13 @@ name: Phase 05 customer handover answer and complaint (Arabic)
     visible: المتجر الذي رفضها
     timeout: 30000
 - tapOn: Harbor Pages · Shop 1
+# The text field (its label is the second element named so).
 - tapOn:
-    below: ماذا حدث؟
+    text: ماذا حدث؟
+    index: 1
 - inputText: The cashier refused my free coffee
-- hideKeyboard
+# Close the keyboard by tapping the form's own label (with no keyboard open, Back goes to the previous screen).
+- tapOn: المتجر الذي رفضها
 - takeScreenshot: p05-customer-complaint-form-ar
 - tapOn: إرسال البلاغ
 - extendedWaitUntil:
@@ -53,6 +56,9 @@ name: Phase 05 customer handover answer and complaint (Arabic)
 - scrollUntilVisible:
     element: English
     direction: UP
-- tapOn: English
+# The screens underneath stay mounted (decision 66): the link in front is the one nearest the edge.
+- tapOn:
+    text: English
+    index: 0
 - runFlow:
     file: signout.yaml

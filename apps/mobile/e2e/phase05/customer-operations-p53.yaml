@@ -81,15 +81,18 @@ name: Decision 53 code, report and history (English)
     timeout: 30000
 - takeScreenshot: p53-report-confirmed-en
 # P05-14: a history of one source (purchases) over several pages, to its end.
-# Back returns to the reward the report was opened from, then to the wallet (decision 65).
+# Back returns to the reward the report was opened from, then to the wallet (decision 65). The reward now
+# shows the open report in place of the button that files one, and the wallet is where it was left.
 - tapOn: Back
 - extendedWaitUntil:
-    visible: Report refusal
+    visible: Your report
     timeout: 30000
+- assertNotVisible: Report refusal
 - tapOn: Back
 - extendedWaitUntil:
-    visible: My wallet
+    notVisible: Back
     timeout: 30000
+- assertVisible: Wallet
 - tapOn: History
 - extendedWaitUntil:
     visible: .*Purchase at.*

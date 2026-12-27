@@ -42,15 +42,20 @@ name: Phase 05 customer area (wallet, reward, code, history, deletion request)
 - scrollUntilVisible:
     element: العربية
     direction: UP
-- tapOn: العربية
+# The wallet stays mounted underneath (decision 66) and its own link comes first; this is the one in front.
+- tapOn:
+    text: العربية
+    index: 1
 - extendedWaitUntil:
     visible: أظهر هذا الرمز|عرض رمز الاستلام
     timeout: 30000
 - takeScreenshot: p05-customer-code-ar
+# Back to the wallet where it was left (decision 66): its title may be scrolled out of view, its tab is not.
 - tapOn: رجوع
 - extendedWaitUntil:
-    visible: محفظتي
+    notVisible: رجوع
     timeout: 30000
+- assertVisible: المحفظة
 - takeScreenshot: p05-customer-wallet-ar
 - tapOn: السجل
 - extendedWaitUntil:

@@ -33,10 +33,12 @@ name: Decision 52 paused reward and the current review (Arabic)
 - assertNotVisible: هل استلمت هذه المكافأة؟
 - assertNotVisible: عرض رمز الاستلام
 - takeScreenshot: p52-paused-no-review-ar
+# Back to the wallet where it was left (decision 66): its title may be scrolled out of view, its tab is not.
 - tapOn: رجوع
 - extendedWaitUntil:
-    visible: محفظتي
+    notVisible: رجوع
     timeout: 30000
+- assertVisible: المحفظة
 - scrollUntilVisible:
     element: English
     direction: UP
