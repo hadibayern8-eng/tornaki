@@ -213,7 +213,12 @@ describe('a program', () => {
       expect(
         screen.getByText(new RegExp(` ${ui.day('2026-12-01T10:00:00.000Z', 'Asia/Beirut')} `)),
       ).toBeTruthy();
-      expect(screen.getByText(/(22:00|10:00 م).*Asia\/Beirut/)).toBeTruthy();
+      // The zone in one piece, and left to right inside Arabic (decision 66B, C1-R02).
+      expect(
+        screen.getByText(
+          locale === 'ar' ? /10:00 م \(\u2066Asia\/\u2060Beirut\u2069\)/ : /22:00 \(Asia\/\u2060Beirut\)/,
+        ),
+      ).toBeTruthy();
       expect(labels()).toContain(`${text('program.shops')}, Gemmayzeh${locale === 'ar' ? '،' : ','} Hamra`);
     },
   );
@@ -264,8 +269,11 @@ describe('a program', () => {
   });
 
   it('many shops: the first names and how many more, then all of them page by page', async () => {
-    const { api } = await open(COFFEE, detail(COFFEE, { shopCount: 21, nextCursor: 'program-shops.s2' }));
-    api.answers['/v1/me/programs/coffee/shops?cursor=program-shops.s2'] = {
+    const { api } = await open(
+      COFFEE,
+      detail(COFFEE, { shopCount: 21, nextCursor: 'program-shops.00000000-0000-4000-8000-0000000000c2' }),
+    );
+    api.answers['/v1/me/programs/coffee/shops?cursor=program-shops.00000000-0000-4000-8000-0000000000c2'] = {
       shops: [{ id: 's3', name: 'Jbeil' }],
       nextCursor: null,
     };
@@ -288,6 +296,63 @@ describe('a program', () => {
     await press('Back');
     expect(screen.getByText('My wallet')).toBe(under);
     expect(screen.getAllByRole('tab')).toHaveLength(3);
+  });
+});
+
+/** Owner decision 66B: a wrong answer or a refused place always leaves the cards and a way out. */
+describe.each(['en', 'ar'] as const)('%s: an answer that cannot be used', (locale) => {
+  const text = (key: Parameters<typeof t>[1]) => t(locale, key);
+  const full = card('coffee', { balance: 10, completed: true });
+  const reward = earned('coffee');
+  const lunch = card('lunch', { name: 'Lunch card' });
+
+  it('a reward under another program: a message, Try again, and the wallet as it was', async () => {
+    const path = '/v1/me/rewards/reward-coffee';
+    const { api } = await show(
+      {
+        [CURRENT]: wallet([full, lunch], [reward]),
+        [path]: rewardPage({
+          ...reward,
+          programId: 'lunch',
+          state: 'collected',
+          collectedAt: reward.earnedAt,
+        }),
+      },
+      locale,
+    );
+    const before = labels();
+    await press(/^Free coffee/);
+    expect(screen.getByRole('alert')).toBeTruthy();
+    await goBack(locale);
+    expect(labels()).toEqual(before);
+    api.answers[path] = rewardPage(reward);
+    await press(/^Free coffee/);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('a page the API refuses: the warning over the cards, and Try again directly under it', async () => {
+    const place = 'wallet-current.00000000-0000-4000-8000-0000000000a1';
+    const { api } = await show(
+      {
+        [CURRENT]: wallet([COFFEE], [], place),
+        [`${CURRENT}&cursor=${place}`]: { fail: { code: 'invalid_request', status: 400 } },
+      },
+      locale,
+    );
+    await press(text('list.more'));
+    expect(screen.getByRole('header', { name: text('card.stale.error') })).toBeTruthy();
+    // One way out: the place that was refused is not offered again.
+    expect(screen.queryByRole('button', { name: text('list.more') })).toBeNull();
+    const named = labels();
+    expect(named.filter((label) => label === text('signIn.retry'))).toHaveLength(1);
+    // Approved difference 22: the button stands under the warning, before the cards.
+    const order = [text('signIn.retry'), named.find((label) => label.startsWith('Coffee card'))];
+    expect(named.filter((label) => order.includes(label))).toEqual(order);
+    api.answers[CURRENT] = wallet([COFFEE, lunch]);
+    await press(text('signIn.retry'));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(cardLabel('Lunch card')).toBeTruthy();
+    expect(api.sent).toEqual([CURRENT, `${CURRENT}&cursor=${place}`, CURRENT]);
   });
 });
 

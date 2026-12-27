@@ -1,5 +1,6 @@
 import type { EarningRule, ReturnPolicy, SharingMode } from '@tornaki/domain/programs';
 import {
+  continuesWholeWallet,
   isComplaintAnswer,
   isDeletionAnswer,
   isHandoverAnswer,
@@ -49,7 +50,10 @@ import { createCardLists, type CardList, type Lists } from './wallet/card-lists'
  *   collected out of the wallet (owner decision 66A, `wallet/card-lists.ts`). They are read again on return
  *   only after the app was in the background, or when a program now belongs in them.
  * - An answer about the cards is checked whole before anything of it is kept (owner decision 66A). One that
- *   cannot be used is a failed read: what was shown before stays, marked as possibly out of date.
+ *   cannot be used is a failed read: what was shown before stays, marked as possibly out of date. So is one
+ *   that gives a known reward to another program (owner decision 66B, C1-04).
+ * - Try again on a page repeats that page from the last valid place. A place the API itself refuses is not
+ *   sent again: the list is read from its start (owner decision 66B, C1-05).
  * - Operations live in memory for this signed-in session only: nothing about them is stored on the
  *   device, and another account starts with none.
  * - Every list is read page by page to its end (P05-08); every visible Try again does what it says.
@@ -331,6 +335,10 @@ interface Operation {
   unknown: boolean;
 }
 
+/** Whether the API refused the place a page was asked from: the same request can only fail again. */
+const placeRefused = (error: ErrorInfo, after: string | null) =>
+  after !== null && error.code === 'invalid_request';
+
 const PAGE = 20;
 const withCursor = (path: string, cursor: string | null) =>
   `${path}${path.includes('?') ? '&' : '?'}limit=${PAGE}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`;
@@ -518,23 +526,31 @@ export function createCustomerFlow(input: {
     patch({ [list]: { ...current, loading: true, error: current.stale ? current.error : null } });
     const view = list === 'past' ? 'past' : 'current';
     const after = fresh ? null : current.nextCursor;
+    const shown = new Set(fresh ? [] : current.items.map(({ id }) => id));
+    // An API that knows no views is continued without one: with it, its cursor would be refused.
+    const path = continuesWholeWallet(after) ? '/v1/me/wallet' : `/v1/me/wallet?view=${view}`;
     try {
-      const answer = await call<WalletView>('GET', withCursor(`/v1/me/wallet?view=${view}`, after));
-      if (!isWalletPage(answer, { view, after })) throw { unreadable: true };
+      const answer = await call<WalletView>('GET', withCursor(path, after));
+      if (!isWalletPage(answer, { view, after, shown }) || !cardLists.consistent(answer.rewards))
+        throw { unreadable: true };
       if (read !== cardReads[list]) return;
       const { programs: items, rewards, nextCursor, serverTime } = answer;
-      const settled = cardLists.page(lists(), list, { items, rewards }, { fresh, sent });
+      const whole = continuesWholeWallet(after) || continuesWholeWallet(nextCursor);
+      const settled = cardLists.page(lists(), list, { items, rewards }, { fresh, sent, whole });
       const done = { nextCursor, serverTime, loading: false, error: null, loaded: true, stale: false };
       showLists(settled, { [list]: { ...state()[list], ...done } });
     } catch (failure) {
       if (read !== cardReads[list]) return;
       const before = state()[list];
+      const error = errorInfo(failure);
+      const refused = placeRefused(error, after);
       patch({
         [list]: {
           ...before,
           loading: false,
-          error: errorInfo(failure),
-          stale: before.stale || (fresh && before.loaded),
+          error,
+          ...(refused ? { nextCursor: null } : {}),
+          stale: before.stale || refused || (fresh && before.loaded),
         },
       });
     }
@@ -550,20 +566,27 @@ export function createCustomerFlow(input: {
     const sent = beginRead(`program:${programId}`);
     const before = state().program;
     const kept = before?.status === 'ready' && before.value.program.id === programId ? before : null;
+    const { shops: listed } = state();
+    // Shops whose next place was refused are read again with the program.
+    const again = listed.stale ? { loading: true, error: null } : { loading: false };
     patch(
       kept
-        ? { program: { ...kept, reading: true }, shops: { ...state().shops, loading: false } }
+        ? { program: { ...kept, reading: true }, shops: { ...listed, ...again } }
         : { program: { status: 'loading' }, shops: emptyPage() },
     );
-    const program = await load<ProgramDetail>(`/v1/me/programs/${programId}`, (value) =>
-      isProgramDetail(value, programId),
-    );
+    const accept = (value: unknown) =>
+      isProgramDetail(value, programId) &&
+      cardLists.consistent([(value as ProgramDetail).reward].filter((reward) => reward !== null));
+    const program = await load<ProgramDetail>(`/v1/me/programs/${programId}`, accept);
     if (read !== programRead || !newer(`program:${programId}`, sent)) return;
     if (program.status !== 'ready') {
       // What was read before stays, marked as possibly out of date, as the cards do.
-      const { program: shown } = state();
+      const { program: shown, shops } = state();
       const stale = kept && shown?.status === 'ready' && program.status === 'error';
-      return patch({ program: stale ? { ...shown, reading: false, stale: program.error } : program });
+      return patch({
+        program: stale ? { ...shown, reading: false, stale: program.error } : program,
+        ...(stale && shops.stale ? { shops: { ...shops, loading: false, error: program.error } } : {}),
+      });
     }
     const { program: card, shops, nextCursor } = program.value;
     const settled = cardLists.program(lists(), card, program.value.reward, sent);
@@ -578,7 +601,9 @@ export function createCustomerFlow(input: {
   /** The next page of the participating shops; the first one comes with the program. */
   async function moreShops() {
     const { screen, shops } = state();
-    if (screen.kind !== 'shops' || shops.loading || !shops.nextCursor) return;
+    if (screen.kind !== 'shops' || shops.loading) return;
+    if (shops.stale) return readProgram(screen.programId);
+    if (!shops.nextCursor) return;
     const read = programRead;
     patch({ shops: { ...shops, loading: true, error: null } });
     try {
@@ -586,9 +611,9 @@ export function createCustomerFlow(input: {
         'GET',
         withCursor(`/v1/me/programs/${screen.programId}/shops`, shops.nextCursor),
       );
-      if (!isShopsPage(page, shops.nextCursor)) throw { unreadable: true };
-      if (read !== programRead) return;
       const known = new Set(shops.items.map((shop) => shop.id));
+      if (!isShopsPage(page, shops.nextCursor, known)) throw { unreadable: true };
+      if (read !== programRead) return;
       patch({
         shops: {
           ...emptyPage(),
@@ -598,7 +623,10 @@ export function createCustomerFlow(input: {
         },
       });
     } catch (failure) {
-      if (read === programRead) patch({ shops: { ...shops, loading: false, error: errorInfo(failure) } });
+      if (read !== programRead) return;
+      const error = errorInfo(failure);
+      const refused = placeRefused(error, shops.nextCursor) ? { nextCursor: null, stale: true } : {};
+      patch({ shops: { ...shops, loading: false, error, ...refused } });
     }
   }
 
@@ -678,7 +706,8 @@ export function createCustomerFlow(input: {
   /** A reward, with when it was asked for. */
   async function readReward(rewardId: string) {
     const sent = beginRead(`reward:${rewardId}`);
-    const accept = (value: unknown) => isRewardDetail(value, rewardId);
+    const accept = (value: unknown) =>
+      isRewardDetail(value, rewardId) && cardLists.consistent([value as RewardDetail], { alone: true });
     return { sent, value: await load<RewardDetail>(`/v1/me/rewards/${rewardId}`, accept) };
   }
 

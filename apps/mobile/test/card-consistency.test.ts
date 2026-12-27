@@ -25,11 +25,11 @@ const READY = earned('coffee');
 const COLLECTED = earned('coffee', { state: 'collected', collectedAt: NOW });
 const PROGRAM = '/v1/me/programs/coffee';
 const REWARD = '/v1/me/rewards/reward-coffee';
-const NEXT = `${CURRENT}&cursor=wallet-current.visits`;
+const NEXT = `${CURRENT}&cursor=wallet-current.00000000-0000-4000-8000-0000000000a2`;
 
 async function started(answers: Parameters<typeof cardsApi>[0] = {}) {
   const api = cardsApi({
-    [CURRENT]: wallet([COFFEE, VISITS], [], 'wallet-current.visits'),
+    [CURRENT]: wallet([COFFEE, VISITS], [], 'wallet-current.00000000-0000-4000-8000-0000000000a2'),
     [NEXT]: wallet([POINTS]),
     [PAST]: wallet([]),
     [PROGRAM]: detail(COFFEE),
@@ -179,7 +179,7 @@ describe('a program is in one list (C1-02)', () => {
 
   it('collected: out of the wallet, in the past programs, with the pages and the cursor kept', async () => {
     const { api, flow, state, list } = await started({
-      [CURRENT]: wallet([FULL, VISITS], [READY], 'wallet-current.visits'),
+      [CURRENT]: wallet([FULL, VISITS], [READY], 'wallet-current.00000000-0000-4000-8000-0000000000a2'),
     });
     api.answers[PROGRAM] = detail(FULL, { reward: COLLECTED });
     api.answers[PAST] = wallet([FULL], [COLLECTED]);
@@ -339,7 +339,7 @@ describe('an answer that cannot be used (C1-03)', () => {
     ['another target than its rule', wallet([card('coffee', { threshold: 999 })])],
     ['one card saying two things', wallet([COFFEE, FULL])],
     ['no word on the next page', { ...wallet([COFFEE]), nextCursor: undefined }],
-    ['the cursor of another list', wallet([COFFEE], [], 'wallet-past.coffee')],
+    ['the cursor of another list', wallet([COFFEE], [], 'wallet-past.00000000-0000-4000-8000-0000000000a1')],
   ];
 
   it.each(BAD)('first read: %s is a failure, not an empty wallet, and Try again recovers', async (_, bad) => {
@@ -382,12 +382,19 @@ describe('an answer that cannot be used (C1-03)', () => {
     expect(state().wallet).toMatchObject({ stale: false, error: null, items: [{ id: 'visits' }] });
   });
 
-  it.each([...BAD, ['itself again', wallet([POINTS], [], 'wallet-current.visits')]] as [string, unknown][])(
+  it.each([
+    ...BAD,
+    ['itself again', wallet([POINTS], [], 'wallet-current.00000000-0000-4000-8000-0000000000a2')],
+  ] as [string, unknown][])(
     'next page: %s keeps the pages and the cursor, and Try again reads that page',
     async (_, bad) => {
       const { api, flow, state, list } = await started({ [NEXT]: bad });
       await flow.moreWallet();
-      expect(state().wallet).toMatchObject({ error: {}, nextCursor: 'wallet-current.visits', loaded: true });
+      expect(state().wallet).toMatchObject({
+        error: {},
+        nextCursor: 'wallet-current.00000000-0000-4000-8000-0000000000a2',
+        loaded: true,
+      });
       expect(state().wallet.stale).toBeFalsy();
       expect(list('wallet').cards).toEqual(['coffee', 'visits']);
       api.answers[NEXT] = wallet([POINTS]);
@@ -447,15 +454,25 @@ describe('an answer that cannot be used (C1-03)', () => {
   });
 
   it('a page of shops that repeats itself keeps the shops and offers it again', async () => {
-    const next = '/v1/me/programs/coffee/shops?cursor=program-shops.s2';
+    const next = '/v1/me/programs/coffee/shops?cursor=program-shops.00000000-0000-4000-8000-0000000000c2';
     const { api, flow, state } = await started({
-      [PROGRAM]: detail(COFFEE, { shopCount: 3, nextCursor: 'program-shops.s2' }),
-      [next]: { shops: [{ id: 's3', name: 'Jbeil' }], nextCursor: 'program-shops.s2' },
+      [PROGRAM]: detail(COFFEE, {
+        shopCount: 3,
+        nextCursor: 'program-shops.00000000-0000-4000-8000-0000000000c2',
+      }),
+      [next]: {
+        shops: [{ id: 's3', name: 'Jbeil' }],
+        nextCursor: 'program-shops.00000000-0000-4000-8000-0000000000c2',
+      },
     });
     await flow.openProgram('coffee');
     flow.openShops();
     await flow.moreShops();
-    expect(state().shops).toMatchObject({ error: {}, nextCursor: 'program-shops.s2', items: [{}, {}] });
+    expect(state().shops).toMatchObject({
+      error: {},
+      nextCursor: 'program-shops.00000000-0000-4000-8000-0000000000c2',
+      items: [{}, {}],
+    });
     api.answers[next] = { shops: [{ id: 's3', name: 'Jbeil' }], nextCursor: null };
     await flow.moreShops();
     expect(state().shops).toMatchObject({ error: null, nextCursor: null, items: [{}, {}, {}] });

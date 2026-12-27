@@ -10,7 +10,11 @@ import type { ProgramCardView, RewardSummary } from '../customer-flow';
  *   reward can come from different reads;
  * - a reward belongs to its program: it appears with it, once, wherever the program is;
  * - a program is in one list. A list's answer says which; a program or a reward read alone is placed by
- *   the server's own rule (`isPastProgram`). Nothing is decided by the phone's clock.
+ *   the server's own rule (`isPastProgram`). Nothing is decided by the phone's clock;
+ * - a reward is of one program for good, and a program has one reward (the database's own rule). An answer
+ *   that says otherwise is not `consistent` and is not kept (owner decision 66B, C1-04). Only a reward read
+ *   alone, before any answer showed it with its program, can turn out wrong: it then gives way to a list or
+ *   a program, which the server reads together with the reward.
  *
  * A program that leaves a list is taken out at once, and the pages around it stay: the cursor names a
  * position the server still knows. It is never put into the other list here, because its place among
@@ -39,6 +43,8 @@ interface Known {
   /** `null`: the server said there is none. */
   reward?: Dated<RewardSummary | null>;
   list?: Dated<CardList>;
+  /** While the reward is known only from its own page: what was known before it. */
+  before?: Pick<Known, 'reward' | 'list'>;
 }
 
 /** The later of two answers about the same thing. */
@@ -51,17 +57,34 @@ const listOf = (status: ProgramCardView['status'], reward: RewardSummary | null)
 export function createCardLists() {
   const records = new Map<string, Known>();
 
+  /** The programs whose known reward contradicts `reward`: it is this one, or theirs is another. */
+  const against = (reward: RewardSummary) =>
+    [...records].filter(
+      ([programId, { reward: known }]) =>
+        known?.value && (known.value.id === reward.id) !== (programId === reward.programId),
+    );
+
+  /** A program read with its reward, or with none. Returns the programs that lose a reward by it. */
   function learn(
-    programId: string,
+    program: ProgramCardView,
     sent: number,
-    { program, reward, list }: { program?: ProgramCardView; reward: RewardSummary | null; list: CardList },
-  ) {
-    const known = records.get(programId) ?? {};
-    records.set(programId, {
-      program: program ? later(known.program, program, sent) : known.program,
-      reward: later(known.reward, reward, sent),
+    { reward, list }: { reward: RewardSummary | null; list: CardList },
+  ): string[] {
+    const wrong = reward ? against(reward) : [];
+    for (const [id, { program: card, before }] of wrong) records.set(id, { program: card, ...before });
+    const known = records.get(program.id) ?? {};
+    const next = later(known.reward, reward, sent);
+    // Still known from its own page alone, when this answer is older and has no reward.
+    const before = next === known.reward && !reward ? known.before : undefined;
+    records.set(program.id, {
+      program: later(known.program, program, sent),
+      reward: next,
       list: later(known.list, list, sent),
+      ...(before
+        ? { before: { reward: later(before.reward, null, sent), list: later(before.list, list, sent) } }
+        : {}),
     });
+    return wrong.map(([id]) => id);
   }
 
   /** The list as it is now known: its programs still in it, each once, in the order they were read. */
@@ -76,16 +99,24 @@ export function createCardLists() {
     };
   }
 
-  /** Both lists as they are now known, and those that lack one of `programIds` that belongs in them. */
-  function settled(lists: Lists, programIds: string[]): Lists & { missing: CardList[] } {
+  /**
+   * Both lists as they are now known, and those that lack one of `programIds` that belongs in them, or one
+   * `restored` to them.
+   */
+  function settled(
+    lists: Lists,
+    programIds: string[],
+    restored: string[] = [],
+  ): Lists & { missing: CardList[] } {
     const wallet = drawn('wallet', lists.wallet.items);
     const past = drawn('past', lists.past.items);
-    const missing = programIds.flatMap((id) => {
+    const missing = [...programIds, ...restored].flatMap((id) => {
       const list = records.get(id)?.list?.value;
       const left = list === 'past' ? lists.wallet : lists.past;
       const joined = list === 'past' ? past : wallet;
-      const moved = left.items.some((item) => item.id === id) && !joined.items.some((item) => item.id === id);
-      return list && moved ? [list] : [];
+      const absent = !joined.items.some((item) => item.id === id);
+      const moved = restored.includes(id) || left.items.some((item) => item.id === id);
+      return list && absent && moved ? [list] : [];
     });
     return { wallet, past, missing: [...new Set(missing)] };
   }
@@ -93,25 +124,49 @@ export function createCardLists() {
   return {
     /** The reward of a program as last read. */
     rewardOf: (programId: string) => records.get(programId)?.reward?.value ?? null,
-    /** A page of `list`, asked for at `sent`: the first one replaces what was shown (`fresh`). */
-    page(lists: Lists, list: CardList, page: ListedCards, { fresh, sent }: { fresh: boolean; sent: number }) {
+    /**
+     * Whether an answer gives its rewards to the programs they are known to be of. To be asked before
+     * anything of the answer is kept. `alone`: the reward's own page, which corrects nothing.
+     */
+    consistent: (rewards: readonly RewardSummary[], { alone = false } = {}) =>
+      rewards.every((reward) => against(reward).every(([, { before }]) => !alone && before)),
+    /**
+     * A page of `list`, asked for at `sent`: the first one replaces what was shown (`fresh`). One read
+     * without a view (`whole`) says nothing about the list, so each program is placed by the rule.
+     */
+    page(
+      lists: Lists,
+      list: CardList,
+      page: ListedCards,
+      { fresh, sent, whole = false }: { fresh: boolean; sent: number; whole?: boolean },
+    ) {
       const rewards = new Map(page.rewards.map((reward) => [reward.programId, reward]));
-      for (const program of page.items)
-        learn(program.id, sent, { program, reward: rewards.get(program.id) ?? null, list });
+      const restored = page.items.flatMap((program) => {
+        const reward = rewards.get(program.id) ?? null;
+        return learn(program, sent, { reward, list: whole ? listOf(program.status, reward) : list });
+      });
       const items = [...(fresh ? [] : lists[list].items), ...page.items];
       return settled(
         { ...lists, [list]: { ...lists[list], items } },
         page.items.map(({ id }) => id),
+        restored,
       );
     },
     /** A program read alone, with its reward if one was earned. */
     program(lists: Lists, program: ProgramCardView, reward: RewardSummary | null, sent: number) {
-      learn(program.id, sent, { program, reward, list: listOf(program.status, reward) });
-      return settled(lists, [program.id]);
+      const restored = learn(program, sent, { reward, list: listOf(program.status, reward) });
+      return settled(lists, [program.id], restored);
     },
     /** A reward read alone: it says where its program belongs, whatever the program's own status. */
     reward(lists: Lists, reward: RewardSummary, sent: number) {
-      learn(reward.programId, sent, { reward, list: listOf('active', reward) });
+      const known = records.get(reward.programId) ?? {};
+      const { before, reward: shown, list } = known;
+      records.set(reward.programId, {
+        program: known.program,
+        reward: later(shown, reward, sent),
+        list: later(list, listOf('active', reward), sent),
+        ...(before || !shown?.value ? { before: before ?? { reward: shown, list } } : {}),
+      });
       return settled(lists, [reward.programId]);
     },
   };

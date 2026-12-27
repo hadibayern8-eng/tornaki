@@ -24,8 +24,8 @@ const reward = earned('coffee');
 
 async function started(answers: Parameters<typeof cardsApi>[0] = {}) {
   const api = cardsApi({
-    [CURRENT]: wallet([COFFEE, VISITS], [], 'wallet-current.visits'),
-    [`${CURRENT}&cursor=wallet-current.visits`]: wallet([POINTS]),
+    [CURRENT]: wallet([COFFEE, VISITS], [], 'wallet-current.00000000-0000-4000-8000-0000000000a2'),
+    [`${CURRENT}&cursor=wallet-current.00000000-0000-4000-8000-0000000000a2`]: wallet([POINTS]),
     '/v1/me/programs/coffee': detail(COFFEE),
     '/v1/me/programs/visits': detail(VISITS),
     ...answers,
@@ -55,7 +55,7 @@ describe('opening a program', () => {
 
   it('a page still on its way arrives in the wallet underneath', async () => {
     const { api, flow, state } = await started();
-    const release = api.hold(`${CURRENT}&cursor=wallet-current.visits`);
+    const release = api.hold(`${CURRENT}&cursor=wallet-current.00000000-0000-4000-8000-0000000000a2`);
     const more = flow.moreWallet();
     // A second press while it is on its way asks for nothing.
     await flow.moreWallet();
@@ -207,7 +207,7 @@ describe('the lists', () => {
   });
 
   it('a failed next page keeps the cards as current, and Try again reads that page', async () => {
-    const next = `${CURRENT}&cursor=wallet-current.visits`;
+    const next = `${CURRENT}&cursor=wallet-current.00000000-0000-4000-8000-0000000000a2`;
     const { api, flow, state } = await started({ [next]: { fail: { code: 'network' } } });
     await flow.moreWallet();
     expect(state().wallet).toMatchObject({ error: { code: 'network' }, items: [{}, {}] });
@@ -237,9 +237,12 @@ describe('the lists', () => {
   });
 
   it('the shops come page by page, each once; a page of a program left is dropped', async () => {
-    const next = '/v1/me/programs/coffee/shops?cursor=program-shops.s2';
+    const next = '/v1/me/programs/coffee/shops?cursor=program-shops.00000000-0000-4000-8000-0000000000c2';
     const { api, flow, state } = await started({
-      '/v1/me/programs/coffee': detail(COFFEE, { shopCount: 3, nextCursor: 'program-shops.s2' }),
+      '/v1/me/programs/coffee': detail(COFFEE, {
+        shopCount: 3,
+        nextCursor: 'program-shops.00000000-0000-4000-8000-0000000000c2',
+      }),
       [next]: { fail: { code: 'network' } },
     });
     await flow.openProgram('coffee');
