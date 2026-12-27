@@ -1,6 +1,6 @@
 # Findings
 
-Every difference found by the [decision 63 audit](README.md), measured at `c0b93cb`. The order of correction is in the [implementation plan](implementation-plan.md). The text below is the audit as it was; corrections are recorded in the later decisions. MDA-021 and MDA-022: implemented by [decision 66](../decision-66/README.md), corrected by [decision 66A](../decision-66a/README.md) (C1-01, C1-02, C1-03), awaiting independent verification.
+Every difference found by the [decision 63 audit](README.md), measured at `c0b93cb`. The order of correction is in the [implementation plan](implementation-plan.md). The text below is the audit as it was; corrections are recorded in the later decisions. MDA-021 and MDA-022: implemented by [decision 66](../decision-66/README.md), corrected by decisions [66A](../decision-66a/README.md) (C1-01, C1-02, C1-03) and [66B](../decision-66b/README.md) (C1-04, C1-05, C1-R02), awaiting independent verification.
 
 **Severity** (decision 63). *Critical*: breaks an essential interaction, is a serious barrier, or risks harm. *High*: a major visual or navigation difference. *Medium*: a clear inconsistency in a component or layout. *Low*: a small refinement. No finding is Critical: every task can be finished, and no wrong amount or permission was seen. MDA-004 (Android Back) comes closest; it stays High because the way back on the screen works and nothing saved is lost.
 

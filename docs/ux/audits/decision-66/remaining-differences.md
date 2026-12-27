@@ -1,6 +1,6 @@
 # Remaining differences
 
-What still differs from Astra on the wallet, past programs and program details, and why. *Approved* names the decision. *Temporary* is approved until the point named, where it is decided again. *Not approved* waits for the owner. Decision 66A (December 27, 2026) ruled on 6 to 18; the numbers are unchanged. Approving a difference is not the visual acceptance of C1. Boards: [decision 66](visual-comparison.md), [decision 66A](../decision-66a/visual-comparison.md).
+What still differs from Astra on the wallet, past programs and program details, and why. *Approved* names the decision. *Temporary* is approved until the point named, where it is decided again. *Not approved* waits for the owner. Decision 66A (December 27, 2026) ruled on 6 to 18 and decision 66B (the same day) on 22; the numbers are unchanged. Approving a difference is not the visual acceptance of C1. Boards: [decision 66](visual-comparison.md), [decision 66A](../decision-66a/visual-comparison.md), [decision 66B](../decision-66b/visual-comparison.md).
 
 ## Approved
 
@@ -26,6 +26,12 @@ What still differs from Astra on the wallet, past programs and program details, 
 | 16 | Amounts in English are written `$5`, not `US$5` | The format used on every other screen and in the website |
 | 17 | The *Rewards & past cards* row is 62 high; Astra's is 72 | It uses the shared row already used on every other list |
 
+## Approved by decision 66B (D5)
+
+| # | Difference | Reason |
+|---|---|---|
+| 22 | After a failed refresh, **Try again** stands directly under the warning, in English and Arabic. Astra draws it at the bottom of the page. *Refresh* stays at the bottom | New in decision 66A. The warning is brought to the customer, who may be at the end of a long wallet; its way out must be beside it |
+
 ## Temporary, approved by decision 66A (D5, D6)
 
 | # | Difference | Reason | Decided again |
@@ -37,9 +43,7 @@ What still differs from Astra on the wallet, past programs and program details, 
 
 ## Not approved
 
-| # | Difference | Reason |
-|---|---|---|
-| 22 | After a failed refresh, **Try again** stands directly under the warning. Astra draws it at the bottom of the page. *Refresh* stays at the bottom | New in decision 66A. The warning is brought to the customer, who may be at the end of a long wallet; its way out must be beside it |
+None. The last one, 22, was approved by decision 66B.
 
 ## Open
 
@@ -60,4 +64,4 @@ When they arrive: add the drawings to the shared icon set, name them in `EMBLEMS
 
 ## Wording of the published terms, later
 
-Decision 66A, D8. The terms say `1 stamp(s)`, `1 point(s)` in English and `ختم/أختام` in Arabic. The text is shared with the website and shown to retailers before they publish, so it is **not** changed here. A separate change must give both languages their real plural forms (Arabic: one, two, few, many, other) on the website and in the app together, without changing the meaning of published terms. The same change should keep the time zone together in Arabic: where `Asia/Beirut` breaks over two lines at large text, its slash moves to the wrong side.
+Decision 66A, D8. The terms say `1 stamp(s)`, `1 point(s)` in English and `ختم/أختام` in Arabic. The text is shared with the website and shown to retailers before they publish, so it is **not** changed here. A separate change must give both languages their real plural forms (Arabic: one, two, few, many, other) on the website and in the app together, without changing the meaning of published terms. The time zone inside those terms is a separate matter and is [corrected by decision 66B](../decision-66b/README.md#c1-r02-the-time-zone-in-arabic).

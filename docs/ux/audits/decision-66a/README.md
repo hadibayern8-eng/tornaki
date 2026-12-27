@@ -2,7 +2,7 @@
 
 The independent review of [decision 66](../decision-66/README.md) found that the wallet, the program page and *Past programs* could say different things, that answers which make no sense were accepted, and that some pictures were missing. This folder records the corrections.
 
-**State: corrected and checked on the Android emulator by the implementer. C1 is not accepted.** It waits for independent technical verification and the owner's formal acceptance. C2 to C8, stage D and phase 06 checkpoint 4 stay on hold.
+**State: corrected and checked on the Android emulator by the implementer. C1 is not accepted.** The independent review found two more cases, corrected by [decision 66B](../decision-66b/README.md). C1 waits for verification and the owner's formal acceptance. C2 to C8, stage D and phase 06 checkpoint 4 stay on hold.
 
 | Read | For |
 |---|---|
@@ -74,7 +74,7 @@ The owner approved keeping old cards after a failed refresh, provided the warnin
 | After success | The warning goes |
 | A refresh that works, and Back | The position is kept |
 
-*Try again* under the warning differs from Astra, who draws it at the bottom. It is **not approved yet**: [difference 22](../decision-66/remaining-differences.md#not-approved).
+*Try again* under the warning differs from Astra, who draws it at the bottom. It is [difference 22](../decision-66/remaining-differences.md#approved-by-decision-66b-d5), approved later by [decision 66B](../decision-66b/README.md).
 
 ## Not changed
 

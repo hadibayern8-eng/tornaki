@@ -8,7 +8,7 @@ A board shows Astra's effective reference (revision 01 where it replaces the ori
 |---|---|
 | Compliant with approved deviations | Follows the reference except for differences the owner approved: 1 to 5, 7 to 9, 11 to 14, 16, 17 |
 | Compliant with approved and temporary approved deviations | Also a difference approved for now only: 6, 10, 15, 18 |
-| One unapproved deviation | Difference 22: *Try again* stands directly under the warning |
+| One unapproved deviation | Difference 22: *Try again* stands directly under the warning. Approved since by [decision 66B](../decision-66b/README.md) (D5); the boards say what was true when they were made |
 | No Astra reference | Astra drew no such state. Built from the same parts; **unverified** against a design |
 
 Astra drew every state at normal text size only. At text size 1.5 the boards show that order, content and parts are the same; the size and the line breaks differ by nature.
@@ -99,4 +99,4 @@ Astra drew every state at normal text size only. At text size 1.5 the boards sho
 | Safe areas and bottom bar | Nothing hidden behind them |
 | Long content | At text size 1.5; very long names are pictured in [decision 66](../decision-66/visual-comparison.md) |
 
-**One flaw seen, not corrected:** in the Arabic terms at large text, `Asia/Beirut` can break over two lines and its slash moves to the wrong side. It is part of the shared terms and belongs to [their later change](../decision-66/remaining-differences.md#wording-of-the-published-terms-later).
+**One flaw seen, not corrected:** in the Arabic terms at large text, `Asia/Beirut` can break over two lines and its slash moves to the wrong side. Corrected since by [decision 66B](../decision-66b/README.md#c1-r02-the-time-zone-in-arabic).
