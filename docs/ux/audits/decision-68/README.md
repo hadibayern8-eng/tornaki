@@ -2,7 +2,7 @@
 
 The reward page, its ticket and its pickup code follow Astra's design in the customer app. The rules for collecting a reward did not change.
 
-**State: implemented. C2 is open.** It waits for the independent review of code and pictures, and then for the owner's formal acceptance. C3 to C8, stage D and phase 06 checkpoint 4 stay on hold. OD-06 stays undecided.
+**State: implemented. C2 is open.** The independent review found two faults, corrected in [decision 68A](../decision-68a/README.md), which also records the accepted parts and the visual differences. C2 waits for the verification of that pass, and then for the owner's formal acceptance. C3 to C8, stage D and phase 06 checkpoint 4 stay on hold. OD-06 stays undecided.
 
 | Read | For |
 |---|---|
@@ -65,12 +65,12 @@ Not drawn by Astra as part of C2, built with the same parts: collected (after CU
 | Its end, or the reward's deadline if that is earlier | Goes, on the second. The page offers a new one |
 | Shops, terms or the report form opened from the reward | Stays; Back shows it again |
 | Another reward, a tab, sign-out, another account | Goes |
-| A new code was asked for and no answer came | Stays, with a warning that it may no longer work. *Try again* sends the **same** request |
+| A new code was asked for and no answer came | Stays, with a warning that it may no longer work. *Try again* sends the **same** request. The page still called the old code usable: corrected in [68A, C2-02](../decision-68a/README.md#3-c2-02-a-replacement-without-an-answer) |
 | The new code arrives, or is known to exist | Goes; the new one or the explanation takes its place |
 
 A code belongs to one reward by its identifier and is never drawn on another. It is held in memory only and does not survive a restart.
 
-**The countdown can only be short, never long.** It starts from the moment the request left the phone. Before, it started when the answer arrived, so on a slow network the app could show a code some seconds after the server had ended it.
+**The countdown can only be short, never long** on a slow network. (With the phone's clock changed it could be long: corrected in [68A, C2-01](../decision-68a/README.md#2-c2-01-how-long-a-code-is-shown).) It starts from the moment the request left the phone. Before, it started when the answer arrived, so on a slow network the app could show a code some seconds after the server had ended it.
 
 ### C2-R02: the words follow the facts
 

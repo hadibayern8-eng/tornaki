@@ -1,6 +1,6 @@
 # Visual comparison
 
-Astra's effective reference (revision 01 where it replaces the original) beside the app, in English and Arabic. The app pictures are whole emulator screenshots, unaltered apart from file compression. The assessment is the implementer's; the independent review and the owner's acceptance are pending.
+Astra's effective reference (revision 01 where it replaces the original) beside the app, in English and Arabic. The app pictures are whole emulator screenshots, unaltered apart from file compression. The assessment is the implementer's; the independent review and the owner's acceptance are pending. Pictures of a code without an answer, without a connection or at its end show the app before [decision 68A](../decision-68a/visual-comparison.md).
 
 **Start here:** all nine states on one page, Astra left and the app right: [English](evidence/comparisons/overview-en.png) · [Arabic](evidence/comparisons/overview-ar.png).
 
@@ -49,24 +49,24 @@ Astra's effective reference (revision 01 where it replaces the original) beside 
 
 ## Differences
 
-**Approved** names the decision. **Proposed** needs the owner's acceptance.
+**Approved** names the decision. The owner decided 4, 5 and 7 to 14 in [decision 68A](../decision-68a/README.md), D4. That approves how the pages look and authorizes no new function. *Subject to* names the corrections made there, which still wait for independent verification.
 
 | # | Astra | The app | Why | State |
 |---|---|---|---|---|
 | 1 | A code of four digits | Six letters and digits, spaced to the width of the ticket | The code the system issues | Approved: 51, D7; 68, *collection flow* |
 | 2 | *I received it · Scan*, *Scan after pickup*, *Scan after handover* under the codes | No such button. A text explains the phone's own camera and a possible sign-in on the website | No scanner in the app | Approved: C2-D04 |
 | 3 | Honored: *Completed · 10 / 10* | *Completed*, without a count | Progress is below the target then; a full count would be untrue | Approved: C2-D01 |
-| 4 | Titles written for one reward: *You earned a coffee*, *Your free bookmark*, *Coffee collected* | *You earned a reward*, *Show this code*, *Reward collected*; the reward's name is on the ticket | The retailer writes the name freely; it does not fit into a sentence in both languages | Proposed |
-| 5 | *31 Dec · 22:00 Beirut* | *Collect by 31 Dec 2026, 22:00 · Asia/Beirut*. In Arabic the zone takes a second line | Exact in every country; the same form as on the cards (C1) | Proposed |
+| 4 | Titles written for one reward: *You earned a coffee*, *Your free bookmark*, *Coffee collected* | *You earned a reward*, *Show this code*, *Reward collected*; the reward's name is on the ticket | The retailer writes the name freely; it does not fit into a sentence in both languages | Approved: 68A, D4 |
+| 5 | *31 Dec · 22:00 Beirut* | *Collect by 31 Dec 2026, 22:00 · Asia/Beirut*. In Arabic the zone takes a second line | Exact in every country; the same form as on the cards (C1) | Approved: 68A, D4 |
 | 6 | No language link in the header | The link on every page | One place for the language | Approved: 66, difference 3 |
-| 7 | A notice: the message, then only *Try again* | The same message over the whole reward page: ticket, shops, terms and *Show pickup code* | The customer can act at once | Opening the reward: approved, C2-D06. Layout: proposed |
-| 8 | Expired: the message, then *Your history* | Also the reward, the brand, the moment pickup closed and the terms | Which reward expired, and when | Proposed |
-| 9 | Paused: the message says how much is missing, then *Review terms* | Also the reward, brand, progress and last date, the shops and *Report refusal*. The message does not name a return as the cause | The customer may dispute it (business rule); the app is not told the cause (C2-R02) | Report: business rule. Rest: proposed |
-| 10 | Pickup only: when the notice arrived and *seven calendar days* | The individual deadline itself, and that earning has ended | The app knows the deadline, not how it was set | Proposed |
-| 11 | *Report refusal* only on the first state | On every reward that is not collected or expired | Business rule: a refusal can be reported until the deadline | Proposed |
-| 12 | *Pickup locations* only on the first state | *Pickup locations* and *Published terms* on every ticket | The customer needs to know where and under which terms, most of all with a code in hand | Proposed |
-| 13 | No countdown, no replacement | *Valid for 9:59* and *Show a new code* | A code lasts ten minutes (51, D7) | Approved: 51, D7. Placement: proposed |
-| 14 | Not drawn | See below | C2-D05 | Building them: approved. Look: proposed |
+| 7 | A notice: the message, then only *Try again* | The same message over the whole reward page: ticket, shops, terms and *Show pickup code* | The customer can act at once | Opening the reward: approved, C2-D06. Layout: approved, 68A, D4 |
+| 8 | Expired: the message, then *Your history* | Also the reward, the brand, the moment pickup closed and the terms | Which reward expired, and when | Approved: 68A, D4 |
+| 9 | Paused: the message says how much is missing, then *Review terms* | Also the reward, brand, progress and last date, the shops and *Report refusal*. The message does not name a return as the cause | The customer may dispute it (business rule); the app is not told the cause (C2-R02) | Report: business rule. Rest: approved, 68A, D4 |
+| 10 | Pickup only: when the notice arrived and *seven calendar days* | The individual deadline itself, and that earning has ended | The app knows the deadline, not how it was set | Approved: 68A, D4 |
+| 11 | *Report refusal* only on the first state | On every reward that is not collected or expired | Business rule: a refusal can be reported until the deadline | Approved: 68A, D4 |
+| 12 | *Pickup locations* only on the first state | *Pickup locations* and *Published terms* on every ticket | The customer needs to know where and under which terms, most of all with a code in hand | Approved: 68A, D4 |
+| 13 | No countdown, no replacement | *Valid for 9:59* and *Show a new code* | A code lasts ten minutes (51, D7) | Approved: 51, D7. Placement: approved, 68A, D4, subject to C2-01 and C2-02 |
+| 14 | Not drawn | See below | C2-D05 | Building them: approved. Look: approved, 68A, D4, subject to C2-02 |
 | 15 | Bold Arabic, and codes in heavy digits | The phone's own fonts. On this emulator bold Arabic and the code look lighter | The phone's own font for all text but the headings (decision 64). Other phones have other fonts | Fonts: approved, 64. Look on real phones: still to be seen |
 
 ### States Astra did not draw

@@ -1,6 +1,6 @@
 # Navigation in the mobile app
 
-How the app moves between screens since owner decision 65 (Stage B), corrected by decisions 65A to 65D. Decision 66 added the wallet's inner screens, decision 68 the pages under a reward and rewards opened from a notice. Read this before adding a screen. What each business state means stays with the [business flow](../product/business-flow.md) and the [transaction rules](../decisions/0017-checkout-transactions.md).
+How the app moves between screens since owner decision 65 (Stage B), corrected by decisions 65A to 65D. Decision 66 added the wallet's inner screens, decision 68 the pages under a reward and rewards opened from a notice, decision 68A what a code does while the app is away. Read this before adding a screen. What each business state means stays with the [business flow](../product/business-flow.md) and the [transaction rules](../decisions/0017-checkout-transactions.md).
 
 There is no navigation library and no navigation store. Each flow store already knew which screen is shown; it now also answers one question: **where does Back lead from here?**
 
@@ -94,6 +94,8 @@ A card is never put into a list the app has only partly loaded: its place there 
 **A reward from a notice (decision 68).** *Reward ready*, *reward resumed* and *pickup available* open the reward they name. The notices stay mounted underneath, so Back shows them where they were left. Any other notice, or one without a valid identifier, opens nothing. A late answer never replaces a screen opened since.
 
 **A code stays while it is valid (decision 68, C2-R01).** A reward that cannot be read again keeps its page, and its code until the code's own end or the deadline, under a warning with **Try again**. An answer that the reward can no longer be collected, another reward, a tab, sign-out or the end of the session removes it. [The whole table](../ux/audits/decision-68/README.md#c2-r01-the-code-on-screen).
+
+**A code is shown only while the app knows its time (decision 68A).** It is not drawn while the app is in the background. On return, and on Back from the shops, the terms or a report, it is checked first. If the phone slept or its clock was changed, the code is hidden until the reward has been read again; that read happens by itself, a new code never does. An ended code leaves the memory and cannot come back. While a replacement has no answer the page is *New code not confirmed*, with **Try again** before the ticket and no *Show a new code*. [Rule and limits](../ux/audits/decision-68a/README.md#2-c2-01-how-long-a-code-is-shown).
 
 An unanswered request (code, answer to a handover, report, escalation, deletion, preference) is remembered by the store under its own key, as before. Leaving the screen does not end it, so these screens are not held.
 
