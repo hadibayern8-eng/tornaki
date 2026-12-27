@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach } from 'vitest';
 import { createDb, SYNTHETIC_PERSONAS } from '@tornaki/db';
 import { DEMO_SHOP, prepareCheckoutDemo } from '../../../api/src/demo/checkout-demo.js';
 import {
@@ -42,12 +42,44 @@ export function spoil(end: string, change: Spoil, { method = 'POST', times = 1 }
 }
 export const spoilsLeft = () => spoils.length;
 
+/** Successful answers kept at the app's door, as the server sent them, until the test lets them in. */
+const holds: {
+  end: string;
+  method: string;
+  answers: string[];
+  opened: Promise<void>;
+  release: () => void;
+}[] = [];
+/**
+ * Hold the answers to requests sent from now on to `method` at an address that ends with `end`. The server
+ * is really asked and really answers; the test decides when the app hears it. A test that fails or stops
+ * early leaves nothing held: every hold ends with its test.
+ */
+export function hold(end: string, { method = 'GET' } = {}) {
+  let release!: () => void;
+  const opened = new Promise<void>((resolve) => (release = resolve));
+  const held = { end, method, answers: [] as string[], opened, release };
+  holds.push(held);
+  return {
+    /** The first answer that waits at the door. */
+    waiting: () => waitFor(async () => held.answers[0], { what: `an answer from ${end}`, intervalMs: 20 }),
+    release,
+  };
+}
+
 /** The built API on a new database, for the file that calls this. */
 export function useRecoveryApi() {
   beforeAll(async () => {
     globalThis.fetch = async (input, init) => {
-      const answer = await network(input, init);
       const path = new URL(String(input)).pathname;
+      const held = holds.find(({ end, method }) => method === init?.method && path.endsWith(end));
+      const answer = await network(input, init);
+      if (held && answer.ok) {
+        const text = await answer.text();
+        held.answers.push(text);
+        await held.opened;
+        return new Response(text, { status: answer.status });
+      }
       const at = spoils.findIndex(({ end, method }) => method === init?.method && path.endsWith(end));
       if (at < 0 || !answer.ok) return answer;
       const [{ spoil: change }] = spoils.splice(at, 1) as [(typeof spoils)[number]];
@@ -88,6 +120,9 @@ export function useRecoveryApi() {
   });
   beforeEach(async () => {
     since = (await pool.query('select clock_timestamp() as now')).rows[0].now as Date;
+  });
+  afterEach(() => {
+    for (const { release } of holds.splice(0)) release();
   });
 }
 

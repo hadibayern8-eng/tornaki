@@ -6,6 +6,7 @@ import {
   cashier,
   claim,
   count,
+  hold,
   offerId,
   offersLeft,
   person,
@@ -86,7 +87,10 @@ describe('Case A: a purchase is created and its answer spoiled', () => {
     const { sale } = flow.getState() as Sale;
     spoil('/confirm-paid', () => '{}');
     spoil(`/${sale.id}`, (text) => text.slice(0, 40), { method: 'GET' });
+    // The status poll that follows learns of the payment at once: its answer waits until the end.
+    const poll = hold(`/${sale.id}/status`);
     await flow.confirmPaid('R-65B-1', '');
+    expect(JSON.parse(await poll.waiting())).toMatchObject({ sale: { id: sale.id, status: 'settled' } });
     const pending = flow.getState() as Sale;
     expect(pending).toMatchObject({ sale: { status: 'approved' }, uncertain: { command: 'confirm-paid' } });
     expect(await recorded()).toEqual({ sales: ['settled'], credits: [2], offerUses: ['settled'] });
@@ -99,6 +103,7 @@ describe('Case A: a purchase is created and its answer spoiled', () => {
     flow.pause();
     flow.resumeVisible();
     await waitFor(async () => ((flow.getState() as Sale).uncertain === null ? true : undefined));
+    poll.release();
     expect(flow.getState()).toMatchObject({ sale: { status: 'settled' }, error: null });
     expect(requests('/confirm-paid')).toMatchObject({ sent: 1, keys: 1 });
     expect(requests('/void').sent).toBe(0);
@@ -227,6 +232,59 @@ describe('the API’s own answers are accepted', () => {
     expect(shown()).toMatchObject({ sale: { offerStatus: 'closed_without_offer' }, error: null });
     await flow.voidSale('bill_cancelled');
     expect(shown()).toMatchObject({ sale: { status: 'voided' }, uncertain: null, error: null });
+    flow.close();
+  });
+});
+
+// Last, with a customer of its own: the offer has three uses, one for each verified number, and the test
+// above gives its own back.
+describe('Case C: a payment recovered by the status poll', () => {
+  it('is held while uncertain, and settled by the poll’s answer alone', async () => {
+    const { flow, type, requests } = await cashier();
+    const left = await offersLeft();
+    const newcomer = await person('synthetic-newcomer-1');
+    await pool.query(
+      `insert into verified_phones (user_id, e164, verified_via, verified_at)
+       select id, '+12025550153', 'whatsapp_code', now() from users where display_name = 'Synthetic Newcomer 1'`,
+    );
+    flow.open('');
+    type('2');
+    flow.setField((fields) => ({ ...fields, offerId }));
+    await flow.submit();
+    await claim(newcomer, flow.getState());
+    flow.pause();
+    flow.resumeVisible();
+    await waitFor(async () => ((flow.getState() as Sale).sale?.status === 'approved' ? true : undefined));
+    const { sale } = flow.getState() as Sale;
+    spoil('/confirm-paid', () => '{}');
+    spoil(`/${sale.id}`, NOTHING, { method: 'GET' });
+    const poll = hold(`/${sale.id}/status`);
+    await flow.confirmPaid('R-67-1', '');
+    expect(JSON.parse(await poll.waiting())).toMatchObject({ sale: { id: sale.id, status: 'settled' } });
+
+    // The server has settled the sale and the app does not know: nothing leaves, changes or voids it.
+    const pending = flow.getState() as Sale;
+    expect(pending).toMatchObject({ sale: { status: 'approved' }, uncertain: { command: 'confirm-paid' } });
+    expect(await recorded()).toEqual({ sales: ['settled'], credits: [2], offerUses: ['settled'] });
+    flow.back();
+    flow.leave();
+    flow.done();
+    flow.open(sale.id);
+    await Promise.all([flow.openParked(), flow.edit(), flow.voidSale('payment_failed')]);
+    expect(flow.getState()).toEqual(pending);
+
+    poll.release();
+    await waitFor(async () => ((flow.getState() as Sale).uncertain === null ? true : undefined));
+    expect(flow.getState()).toMatchObject({ sale: { status: 'settled' }, error: null, connection: 'live' });
+    expect(requests('/confirm-paid')).toMatchObject({ sent: 1, keys: 1 });
+    expect(requests('/void').sent).toBe(0);
+    expect(requests('/edit').sent).toBe(0);
+    expect(await recorded()).toEqual({ sales: ['settled'], credits: [2], offerUses: ['settled'] });
+    expect(await offersLeft()).toBe(left - 1);
+    expect(await version(sale.id)).toBe(sale.version + 1);
+    expect(spoilsLeft()).toBe(0);
+    flow.back();
+    expect(flow.getState().kind).toBe('closed');
     flow.close();
   });
 });
