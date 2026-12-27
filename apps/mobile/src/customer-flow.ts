@@ -51,7 +51,8 @@ import { createCardLists, type CardList, type Lists } from './wallet/card-lists'
  *   only after the app was in the background, or when a program now belongs in them.
  * - An answer about the cards is checked whole before anything of it is kept (owner decision 66A). One that
  *   cannot be used is a failed read: what was shown before stays, marked as possibly out of date. So is one
- *   that gives a known reward to another program (owner decision 66B, C1-04).
+ *   that gives a known reward to another program (owner decision 66B, C1-04), also when answers in between
+ *   left the reward out (owner decision 66C, C1-06).
  * - Try again on a page repeats that page from the last valid place. A place the API itself refuses is not
  *   sent again: the list is read from its start (owner decision 66B, C1-05).
  * - Operations live in memory for this signed-in session only: nothing about them is stored on the
@@ -339,6 +340,9 @@ interface Operation {
 const placeRefused = (error: ErrorInfo, after: string | null) =>
   after !== null && error.code === 'invalid_request';
 
+/** An answer that came but cannot be used. */
+const UNREADABLE = { unreadable: true };
+
 const PAGE = 20;
 const withCursor = (path: string, cursor: string | null) =>
   `${path}${path.includes('?') ? '&' : '?'}limit=${PAGE}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`;
@@ -438,12 +442,16 @@ export function createCustomerFlow(input: {
   async function load<T>(path: string, accept?: (value: unknown) => boolean): Promise<Loadable<T>> {
     try {
       const value = await call<T>('GET', path);
-      if (accept && !accept(value)) throw { unreadable: true };
+      if (accept && !accept(value)) throw UNREADABLE;
       return { status: 'ready', value };
     } catch (failure) {
       return { status: 'error', error: errorInfo(failure) };
     }
   }
+
+  /** An answer about to be kept, or a failure when it does not agree with what is known by now. */
+  const agreed = <T>(read: Loadable<T>, agrees: (value: T) => boolean): Loadable<T> =>
+    read.status !== 'ready' || agrees(read.value) ? read : { status: 'error', error: errorInfo(UNREADABLE) };
 
   /** Read one page of a list (the first one when `fresh`); a failed page keeps what is shown. */
   async function page<T, K extends 'complaints' | 'history' | 'notices'>(
@@ -574,11 +582,10 @@ export function createCustomerFlow(input: {
         ? { program: { ...kept, reading: true }, shops: { ...listed, ...again } }
         : { program: { status: 'loading' }, shops: emptyPage() },
     );
-    const accept = (value: unknown) =>
-      isProgramDetail(value, programId) &&
-      cardLists.consistent([(value as ProgramDetail).reward].filter((reward) => reward !== null));
-    const program = await load<ProgramDetail>(`/v1/me/programs/${programId}`, accept);
+    const accept = (value: unknown) => isProgramDetail(value, programId);
+    const answer = await load<ProgramDetail>(`/v1/me/programs/${programId}`, accept);
     if (read !== programRead || !newer(`program:${programId}`, sent)) return;
+    const program = agreed(answer, ({ reward }) => cardLists.consistent(reward ? [reward] : []));
     if (program.status !== 'ready') {
       // What was read before stays, marked as possibly out of date, as the cards do.
       const { program: shown, shops } = state();
@@ -692,7 +699,8 @@ export function createCustomerFlow(input: {
   }
 
   /** Show a reward read: a short code goes with it only while the reward is available. */
-  const showReward = (reward: Loadable<RewardDetail>, sent: number) => {
+  const showReward = (read: Loadable<RewardDetail>, sent: number) => {
+    const reward = agreed(read, (value) => cardLists.consistent([value], { alone: true }));
     patch(
       reward.status === 'ready' && reward.value.state !== 'available' ? { reward, code: null } : { reward },
     );
@@ -706,8 +714,7 @@ export function createCustomerFlow(input: {
   /** A reward, with when it was asked for. */
   async function readReward(rewardId: string) {
     const sent = beginRead(`reward:${rewardId}`);
-    const accept = (value: unknown) =>
-      isRewardDetail(value, rewardId) && cardLists.consistent([value as RewardDetail], { alone: true });
+    const accept = (value: unknown) => isRewardDetail(value, rewardId);
     return { sent, value: await load<RewardDetail>(`/v1/me/rewards/${rewardId}`, accept) };
   }
 

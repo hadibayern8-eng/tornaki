@@ -247,3 +247,218 @@ describe('what already protected the cards', () => {
     expect(first.list('wallet')).toEqual(BOTH);
   });
 });
+
+/**
+ * Whose reward it is outlasts an answer that leaves it out (owner decision 66C, C1-06): what is shown
+ * follows the newest answer, who owns the reward does not change.
+ */
+describe('a known reward, after an answer without it', () => {
+  const TAKEN = earned('lunch', { id: R });
+  const NONE = { cards: ['coffee', 'lunch'], rewards: [] };
+  /** Known to be of the coffee card, then left out `times` times. */
+  async function omitted(answers: Parameters<typeof cardsApi>[0] = {}, times = 1) {
+    const opened = await started(answers);
+    expect(opened.list('wallet')).toEqual(BOTH);
+    opened.api.answers[CURRENT] = wallet([COFFEE, LUNCH]);
+    for (let time = 0; time < times; time += 1) await opened.flow.refresh();
+    // The omission itself is believed: nothing is kept on screen because it was known once.
+    expect(opened.state().wallet).toMatchObject({ stale: false, error: null });
+    expect(opened.list('wallet')).toEqual(NONE);
+    return opened;
+  }
+
+  it.each([1, 3])('left out %i time(s), a wallet cannot give it to another card', async (times) => {
+    const { api, flow, state, list } = await omitted({}, times);
+    const before = state().wallet.items;
+    api.answers[CURRENT] = wallet([COFFEE, LUNCH], [TAKEN]);
+    await flow.refresh();
+    expect(state().wallet).toMatchObject({ stale: true, error: {}, items: before });
+    expect(list('wallet')).toEqual(NONE);
+    // The right answer is used as ever.
+    api.answers[CURRENT] = wallet([COFFEE, LUNCH], [READY]);
+    await flow.retryList('wallet');
+    expect(state().wallet).toMatchObject({ stale: false, error: null });
+    expect(list('wallet')).toEqual(BOTH);
+  });
+
+  it.each<[string, Partial<RewardSummary>]>([
+    ['available', {}],
+    ['collected', collected],
+  ])('its own page, %s, cannot name another card or remove it', async (_, over) => {
+    const { api, flow, state, list } = await omitted({ [REWARD]: rewardPage({ ...TAKEN, ...over }) });
+    await flow.openReward(R);
+    expect(state().reward).toEqual({ status: 'error', error: {} });
+    expect(list('wallet')).toEqual(NONE);
+    api.answers[REWARD] = rewardPage({ ...READY, ...over });
+    await flow.retry();
+    expect(state().reward).toMatchObject({ status: 'ready', value: { programId: 'coffee' } });
+    expect(list('wallet').cards).toContain('lunch');
+  });
+
+  it('a program’s page cannot take it, whichever page left it out', async () => {
+    const { api, flow, state, list } = await started({ [program('coffee')]: detail(COFFEE) });
+    await flow.openProgram('coffee');
+    expect(state().program).toMatchObject({ status: 'ready', value: { reward: null } });
+    flow.back();
+    expect(list('wallet')).toEqual(NONE);
+    api.answers[program('lunch')] = detail(LUNCH, { reward: TAKEN });
+    await flow.openProgram('lunch');
+    expect(state().program).toEqual({ status: 'error', error: {} });
+    expect(list('wallet')).toEqual(NONE);
+    api.answers[program('lunch')] = detail(LUNCH);
+    await flow.retryProgram();
+    expect(state().program).toMatchObject({ status: 'ready', value: { reward: null } });
+  });
+
+  it('a next page and the past programs cannot take it', async () => {
+    const { api, flow, state, list } = await omitted({
+      [PAST]: wallet([LUNCH], [{ ...TAKEN, ...collected }]),
+      [NEXT]: wallet([VISITS], [earned('visits', { id: R })]),
+    });
+    await flow.openPast();
+    expect(state().past).toMatchObject({ loaded: false, error: {}, items: [] });
+    flow.back();
+    api.answers[CURRENT] = wallet([COFFEE, LUNCH], [], NEXT.split('=').at(-1));
+    await flow.refresh();
+    await flow.moreWallet();
+    expect(state().wallet.error).toEqual({});
+    expect(list('wallet')).toEqual(NONE);
+  });
+
+  it('a past reward, left out, does not come back under a current card', async () => {
+    const { api, flow, state, list } = await started({
+      [CURRENT]: wallet([LUNCH]),
+      [PAST]: wallet([COFFEE], [{ ...READY, ...collected }]),
+    });
+    await flow.openPast();
+    api.answers[PAST] = wallet([{ ...COFFEE, status: 'ended' }]);
+    await flow.refresh();
+    expect(list('past')).toEqual({ cards: ['coffee'], rewards: [] });
+    api.answers[CURRENT] = wallet([LUNCH], [TAKEN]);
+    flow.selectTab('wallet');
+    await flush();
+    expect(state().wallet).toMatchObject({ stale: true, error: {} });
+    expect(list('wallet')).toEqual({ cards: ['lunch'], rewards: [] });
+    expect(list('past').cards).toEqual(['coffee']);
+  });
+
+  it('its card cannot get another reward instead', async () => {
+    const other = { ...READY, id: 'reward-new' };
+    const { api, flow, state, list } = await omitted({
+      '/v1/me/rewards/reward-new': rewardPage(other),
+      [program('coffee')]: detail(COFFEE, { reward: other }),
+    });
+    await flow.openReward('reward-new');
+    expect(state().reward).toEqual({ status: 'error', error: {} });
+    flow.back();
+    await flow.openProgram('coffee');
+    expect(state().program).toEqual({ status: 'error', error: {} });
+    flow.back();
+    api.answers[CURRENT] = wallet([COFFEE, LUNCH], [other]);
+    await flow.refresh();
+    expect(state().wallet).toMatchObject({ stale: true, error: {} });
+    expect(list('wallet')).toEqual(NONE);
+  });
+
+  it.each<[string, Partial<RewardSummary>]>([
+    ['available', {}],
+    ['paused', { state: 'paused' }],
+    ['extended', { deadline: '2027-01-07T20:00:00.000Z', extendedUntil: '2027-01-07T20:00:00.000Z' }],
+    ['under review', { handover: { reviewId: 'v1', reportedAt: NOW, shop: 'Hamra' }, handoverPending: true }],
+  ])('comes back to its own card: %s', async (_, over) => {
+    const now = { ...READY, ...over };
+    const { api, flow, state, list } = await omitted({ [REWARD]: rewardPage(now) });
+    await flow.openReward(R);
+    expect(state().reward?.status).toBe('ready');
+    flow.back();
+    expect(state().wallet.rewards).toMatchObject([{ id: R, programId: 'coffee', ...over }]);
+    // Read alone now, it is still the reward the wallet showed: another card cannot take it.
+    api.answers[CURRENT] = wallet([COFFEE, LUNCH], [TAKEN]);
+    await flow.refresh();
+    expect(state().wallet.stale).toBe(true);
+    api.answers[CURRENT] = wallet([COFFEE, LUNCH], [now]);
+    await flow.refresh();
+    expect(state().wallet).toMatchObject({ stale: false, rewards: [over] });
+    expect(list('wallet').cards).toEqual(['coffee', 'lunch']);
+  });
+
+  it.each<[string, Partial<RewardSummary>]>([
+    ['collected', collected],
+    ['expired', { state: 'expired' }],
+  ])('%s since: only its own card leaves', async (_, over) => {
+    const { flow, list } = await omitted({ [REWARD]: rewardPage({ ...READY, ...over }) });
+    await flow.openReward(R);
+    expect(list('wallet')).toEqual({ cards: ['lunch'], rewards: [] });
+  });
+
+  it('late contradictory answers change nothing', async () => {
+    const { api, flow, state, list } = await omitted({
+      [REWARD]: rewardPage({ ...TAKEN, ...collected }),
+      [program('lunch')]: detail(LUNCH, { reward: TAKEN }),
+    });
+    const release = [api.hold(REWARD), api.hold(program('lunch'))];
+    const reads = [flow.openReward(R)];
+    flow.back();
+    reads.push(flow.openProgram('lunch'));
+    flow.back();
+    for (const letGo of release) letGo();
+    await Promise.all(reads);
+    await flush();
+    expect(list('wallet')).toEqual(NONE);
+    expect(state().wallet.stale).toBe(false);
+  });
+
+  it('is known from an answer that came too late to be shown', async () => {
+    const { api, flow, state, list } = await started({ [CURRENT]: wallet([COFFEE, LUNCH]) });
+    const release = api.hold(program('coffee'));
+    const opened = flow.openProgram('coffee');
+    flow.back();
+    await flow.refresh();
+    release();
+    await opened;
+    expect(list('wallet')).toEqual(NONE);
+    api.answers[CURRENT] = wallet([COFFEE, LUNCH], [TAKEN]);
+    await flow.refresh();
+    expect(state().wallet.stale).toBe(true);
+    expect(list('wallet')).toEqual(NONE);
+  });
+
+  it('two answers at the same moment: the one that contradicts the other is not kept', async () => {
+    const { api, flow, state, list } = await started({
+      [CURRENT]: wallet([COFFEE, LUNCH]),
+      [REWARD]: rewardPage({ ...TAKEN, ...collected }),
+    });
+    api.answers[CURRENT] = wallet([COFFEE, LUNCH], [READY]);
+    const release = [api.hold(REWARD), api.hold(CURRENT)];
+    const refreshed = flow.refresh();
+    const opened = flow.openReward(R);
+    for (const letGo of release) letGo();
+    await Promise.all([refreshed, opened]);
+    expect(state().reward).toEqual({ status: 'error', error: {} });
+    expect(list('wallet')).toEqual(BOTH);
+  });
+
+  it('read alone and never confirmed, an answer without it leaves the pair open', async () => {
+    const { api, flow, state, list } = await started({
+      [CURRENT]: wallet([COFFEE, LUNCH]),
+      [REWARD]: rewardPage(TAKEN),
+    });
+    await flow.openReward(R);
+    flow.back();
+    await flow.refresh();
+    expect(list('wallet')).toEqual(NONE);
+    api.answers[CURRENT] = wallet([COFFEE, LUNCH], [READY]);
+    await flow.refresh();
+    expect(state().wallet.stale).toBe(false);
+    expect(list('wallet')).toEqual(BOTH);
+  });
+
+  it('the next customer of the phone starts without it', async () => {
+    const first = await omitted();
+    first.flow.dispose();
+    const second = await started({ [CURRENT]: wallet([COFFEE, LUNCH], [TAKEN]) });
+    expect(second.state().wallet).toMatchObject({ error: null, stale: false });
+    expect(second.list('wallet').rewards).toEqual([`${R} of lunch available`]);
+    expect(first.list('wallet')).toEqual(NONE);
+  });
+});

@@ -14,7 +14,9 @@ import type { ProgramCardView, RewardSummary } from '../customer-flow';
  * - a reward is of one program for good, and a program has one reward (the database's own rule). An answer
  *   that says otherwise is not `consistent` and is not kept (owner decision 66B, C1-04). Only a reward read
  *   alone, before any answer showed it with its program, can turn out wrong: it then gives way to a list or
- *   a program, which the server reads together with the reward.
+ *   a program, which the server reads together with the reward;
+ * - whose reward it is and what is shown of it are two things. A later answer without the reward takes it off
+ *   the screen, but the pair, once read together, stays known (`owned`; owner decision 66C, C1-06).
  *
  * A program that leaves a list is taken out at once, and the pages around it stay: the cursor names a
  * position the server still knows. It is never put into the other list here, because its place among
@@ -42,8 +44,10 @@ interface Known {
   program?: Dated<ProgramCardView>;
   /** `null`: the server said there is none. */
   reward?: Dated<RewardSummary | null>;
+  /** The ID of its reward, once an answer showed both together: for good, whatever later answers show. */
+  owned?: string;
   list?: Dated<CardList>;
-  /** While the reward is known only from its own page: what was known before it. */
+  /** While the reward is known only from its own page (never `owned`): what was known before it. */
   before?: Pick<Known, 'reward' | 'list'>;
 }
 
@@ -59,10 +63,10 @@ export function createCardLists() {
 
   /** The programs whose known reward contradicts `reward`: it is this one, or theirs is another. */
   const against = (reward: RewardSummary) =>
-    [...records].filter(
-      ([programId, { reward: known }]) =>
-        known?.value && (known.value.id === reward.id) !== (programId === reward.programId),
-    );
+    [...records].filter(([programId, { owned, reward: shown }]) => {
+      const known = owned ?? shown?.value?.id;
+      return known !== undefined && (known === reward.id) !== (programId === reward.programId);
+    });
 
   /** A program read with its reward, or with none. Returns the programs that lose a reward by it. */
   function learn(
@@ -74,12 +78,14 @@ export function createCardLists() {
     for (const [id, { program: card, before }] of wrong) records.set(id, { program: card, ...before });
     const known = records.get(program.id) ?? {};
     const next = later(known.reward, reward, sent);
+    const owned = reward?.id ?? known.owned;
     // Still known from its own page alone, when this answer is older and has no reward.
     const before = next === known.reward && !reward ? known.before : undefined;
     records.set(program.id, {
       program: later(known.program, program, sent),
       reward: next,
       list: later(known.list, list, sent),
+      ...(owned ? { owned } : {}),
       ...(before
         ? { before: { reward: later(before.reward, null, sent), list: later(before.list, list, sent) } }
         : {}),
@@ -125,8 +131,9 @@ export function createCardLists() {
     /** The reward of a program as last read. */
     rewardOf: (programId: string) => records.get(programId)?.reward?.value ?? null,
     /**
-     * Whether an answer gives its rewards to the programs they are known to be of. To be asked before
-     * anything of the answer is kept. `alone`: the reward's own page, which corrects nothing.
+     * Whether an answer gives its rewards to the programs they are known to be of. To be asked right before
+     * the answer is kept: another one may have come since it was read. `alone`: the reward's own page, which
+     * corrects nothing.
      */
     consistent: (rewards: readonly RewardSummary[], { alone = false } = {}) =>
       rewards.every((reward) => against(reward).every(([, { before }]) => !alone && before)),
@@ -160,12 +167,12 @@ export function createCardLists() {
     /** A reward read alone: it says where its program belongs, whatever the program's own status. */
     reward(lists: Lists, reward: RewardSummary, sent: number) {
       const known = records.get(reward.programId) ?? {};
-      const { before, reward: shown, list } = known;
+      const { before = { reward: known.reward, list: known.list }, ...now } = known;
       records.set(reward.programId, {
-        program: known.program,
-        reward: later(shown, reward, sent),
-        list: later(list, listOf('active', reward), sent),
-        ...(before || !shown?.value ? { before: before ?? { reward: shown, list } } : {}),
+        ...now,
+        reward: later(known.reward, reward, sent),
+        list: later(known.list, listOf('active', reward), sent),
+        ...(known.owned ? {} : { before }),
       });
       return settled(lists, [reward.programId]);
     },
