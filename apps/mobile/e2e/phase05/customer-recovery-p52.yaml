@@ -26,12 +26,12 @@ name: Decision 52 customer recovery, deadline and notices (English)
     element: Free coffee
 - tapOn: Free coffee
 - extendedWaitUntil:
-    visible: Ready to collect until ${DEADLINE}
+    visible: Collect by ${DEADLINE}.*
     timeout: 30000
-- assertNotVisible: .*pickup window was extended.*
+- assertNotVisible: Pickup only|.*extra time to collect.*
 - takeScreenshot: p52-reward-deadline-en
 # P05-09: the code is on its way (6 s); Back at once; when it arrives nothing stays blocked.
-- tapOn: Show my collection code
+- tapOn: Show pickup code
 - tapOn: Back
 - extendedWaitUntil:
     visible: My wallet
@@ -44,11 +44,11 @@ name: Decision 52 customer recovery, deadline and notices (English)
     element: Free coffee
 - tapOn: Free coffee
 - extendedWaitUntil:
-    visible: Show my collection code
+    visible: Show pickup code
     timeout: 30000
-- tapOn: Show my collection code
+- tapOn: Show pickup code
 - extendedWaitUntil:
-    visible: Show this code to the cashier
+    visible: Show this code
     timeout: 30000
 - takeScreenshot: p52-code-after-back-en
 # Background and foreground while a new code is on its way; then another code still works.
@@ -56,7 +56,7 @@ name: Decision 52 customer recovery, deadline and notices (English)
 - pressKey: Home
 - openLink: ${APP_URL}
 - extendedWaitUntil:
-    visible: Show this code to the cashier
+    visible: Show this code
     timeout: 60000
 - extendedWaitUntil:
     visible: A text that never appears
@@ -65,7 +65,7 @@ name: Decision 52 customer recovery, deadline and notices (English)
 - takeScreenshot: p52-code-after-background-en
 - tapOn: Show a new code
 - extendedWaitUntil:
-    visible: Show this code to the cashier
+    visible: Show this code
     timeout: 30000
 # P05-09: the first notices read fails; Try again reads them again. P05-10: the pickup notice shows the
 # effective deadline. P05-08: older notices page by page to the end.

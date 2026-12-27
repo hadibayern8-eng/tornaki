@@ -31,9 +31,9 @@ name: Decision 53 code, report and history (English)
     element: Free coffee
 - tapOn: Free coffee
 - extendedWaitUntil:
-    visible: Show my collection code
+    visible: Show pickup code
     timeout: 30000
-- tapOn: Show my collection code
+- tapOn: Show pickup code
 - extendedWaitUntil:
     visible: .*We could not confirm the answer.*
     timeout: 30000
@@ -46,13 +46,13 @@ name: Decision 53 code, report and history (English)
 # An intentional replacement is a new operation.
 - tapOn: Get a new code
 - extendedWaitUntil:
-    visible: Show this code to the cashier
+    visible: Show this code
     timeout: 30000
 - takeScreenshot: p53-code-new-en
 # P05-15: the report reaches the API, its answer is lost; it is held as sent and cannot be edited.
 - scrollUntilVisible:
-    element: Report a refused reward
-- tapOn: Report a refused reward
+    element: Report refusal
+- tapOn: Report refusal
 # The text field (its label is the second element named so).
 - tapOn:
     text: What happened?
@@ -84,7 +84,7 @@ name: Decision 53 code, report and history (English)
 # Back returns to the reward the report was opened from, then to the wallet (decision 65).
 - tapOn: Back
 - extendedWaitUntil:
-    visible: Report a refused reward
+    visible: Report refusal
     timeout: 30000
 - tapOn: Back
 - extendedWaitUntil:

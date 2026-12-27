@@ -28,10 +28,10 @@ name: Decision 52 paused reward and the current review (Arabic)
     element: Free muffin
 - tapOn: Free muffin
 - extendedWaitUntil:
-    visible: .*معلّقة بعد إرجاع.*
+    visible: .*تقدّمك الآن.*
     timeout: 30000
 - assertNotVisible: هل استلمت هذه المكافأة؟
-- assertNotVisible: إظهار رمز الاستلام
+- assertNotVisible: عرض رمز الاستلام
 - takeScreenshot: p52-paused-no-review-ar
 - tapOn: رجوع
 - extendedWaitUntil:
@@ -62,7 +62,7 @@ name: Decision 52 paused reward and the current review (Arabic)
 - takeScreenshot: p52-current-review-ar
 - tapOn: نعم، استلمتها
 - extendedWaitUntil:
-    visible: .*استُلمت في.*
+    visible: .*تأكد الاستلام.*
     timeout: 30000
 - takeScreenshot: p52-collected-by-customer-ar
 - tapOn: رجوع

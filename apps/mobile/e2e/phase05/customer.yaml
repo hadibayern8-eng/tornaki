@@ -30,12 +30,12 @@ name: Phase 05 customer area (wallet, reward, code, history, deletion request)
     element: Free coffee
 - tapOn: Free coffee
 - extendedWaitUntil:
-    visible: Show my collection code
+    visible: Show pickup code
     timeout: 30000
 - takeScreenshot: p05-customer-reward-en
-- tapOn: Show my collection code
+- tapOn: Show pickup code
 - extendedWaitUntil:
-    visible: Show this code to the cashier
+    visible: Show this code
     timeout: 30000
 - takeScreenshot: p05-customer-code-en
 # Arabic: the same screen, right to left; the code and its countdown stay left to right.
@@ -44,7 +44,7 @@ name: Phase 05 customer area (wallet, reward, code, history, deletion request)
     direction: UP
 - tapOn: العربية
 - extendedWaitUntil:
-    visible: أظهر هذا الرمز لأمين الصندوق|إظهار رمز الاستلام
+    visible: أظهر هذا الرمز|عرض رمز الاستلام
     timeout: 30000
 - takeScreenshot: p05-customer-code-ar
 - tapOn: رجوع

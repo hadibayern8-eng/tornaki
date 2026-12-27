@@ -30,12 +30,12 @@ name: Phase 05 customer handover answer and complaint (Arabic)
 - takeScreenshot: p05-customer-handover-ar
 - tapOn: لا، لم أستلمها
 - extendedWaitUntil:
-    visible: إظهار رمز الاستلام
+    visible: عرض رمز الاستلام
     timeout: 30000
 - takeScreenshot: p05-customer-released-ar
 - scrollUntilVisible:
-    element: الإبلاغ عن رفض مكافأة
-- tapOn: الإبلاغ عن رفض مكافأة
+    element: الإبلاغ عن رفض
+- tapOn: الإبلاغ عن رفض
 - extendedWaitUntil:
     visible: المتجر الذي رفضها
     timeout: 30000

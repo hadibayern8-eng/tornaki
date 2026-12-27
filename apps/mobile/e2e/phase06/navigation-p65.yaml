@@ -89,17 +89,17 @@ name: Decision 65 Back on every inner screen (English)
     element: Free coffee.*
 - tapOn: Free coffee.*
 - extendedWaitUntil:
-    visible: Show my collection code
+    visible: Show pickup code
     timeout: 30000
 - scrollUntilVisible:
-    element: Report a refused reward
-- tapOn: Report a refused reward
+    element: Report refusal
+- tapOn: Report refusal
 - extendedWaitUntil:
     visible: Shop where it was refused
     timeout: 30000
 - back
 - extendedWaitUntil:
-    visible: Show my collection code
+    visible: Show pickup code
     timeout: 15000
 - back
 - extendedWaitUntil:
