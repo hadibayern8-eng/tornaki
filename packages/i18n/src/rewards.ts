@@ -139,6 +139,7 @@ export const rewardsEn = {
   'reward.complain': 'Report a refused reward',
   // Customer app only: the reward page, its ticket and its code (owner decision 68). The texts above and
   // `reward.*` are shared with the website and stay as they are.
+  'pickup.loading': 'Loading your reward…',
   'pickup.ready.title': 'You earned a reward',
   'pickup.ready.body': 'Your badge stays in history. Collect your reward before the deadline.',
   'pickup.notice.title': 'Your reward is ready',
@@ -159,6 +160,7 @@ export const rewardsEn = {
   'pickup.expired.title': 'Pickup expired',
   'pickup.expired.body': 'You completed this program. Your badge stays, but pickup is closed.',
   'pickup.expired.date': 'Pickup closed on {date} ({zone}).',
+  'pickup.expired.history': 'Your history',
   'pickup.collected.title': 'Reward collected',
   'pickup.collected.body':
     'Confirmed at {shop} on {date} ({zone}). Your completion badge remains in history.',
@@ -611,6 +613,7 @@ export const rewardsAr: Record<keyof typeof rewardsEn, string> = {
   'reward.review.other': 'راجع المتجر الإرجاع. {reason}',
   'reward.review.open': 'يراجع المتجر إرجاعًا تم بعد الاستلام.',
   'reward.complain': 'الإبلاغ عن رفض مكافأة',
+  'pickup.loading': 'جارٍ تحميل مكافأتك…',
   'pickup.ready.title': 'حصلت على مكافأة',
   'pickup.ready.body': 'تبقى الشارة في سجلّك. استلم مكافأتك قبل الموعد النهائي.',
   'pickup.notice.title': 'مكافأتك جاهزة',
@@ -631,6 +634,7 @@ export const rewardsAr: Record<keyof typeof rewardsEn, string> = {
   'pickup.expired.title': 'انتهت مهلة الاستلام',
   'pickup.expired.body': 'أكملت البرنامج. تبقى الشارة وانتهى الاستلام.',
   'pickup.expired.date': 'أُغلق الاستلام في {date} ({zone}).',
+  'pickup.expired.history': 'سجلّك',
   'pickup.collected.title': 'تم استلام المكافأة',
   'pickup.collected.body': 'تأكد الاستلام في {shop} بتاريخ {date} ({zone}). شارة الإكمال محفوظة في السجل.',
   'pickup.collected.any': 'تأكد الاستلام بتاريخ {date} ({zone}). شارة الإكمال محفوظة في السجل.',

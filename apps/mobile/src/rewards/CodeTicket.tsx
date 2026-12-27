@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { StyleSheet, useWindowDimensions } from 'react-native';
+import { Platform, StyleSheet, useWindowDimensions } from 'react-native';
 import { clock, secondsLeft } from '../collection-flow';
 import type { CustomerState, RewardDetail } from '../customer-flow';
 import type { Ui } from '../customer-page';
@@ -59,8 +59,11 @@ export function CodeTicket({ shown, reward, ui }: { shown: ShownCode; reward: Re
             center
             accessible
             accessibilityLabel={ui.text('reward.code.accessible', { code: shown.code.split('').join(' ') })}
-            // The space after the last character would push the code off the middle.
-            style={[styles.code, { letterSpacing: spacing, paddingLeft: spacing }]}
+            // iOS also adds the space after the last character, which would push the code off the middle.
+            style={[
+              styles.code,
+              { letterSpacing: spacing, paddingLeft: Platform.OS === 'ios' ? spacing : 0 },
+            ]}
           >
             {shown.code}
           </AppText>

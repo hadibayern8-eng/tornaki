@@ -110,7 +110,7 @@ describe.each(['en', 'ar'] as const)('the states Astra drew: %s', (locale) => {
     expect(screen.getByText(text('pickup.expired.body'))).toBeTruthy();
     expect(screen.queryByTestId('reward-ticket')).toBeNull();
     expect(screen.queryByRole('button', { name: text('pickup.code.show') })).toBeNull();
-    await press(text('past.history'));
+    await press(text('pickup.expired.history'));
     title(text('history.title'));
   });
 

@@ -39,7 +39,7 @@ export function RewardScreen(props: ViewProps) {
   if (!loaded || !reward || !situation)
     return (
       <Page {...props}>
-        <Loading ui={ui} label="wallet.loading" />
+        <Loading ui={ui} label="pickup.loading" />
       </Page>
     );
 
@@ -87,7 +87,10 @@ export function RewardScreen(props: ViewProps) {
             <Button label={ui.text('pickup.terms')} onPress={() => void flow.openTerms()} />
           )}
           {(situation === 'expired' || situation === 'collected') && (
-            <Button label={ui.text('past.history')} onPress={flow.openHistory} />
+            <Button
+              label={ui.text(situation === 'expired' ? 'pickup.expired.history' : 'past.history')}
+              onPress={flow.openHistory}
+            />
           )}
           {refusable && (
             <Button variant="secondary" label={ui.text('pickup.refusal')} onPress={flow.openComplaintForm} />
@@ -266,7 +269,7 @@ function Stale({
           variant="secondary"
           label={ui.text('signIn.retry')}
           busy={busy}
-          busyLabel={ui.text('wallet.loading')}
+          busyLabel={ui.text('pickup.loading')}
           onPress={onRetry}
         />
       </View>
