@@ -7,6 +7,7 @@ import {
   isProgramDetail,
   isRewardDetail,
   isShopsPage,
+  isUuid,
   isWalletPage,
   readIssuedCode,
 } from '@tornaki/domain/rewards';
@@ -57,12 +58,19 @@ import { createPageTrail, type PageTrail } from './wallet/page-trail';
  * - Try again on a page repeats that page from the last valid place. A place the API itself refuses is not
  *   sent again: the list is read from its start (owner decision 66B, C1-05). So is one whose page led back
  *   to earlier pages twice (owner decision 66C, C1-07, `wallet/page-trail.ts`).
+ * - A reward read again stays on screen with its code (owner decision 68, C2-R01). A read that fails for a
+ *   passing reason leaves both under a warning; one that says the reward is gone, or whose session is no
+ *   longer good, takes both away. The code keeps its own end and is never asked for again by itself. It
+ *   outlasts the pages opened from its reward (shops, terms, a report), and nothing else.
  * - Operations live in memory for this signed-in session only: nothing about them is stored on the
  *   device, and another account starts with none.
  * - Every list is read page by page to its end (P05-08); every visible Try again does what it says.
  */
 export type Loadable<T> =
-  { status: 'loading' } | { status: 'ready'; value: T } | { status: 'error'; error: ErrorInfo };
+  | { status: 'loading' }
+  | { status: 'ready'; value: T }
+  /** `lasting`: the server judged the request, or did not accept its session. Not a passing failure. */
+  | { status: 'error'; error: ErrorInfo; lasting?: true };
 
 export interface RewardSummary {
   id: string;
@@ -136,6 +144,12 @@ export interface WalletView {
 }
 
 export interface RewardDetail extends RewardSummary {
+  /** Of its program, as it is now (owner decision 68); an answer from before has none of them. */
+  brand?: string;
+  balance?: number;
+  threshold?: number;
+  earning?: EarningRule;
+  returnPolicy?: ReturnPolicy;
   collectedShop: string | null;
   shops: { id: string; name: string }[];
   cases: { id: string; kind: string; status: string; outcome: string | null; reason: string | null }[];
@@ -178,7 +192,15 @@ export interface NoticeView {
   pickupUntil: string | null;
   timeZone: string | null;
   complaintReference: string | null;
+  rewardId?: string | null;
 }
+
+/** The notices that say a reward can be collected now. */
+const READY_NOTICES = new Set(['reward_ready', 'reward_resumed', 'pickup_available']);
+
+/** The reward a notice opens (owner decision 68, C2-D06), if it is one of those and names one. */
+export const noticeReward = ({ kind, rewardId }: NoticeView): string | null =>
+  READY_NOTICES.has(kind) && isUuid(rewardId) ? rewardId : null;
 
 export interface DeletionStatus {
   request: { reference: string; status: string; channel: string; receivedAt: string } | null;
@@ -204,28 +226,53 @@ export type Cards = Paged<ProgramCardView> & { rewards: RewardSummary[]; serverT
 
 /** The program shown. One read again keeps what it showed: `stale` says why that failed. */
 export type ShownProgram = Loadable<ProgramDetail> & { reading?: boolean; stale?: ErrorInfo };
+/** The reward shown, in the same way. */
+export type ShownReward = Loadable<RewardDetail> & { reading?: boolean; stale?: ErrorInfo };
 
 /** preferences is read by its own flow (preferences-flow.ts), which outlives the tab. */
 export type Tab = 'wallet' | 'history' | 'notices' | 'account' | 'preferences';
 
-/** The screens over the wallet; `past` in the way back means they were opened from the past programs. */
-export type CardScreen =
-  | { kind: 'past' }
-  | { kind: 'program'; programId: string; past: boolean }
-  | { kind: 'shops'; programId: string; past: boolean };
+/** `reward`: its terms were opened from that reward, and Back returns to it. */
+interface OverList {
+  programId: string;
+  past: boolean;
+  reward?: RewardScreen;
+}
+type ProgramScreen = { kind: 'program' } & OverList;
+type RewardScreen = { kind: 'reward'; rewardId: string } & RewardOrigin;
 
-/** `from`: the program it was opened from, not the wallet. */
-interface OverProgram {
-  from?: Extract<CardScreen, { kind: 'program' }>;
+/** The screens over the wallet; `past` in the way back means they were opened from the past programs. */
+export type CardScreen = { kind: 'past' } | ProgramScreen | ({ kind: 'shops' } & OverList);
+
+/** Where a reward was opened: from a program, from a notice, or else from the tab under it. */
+interface RewardOrigin {
+  from?: ProgramScreen;
+  notice?: true;
 }
 
 export type Screen =
   | { kind: 'tabs' }
   | CardScreen
-  | ({ kind: 'reward'; rewardId: string } & OverProgram)
-  | ({ kind: 'complaintForm'; rewardId: string } & OverProgram)
+  | RewardScreen
+  /** The shops where this reward can be collected. */
+  | ({ kind: 'pickup'; rewardId: string } & RewardOrigin)
+  | ({ kind: 'complaintForm'; rewardId: string } & RewardOrigin)
   /** `rewardId`: opened from that reward, not from the account. */
-  | ({ kind: 'complaint'; complaintId: string; rewardId?: string } & OverProgram);
+  | ({ kind: 'complaint'; complaintId: string; rewardId?: string } & RewardOrigin);
+
+/** The reward a screen shows, or was opened from. */
+const rewardUnder = (screen: Screen): string | undefined => {
+  if ('rewardId' in screen) return screen.rewardId;
+  return 'reward' in screen ? screen.reward?.rewardId : undefined;
+};
+
+/** Where a reward opened from `screen` comes from; its own pages pass on what they were given. */
+const originOf = (screen: Screen): RewardOrigin => {
+  if (screen.kind === 'program') return { from: screen };
+  if (!('rewardId' in screen)) return {};
+  const { from, notice } = screen;
+  return { ...(from ? { from } : {}), ...(notice ? { notice } : {}) };
+};
 
 /**
  * The card screens under and including `screen`, the wallet left out: they stay in place, so Back shows
@@ -277,9 +324,14 @@ export interface CustomerState {
   program: ShownProgram | null;
   /** The participating shops of the program shown. */
   shops: Paged<Shop>;
-  reward: Loadable<RewardDetail> | null;
-  /** The short code on screen, or `recovered` when a retried request had issued one that cannot be shown. */
-  code: { code: string; expiresAt: string; skewMs: number } | { recovered: true } | null;
+  reward: ShownReward | null;
+  /**
+   * The short code of `rewardId`, or `recovered` when a retried request had issued one that cannot be shown.
+   */
+  code:
+    | { rewardId: string; code: string; expiresAt: string; skewMs: number }
+    | { rewardId: string; recovered: true }
+    | null;
   complaint: Loadable<ComplaintView> | null;
   complaints: Paged<ComplaintView>;
   history: Paged<HistoryItem>;
@@ -330,10 +382,14 @@ interface Operation {
   /** Whether a successful answer is this request's (P05-16); anything else is no answer. */
   readonly accept: (value: unknown) => boolean;
   readonly held: Omit<HeldRequest, 'sending'>;
+  /** The API judged it and recorded nothing. */
+  readonly refused?: (error: ErrorInfo) => void;
   /** The visit that sent it last: only that visit shows its notice or error. */
   visit: number;
   /** When it was sent last: a read of its record started later is newer than its answer (P05-21). */
   sentAt: number;
+  /** The phone's clock then: a countdown started from it never runs longer than the server's. */
+  sentClock: number;
   sending: boolean;
   unknown: boolean;
 }
@@ -344,6 +400,19 @@ const placeRefused = (error: ErrorInfo, after: string | null) =>
 
 /** An answer that came but cannot be used. */
 const UNREADABLE = { unreadable: true };
+
+/** Not one that may pass by itself: no answer, one that cannot be used, a server fault, too many requests. */
+const isLasting = (failure: unknown) =>
+  operationOutcome(failure) !== 'unknown' && (failure as { status?: unknown }).status !== 429;
+
+/** Refusals of a code that say the reward cannot be collected, or not now, with the one shown. */
+const NOT_COLLECTABLE = new Set([
+  'reward_not_found',
+  'reward_already_collected',
+  'reward_expired',
+  'reward_paused',
+  'reward_reserved',
+]);
 
 const PAGE = 20;
 const withCursor = (path: string, cursor: string | null) =>
@@ -447,7 +516,7 @@ export function createCustomerFlow(input: {
       if (accept && !accept(value)) throw UNREADABLE;
       return { status: 'ready', value };
     } catch (failure) {
-      return { status: 'error', error: errorInfo(failure) };
+      return { status: 'error', error: errorInfo(failure), ...(isLasting(failure) ? { lasting: true } : {}) };
     }
   }
 
@@ -512,7 +581,7 @@ export function createCustomerFlow(input: {
     shops: createPageTrail(),
   };
   /** What to read again when it is next shown: the app was in the background meanwhile. */
-  const outdated = new Set<CardList | 'program'>();
+  const outdated = new Set<CardList | 'program' | 'notices'>();
   /** Every program and reward as last read, and the list each is in (owner decision 66A). */
   const cardLists = createCardLists();
 
@@ -661,7 +730,7 @@ export function createCustomerFlow(input: {
   /** Show one of the wallet's own screens, as it was left; only what is outdated is read again. */
   function showCards(screen: CardScreen | { kind: 'tabs' }) {
     leave();
-    patch({ screen, error: null, done: null, code: null });
+    patch({ screen, error: null, done: null, code: rewardUnder(screen) ? state().code : null });
     const list = screen.kind === 'tabs' ? 'wallet' : screen.kind === 'past' ? 'past' : 'program';
     if (!outdated.has(list)) return Promise.resolve();
     return 'programId' in screen ? readProgram(screen.programId) : cardsPage(list as CardList, true);
@@ -673,8 +742,9 @@ export function createCustomerFlow(input: {
       (body) => body as unknown as { items: HistoryItem[]; nextCursor: string | null },
       fresh,
     );
-  const noticesPage = (fresh: boolean) =>
-    page(
+  const noticesPage = (fresh: boolean) => {
+    if (fresh) outdated.delete('notices');
+    return page(
       'notices',
       '/v1/me/notices',
       (body) => ({
@@ -683,6 +753,7 @@ export function createCustomerFlow(input: {
       }),
       fresh,
     );
+  };
   const complaintsPage = (fresh: boolean) =>
     page(
       'complaints',
@@ -719,17 +790,26 @@ export function createCustomerFlow(input: {
       patch({ deletion: deletion.value });
   }
 
-  /** Show a reward read: a short code goes with it only while the reward is available. */
-  const showReward = (read: Loadable<RewardDetail>, sent: number) => {
+  /**
+   * Show a reward read. The code goes with it only while the reward can be collected with one. A passing
+   * failure tells nothing new: what is shown stays, marked, and so does the code until its own end.
+   */
+  const showReward = (rewardId: string, read: Loadable<RewardDetail>, sent: number) => {
     const reward = agreed(read, (value) => cardLists.consistent([value], { alone: true }));
-    patch(
-      reward.status === 'ready' && reward.value.state !== 'available' ? { reward, code: null } : { reward },
-    );
-    if (reward.status !== 'ready') return;
-    showLists(cardLists.reward(lists(), reward.value, sent));
+    const { reward: shown } = state();
+    if (reward.status !== 'ready') {
+      const kept = shown?.status === 'ready' && shown.value.id === rewardId ? shown : null;
+      if (kept && reward.status === 'error' && !reward.lasting)
+        patch({ reward: { ...kept, reading: false, stale: reward.error } });
+      else patch({ reward, code: null });
+      return;
+    }
+    const { value } = reward;
+    patch({ reward, ...(value.state === 'available' && !value.handover ? {} : { code: null }) });
+    showLists(cardLists.reward(lists(), value, sent));
     const { program } = state();
-    if (program?.status === 'ready' && program.value.reward?.id === reward.value.id)
-      patch({ program: { ...program, value: { ...program.value, reward: reward.value } } });
+    if (program?.status === 'ready' && program.value.reward?.id === value.id)
+      patch({ program: { ...program, value: { ...program.value, reward: value } } });
   };
 
   /** A reward, with when it was asked for. */
@@ -739,26 +819,25 @@ export function createCustomerFlow(input: {
     return { sent, value: await load<RewardDetail>(`/v1/me/rewards/${rewardId}`, accept) };
   }
 
-  /** The program a reward's screens were opened from, or are being opened from now. */
-  const overProgram = (): OverProgram => {
-    const { screen } = state();
-    const from = screen.kind === 'program' ? screen : 'from' in screen ? screen.from : undefined;
-    return from ? { from } : {};
-  };
-
-  async function openReward(rewardId: string) {
+  /** Show a reward; one shown already, or left for one of its own pages, stays while it is read again. */
+  async function openReward(rewardId: string, origin?: RewardOrigin) {
+    const { screen, reward: shown, code } = state();
+    const again = rewardUnder(screen) === rewardId;
+    const kept = again && shown?.status === 'ready' && shown.value.id === rewardId ? shown : null;
+    // From its own terms: back to the reward they were opened from.
+    const before = again && 'reward' in screen ? screen.reward : undefined;
     leave();
     const at = screenGeneration;
     patch({
-      screen: { kind: 'reward', rewardId, ...overProgram() },
-      reward: { status: 'loading' },
-      ...(state().screen.kind === 'reward' && screenKey() === `reward:${rewardId}` ? {} : { code: null }),
+      screen: before ?? { kind: 'reward', rewardId, ...(origin ?? originOf(screen)) },
+      reward: kept ? { ...kept, reading: true } : { status: 'loading' },
+      code: again ? code : null,
       error: null,
       done: null,
     });
     const reward = await readReward(rewardId);
     if (at === screenGeneration && newer(`reward:${rewardId}`, reward.sent))
-      showReward(reward.value, reward.sent);
+      showReward(rewardId, reward.value, reward.sent);
   }
 
   /** Read the reward on screen again, without a new visit (after an answer that changed it). */
@@ -770,7 +849,7 @@ export function createCustomerFlow(input: {
       screenKey() === `reward:${rewardId}` &&
       newer(`reward:${rewardId}`, reward.sent)
     )
-      showReward(reward.value, reward.sent);
+      showReward(rewardId, reward.value, reward.sent);
   }
 
   /** A complaint, with when it was asked for. */
@@ -785,7 +864,7 @@ export function createCustomerFlow(input: {
     leave();
     const at = screenGeneration;
     patch({
-      screen: { kind: 'complaint', complaintId, ...(rewardId ? { rewardId } : {}), ...overProgram() },
+      screen: { kind: 'complaint', complaintId, ...(rewardId ? { rewardId } : {}), ...originOf(from) },
       complaint: { status: 'loading' },
       error: null,
       done,
@@ -815,14 +894,25 @@ export function createCustomerFlow(input: {
    */
   async function send(
     slot: string,
-    create: (key: string) => Omit<Operation, 'key' | 'visit' | 'sentAt' | 'sending' | 'unknown' | 'slot'>,
+    create: (
+      key: string,
+    ) => Omit<Operation, 'key' | 'visit' | 'sentAt' | 'sentClock' | 'sending' | 'unknown' | 'slot'>,
     after: (value: unknown, operation: Operation) => void,
   ) {
     let operation = operations.get(slot);
     if (operation?.sending) return;
     if (!operation) {
       const key = newId();
-      operation = { ...create(key), slot, key, visit, sentAt: 0, sending: false, unknown: false };
+      operation = {
+        ...create(key),
+        slot,
+        key,
+        visit,
+        sentAt: 0,
+        sentClock: 0,
+        sending: false,
+        unknown: false,
+      };
       operations.set(slot, operation);
     }
     const sent = operation;
@@ -830,6 +920,7 @@ export function createCustomerFlow(input: {
     sent.visit = visit;
     tick += 1;
     sent.sentAt = tick;
+    sent.sentClock = now();
     patch({ error: null, done: null });
     try {
       const value = await call<unknown>(sent.method, sent.path, { 'idempotency-key': sent.key }, sent.body);
@@ -837,7 +928,10 @@ export function createCustomerFlow(input: {
       if (!sent.accept(value)) throw { unreadable: true };
       operations.delete(slot);
       if (closed) return;
-      const here = screenKey() === sent.screen;
+      // A code cannot be shown again later: it also waits under the pages opened from its reward.
+      const here =
+        screenKey() === sent.screen ||
+        (sent.name === 'code' && rewardUnder(state().screen) === sent.held.rewardId);
       patch(sent.visit === visit ? { done: sent.name } : {});
       // The answer is applied to its own screen only; `after` decides whether it is still the newest.
       if (here) after(value, sent);
@@ -849,6 +943,7 @@ export function createCustomerFlow(input: {
       else if (outcome === 'refused' || !sent.unknown) operations.delete(slot);
       if (closed) return;
       patch(sent.visit === visit ? { error: outcome === 'unknown' ? {} : errorInfo(failure) } : {});
+      if (outcome === 'refused') sent.refused?.(errorInfo(failure));
     }
   }
 
@@ -872,12 +967,12 @@ export function createCustomerFlow(input: {
   /** The held request of `slot`, if one is unresolved. */
   const heldIn = (slot: string) => operations.get(slot)?.held;
 
-  /** The history was opened from the past programs: Back returns to them. */
-  let historyOverPast = false;
+  /** Where the history was opened, when Back returns there: the past programs, or a reward. */
+  let historyOver: Pick<CustomerState, 'tab' | 'screen'> | null = null;
 
   function selectTab(tab: Tab) {
     leave();
-    historyOverPast = false;
+    historyOver = null;
     patch({ tab, screen: { kind: 'tabs' }, error: null, done: null, code: null });
     void loadTab(tab);
   }
@@ -891,10 +986,10 @@ export function createCustomerFlow(input: {
     refresh() {
       const screen = state().screen;
       // Whatever lies under this screen is read again when the customer returns to it.
-      for (const under of ['wallet', 'past', 'program'] as const) outdated.add(under);
+      for (const under of ['wallet', 'past', 'program', 'notices'] as const) outdated.add(under);
       if (screen.kind === 'past') return cardsPage('past', true);
       // The shops of a program never change: they stay, and the program is read when it is shown again.
-      if (screen.kind === 'shops') return Promise.resolve();
+      if (screen.kind === 'shops' || screen.kind === 'pickup') return Promise.resolve();
       if (screen.kind === 'program') return readProgram(screen.programId);
       if (screen.kind === 'reward') return openReward(screen.rewardId);
       if (screen.kind === 'complaint') return openComplaint(screen.complaintId);
@@ -914,21 +1009,57 @@ export function createCustomerFlow(input: {
      */
     back() {
       const { screen, tab } = state();
-      if (screen.kind === 'complaintForm') return void openReward(screen.rewardId);
+      if (screen.kind === 'complaintForm' || screen.kind === 'pickup')
+        return void openReward(screen.rewardId);
       if (screen.kind === 'complaint' && screen.rewardId) return void openReward(screen.rewardId);
       if (screen.kind === 'shops') return void showCards({ ...screen, kind: 'program' });
+      if (screen.kind === 'program' && screen.reward) return void openReward(screen.reward.rewardId);
       if (screen.kind === 'program') return void showCards({ kind: screen.past ? 'past' : 'tabs' });
       if (screen.kind === 'past') return void showCards({ kind: 'tabs' });
       if (screen.kind === 'reward' && screen.from) return void showCards(screen.from);
-      if (screen.kind === 'tabs' && tab === 'history' && historyOverPast) {
-        patch({ tab: 'wallet' });
+      if (screen.kind === 'reward' && screen.notice) {
+        // The notices as they were left; after a while in the background they are read again.
+        leave();
+        patch({ screen: { kind: 'tabs' }, error: null, done: null, code: null });
+        return outdated.has('notices') ? void noticesPage(true) : undefined;
+      }
+      if (screen.kind === 'tabs' && tab === 'history' && historyOver) {
+        const over = historyOver;
+        historyOver = null;
+        patch({ tab: over.tab });
+        if (over.screen.kind === 'reward')
+          return void openReward(over.screen.rewardId, originOf(over.screen));
         return void showCards({ kind: 'past' });
       }
       const to = screen.kind === 'tabs' ? PARENT_TAB[tab] : tab;
       if (to) selectTab(to);
     },
-    openReward,
+    openReward: (rewardId: string) => openReward(rewardId),
     openComplaint,
+    /** The reward a notice is about, over the notices. */
+    openNotice(notice: NoticeView) {
+      const rewardId = noticeReward(notice);
+      if (!rewardId) return Promise.resolve();
+      // The answer to a page still on its way will be dropped: it can be asked for again.
+      patch({ notices: { ...state().notices, loading: false } });
+      return openReward(rewardId, { notice: true });
+    },
+    /** The published terms of the reward on screen, over it. */
+    openTerms() {
+      const { screen, reward, program } = state();
+      if (screen.kind !== 'reward' || reward?.status !== 'ready') return Promise.resolve();
+      const { programId } = reward.value;
+      outdated.add('program');
+      if (program?.status !== 'ready' || program.value.program.id !== programId) patch({ program: null });
+      return showCards({ kind: 'program', programId, past: screen.from?.past ?? false, reward: screen });
+    },
+    /** Every shop where the reward on screen can be collected; they came with it. */
+    openPickup() {
+      const { screen, reward } = state();
+      if (screen.kind !== 'reward' || reward?.status !== 'ready') return;
+      leave();
+      patch({ screen: { ...screen, kind: 'pickup' }, error: null, done: null });
+    },
     /** The past programs, over the wallet. */
     openPast() {
       outdated.add('past');
@@ -948,9 +1079,9 @@ export function createCustomerFlow(input: {
       return screen.kind === 'program' ? readProgram(screen.programId) : Promise.resolve();
     },
     openHistory() {
-      const past = state().screen.kind === 'past';
+      const { tab, screen } = state();
       selectTab('history');
-      historyOverPast = past;
+      historyOver = screen.kind === 'past' || screen.kind === 'reward' ? { tab, screen } : null;
     },
     openShops() {
       const { screen, program } = state();
@@ -990,6 +1121,12 @@ export function createCustomerFlow(input: {
           body: undefined,
           accept: (value) => readIssuedCode(value) !== null,
           held: { name: 'code', rewardId },
+          // The server says why; the code shown before is no longer worth showing.
+          refused: ({ code }) => {
+            if (!NOT_COLLECTABLE.has(code ?? '') || rewardUnder(state().screen) !== rewardId) return;
+            patch({ code: null });
+            void rereadReward(rewardId);
+          },
         }),
         (value, operation) => {
           const issued = readIssuedCode(value);
@@ -1005,11 +1142,12 @@ export function createCustomerFlow(input: {
           patch({
             code:
               issued.kind === 'recovered'
-                ? { recovered: true }
+                ? { rewardId, recovered: true }
                 : {
+                    rewardId,
                     code: issued.code,
                     expiresAt: issued.expiresAt,
-                    skewMs: now() - new Date(issued.serverTime).getTime(),
+                    skewMs: operation.sentClock - new Date(issued.serverTime).getTime(),
                   },
           });
         },
@@ -1049,7 +1187,7 @@ export function createCustomerFlow(input: {
       const blank = { shopId: reward.shops[0]?.id ?? '', description: '' };
       leave();
       patch({
-        screen: { kind: 'complaintForm', rewardId, ...overProgram() },
+        screen: { kind: 'complaintForm', rewardId, ...originOf(state().screen) },
         // A report whose outcome is unknown is shown as it was sent, and cannot be edited (P05-15).
         form: held ? { shopId: held.shopId ?? '', description: held.description ?? '' } : blank,
         formStart: blank,
@@ -1144,8 +1282,9 @@ export function createCustomerFlow(input: {
       if (failed.name === 'escalate') return flow.escalate();
       return flow.requestDeletion();
     },
-    /** The session ended or changed: drop every answer still on its way. */
+    /** The session ended or changed: drop the code, and every answer still on its way. */
     dispose() {
+      if (state().code) patch({ code: null });
       closed = true;
     },
   };
