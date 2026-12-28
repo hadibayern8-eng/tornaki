@@ -37,6 +37,8 @@ export function PhoneField({
   // The least height keeps Android from measuring the input as empty (see TextField).
   const { lineHeight, ...type } = typeStyle('entry', locale);
   const name = t(locale, `signIn.country.${country}`);
+  // With large text a whole number with its own country code needs the room of the gaps (360 dp, text 1.5).
+  const tight = fontScale > 1.3;
   return (
     <View style={[styles.pill, focused && styles.focused, invalid && styles.invalid]}>
       <Pressable
@@ -47,7 +49,7 @@ export function PhoneField({
         accessibilityState={{ disabled }}
         disabled={disabled}
         onPress={onCountry}
-        style={({ pressed }) => [styles.country, pressed && styles.pressed]}
+        style={({ pressed }) => [styles.country, tight && styles.countryTight, pressed && styles.pressed]}
       >
         <Flag country={country} />
         {prefix !== null && (
@@ -74,6 +76,7 @@ export function PhoneField({
         selectionColor={color['action.primary.background']}
         style={[
           styles.input,
+          tight && styles.inputTight,
           LTR_FIELD,
           { ...type, minHeight: Math.max(size.entry.field - 4, (lineHeight ?? 0) * fontScale) },
           { color: disabled ? color['control.disabled.text'] : color['text.primary'] },
@@ -106,7 +109,9 @@ const styles = StyleSheet.create({
     gap: space[3],
     paddingStart: space[4] - size.focusRing,
   },
+  countryTight: { gap: space[2], paddingStart: space[3] },
   pressed: { backgroundColor: color['action.secondary.hover'] },
   divider: { width: size.border, height: '52%', backgroundColor: color['border.decorative'] },
   input: { flex: 1, paddingVertical: 0, paddingStart: space[4], paddingEnd: space[4] },
+  inputTight: { paddingStart: space[2], paddingEnd: space[2] },
 });

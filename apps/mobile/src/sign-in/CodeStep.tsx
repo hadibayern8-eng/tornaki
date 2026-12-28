@@ -125,7 +125,9 @@ export function CodeStep({
     >
       {open && (
         <>
+          {/* A new field for each code sent: it takes the keyboard again. */}
           <CodeField
+            key={challenge.challengeId}
             value={code}
             invalid={error?.code === 'invalid_code'}
             disabled={busy}

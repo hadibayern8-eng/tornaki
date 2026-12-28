@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
 import { CATALOGS, t, type Locale, type MessageKey } from '@tornaki/i18n';
 import { encodeSession, SESSION_KEY } from '../../src/credential-format';
@@ -30,6 +30,9 @@ jest.mock('../../src/session', () => ({
   },
 }));
 jest.setTimeout(20_000);
+const { focus } = jest.requireActual<{ default: { focus: jest.Mock } }>(
+  '@react-native/jest-preset/jest/MockNativeMethods',
+).default;
 
 const CONFIG = 'GET /v1/auth/config';
 const SEND = 'POST /v1/auth/phone/challenges';
@@ -483,7 +486,9 @@ describe.each(LOCALES)('the code page (%s)', (l) => {
   };
 
   it('counts down where Resend will be, then offers it, and names the new code', async () => {
+    focus.mockClear();
     await atCode();
+    await waitFor(() => expect(focus).toHaveBeenCalledTimes(1));
     expect(screen.getByText(waits(60))).toBeTruthy();
     expect(screen.queryByRole('button', { name: say('signIn.code.resend') })).toBeNull();
     await passes(15_000);
@@ -496,6 +501,8 @@ describe.each(LOCALES)('the code page (%s)', (l) => {
     await fireEvent.press(await resend());
     expect(await screen.findByText(waits(60))).toBeTruthy();
     expect(api.count(SEND)).toBe(2);
+    // The new code is entered without touching the field first.
+    await waitFor(() => expect(focus).toHaveBeenCalledTimes(2));
     await enter('123456');
     await screen.findByRole('tab', { name: TABS[l].wallet });
     expect(api.requests).toContain(verify(2));
