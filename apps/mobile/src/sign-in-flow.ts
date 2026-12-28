@@ -18,7 +18,7 @@ import {
   type Challenge,
   type CodeStanding,
 } from './sign-in/challenge';
-import { countryCode, DEFAULT_COUNTRY, type PhoneCountry } from './sign-in/countries';
+import { behindCode, countryWith, DEFAULT_COUNTRY, type PhoneCountry } from './sign-in/countries';
 import { waitAfterCode, waitAfterRefusal, waitLeft, type Wait } from './sign-in/resend-wait';
 import { createStore } from './store';
 
@@ -115,7 +115,7 @@ export interface SignInState {
   configError: ErrorInfo | null;
   step: Step;
   phone: string;
-  /** Whose prefix a number typed without one gets. */
+  /** Whose prefix a number typed without one gets. A number typed with its own chooses its country itself. */
   country: PhoneCountry;
   code: string;
   /** What is known about the code asked for, and how long until another may be. */
@@ -250,7 +250,7 @@ export function createSignInFlow(deps: SignInDeps) {
     const sent = clocks();
     const answer = await ask<unknown>('POST', CHALLENGES, {
       phone: toAsciiDigits(phone),
-      country: countryCode(country),
+      country,
       locale,
     });
     const challenge = readChallenge(answer, replaced);
@@ -334,13 +334,13 @@ export function createSignInFlow(deps: SignInDeps) {
     /** Not while a request is pending: the number shown is the number that was sent. */
     setPhone(phone: string) {
       const { step, busy } = state();
-      if (step.kind === 'start' && !busy) update({ phone });
+      if (step.kind === 'start' && !busy) update({ phone, country: countryWith(phone, state().country) });
     },
 
-    /** The country of a number typed without a prefix. What was typed stays. */
+    /** The country somebody chose. What was typed stays, but for another prefix, which the chosen one replaces. */
     setCountry(country: PhoneCountry) {
-      const { step, busy } = state();
-      if (step.kind === 'start' && !busy) update({ country, error: null });
+      const { step, busy, phone } = state();
+      if (step.kind === 'start' && !busy) update({ country, phone: behindCode(phone, country), error: null });
     },
 
     /** For the open challenge only, and not while a request is pending. */

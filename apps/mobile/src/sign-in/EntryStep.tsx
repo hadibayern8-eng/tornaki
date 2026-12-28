@@ -4,7 +4,8 @@ import { isolateLtr, t } from '@tornaki/i18n';
 import type { AuthConfig, Method } from '../sign-in-flow';
 import { AppText, Button, useBack } from '../ui';
 import { color, size, space } from '../ui/theme';
-import { countryOf, DEFAULT_COUNTRY, recipient, type PhoneCountry } from './countries';
+import { DEFAULT_COUNTRY, recipient, shownBefore, type PhoneCountry } from './countries';
+import { countryName } from './country-search';
 import { CountryStep } from './CountryStep';
 import { PhoneField } from './PhoneField';
 import { ProviderButtons } from './ProviderButtons';
@@ -54,8 +55,8 @@ export function EntryStep({
       <CountryStep
         locale={locale}
         onSwitchLanguage={onOtherLanguage}
-        country={country}
-        onUse={(chosen) => {
+        country={shownBefore(phone, country).country}
+        onChoose={(chosen) => {
           onCountry(chosen);
           setChoosing(false);
         }}
@@ -65,19 +66,19 @@ export function EntryStep({
   }
   // Real providers are not connected yet; only the local fakes answer (docs/decisions/0005).
   const connected = config.authMode === 'fake';
-  const { prefix } = countryOf(country);
+  const { prefix } = shownBefore(phone, country);
   // The whole number as the server will read it, so that nobody has to guess who gets the code.
   const to = recipient(phone, country);
   const info = to
     ? t(locale, 'signIn.phone.sendsTo', { phone: isolateLtr(to) })
-    : t(locale, prefix ? 'signIn.phone.body' : 'signIn.country.other.body');
+    : t(locale, 'signIn.phone.body');
   const refused = error?.code === 'invalid_phone';
   return (
     <SignInFrame
       {...frame}
       errorText={
         refused && prefix
-          ? t(locale, 'signIn.phone.invalid.country', { country: t(locale, `signIn.country.${country}`) })
+          ? t(locale, 'signIn.phone.invalid.country', { country: countryName(locale, country) })
           : undefined
       }
       title={t(locale, 'entry.title')}

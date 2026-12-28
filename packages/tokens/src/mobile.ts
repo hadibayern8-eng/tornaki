@@ -127,13 +127,16 @@ export const mobileSizes = {
   ticket: { icon: 30, edge: 22, text: 70, head: 92, notch: 9, dash: 5 },
   /**
    * The pages before the signed-in area (revision 02, owner decision 71): the page margin, the wordmark's
-   * canvas, the number field and its round flag, a provider's tile and mark, and one box of the code.
+   * canvas, the number field, its round flag and the sign that it opens a list, a provider's tile and mark, and one box of the code.
    */
   entry: {
     margin: 20,
     wordmark: { width: 114, height: 27 },
     field: 54,
     flag: 26,
+    /** The character of a flag, which is wider than its size: as wide as the round flag. */
+    flagCharacter: 21,
+    open: 14,
     tile: { size: 60, radius: 16, mark: 24 },
     box: { height: 55, radius: 14 },
   },

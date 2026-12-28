@@ -30,6 +30,8 @@ export interface ScreenRows<Row> {
   data: readonly Row[];
   keyOf: (row: Row) => string;
   render: (row: Row) => ReactElement;
+  /** What the rows answer, such as a search. When it changes, the list starts at its top again. */
+  about?: string;
   /** Under the last row. */
   footer?: ReactNode;
 }
@@ -169,6 +171,11 @@ export function Screen<Row>({
     };
   });
 
+  const about = rows?.about;
+  useEffect(() => {
+    if (about !== undefined) list.current?.scrollToOffset({ offset: 0, animated: false });
+  }, [about]);
+
   useEffect(() => {
     if (keyboardOpen) held.current = false;
     placeSoon();
@@ -218,7 +225,7 @@ export function Screen<Row>({
           <FlatList
             ref={list}
             {...scrolling}
-            contentContainerStyle={[styles.content, { paddingBottom }]}
+            contentContainerStyle={[styles.content, entry && styles.entry, { paddingBottom }]}
             data={rows.data}
             keyExtractor={rows.keyOf}
             renderItem={({ item }) => rows.render(item)}

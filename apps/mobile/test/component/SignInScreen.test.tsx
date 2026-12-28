@@ -162,7 +162,8 @@ describe('the mobile number and code', () => {
     expect(send.props.accessibilityState).toMatchObject({ busy: true });
     await fireEvent.press(send);
     await press('Continue with Google');
-    await fireEvent.press(await screen.findByRole('button', { name: 'Country · Lebanon, +961' }));
+    // The number has its own code, so none stands beside the flag.
+    await fireEvent.press(await screen.findByRole('button', { name: 'Country · Lebanon' }));
     expect(await screen.findByLabelText('Mobile number')).toBeTruthy();
     await act(async () => held.release());
     await title('Verify your number');

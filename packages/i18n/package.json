@@ -7,6 +7,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./country-names": {
+      "types": "./dist/country-names.d.ts",
+      "default": "./dist/country-names.js"
     }
   },
   "files": [

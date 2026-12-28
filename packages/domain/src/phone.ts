@@ -22,18 +22,22 @@ export function toAsciiDigits(value: string): string {
   });
 }
 
+/** What was typed or pasted with ASCII digits, no marks, and + for a leading 00; null for what no number is. */
+export function readablePhone(input: string): string | null {
+  if (typeof input !== 'string' || input.length === 0 || input.length > MAX_INPUT_LENGTH) return null;
+  const value = toAsciiDigits(input.normalize('NFKC')).replace(BIDI_MARKS, '').trim();
+  if (!/^[+0-9\s().\-/]+$/.test(value)) return null;
+  return value.startsWith('00') ? `+${value.slice(2)}` : value;
+}
+
 /**
  * Normalize a phone number to E.164. Accepts international form ("+961 3 123 456",
  * "00961 3 123456") or national form with a default country ("03 123 456", "LB").
  * Letters, extensions and anything libphonenumber cannot validate are rejected.
  */
 export function normalizePhone(input: string, defaultCountry?: string): PhoneNormalization {
-  if (typeof input !== 'string' || input.length === 0 || input.length > MAX_INPUT_LENGTH) {
-    return { ok: false, reason: 'invalid_phone' };
-  }
-  let value = toAsciiDigits(input.normalize('NFKC')).replace(BIDI_MARKS, '').trim();
-  if (!/^[+0-9\s().\-/]+$/.test(value)) return { ok: false, reason: 'invalid_phone' };
-  if (value.startsWith('00')) value = `+${value.slice(2)}`;
+  const value = readablePhone(input);
+  if (value === null) return { ok: false, reason: 'invalid_phone' };
   if (!value.startsWith('+') && !defaultCountry) return { ok: false, reason: 'invalid_phone' };
   const country =
     defaultCountry && /^[A-Z]{2}$/.test(defaultCountry) ? (defaultCountry as CountryCode) : undefined;

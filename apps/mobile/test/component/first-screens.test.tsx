@@ -1,11 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
+import { callingCode } from '@tornaki/domain/phone-countries';
 import { CATALOGS, t, type Locale, type MessageKey } from '@tornaki/i18n';
 import { encodeSession, SESSION_KEY } from '../../src/credential-format';
 import { LANGUAGE_KEY, WELCOME_KEY } from '../../src/device-settings';
 import { INSTALLATION_KEY } from '../../src/installation';
 import { SignInScreen } from '../../src/SignInScreen';
+import type { PhoneCountry } from '../../src/sign-in/countries';
+import { countryName } from '../../src/sign-in/country-search';
+import { color } from '../../src/ui/theme';
 import { ControlledStorage, usedPhone } from '../support/controls';
 import { FakeApi } from '../support/fake-api';
 
@@ -327,20 +331,32 @@ describe('the language belongs to the phone', () => {
 
 describe.each(LOCALES)('the country of a number (%s)', (l) => {
   const say = (key: MessageKey, params?: Record<string, string>) => t(l, key, params);
-  const lebanon = () =>
-    screen.findByRole('button', { name: new RegExp(`${say('signIn.country.LB')}, \\+961$`) });
+  const name = (country: PhoneCountry) => countryName(l, country);
+  /** The control in the number field, as a screen reader names it. */
+  const control = (what: string) =>
+    screen.findByRole('button', { name: `${say('signIn.country.field')} · ${what}` });
   const atNumber = async () => {
     storage = mockDevice.storage = usedPhone(l);
     await start();
-    await lebanon();
+    await control(`${name('LB')}, +961`);
   };
-  /** By the flag and the prefix in the field, whichever country is chosen. */
-  const openCountries = async () =>
-    fireEvent.press(
-      await screen.findByRole('button', { name: new RegExp(`^${say('signIn.country.field')} · `) }),
-    );
+  const number = () => screen.getByLabelText(say('signIn.phone.label'));
   const typeNumber = async (value: string) =>
     fireEvent.changeText(await screen.findByLabelText(say('signIn.phone.label')), value);
+  const openCountries = async () => {
+    await fireEvent.press(
+      await screen.findByRole('button', { name: new RegExp(`^${say('signIn.country.field')} · `) }),
+    );
+    await title(say('signIn.country.title'));
+  };
+  const search = async (value: string) =>
+    fireEvent.changeText(screen.getByLabelText(say('signIn.country.search')), value);
+  const row = (country: PhoneCountry) =>
+    screen.getByRole('button', { name: new RegExp(`^${name(country)}, .*\\${callingCode(country)}\\D*$`) });
+  const rows = () =>
+    screen
+      .queryAllByTestId(/^flag-/, { includeHiddenElements: true })
+      .map((flag) => String(flag.props.testID).slice(5));
 
   it('is Lebanon first; the page says who gets the code', async () => {
     await atNumber();
@@ -351,54 +367,116 @@ describe.each(LOCALES)('the country of a number (%s)', (l) => {
     expect(api.challenges).toEqual([{ phone: '71 123 401', country: 'LB', locale: l }]);
   });
 
-  it('changes to the Emirates with the button, and the number typed stays', async () => {
+  it('changes with one tap, sends nothing, and the number typed stays', async () => {
     await atNumber();
     await typeNumber('050 123 4567');
     await openCountries();
-    await title(say('signIn.country.title'));
-    await fireEvent.press(screen.getByRole('button', { name: new RegExp(`^${say('signIn.country.AE')}, `) }));
-    await fireEvent.press(
-      screen.getByRole('button', { name: new RegExp(`${say('signIn.country.AE')} \\(\\u2066?\\+971`) }),
-    );
-    expect(await screen.findByText(/\+971501234567/)).toBeTruthy();
+    // The list draws only what is in sight, so the page also names the chosen one above it.
+    expect(screen.getByText(new RegExp(`${name('LB')} \\(\\u2066?\\+961`))).toBeTruthy();
+    await search('961');
+    expect(row('LB').props.accessibilityState).toMatchObject({ selected: true });
+    await search('971');
+    await fireEvent.press(row('AE'));
+    await control(`${name('AE')}, +971`);
+    expect(number().props).toMatchObject({ value: '050 123 4567', placeholder: '50 123 4567' });
+    expect(screen.getByText(/\+971501234567/)).toBeTruthy();
+    expect(api.challenges).toEqual([]);
     await press(say('entry.continue'));
     await title(say('verify.title'));
-    expect(api.challenges[0]).toMatchObject({ phone: '050 123 4567', country: 'AE' });
+    expect(api.challenges).toEqual([{ phone: '050 123 4567', country: 'AE', locale: l }]);
   });
 
-  it('stays with Back, and keeps the number', async () => {
+  it('stays with Back after a search, and keeps the number', async () => {
     await atNumber();
     await typeNumber('71 123 401');
     await openCountries();
-    await fireEvent.press(
-      screen.getByRole('button', { name: new RegExp(`^${say('signIn.country.other')}, `) }),
-    );
+    await search('965');
     await press(say('signIn.cancel'));
-    await lebanon();
-    expect(screen.getByLabelText(say('signIn.phone.label')).props.value).toBe('71 123 401');
+    await control(`${name('LB')}, +961`);
+    expect(number().props.value).toBe('71 123 401');
   });
 
-  it('is not sent for another country, whose number is typed in full', async () => {
+  it.each(['kuwait', 'الكويت', 'كويت', '965', '+965', '00965', '٩٦٥', 'KW'])(
+    'is found by %s in either language of the app',
+    async (typed) => {
+      await atNumber();
+      await openCountries();
+      await search(typed);
+      expect(rows()).toEqual(['KW']);
+      await fireEvent.press(row('KW'));
+      await control(`${name('KW')}, +965`);
+    },
+  );
+
+  it('lets countries with one code be chosen apart', async () => {
+    await atNumber();
+    await typeNumber('416 555 0123');
+    await openCountries();
+    await search('canada');
+    await fireEvent.press(row('CA'));
+    await control(`${name('CA')}, +1`);
+    expect(screen.getByText(/\+14165550123/)).toBeTruthy();
+    await openCountries();
+    await search('us');
+    await fireEvent.press(row('US'));
+    await control(`${name('US')}, +1`);
+    expect(screen.getByText(/\+14165550123/)).toBeTruthy();
+  });
+
+  it('that is not found is said, and an empty search brings all back', async () => {
     await atNumber();
     await openCountries();
-    await fireEvent.press(
-      screen.getByRole('button', { name: new RegExp(`^${say('signIn.country.other')}, `) }),
-    );
-    await press(say('signIn.country.use', { country: say('signIn.country.other') }));
-    await typeNumber('+33 6 39 98 12 34');
-    await press(say('entry.continue'));
-    await title(say('verify.title'));
-    expect(api.challenges[0]?.country).toBeUndefined();
+    await search('zzzz');
+    expect(rows()).toEqual([]);
+    expect(screen.getByText(say('signIn.country.none.title'))).toBeTruthy();
+    await search('');
+    await title(say('signIn.country.title'));
+    expect(rows().length).toBeGreaterThan(9);
   });
 
-  it('is named when the number is refused', async () => {
+  it('follows a number pasted with its own code, which is shown once', async () => {
+    await atNumber();
+    await typeNumber('+965 500 12345');
+    await control(name('KW'));
+    expect(screen.queryByText('+965')).toBeNull();
+    expect(screen.queryByText('+961')).toBeNull();
+    expect(screen.getByText(/\+96550012345/)).toBeTruthy();
+    await press(say('entry.continue'));
+    await title(say('verify.title'));
+    expect(api.challenges).toEqual([{ phone: '+965 500 12345', country: 'KW', locale: l }]);
+  });
+
+  it('is left open where the number does not settle it', async () => {
+    await atNumber();
+    await typeNumber('+61 412 345 678');
+    await control(say('signIn.country.fromNumber'));
+    expect(rows()).toEqual([]);
+    expect(screen.getByText(/\+61412345678/)).toBeTruthy();
+  });
+
+  it('chosen by hand replaces the code of a pasted number, in sight', async () => {
+    await atNumber();
+    await typeNumber('00965 500 12345');
+    await openCountries();
+    await search('966');
+    await fireEvent.press(row('SA'));
+    await control(`${name('SA')}, +966`);
+    expect(number().props.value).toBe('500 12345');
+    expect(screen.queryByText(/\+96550012345/)).toBeNull();
+  });
+
+  it('is named when the number is refused, but not beside a number with its own code', async () => {
     await atNumber();
     api.answer(SEND, 400, { code: 'invalid_phone' });
     await typeNumber('12');
     await press(say('entry.continue'));
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      say('signIn.phone.invalid.country', { country: say('signIn.country.LB') }),
+      say('signIn.phone.invalid.country', { country: name('LB') }),
     );
+    api.answer(SEND, 400, { code: 'invalid_phone' });
+    await typeNumber('+965 12');
+    await press(say('entry.continue'));
+    expect(await screen.findByRole('alert')).toHaveTextContent(say('error.invalid_phone'));
   });
 });
 
@@ -410,23 +488,27 @@ describe.each(LOCALES)('the page of revision 02 (%s)', (l) => {
     await title(say('entry.title'));
   };
 
-  it('shows the flag of the chosen country, and none where the number is typed in full', async () => {
+  it('has a thin outline that grows inward when the field is used or refused', async () => {
     await atEntry();
     expect(screen.getByTestId('flag-LB', { includeHiddenElements: true })).toBeTruthy();
-    expect(screen.getByLabelText(say('signIn.phone.label')).props.placeholder).toBe('03 123 456');
-    await fireEvent.press(
-      screen.getByRole('button', { name: new RegExp(`^${say('signIn.country.field')} · `) }),
-    );
-    await title(say('signIn.country.title'));
-    expect(screen.getAllByTestId(/^flag-/, { includeHiddenElements: true })).toHaveLength(2);
-    await fireEvent.press(
-      screen.getByRole('button', { name: new RegExp(`^${say('signIn.country.other')}, `) }),
-    );
-    await press(t(l, 'signIn.country.use', { country: say('signIn.country.other') }));
-    await title(say('entry.title'));
-    expect(screen.queryByTestId(/^flag-/, { includeHiddenElements: true })).toBeNull();
-    expect(screen.queryByText('+961')).toBeNull();
-    expect(screen.getByText(say('signIn.country.other.body'))).toBeTruthy();
+    const number = screen.getByLabelText(say('signIn.phone.label'));
+    expect(number.props.placeholder).toBe('03 123 456');
+    const outline = () => {
+      const { borderWidth, padding, borderColor } = StyleSheet.flatten(
+        screen.getByTestId('phone-field').props.style as object,
+      ) as { borderWidth: number; padding: number; borderColor: string };
+      return { room: borderWidth + padding, borderWidth, borderColor };
+    };
+    const still = outline();
+    expect(still).toEqual({ room: 2, borderWidth: 1, borderColor: color['border.control'] });
+    await fireEvent(number, 'focus');
+    expect(outline()).toEqual({ room: 2, borderWidth: 2, borderColor: color['focus.outer'] });
+    await fireEvent(number, 'blur');
+    api.answer(SEND, 400, { code: 'invalid_phone' });
+    await fireEvent.changeText(number, '12');
+    await press(say('entry.continue'));
+    await screen.findByRole('alert');
+    expect(outline()).toEqual({ room: 2, borderWidth: 2, borderColor: color['status.error.text'] });
   });
 
   it('keeps the number and the six boxes left to right, one digit in each', async () => {

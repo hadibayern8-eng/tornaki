@@ -1,7 +1,7 @@
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   freePort,
   resetTestDatabase,
@@ -255,10 +255,18 @@ describe('another code', () => {
 });
 
 describe('a number and its country', () => {
+  // Each number is another customer: the hourly limit of one address is not what is tested here.
+  beforeEach(() => pool.query('DELETE FROM rate_limit_counters'));
+
   it.each<[string, PhoneCountry]>([
     ['71 123 401', 'LB'],
     ['050 123 4567', 'AE'],
-    ['+33 6 39 98 12 34', 'other'],
+    ['06 39 98 12 34', 'FR'],
+    ['٥٠٠ ١٢٣٤٥', 'KW'],
+    ['050 123 4568', 'SA'],
+    ['(416) 555-0123', 'CA'],
+    ['+1 416 555 0124', 'LB'],
+    ['+61 412 345 678', 'LB'],
     ['0033 639 981 235', 'LB'],
   ])('%s with %s reaches the server as the number the page showed', async (typed, country) => {
     const { call, http } = createTransport(base);
@@ -273,6 +281,8 @@ describe('a number and its country', () => {
     await flow.sendCode('en');
     // The fake sender serves its reserved numbers only, so nothing is sent; the challenge names the number.
     expect(flow.getState().error).toEqual({ code: 'whatsapp_unreachable' });
-    expect(await challenges(recipient(typed, country) ?? '')).toMatchObject([{ superseded: true }]);
+    expect(await challenges(recipient(flow.getState().phone, flow.getState().country) ?? '')).toMatchObject([
+      { superseded: true },
+    ]);
   });
 });
