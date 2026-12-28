@@ -6,6 +6,8 @@ import { color, size, space, typeStyle } from '../ui/theme';
 import { useFocus } from '../ui/use-focus';
 
 export const CODE_LENGTH = 6;
+/** Android is still closing the keyboard of the field before; asked for at once, the new one is closed with it. */
+const KEYBOARD_PAUSE_MS = 150;
 const PLACES = [...Array(CODE_LENGTH).keys()];
 
 interface CodeFieldProps {
@@ -31,11 +33,11 @@ export function CodeField({ value, invalid, disabled, onChange }: CodeFieldProps
   // disabled. autoFocus is refused as well: it comes before the input has a size (both seen on the emulator).
   useEffect(() => {
     if (disabled || asked.current) return;
-    const frame = requestAnimationFrame(() => {
+    const pause = setTimeout(() => {
       asked.current = true;
       input.current?.focus();
-    });
-    return () => cancelAnimationFrame(frame);
+    }, KEYBOARD_PAUSE_MS);
+    return () => clearTimeout(pause);
   }, [disabled]);
   const next = Math.min(value.length, CODE_LENGTH - 1);
   // Large digits stay whole, and all six boxes stay in the row.

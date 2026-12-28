@@ -13,7 +13,7 @@ const { focus } = jest.requireActual<{ default: { focus: jest.Mock } }>(
 const field = (disabled: boolean) => (
   <CodeField value="" invalid={false} disabled={disabled} onChange={() => {}} />
 );
-const nextFrame = () => act(async () => void jest.advanceTimersByTime(50));
+const aMoment = () => act(async () => void jest.advanceTimersByTime(200));
 
 beforeEach(() => {
   jest.useFakeTimers();
@@ -24,20 +24,20 @@ afterEach(() => void jest.useRealTimers());
 describe('the focus of the code field', () => {
   it('comes with a field that can be used', async () => {
     await render(field(false));
-    await nextFrame();
+    await aMoment();
     expect(focus).toHaveBeenCalledTimes(1);
   });
 
   it('waits until a disabled field can be used, and is not taken again after a check', async () => {
     const page = await render(field(true));
-    await nextFrame();
+    await aMoment();
     expect(focus).not.toHaveBeenCalled();
     await page.rerender(field(false));
-    await nextFrame();
+    await aMoment();
     expect(focus).toHaveBeenCalledTimes(1);
     await page.rerender(field(true));
     await page.rerender(field(false));
-    await nextFrame();
+    await aMoment();
     expect(focus).toHaveBeenCalledTimes(1);
   });
 });
