@@ -14,6 +14,11 @@ export const SETTING_DEADLINE_MS = 1500;
 export interface SettingStore {
   get(key: string): Promise<string | null>;
   set(key: string, value: string): Promise<void>;
+  /**
+   * Fails unless everything written so far is really on the phone, for a storage whose `set` does not tell
+   * (session.ts, `writtenToDisk`). Left out where a refused `set` fails by itself.
+   */
+  written?(): Promise<void>;
 }
 
 /** `absent` is an answer: nothing was ever kept. `failed` is none: something may be there. */
@@ -26,7 +31,10 @@ export interface Setting {
    * newest value is on the phone now.
    */
   save(value: string): Promise<boolean>;
-  /** The same for the value saved last: written once more if the phone refused it, else only awaited. */
+  /**
+   * Whether a restart will read the value last read or saved. One the phone refused is written once more; one
+   * that was only read is checked, because Android also reads back what it never wrote.
+   */
   keep(): Promise<boolean>;
 }
 
@@ -34,6 +42,8 @@ export function createSetting(store: SettingStore, key: string): Setting {
   /** The newest value the phone has not confirmed. A refused one stays here for the next attempt. */
   let wanted: string | null = null;
   let writing: Promise<void> | null = null;
+  /** A value was read, and nobody has asked yet whether it is really on the phone. */
+  let unchecked = false;
 
   // One write at a time, so that a slow earlier one can never land on top of a later choice.
   async function write() {
@@ -42,6 +52,8 @@ export function createSetting(store: SettingStore, key: string): Setting {
       const value: string = wanted;
       try {
         await store.set(key, value);
+        await store.written?.();
+        unchecked = false;
         if (wanted === value) wanted = null;
       } catch {
         // Not kept: it still counts while the app runs. A newer value is tried at once, the same one later.
@@ -55,6 +67,13 @@ export function createSetting(store: SettingStore, key: string): Setting {
     if (wanted !== null) {
       writing ??= write();
       await writing;
+    } else if (unchecked) {
+      try {
+        await store.written?.();
+        unchecked = false;
+      } catch {
+        return false;
+      }
     }
     return wanted === null;
   }
@@ -63,7 +82,9 @@ export function createSetting(store: SettingStore, key: string): Setting {
     async read() {
       try {
         const value = await store.get(key);
-        return value === null ? { kind: 'absent' } : { kind: 'stored', value };
+        if (value === null) return { kind: 'absent' };
+        unchecked = true;
+        return { kind: 'stored', value };
       } catch {
         return { kind: 'failed' };
       }

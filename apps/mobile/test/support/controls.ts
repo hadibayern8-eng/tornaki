@@ -7,7 +7,7 @@ import {
   type SecureKeyValue,
   type StoredSession,
 } from '../../src/credential-format';
-import { LANGUAGE_KEY, WELCOME_KEY } from '../../src/device-settings';
+import { LANGUAGE_KEY, WELCOME_KEY, type SettingStore } from '../../src/device-settings';
 import type { Deadline } from '../../src/refresh';
 
 /**
@@ -176,5 +176,35 @@ export class ManualDeadline {
 
   expire() {
     for (const expire of this.pending.splice(0)) expire();
+  }
+}
+
+/**
+ * Android's storage as expo-secure-store shows it (owner decision 71, seen on the emulator): a write the disk
+ * refuses resolves all the same and is read back until the process ends. Only `written` tells, and it first
+ * writes what is still waiting.
+ */
+export class AndroidStorage implements SettingStore {
+  private memory = new Map<string, string>();
+  constructor(readonly disk = new Map<string, string>()) {
+    this.memory = new Map(disk);
+  }
+  /** The disk takes nothing. */
+  refuses = false;
+
+  async get(key: string) {
+    return this.memory.get(key) ?? null;
+  }
+  async set(key: string, value: string) {
+    this.memory.set(key, value);
+    if (!this.refuses) await this.written();
+  }
+  async written() {
+    if (this.refuses) throw new Error('synthetic: not written');
+    for (const [key, value] of this.memory) this.disk.set(key, value);
+  }
+  /** The process ended: only the disk is left. */
+  restarted() {
+    return new AndroidStorage(this.disk);
   }
 }

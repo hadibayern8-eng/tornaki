@@ -89,11 +89,15 @@ export function createLanguage(setting: Setting, onDevice: () => Locale | null =
       void setting.save(locale).then((kept) => confirm(locale, kept));
     },
 
-    /** `known` for a report about to be sent. A choice the phone refused is offered to it once more before. */
+    /**
+     * `known` for a report about to be sent, if a restart will find the same. A choice the phone refused is
+     * offered to it once more before.
+     */
     async toReport(): Promise<Locale | undefined> {
       const waiting = unkept;
-      if (waiting) confirm(waiting, await inTime(setting.keep(), SETTING_DEADLINE_MS, false));
-      return store.get().known;
+      const kept = await inTime(setting.keep(), SETTING_DEADLINE_MS, false);
+      if (waiting) confirm(waiting, kept);
+      return kept ? store.get().known : undefined;
     },
   };
 }

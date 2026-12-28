@@ -3,11 +3,11 @@ import { Linking, Platform } from 'react-native';
 import appConfig from '../app.json';
 import type { CheckoutCall } from './checkout-flow';
 import { createDeviceRegistration } from './device-registration';
-import { createSetting, LANGUAGE_KEY, WELCOME_KEY } from './device-settings';
+import { createSetting, LANGUAGE_KEY, WELCOME_KEY, type SettingStore } from './device-settings';
 import { createInstallation, type KeyValueStore } from './installation';
 import { createLanguage, type Language } from './language';
 import { unavailableNotifications, type NotificationAdapter } from './notifications';
-import { secureStorage } from './session';
+import { secureStorage, writtenToDisk } from './session';
 import { createWelcome } from './welcome';
 
 /**
@@ -32,8 +32,13 @@ export const appNotifications: NotificationAdapter = unavailableNotifications(()
 export const APP_VERSION: string = appConfig.expo.version;
 
 /** The phone's own settings (owner decision 70): beside, never inside, the session. */
-export const appLanguage = () => createLanguage(createSetting(secureStorage, LANGUAGE_KEY));
-export const appWelcome = () => createWelcome(createSetting(secureStorage, WELCOME_KEY));
+const settings: SettingStore = {
+  get: secureStorage.get,
+  set: secureStorage.set,
+  written: () => writtenToDisk(),
+};
+export const appLanguage = () => createLanguage(createSetting(settings, LANGUAGE_KEY));
+export const appWelcome = () => createWelcome(createSetting(settings, WELCOME_KEY));
 
 export function appDeviceRegistration(call: CheckoutCall, language: Language['toReport']) {
   return createDeviceRegistration({

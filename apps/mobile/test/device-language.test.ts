@@ -3,7 +3,7 @@ import { createSetting, LANGUAGE_KEY, SETTING_DEADLINE_MS, WELCOME_KEY } from '.
 import { createLanguage, deviceLanguage, supportedLanguage } from '../src/language';
 import { createWelcome, hasMetSession } from '../src/welcome';
 import type { SignInState } from '../src/sign-in-flow';
-import { ControlledStorage, flush } from './support/controls';
+import { AndroidStorage, ControlledStorage, flush } from './support/controls';
 
 /**
  * What the phone remembers apart from a session (owner decision 70, D3 to D5 and D11): the language in its
@@ -275,6 +275,54 @@ describe('the welcome page', () => {
  * Decision 71, C3-R01: a choice was reported to the server although the phone did not keep it. The next start read
  * "nothing kept", or an earlier choice, and reported that. What is reported is now what a restart will read.
  */
+describe('a choice Android accepted but never wrote (seen on the emulator)', () => {
+  const opened = async (storage: AndroidStorage) => {
+    const language = createLanguage(createSetting(storage, LANGUAGE_KEY), () => 'en');
+    await language.load();
+    return language;
+  };
+
+  it.each<[string, () => AndroidStorage]>([
+    ['nothing was kept before', () => new AndroidStorage()],
+    ['another choice was kept before', () => new AndroidStorage(new Map([[LANGUAGE_KEY, 'en']]))],
+  ])('is shown, but not reported, and a restart contradicts nothing: %s', async (_, phone) => {
+    const storage = phone();
+    const language = await opened(storage);
+    storage.refuses = true;
+    language.select('ar');
+    expect(language.getState().locale).toBe('ar');
+    expect(await language.toReport()).toBeUndefined();
+    const again = await opened(storage.restarted());
+    expect(await again.toReport()).toBe('en');
+  });
+
+  it('is reported once the disk takes it, and is there after a restart', async () => {
+    const storage = new AndroidStorage();
+    storage.refuses = true;
+    const language = await opened(storage);
+    language.select('ar');
+    expect(await language.toReport()).toBeUndefined();
+    storage.refuses = false;
+    expect(await language.toReport()).toBe('ar');
+    const again = await opened(storage.restarted());
+    expect(again.getState().locale).toBe('ar');
+    expect(await again.toReport()).toBe('ar');
+  });
+
+  it('is not trusted when the page starts anew in the same process and reads it back', async () => {
+    const storage = new AndroidStorage();
+    storage.refuses = true;
+    (await opened(storage)).select('ar');
+    await Promise.resolve();
+    const again = await opened(storage);
+    expect(again.getState().locale).toBe('ar');
+    expect(await again.toReport()).toBeUndefined();
+    storage.refuses = false;
+    expect(await again.toReport()).toBe('ar');
+    expect(storage.disk.get(LANGUAGE_KEY)).toBe('ar');
+  });
+});
+
 describe('a choice the phone did not keep, and a restart', () => {
   beforeEach(() => void vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }));
   afterEach(() => void vi.useRealTimers());

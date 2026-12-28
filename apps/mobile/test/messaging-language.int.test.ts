@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 import { CUSTOMER_1, CUSTOMER_2 } from '../../api/test/support/checkout-harness.js';
 import { createSetting, LANGUAGE_KEY, SETTING_DEADLINE_MS } from '../src/device-settings';
 import { createLanguage } from '../src/language';
-import { ControlledStorage } from './support/controls';
+import { AndroidStorage, ControlledStorage } from './support/controls';
 import { createDeviceHarness } from './support/device-harness';
 
 /**
@@ -201,4 +201,30 @@ describe.each<[string, Lang | null]>([
     expect(again.getState().locale).toBe('en');
     expect(await on.report(CUSTOMER_1, again)).toBe('en');
   });
+});
+
+it('is not told a choice that Android accepted but never wrote; told once the disk took it', async () => {
+  const installed = phone();
+  let storage = new AndroidStorage();
+  const open = async () => {
+    const language = createLanguage(createSetting(storage, LANGUAGE_KEY), () => 'en');
+    await language.load();
+    return language;
+  };
+  const report = async (language: ReturnType<typeof createLanguage>) => {
+    const { registration } = app(await signIn(CUSTOMER_1), installed, { language: language.toReport });
+    expect(await registration.report('start')).toBe('sent');
+    registration.close();
+    return messagesOf(CUSTOMER_1);
+  };
+  storage.refuses = true;
+  const language = await open();
+  language.select('ar');
+  expect(await report(language)).toBeNull();
+  storage.refuses = false;
+  expect(await report(language)).toBe('ar');
+  storage = storage.restarted();
+  const again = await open();
+  expect(again.getState().locale).toBe('ar');
+  expect(await report(again)).toBe('ar');
 });

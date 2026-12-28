@@ -29,6 +29,7 @@ jest.mock('../../src/transport', () => ({
   }),
 }));
 jest.mock('../../src/session', () => ({
+  writtenToDisk: async () => {},
   secureStorage: {
     get: (key: string) => mockDevice.storage.get(key),
     set: (key: string, value: string) => mockDevice.storage.set(key, value),
