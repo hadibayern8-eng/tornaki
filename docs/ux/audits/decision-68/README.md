@@ -2,7 +2,7 @@
 
 The reward page, its ticket and its pickup code follow Astra's design in the customer app. The rules for collecting a reward did not change.
 
-**State: implemented. C2 is open.** The independent review found two faults, corrected in [decision 68A](../decision-68a/README.md), which also records the accepted parts and the visual differences. C2 waits for the verification of that pass, and then for the owner's formal acceptance. C3 to C8, stage D and phase 06 checkpoint 4 stay on hold. OD-06 stays undecided.
+**State: implemented. C2 is open.** The independent review found two faults, corrected in [decision 68A](../decision-68a/README.md), which also records the accepted parts and the visual differences, and then a third, corrected in [decision 68B](../decision-68b/README.md). C2 waits for the verification of that last pass, and then for the owner's formal acceptance. C3 to C8, stage D and phase 06 checkpoint 4 stay on hold. OD-06 stays undecided.
 
 | Read | For |
 |---|---|

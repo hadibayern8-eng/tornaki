@@ -2,7 +2,9 @@
 
 A corrective pass on [decision 68](../decision-68/README.md): how long a pickup code may be shown, and what the page says while a replacement has no answer. The rules for collecting a reward did not change.
 
-**State: implemented. Stage C2 stays open.** It waits for the independent verification of this pass and then for the owner's formal acceptance. C3 to C8, stage D and phase 06 checkpoint 4 stay on hold. OD-06 stays undecided.
+**Followed by [decision 68B](../decision-68b/README.md) (December 28, 2026).** The verified parts of this pass and C2-02 are accepted. One case in [part 5](#5-limits) was a fault, C2-03: after the background a code could be shown before the server was asked. It is corrected there. [Part 6](#6-a-decision-for-the-owner) is answered: accepted for development only, to be resolved before the pilot.
+
+**State on December 27: implemented. Stage C2 stays open.** It waits for the independent verification of this pass and then for the owner's formal acceptance. C3 to C8, stage D and phase 06 checkpoint 4 stay on hold. OD-06 stays undecided.
 
 | Read | For |
 |---|---|
@@ -52,7 +54,7 @@ A clock with both properties exists on the phone, but nothing installed gives it
 |---|---|
 | Clock put forward or back | Hidden until the server's time is known; then the true time left |
 | Another time zone | No change: both clocks count the same |
-| App in the background | Not drawn by the app. On return it is checked before it is drawn. [Android's own picture](#6-a-decision-for-the-owner) is another matter |
+| App in the background | Not drawn by the app. On return it is checked before it is drawn (by the phone's clocks only; since [68B](../decision-68b/README.md) by the server). [Android's own picture](#6-a-decision-for-the-owner) is another matter |
 | Phone asleep | On return hidden until the server answers, if the steady clock stood still |
 | Ended while away | Gone on return, or hidden if the phone cannot tell |
 | Refresh fails, time known | Stays, with its own end, under the usual warning (C2-R01) |
@@ -93,7 +95,7 @@ No package, migration, API route, stored code, background service, workflow or s
 
 ## 5. Limits
 
-- **One case the phone misses:** it sleeps, *and* its clock is put back by the same time to within two seconds, *and* nothing answers afterwards. The code would then be shown too long, until the next successful read. The server still refuses it. Closing this needs a native clock, and with it the owner's approval.
+- **One case the phone misses** (corrected in [68B, C2-03](../decision-68b/README.md)): it sleeps, *and* its clock is put back by the same time to within two seconds, *and* nothing answers afterwards. The code would then be shown too long, until the next successful read. The server still refuses it. Closing this needs a native clock, and with it the owner's approval.
 - **The price of caution:** after a sleep without a connection, a code that is still valid stays hidden until something answers.
 - **Android's saved picture.** The list of recent apps, and the first third of a second of a return, show the last screen with the code on it, even if it has ended. The app itself does not draw it. This pass neither caused nor removed it; see [part 6](#6-a-decision-for-the-owner).
 - A code does not survive a restart of the app, as before.
@@ -101,6 +103,8 @@ No package, migration, API route, stored code, background service, workflow or s
 - [Pilot and production blockers](../../../delivery/release-readiness.md) all stay open. This pass closes none.
 
 ## 6. A decision for the owner
+
+*Decided in 68B, D7 and D8: accepted for C2 development; a mandatory requirement before the pilot; no option chosen yet.*
 
 **Should Android be kept from showing its saved picture of a page with a code?** Decision 68A asks that a return never briefly shows an ended code. The app meets that for everything it draws. It cannot for the picture Android keeps, which it can neither change nor remove without a native setting ([what was seen](testing.md#what-android-shows-on-return)).
 

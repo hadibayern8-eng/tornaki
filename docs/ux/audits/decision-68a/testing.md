@@ -1,5 +1,7 @@
 # Testing
 
+*History: this page describes the app at decision 68A. One test accepted 600 seconds on screen before the server's answer after a sleep; [decision 68B](../decision-68b/testing.md) corrected the app and the test.*
+
 Run on December 27 and 28, 2026 on a Windows computer with temporary PostgreSQL 17 databases. The full suites run in CI on the pushed commit; that result is reported to the owner.
 
 ## The findings before the change
