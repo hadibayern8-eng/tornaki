@@ -269,13 +269,15 @@ function hasProgramFacts(reward: Json): boolean {
 
 /**
  * `GET /v1/me/rewards/{rewardId}`: this reward, with where it can be collected and its reviews. It also
- * brings the reward's card up to date, so it is checked like the card's own answers.
+ * brings the reward's card up to date, so it is checked like the card's own answers. A pickup code is
+ * timed by its `serverTime`: an answer without one is no use (owner decision 68B, C2-03).
  */
 export function isRewardDetail(value: unknown, rewardId: string): boolean {
   return (
     isRewardSummary(value) &&
     isObject(value) &&
     value.id === rewardId &&
+    isInstant(value.serverTime) &&
     hasProgramFacts(value) &&
     isNullableText(value.collectedShop) &&
     isListOf(value.shops, (shop) => isObject(shop) && isText(shop.id) && isName(shop.name)) &&

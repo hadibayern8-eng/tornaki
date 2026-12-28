@@ -31,8 +31,7 @@ export function CustomerHome({ locale, call }: { locale: Locale; call: CheckoutC
     void flow.start();
     // Back from the background: read again what is on screen (nothing local is taken as truth).
     const subscription = AppState.addEventListener('change', (status) => {
-      flow.setForeground(status === 'active');
-      if (status === 'active') void flow.refresh();
+      if (flow.setForeground(status === 'active')) void flow.refresh();
     });
     return () => {
       subscription.remove();

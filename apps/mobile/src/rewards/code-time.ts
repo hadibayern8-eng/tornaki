@@ -1,3 +1,5 @@
+import { REQUEST_MS } from '../request-deadline';
+
 /**
  * How long a pickup code can still be shown (owner decision 68A, C2-01), free of React Native. The server
  * decides when a code ends; the phone only counts from a moment the server named. The phone has two clocks,
@@ -10,6 +12,9 @@
  *
  * While both say the same, that is the time passed. Once they differ, the phone slept or its clock was set,
  * and it cannot tell which: the time passed is unknown until the server names a moment again.
+ *
+ * That they agree proves nothing once the app was in the background: a sleep and a clock set back by as much
+ * look like no time at all. The app then marks its code `unchecked` (owner decision 68B, C2-03).
  */
 export interface ClockReading {
   steady: number;
@@ -44,9 +49,12 @@ export interface IssuedCode {
   code: string;
   expiresAt: string;
   from: ServerMoment;
-  /** The clocks disagreed once: only the server can say again how long is left. */
+  /** The clocks disagreed, or the app was in the background: only the server can say how long is left. */
   unchecked?: true;
 }
+
+/** The server's time now, at the earliest: the steady clock never counts time that did not pass. */
+const leastTime = ({ serverMs, at }: ServerMoment, now: ClockReading) => serverMs + (now.steady - at.steady);
 
 /**
  * Milliseconds left until the code or its reward's deadline ends, whichever is first: 0 when it certainly
@@ -54,21 +62,24 @@ export interface IssuedCode {
  */
 export function timeLeft(issued: IssuedCode, deadline: string | null, now: ClockReading): number | null {
   const end = Math.min(Date.parse(issued.expiresAt), deadline === null ? Infinity : Date.parse(deadline));
-  const { serverMs, at } = issued.from;
-  if (serverMs + (now.steady - at.steady) >= end) return 0;
+  if (leastTime(issued.from, now) >= end) return 0;
   const time = issued.unchecked ? null : serverTime(issued.from, now);
   return time === null ? null : Math.max(0, end - time);
 }
 
 /**
  * The code counted from a later answer of the server. One the phone could still count keeps the stricter
- * count, so an answer never gives it more time; one it could not is known again.
+ * count, so an answer never gives it more time; one it could not is known again, but never with more time
+ * than the steady clock proves is gone. An answer that names a time already past is no use: the code stays
+ * as it was. Two honest counts differ by what a request may take, because each starts as its request leaves.
  */
 export function countedFrom(issued: IssuedCode, moment: ServerMoment, now: ClockReading): IssuedCode {
   const read = serverTime(moment, now);
   if (read === null) return issued;
   const known = issued.unchecked ? null : serverTime(issued.from, now);
   if (known !== null && known >= read) return issued;
+  const least = leastTime(issued.from, now);
+  if (read < least - REQUEST_MS) return issued;
   const { code, expiresAt } = issued;
-  return { code, expiresAt, from: moment };
+  return { code, expiresAt, from: read < least ? { serverMs: least, at: now } : moment };
 }

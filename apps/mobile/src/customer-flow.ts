@@ -65,8 +65,11 @@ import { createPageTrail, type PageTrail } from './wallet/page-trail';
  *   outlasts the pages opened from its reward (shops, terms, a report), and nothing else.
  * - A code is shown only while the time it has left is known (owner decision 68A, C2-01, `rewards/
  *   code-time.ts`). At its end it is dropped from memory, so nothing can bring it back. When the phone's
- *   clocks disagree it is hidden until a read of its reward brings the server's time. It is also hidden
- *   while the app is not in front, so that none is on screen on return before its time was checked.
+ *   clocks disagree it is hidden until a read of its reward brings the server's time.
+ * - Leaving the front hides the code, and coming back does not show it (owner decision 68B, C2-03): only a
+ *   read of its reward sent during the present stay in front does, whatever the clocks say. An answer to
+ *   anything sent before, also a new code itself, is kept but shows no code. A read that fails leaves it
+ *   hidden; one that fails while the app stayed in front changes nothing, as before.
  * - Operations live in memory for this signed-in session only: nothing about them is stored on the
  *   device, and another account starts with none.
  * - Every list is read page by page to its end (P05-08); every visible Try again does what it says.
@@ -484,6 +487,10 @@ export function createCustomerFlow(input: {
   let tick = 0;
   const shownAt = new Map<string, number>();
   const readAt = new Map<string, number>();
+  /** The tick at which the app last came to the front, or left it. */
+  let turnedAt = 0;
+  /** Whether a request sent at `at` belongs to the present stay in front: only its answer times a code. */
+  const inThisStay = (at: number) => !state().away && at > turnedAt;
   /** A read of `record` starts now. */
   const beginRead = (record: string) => {
     tick += 1;
@@ -852,12 +859,14 @@ export function createCustomerFlow(input: {
    * failure tells nothing new: what is shown stays, marked, and so does the code until its own end.
    */
   const showReward = (rewardId: string, { value: read, sent, asked }: RewardRead) => {
+    // Another read of it was sent since, and is still on its way.
+    const reading = (readAt.get(`reward:${rewardId}`) ?? 0) > sent;
     const reward = agreed(read, (value) => cardLists.consistent([value], { alone: true }));
     const { reward: shown } = state();
     if (reward.status !== 'ready') {
       const kept = shown?.status === 'ready' && shown.value.id === rewardId ? shown : null;
       if (kept && reward.status === 'error' && !reward.lasting)
-        patch({ reward: { ...kept, reading: false, stale: reward.error } });
+        patch({ reward: { ...kept, reading, stale: reward.error } });
       else patch({ reward, code: null });
       return;
     }
@@ -867,8 +876,10 @@ export function createCustomerFlow(input: {
     else {
       const moment = { serverMs: Date.parse(value.serverTime), at: asked };
       const counted =
-        code && 'code' in code ? { rewardId: code.rewardId, ...countedFrom(code, moment, clocks()) } : code;
-      patch({ reward, code: counted });
+        code && 'code' in code && inThisStay(sent)
+          ? { rewardId: code.rewardId, ...countedFrom(code, moment, clocks()) }
+          : code;
+      patch({ reward: { ...reward, ...(reading && { reading }) }, code: counted });
       checkCode();
     }
     showLists(cardLists.reward(lists(), value, sent));
@@ -909,6 +920,9 @@ export function createCustomerFlow(input: {
   /** Read the reward on screen again, without a new visit (after an answer that changed it). */
   async function rereadReward(rewardId: string) {
     const at = screenGeneration;
+    const { reward: shown } = state();
+    if (shown?.status === 'ready' && shown.value.id === rewardId)
+      patch({ reward: { ...shown, reading: true } });
     const reward = await readReward(rewardId);
     if (
       at === screenGeneration &&
@@ -1206,11 +1220,13 @@ export function createCustomerFlow(input: {
             if (shown?.status === 'ready' && shown.value.state !== 'available') return;
           }
           const from = { serverMs: Date.parse(issued.serverTime), at: operation.sentClocks };
+          // Asked for before the app was last in the background: its time is not known either (C2-03).
+          const unchecked = !inThisStay(operation.sentAt) && { unchecked: true as const };
           patch({
             code:
               issued.kind === 'recovered'
                 ? { rewardId, recovered: true }
-                : { rewardId, code: issued.code, expiresAt: issued.expiresAt, from },
+                : { rewardId, code: issued.code, expiresAt: issued.expiresAt, from, ...unchecked },
           });
           // The answer may have taken longer than the code lasts.
           checkCode();
@@ -1348,7 +1364,7 @@ export function createCustomerFlow(input: {
     checkCode,
     /**
      * What may be drawn of the code now: the code itself only while it is `valid`. `unchecked`: there is one,
-     * but the app is not in front or the time it has left is not known.
+     * but the app is not in front, or the time it has left is not known since it came back or a clock changed.
      */
     codeNow(): 'valid' | 'unchecked' | 'expired' | 'recovered' | null {
       const { code, away } = state();
@@ -1358,10 +1374,18 @@ export function createCustomerFlow(input: {
       if (left === 0) return 'expired';
       return left === null || away ? 'unchecked' : 'valid';
     },
-    /** The app left the front or came back: the code is looked at before anything is drawn again. */
-    setForeground(active: boolean) {
+    /**
+     * The app left the front or came back: a code is not shown again before the server was asked (C2-03).
+     * Answers whether it came back, so that its page is read once; the same news twice changes nothing.
+     */
+    setForeground(active: boolean): boolean {
+      const { away, code } = state();
+      if (away !== active) return false;
+      tick += 1;
+      turnedAt = tick;
+      patch({ away: !active, ...(code && 'code' in code && { code: { ...code, unchecked: true } }) });
       checkCode();
-      if (state().away === active) patch({ away: !active });
+      return active;
     },
     /** The session ended or changed: drop the code, and every answer still on its way. */
     dispose() {
