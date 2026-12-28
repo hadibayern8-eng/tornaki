@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createHomeFlow } from '../src/home-flow';
 import { createSessionRefresher } from '../src/refresh';
 import { REQUEST_MS } from '../src/request-deadline';
 import { createSignInFlow } from '../src/sign-in-flow';
@@ -101,6 +102,26 @@ describe('the start', () => {
     await again;
     expect(flow.getState().step.kind).toBe('done');
     expect(storage.value).not.toBeNull();
+  });
+});
+
+describe('the first page of a restored session', () => {
+  const ASSIGNMENTS = 'GET /v1/me/assignments';
+
+  it('offers to try again when nothing answers, and ignores the answer that comes too late', async () => {
+    const { api, flow } = phone();
+    await flow.start();
+    const home = createHomeFlow(flow.authed);
+    const held = api.hold(ASSIGNMENTS);
+    void home.start();
+    await deadlinePasses();
+    expect(home.getState()).toMatchObject({ kind: 'error', error: { code: 'network' } });
+    held.release();
+    await flush();
+    expect(home.getState().kind).toBe('error');
+    await home.start();
+    expect(home.getState().kind).toBe('customer');
+    expect(flow.getState().step.kind).toBe('done');
   });
 });
 

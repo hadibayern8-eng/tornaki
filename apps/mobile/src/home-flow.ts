@@ -1,6 +1,7 @@
 import { cashierShops, type AssignmentLike } from './cashier-tiles';
 import type { CheckoutCall } from './checkout-flow';
 import { errorInfo, type ErrorInfo } from './error-info';
+import { REQUEST_MS, withDeadline } from './request-deadline';
 import { createStore } from './store';
 
 /**
@@ -12,7 +13,9 @@ import { createStore } from './store';
 export type HomeState =
   { kind: 'loading' } | { kind: 'staff' } | { kind: 'customer' } | { kind: 'error'; error: ErrorInfo };
 
-export function createHomeFlow(call: CheckoutCall) {
+export function createHomeFlow(send: CheckoutCall) {
+  // Without a limit, a start without a connection could load for ever, with no way on.
+  const call = withDeadline(send, () => REQUEST_MS);
   const store = createStore<HomeState>({ kind: 'loading' });
   let closed = false;
   async function start() {
