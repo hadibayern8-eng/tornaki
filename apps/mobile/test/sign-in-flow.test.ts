@@ -586,7 +586,7 @@ describe('sign-in flow: server sign-out and accurate notices (decision 31, ST-02
     await flow.signOut();
     expect(flow.getState()).toMatchObject({ step: { kind: 'signOutFailed', notice: null }, busy: false });
     expect(shown(flow.getState(), 'en')).toEqual([
-      'Sign-out is not complete: Tornaki could not remove your sign-in from this device. Try again.',
+      'Sign-out is not complete: Tornaki could not remove your sign-in from this device. Keep the app open and try again.',
       'Try again',
     ]);
     expect(shown(flow.getState(), 'ar')[0]).toBe(CATALOGS.ar['signIn.signOut.failed']);

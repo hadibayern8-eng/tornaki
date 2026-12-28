@@ -24,7 +24,10 @@ export interface TerminationMarker {
   sessionId: string | null;
 }
 
-/** Secure storage as the credential owner uses it: one string per key. Failures throw. */
+/**
+ * Secure storage as the credential owner uses it: one string per key. Failures throw. `set` resolves only once a
+ * restart will read the value; after a `set` that failed the value may still be read, or be kept later.
+ */
 export interface SecureKeyValue {
   get(key: string): Promise<string | null>;
   set(key: string, value: string): Promise<void>;

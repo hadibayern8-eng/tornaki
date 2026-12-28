@@ -365,7 +365,7 @@ describe('ST-06: a local sign-out survives an app restart', () => {
       busy: false,
     });
     expect(shown(restarted.flow.getState(), 'en')).toEqual([
-      'Sign-out is not complete: Tornaki could not remove your sign-in from this device. Try again.',
+      'Sign-out is not complete: Tornaki could not remove your sign-in from this device. Keep the app open and try again.',
       'Try again',
     ]);
     await expect(restarted.flow.authed('GET', '/v1/me/assignments')).rejects.toEqual({

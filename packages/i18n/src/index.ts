@@ -161,7 +161,7 @@ const signInEn = {
     'You are signed out on this device, but Tornaki could not confirm that the session ended on its servers.',
   'signIn.signInAgain': 'Your sign-in can no longer be used on this device. Sign in again.',
   'signIn.signOut.failed':
-    'Sign-out is not complete: Tornaki could not remove your sign-in from this device. Try again.',
+    'Sign-out is not complete: Tornaki could not remove your sign-in from this device. Keep the app open and try again.',
   'signIn.storage.unreadable': 'Tornaki could not read the sign-in saved on this device. Try again.',
   'error.invalid_phone': 'Enter a valid mobile number with its country code.',
   'error.rate_limited': 'Too many attempts. Try again in {seconds} seconds.',
@@ -173,6 +173,8 @@ const signInEn = {
   'error.whatsapp_unreachable': 'This number cannot receive WhatsApp messages.',
   'error.invalid_code': 'That code is not right. Attempts left: {attempts}.',
   'error.challenge_expired': 'This code has expired. Request a new one.',
+  'error.sign_in_not_kept':
+    'You are not signed in: this device could not save the sign-in. Free up some storage and try again.',
   'error.challenge_locked': 'Too many wrong codes. Request a new one.',
   'error.phone_in_use':
     'This number is already verified on another account. Sign in the way you did before, or contact support.',
@@ -272,7 +274,7 @@ const signInAr: Record<keyof typeof signInEn, string> = {
     'تم تسجيل خروجك على هذا الجهاز، لكن تعذّر على Tornaki تأكيد إنهاء الجلسة على خوادمه.',
   'signIn.signInAgain': 'لم يعد بالإمكان استخدام تسجيل دخولك على هذا الجهاز. سجّل الدخول مجددًا.',
   'signIn.signOut.failed':
-    'لم يكتمل تسجيل الخروج: تعذّر على Tornaki إزالة تسجيل دخولك من هذا الجهاز. حاول مجددًا.',
+    'لم يكتمل تسجيل الخروج: تعذّر على Tornaki إزالة تسجيل دخولك من هذا الجهاز. أبقِ التطبيق مفتوحًا وحاول مجددًا.',
   'signIn.storage.unreadable': 'تعذّر على Tornaki قراءة تسجيل الدخول المحفوظ على هذا الجهاز. حاول مجددًا.',
   'error.invalid_phone': 'أدخل رقم هاتف محمول صحيحًا مع رمز البلد.',
   'error.rate_limited': 'محاولات كثيرة. حاول مجددًا بعد {seconds} ثانية.',
@@ -282,6 +284,8 @@ const signInAr: Record<keyof typeof signInEn, string> = {
   'error.whatsapp_unreachable': 'لا يمكن لهذا الرقم استقبال رسائل واتساب.',
   'error.invalid_code': 'الرمز غير صحيح. المحاولات المتبقية: {attempts}.',
   'error.challenge_expired': 'انتهت صلاحية هذا الرمز. اطلب رمزًا جديدًا.',
+  'error.sign_in_not_kept':
+    'لم يتم تسجيل دخولك: تعذّر على هذا الجهاز حفظ تسجيل الدخول. وفّر مساحة تخزين وحاول مجددًا.',
   'error.challenge_locked': 'أدخلت رموزًا خاطئة عدة مرات. اطلب رمزًا جديدًا.',
   'error.phone_in_use':
     'هذا الرقم موثَّق على حساب آخر. سجّل الدخول بالطريقة التي استخدمتها سابقًا، أو تواصل مع الدعم.',

@@ -283,7 +283,15 @@ export function createSignInFlow(deps: SignInDeps) {
       displayName: issued.user.displayName,
     };
     if (begunIn !== epoch) return;
-    await deps.refresher.adopt(session);
+    try {
+      await deps.refresher.adopt(session);
+    } catch {
+      // Not kept, so nobody is signed in: what a restart would not find is never shown as a session.
+      if (begunIn !== epoch) return;
+      if (!deps.refresher.clearPending()) throw { code: 'sign_in_not_kept' } satisfies ApiError;
+      update({ ...NOTHING_ENTERED, step: { kind: 'signOutFailed', notice: null } });
+      return;
+    }
     update({ ...NOTHING_ENTERED, step: { kind: 'done', session } });
   }
 

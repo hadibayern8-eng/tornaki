@@ -39,6 +39,10 @@
  * checked first: while it names the stored session, those tokens are never used again, and their
  * delete is retried. Secure storage offers no transaction across the two entries, so each step
  * is ordered to fail closed; the crash windows are listed in 0005, section 5.
+ *
+ * What counts as written (owner decision 71A). A write counts once secure storage confirms that a restart will
+ * read it (session.ts); one that is not confirmed is a refused one. New tokens then never count as a session,
+ * and a marker never as a durable sign-out.
  */
 import {
   decodeSession,
@@ -147,7 +151,10 @@ interface Marking {
 export interface SessionRefresher {
   /** The stored session, after any unfinished termination is resolved. */
   current(): Promise<StoredState>;
-  /** A new sign-in on this device: from now on only work for this session may touch storage. */
+  /**
+   * A new sign-in on this device: from now on only work for this session may touch storage. Fails when secure
+   * storage does not keep it: then nobody is signed in, and `clearPending` tells whether it may still be there.
+   */
   adopt(session: StoredSession): Promise<void>;
   refresh(): Promise<RefreshOutcome>;
   /** Sign this device out (see the module comment). A second call joins the first. */
@@ -261,7 +268,7 @@ export function createSessionRefresher(deps: RefresherDeps): SessionRefresher {
   }
 
   function durable(): boolean {
-    return !pendingClear || (marking !== null && marking.state !== 'failed');
+    return !pendingClear || marking?.state === 'written';
   }
 
   /**
@@ -282,12 +289,13 @@ export function createSessionRefresher(deps: RefresherDeps): SessionRefresher {
       stored = 'failed';
     }
     if (found) {
-      if (stored === null) {
-        await dropMarker();
-        inspected = true;
-        return NONE;
-      }
-      if (typeof stored === 'object' && found.sessionId !== null && stored.sessionId !== found.sessionId) {
+      // No tokens either: they are deleted all the same. Android also reads back a delete its disk refused.
+      if (
+        stored !== null &&
+        typeof stored === 'object' &&
+        found.sessionId !== null &&
+        stored.sessionId !== found.sessionId
+      ) {
         // A later sign-in replaced the ended session's tokens before the marker was removed.
         await dropMarker();
         inspected = true;
@@ -335,6 +343,20 @@ export function createSessionRefresher(deps: RefresherDeps): SessionRefresher {
         return null;
       }
     });
+  }
+
+  /**
+   * Inside the queue. A sign-in's tokens could not be kept, so nobody is signed in. They may lie in storage all
+   * the same, or land there later: they are deleted, or else the marker ends whatever is stored, also what an
+   * unfinished termination before left there.
+   */
+  async function giveUp(owner: number): Promise<void> {
+    if (owner !== generation) return;
+    generation += 1;
+    inflight = null;
+    marking = { owner, sessionId: null, state: 'failed' };
+    inspected = true;
+    await finishCleanup();
   }
 
   /**
@@ -519,7 +541,14 @@ export function createSessionRefresher(deps: RefresherDeps): SessionRefresher {
       departing = null;
       const owner = generation;
       return exclusive(async () => {
-        await storage.set(SESSION_KEY, encodeSession(session));
+        try {
+          await storage.set(SESSION_KEY, encodeSession(session));
+        } catch (failure) {
+          await giveUp(owner);
+          // This device will never use that session. Nothing waits for the answer.
+          void deleteSession(session.accessToken);
+          throw failure;
+        }
         // The new tokens replaced any ended ones in the one entry that holds tokens.
         storedOwner = owner;
         pendingClear = false;
