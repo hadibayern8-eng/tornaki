@@ -202,7 +202,6 @@ describe('sign-in: what was entered never outlives the way back (decisions 64A a
   const value = async (label: string) => (await screen.findByLabelText(label)).props.value;
   const openPhone = async () => {
     await show(<SignInScreen />);
-    await press('Mobile number');
     await fireEvent.changeText(await screen.findByLabelText('Mobile number'), PHONE);
   };
   const ways = [
@@ -210,38 +209,39 @@ describe('sign-in: what was entered never outlives the way back (decisions 64A a
     ['the header', () => headerBack()],
   ] as const;
 
-  it.each(ways)('by %s: code to number keeps the number; number to start forgets it', async (_, back) => {
-    await openPhone();
-    await press('Send code on WhatsApp');
-    await heading('Check WhatsApp');
-    await fireEvent.changeText(await screen.findByLabelText('WhatsApp code'), '123');
-    await back();
-    expect(await value('Mobile number')).toBe(PHONE);
-    await press('Send code on WhatsApp');
-    await heading('Check WhatsApp');
-    expect(await value('WhatsApp code')).toBe('');
-    await back();
-    await back();
-    await screen.findByRole('button', { name: 'Continue with Google' });
-    await press('Mobile number');
-    expect(await value('Mobile number')).toBe('');
-  });
-
   it.each(ways)(
-    'by %s: a code being sent holds the screen; its answer opens the code once',
+    'by %s: code to number keeps the number; the phone’s Back then forgets it',
     async (_, back) => {
-      const sending = mockDevice.api.hold('POST /v1/auth/phone/challenges');
       await openPhone();
-      await press('Send code on WhatsApp');
-      await sending.reached;
-      await back();
+      await press('Continue');
+      await heading('Verify your number');
+      await fireEvent.changeText(await screen.findByLabelText('WhatsApp code'), '123');
       await back();
       expect(await value('Mobile number')).toBe(PHONE);
-      await act(async () => sending.release());
-      await heading('Check WhatsApp');
-      expect(mockDevice.api.count('POST /v1/auth/phone/challenges')).toBe(1);
+      await press('Continue');
+      await heading('Verify your number');
+      expect(await value('WhatsApp code')).toBe('');
+      await back();
+      expect(await value('Mobile number')).toBe(PHONE);
+      // The number shares the first screen, which has no arrow (revision 02): Back forgets first, leaves then.
+      expect(await phoneBack()).toBe(true);
+      expect(await value('Mobile number')).toBe('');
+      expect(await phoneBack()).toBe(false);
     },
   );
+
+  it('a code being sent holds the screen; its answer opens the code once', async () => {
+    const sending = mockDevice.api.hold('POST /v1/auth/phone/challenges');
+    await openPhone();
+    await press('Continue');
+    await sending.reached;
+    expect(await phoneBack()).toBe(true);
+    expect(await phoneBack()).toBe(true);
+    expect(await value('Mobile number')).toBe(PHONE);
+    await act(async () => sending.release());
+    await heading('Verify your number');
+    expect(mockDevice.api.count('POST /v1/auth/phone/challenges')).toBe(1);
+  });
 
   it('on the first screen the phone’s Back is the platform’s', async () => {
     await show(<SignInScreen />);

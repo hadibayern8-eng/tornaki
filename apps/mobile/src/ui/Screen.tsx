@@ -46,6 +46,8 @@ interface ScreenProps<Row> {
   bar?: ReactNode;
   /** Cream for customers and sign-in, grey for staff at work. */
   surface?: 'public' | 'workspace';
+  /** The wider side margin of the pages before the signed-in area (revision 02). */
+  entry?: boolean;
 }
 
 /** Room for a field's border and label above the typed text, at the normal text size. */
@@ -105,7 +107,15 @@ export function ScreenMessage({ about, children }: { about?: unknown; children: 
  * while the keyboard is open. What stays in view above it, in this order: the message that appeared
  * last, the field in use, the actions (owner decisions 64A and 64B).
  */
-export function Screen<Row>({ header, children, rows, actions, bar, surface = 'public' }: ScreenProps<Row>) {
+export function Screen<Row>({
+  header,
+  children,
+  rows,
+  actions,
+  bar,
+  surface = 'public',
+  entry = false,
+}: ScreenProps<Row>) {
   const insets = useSafeAreaInsets();
   const { fontScale } = useWindowDimensions();
   const keyboardOpen = useKeyboardOpen();
@@ -231,7 +241,7 @@ export function Screen<Row>({ header, children, rows, actions, bar, surface = 'p
           <ScrollView
             ref={scroll}
             {...scrolling}
-            contentContainerStyle={[styles.content, styles.spaced, { paddingBottom }]}
+            contentContainerStyle={[styles.content, styles.spaced, entry && styles.entry, { paddingBottom }]}
           >
             <View ref={body} style={styles.body}>
               {children}
@@ -262,6 +272,7 @@ const styles = StyleSheet.create({
     paddingTop: space[4],
     paddingHorizontal: space[4],
   },
+  entry: { paddingHorizontal: size.entry.margin },
   body: { gap: space[4] },
   /** Above the actions when the content fills the screen; more room, when there is, goes here too. */
   spaced: { gap: space[5] },

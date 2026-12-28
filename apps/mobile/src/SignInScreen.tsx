@@ -5,10 +5,9 @@ import { LanguageScreen } from './LanguageScreen';
 import { createSessionRefresher } from './refresh';
 import { secureStorage } from './session';
 import { CodeStep } from './sign-in/CodeStep';
+import { EntryStep } from './sign-in/EntryStep';
 import { LaunchStep } from './sign-in/LaunchStep';
 import { PersonaStep } from './sign-in/PersonaStep';
-import { PhoneStep } from './sign-in/PhoneStep';
-import { ProviderStep } from './sign-in/ProviderStep';
 import { RetryStep } from './sign-in/RetryStep';
 import { SignInFrame } from './sign-in/SignInFrame';
 import { WelcomeStep } from './sign-in/WelcomeStep';
@@ -25,8 +24,7 @@ import { useLanguage, useWelcome } from './use-device-settings';
  *
  * Authentication state lives in the sign-in flow (sign-in-flow.ts); the language and the welcome mark in
  * stores of their own that belong to the phone (language.ts, welcome.ts). So switching language never
- * restarts anything. Whether the number or the language is being entered is this screen's presentation
- * state. The steps draw what they are given (./sign-in).
+ * restarts anything. Whether the language is being chosen is this screen's presentation state. The steps draw what they are given (./sign-in).
  */
 const API_BASE = process.env.EXPO_PUBLIC_API_BASE_URL ?? 'http://127.0.0.1:3000';
 
@@ -39,7 +37,6 @@ const { http, call } = createTransport(API_BASE);
 const refresher = createSessionRefresher({ http, storage: secureStorage });
 
 export function SignInScreen() {
-  const [enteringPhone, setEnteringPhone] = useState(false);
   const [choosingLanguage, setChoosingLanguage] = useState(false);
   const [flow] = useState(() => createSignInFlow({ call, refresher }));
   const state = useSyncExternalStore(flow.subscribe, flow.getState);
@@ -51,18 +48,15 @@ export function SignInScreen() {
     void flow.start();
   }, [flow]);
 
-  // The number is entered between the start and code steps only: after a session ends, sign-in begins
-  // at its first screen again.
-  if (enteringPhone && step.kind !== 'start' && step.kind !== 'code') setEnteringPhone(false);
-
   const other = locale === 'en' ? 'ar' : 'en';
   // Before anything is entered the link opens the language page. Later it switches at once, so that nobody
   // leaves a step that has begun (owner decision 70, D6).
-  const atFirst = step.kind === 'start' && !enteringPhone;
+  const atFirst = step.kind === 'start' && state.phone === '';
   if (choosingLanguage && !atFirst) setChoosingLanguage(false);
 
   // Nothing with words before the language is known, and nothing about signing in before the session is.
-  if (!ready || step.kind === 'loading' || (atFirst && welcomed === 'loading')) return <LaunchStep />;
+  if (!ready || step.kind === 'loading' || (step.kind === 'start' && welcomed === 'loading'))
+    return <LaunchStep />;
 
   if (choosingLanguage && atFirst) {
     return (
@@ -79,7 +73,7 @@ export function SignInScreen() {
 
   const onSwitchLanguage = () => (atFirst ? setChoosingLanguage(true) : language.select(other));
   const frame = { locale, onSwitchLanguage, error, notice };
-  const title = t(locale, 'signIn.title');
+  const title = t(locale, 'entry.title');
 
   switch (step.kind) {
     case 'done':
@@ -168,7 +162,7 @@ export function SignInScreen() {
   }
   if (!config && configLoading) {
     return (
-      <SignInFrame {...frame} title={title} lead={t(locale, 'signIn.subtitle')}>
+      <SignInFrame {...frame} title={title}>
         <LoadingRows label={t(locale, 'signIn.loading')} rows={3} />
       </SignInFrame>
     );
@@ -191,30 +185,19 @@ export function SignInScreen() {
       </SignInFrame>
     );
   }
-  if (enteringPhone && config.apiPhoneSignIn) {
-    return (
-      <PhoneStep
-        {...frame}
-        phone={state.phone}
-        country={state.country}
-        busy={busy}
-        onPhone={flow.setPhone}
-        onCountry={flow.setCountry}
-        onSend={() => void flow.sendCode(locale)}
-        onBack={() => {
-          flow.back();
-          setEnteringPhone(false);
-        }}
-      />
-    );
-  }
   return (
-    <ProviderStep
+    <EntryStep
       {...frame}
       config={config}
+      phone={state.phone}
+      country={state.country}
       busy={busy}
+      onPhone={flow.setPhone}
+      onCountry={flow.setCountry}
+      onSend={() => void flow.sendCode(locale)}
       onProvider={(method) => void flow.choose(method)}
-      onPhone={() => setEnteringPhone(true)}
+      onClear={flow.back}
+      onOtherLanguage={() => language.select(other)}
     />
   );
 }

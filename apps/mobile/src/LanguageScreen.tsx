@@ -26,7 +26,7 @@ export function LanguageScreen({ suggested, onSave, onBack }: LanguageScreenProp
       title={t(marked, 'language.title')}
       lead={t(marked, 'language.body')}
       back={{ onPress: onBack, disabled: false }}
-      actions={<Button label={t(marked, 'language.save')} onPress={() => onSave(marked)} />}
+      actions={<Button round label={t(marked, 'language.save')} onPress={() => onSave(marked)} />}
     >
       <View style={styles.rows}>
         {offered.map((locale) => (

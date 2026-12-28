@@ -4,6 +4,7 @@ import { isolateLtr, t, type Locale } from '@tornaki/i18n';
 import { Button, ListRow } from '../ui';
 import { space } from '../ui/theme';
 import { COUNTRIES, countryOf, type PhoneCountry } from './countries';
+import { Flag } from './Flag';
 import { SignInFrame, type SignInFrameProps } from './SignInFrame';
 
 interface CountryStepProps extends Pick<SignInFrameProps, 'locale' | 'onSwitchLanguage'> {
@@ -31,6 +32,7 @@ export function CountryStep({ country, onUse, onBack, ...frame }: CountryStepPro
       back={{ onPress: onBack, disabled: false }}
       actions={
         <Button
+          round
           label={t(locale, 'signIn.country.use', { country: named(locale, marked) })}
           onPress={() => onUse(marked)}
         />
@@ -40,6 +42,7 @@ export function CountryStep({ country, onUse, onBack, ...frame }: CountryStepPro
         {COUNTRIES.map(({ id, prefix }) => (
           <ListRow
             key={id}
+            picture={<Flag country={id} />}
             title={t(locale, `signIn.country.${id}`)}
             supporting={prefix ? isolateLtr(prefix) : t(locale, 'signIn.country.other.body')}
             selected={id === marked}

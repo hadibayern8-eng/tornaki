@@ -20,6 +20,7 @@ export function RetryStep({ message, busy, onRetry, ...frame }: RetryStepProps) 
       {...frame}
       actions={
         <Button
+          round
           label={t(locale, 'signIn.retry')}
           busy={busy}
           busyLabel={t(locale, 'signIn.loading')}

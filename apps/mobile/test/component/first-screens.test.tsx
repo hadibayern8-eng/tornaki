@@ -136,7 +136,7 @@ describe('the logo at the start', () => {
     expect(screen.queryByRole('button')).toBeNull();
     await act(async () => session.release());
     expect(await screen.findByRole('tab', { name: 'المحفظة' })).toBeTruthy();
-    expect(screen.queryByText(t('ar', 'signIn.title'))).toBeNull();
+    expect(screen.queryByText(t('ar', 'entry.title'))).toBeNull();
     await act(async () => config.release());
   });
 });
@@ -158,9 +158,9 @@ describe('the welcome page', () => {
   it('is passed with Sign in, and does not come back after a restart', async () => {
     await start();
     await press('Sign in');
-    await title('Sign in to Tornaki');
+    await title('Sign in');
     await restart();
-    await title('Sign in to Tornaki');
+    await title('Sign in');
     expect(storage.log).toEqual(['keepWelcome passed']);
   });
 
@@ -180,7 +180,7 @@ describe('the welcome page', () => {
     await fireEvent.press(await screen.findByRole('tab', { name: 'Account' }));
     expect(screen.queryByText(t('en', 'welcome.title'))).toBeNull();
     await press('Sign out');
-    await title('Sign in to Tornaki');
+    await title('Sign in');
     expect(storage.entries.get(WELCOME_KEY)).toBe('passed');
   });
 
@@ -189,7 +189,7 @@ describe('the welcome page', () => {
     signedInAs();
     api.latest.revoked = 'sign_out';
     await start();
-    await title('Sign in to Tornaki');
+    await title('Sign in');
     expect(screen.getAllByRole('alert')).toHaveLength(1);
     expect(screen.getByRole('alert')).toHaveTextContent(CATALOGS.en['signIn.signInAgain']);
   });
@@ -210,10 +210,10 @@ describe('the language page', () => {
     expect(second?.props.accessibilityState).toMatchObject({ selected: false });
     expect(first?.props.accessibilityLabel).toBe(to === 'ar' ? 'العربية' : 'English');
     await press(t(to, 'language.save'));
-    await title(t(to, 'signIn.title'));
+    await title(t(to, 'entry.title'));
     expect(storage.entries.get(LANGUAGE_KEY)).toBe(to);
     await restart();
-    await title(t(to, 'signIn.title'));
+    await title(t(to, 'entry.title'));
   });
 
   it('changes nothing with Back, whatever was marked', async () => {
@@ -224,7 +224,7 @@ describe('the language page', () => {
     await title('Language');
     await press('العربية');
     await press('رجوع');
-    await title('Sign in to Tornaki');
+    await title('Sign in');
     expect(storage.log).toEqual([]);
   });
 
@@ -239,6 +239,30 @@ describe('the language page', () => {
   });
 });
 
+describe('a choice the phone does not keep (decision 71, C3-R01)', () => {
+  it('counts on the screen, and no registration names it before the phone has it', async () => {
+    storage = mockDevice.storage = usedPhone('en');
+    storageWithInstallation();
+    storage.failures.keepLanguage = 99;
+    await start();
+    await press('العربية');
+    await press('حفظ');
+    await title(t('ar', 'entry.title'));
+    await press(t('ar', 'signIn.continue.google'));
+    await press('Synthetic Cashier A');
+    await screen.findByRole('tab', { name: TABS.ar.wallet });
+    await act(async () => {});
+    expect(reported).toHaveLength(1);
+    expect(reported[0]).not.toHaveProperty('language');
+    // Closed before the phone kept it: the earlier choice is back, and is what the server is told.
+    storage.failures.keepLanguage = 0;
+    await restart();
+    await screen.findByRole('tab', { name: TABS.en.wallet });
+    await act(async () => {});
+    expect(reported.at(-1)).toMatchObject({ language: 'en' });
+  });
+});
+
 describe('the language belongs to the phone', () => {
   const signIn = async (l: Locale) => {
     await press(t(l, 'signIn.continue.google'));
@@ -248,7 +272,7 @@ describe('the language belongs to the phone', () => {
   const signOut = async (l: Locale) => {
     await fireEvent.press(await screen.findByRole('tab', { name: TABS[l].account }));
     await press(t(l, 'signIn.signOut'));
-    await title(t(l, 'signIn.title'));
+    await title(t(l, 'entry.title'));
   };
 
   it('stays through sign-out, the next customer and a restart, and each registration names it', async () => {
@@ -304,9 +328,13 @@ describe.each(LOCALES)('the country of a number (%s)', (l) => {
   const atNumber = async () => {
     storage = mockDevice.storage = usedPhone(l);
     await start();
-    await press(say('signIn.phone.label'));
     await lebanon();
   };
+  /** By the flag and the prefix in the field, whichever country is chosen. */
+  const openCountries = async () =>
+    fireEvent.press(
+      await screen.findByRole('button', { name: new RegExp(`^${say('signIn.country.field')} · `) }),
+    );
   const typeNumber = async (value: string) =>
     fireEvent.changeText(await screen.findByLabelText(say('signIn.phone.label')), value);
 
@@ -314,30 +342,30 @@ describe.each(LOCALES)('the country of a number (%s)', (l) => {
     await atNumber();
     await typeNumber('71 123 401');
     expect(screen.getByText(/\+96171123401/)).toBeTruthy();
-    await press(say('signIn.phone.submit'));
-    await title(say('signIn.code.title'));
+    await press(say('entry.continue'));
+    await title(say('verify.title'));
     expect(api.challenges).toEqual([{ phone: '71 123 401', country: 'LB', locale: l }]);
   });
 
   it('changes to the Emirates with the button, and the number typed stays', async () => {
     await atNumber();
     await typeNumber('050 123 4567');
-    await press(say('signIn.country.change'));
+    await openCountries();
     await title(say('signIn.country.title'));
     await fireEvent.press(screen.getByRole('button', { name: new RegExp(`^${say('signIn.country.AE')}, `) }));
     await fireEvent.press(
       screen.getByRole('button', { name: new RegExp(`${say('signIn.country.AE')} \\(\\u2066?\\+971`) }),
     );
     expect(await screen.findByText(/\+971501234567/)).toBeTruthy();
-    await press(say('signIn.phone.submit'));
-    await title(say('signIn.code.title'));
+    await press(say('entry.continue'));
+    await title(say('verify.title'));
     expect(api.challenges[0]).toMatchObject({ phone: '050 123 4567', country: 'AE' });
   });
 
   it('stays with Back, and keeps the number', async () => {
     await atNumber();
     await typeNumber('71 123 401');
-    await press(say('signIn.country.change'));
+    await openCountries();
     await fireEvent.press(
       screen.getByRole('button', { name: new RegExp(`^${say('signIn.country.other')}, `) }),
     );
@@ -348,14 +376,14 @@ describe.each(LOCALES)('the country of a number (%s)', (l) => {
 
   it('is not sent for another country, whose number is typed in full', async () => {
     await atNumber();
-    await press(say('signIn.country.change'));
+    await openCountries();
     await fireEvent.press(
       screen.getByRole('button', { name: new RegExp(`^${say('signIn.country.other')}, `) }),
     );
     await press(say('signIn.country.use', { country: say('signIn.country.other') }));
     await typeNumber('+33 6 39 98 12 34');
-    await press(say('signIn.phone.submit'));
-    await title(say('signIn.code.title'));
+    await press(say('entry.continue'));
+    await title(say('verify.title'));
     expect(api.challenges[0]?.country).toBeUndefined();
   });
 
@@ -363,10 +391,68 @@ describe.each(LOCALES)('the country of a number (%s)', (l) => {
     await atNumber();
     api.answer(SEND, 400, { code: 'invalid_phone' });
     await typeNumber('12');
-    await press(say('signIn.phone.submit'));
+    await press(say('entry.continue'));
     expect(await screen.findByRole('alert')).toHaveTextContent(
       say('signIn.phone.invalid.country', { country: say('signIn.country.LB') }),
     );
+  });
+});
+
+describe.each(LOCALES)('the page of revision 02 (%s)', (l) => {
+  const say = (key: MessageKey) => t(l, key);
+  const atEntry = async () => {
+    storage = mockDevice.storage = usedPhone(l);
+    await start();
+    await title(say('entry.title'));
+  };
+
+  it('shows the flag of the chosen country, and none where the number is typed in full', async () => {
+    await atEntry();
+    expect(screen.getByTestId('flag-LB', { includeHiddenElements: true })).toBeTruthy();
+    expect(screen.getByLabelText(say('signIn.phone.label')).props.placeholder).toBe('03 123 456');
+    await fireEvent.press(
+      screen.getByRole('button', { name: new RegExp(`^${say('signIn.country.field')} · `) }),
+    );
+    await title(say('signIn.country.title'));
+    expect(screen.getAllByTestId(/^flag-/, { includeHiddenElements: true })).toHaveLength(2);
+    await fireEvent.press(
+      screen.getByRole('button', { name: new RegExp(`^${say('signIn.country.other')}, `) }),
+    );
+    await press(t(l, 'signIn.country.use', { country: say('signIn.country.other') }));
+    await title(say('entry.title'));
+    expect(screen.queryByTestId(/^flag-/, { includeHiddenElements: true })).toBeNull();
+    expect(screen.queryByText('+961')).toBeNull();
+    expect(screen.getByText(say('signIn.country.other.body'))).toBeTruthy();
+  });
+
+  it('keeps the number and the six boxes left to right, one digit in each', async () => {
+    await atEntry();
+    const number = screen.getByLabelText(say('signIn.phone.label'));
+    expect(StyleSheet.flatten(number.props.style as object)).toMatchObject({ direction: 'ltr' });
+    await fireEvent.changeText(number, '71 123 401');
+    await press(say('entry.continue'));
+    await title(say('verify.title'));
+    const code = screen.getByLabelText(say('signIn.code.field'));
+    // The system can fill it in. That the keyboard comes with the page is observed on the emulator.
+    expect(code.props).toMatchObject({ autoComplete: 'sms-otp', maxLength: 6 });
+    await fireEvent.changeText(code, l === 'ar' ? '١٢٣' : '123');
+    const boxes = screen.getAllByTestId(/^code-box-/, { includeHiddenElements: true });
+    expect(boxes).toHaveLength(6);
+    ['1', '2', '3', '', '', ''].forEach((digit, place) =>
+      expect(boxes[place]).toHaveTextContent(digit, { exact: true }),
+    );
+  });
+
+  it('shows which action is running, and lets no other begin', async () => {
+    await atEntry();
+    const held = api.hold('GET /v1/auth/fake/personas');
+    await press(say('signIn.continue.google'));
+    const state = async (name: MessageKey) => (await button(say(name))).props.accessibilityState;
+    expect(await state('signIn.continue.google')).toEqual({ disabled: true, busy: true });
+    expect(await state('signIn.continue.apple')).toEqual({ disabled: true, busy: false });
+    expect(await state('entry.continue')).toEqual({ disabled: true, busy: false });
+    await act(async () => held.release());
+    await title(say('signIn.local.title'));
   });
 });
 
@@ -374,13 +460,16 @@ describe.each(LOCALES)('the code page (%s)', (l) => {
   const say = (key: MessageKey) => t(l, key);
   const field = () => screen.queryByLabelText(say('signIn.code.field'));
   const resend = () => button(say('signIn.code.resend'));
+  const waits = (seconds: number) =>
+    l === 'en'
+      ? `Resend in ${seconds}s`
+      : `إعادة الإرسال بعد ${seconds} ${seconds >= 3 && seconds <= 10 ? 'ثوانٍ' : 'ثانية'}`;
   const atCode = async () => {
     storage = mockDevice.storage = usedPhone(l);
     await start();
-    await press(say('signIn.phone.label'));
     await fireEvent.changeText(await screen.findByLabelText(say('signIn.phone.label')), '71 123 401');
-    await press(say('signIn.phone.submit'));
-    await title(say('signIn.code.title'));
+    await press(say('entry.continue'));
+    await title(say('verify.title'));
   };
   /** Time passes for the phone's clocks; the page follows at its next second. */
   const passes = async (ms: number) => {
@@ -390,19 +479,22 @@ describe.each(LOCALES)('the code page (%s)', (l) => {
   };
   const enter = async (code: string) => {
     await fireEvent.changeText(screen.getByLabelText(say('signIn.code.field')), code);
-    await press(say('signIn.code.submit'));
+    await press(say('verify.submit'));
   };
 
   it('counts down where Resend will be, then offers it, and names the new code', async () => {
     await atCode();
-    expect(screen.getByText(/01:00/)).toBeTruthy();
+    expect(screen.getByText(waits(60))).toBeTruthy();
     expect(screen.queryByRole('button', { name: say('signIn.code.resend') })).toBeNull();
     await passes(15_000);
-    expect(screen.getByText(/00:45/)).toBeTruthy();
-    await passes(45_000);
+    expect(screen.getByText(waits(45))).toBeTruthy();
+    // Arabic names three to ten in their own form.
+    await passes(42_000);
+    expect(screen.getByText(waits(3))).toBeTruthy();
+    await passes(3_000);
     expect(everySecond.size).toBe(0); // nothing goes on ticking once the wait is over
     await fireEvent.press(await resend());
-    expect(await screen.findByText(/01:00/)).toBeTruthy();
+    expect(await screen.findByText(waits(60))).toBeTruthy();
     expect(api.count(SEND)).toBe(2);
     await enter('123456');
     await screen.findByRole('tab', { name: TABS[l].wallet });
@@ -418,11 +510,11 @@ describe.each(LOCALES)('the code page (%s)', (l) => {
     await enter('123456');
     await title(say(heading));
     expect(field()).toBeNull();
-    expect(screen.queryByRole('button', { name: say('signIn.code.submit') })).toBeNull();
+    expect(screen.queryByRole('button', { name: say('verify.submit') })).toBeNull();
     expect((await resend()).props.accessibilityState).toMatchObject({ disabled: true });
     await passes(60_000);
     await fireEvent.press(await resend());
-    await title(say('signIn.code.title'));
+    await title(say('verify.title'));
     expect(field()?.props.value).toBe('');
   });
 
@@ -437,7 +529,7 @@ describe.each(LOCALES)('the code page (%s)', (l) => {
     await passes(60_000);
     expect(api.count(SEND)).toBe(2);
     await fireEvent.press(await resend());
-    await title(say('signIn.code.title'));
+    await title(say('verify.title'));
     expect(api.count(SEND)).toBe(3);
   });
 

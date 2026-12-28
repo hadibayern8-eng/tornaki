@@ -83,6 +83,8 @@ export const mobileType = {
   caption: role('text', 400, 13, 18, 22),
   button: role('text', 700, 16, 23, 27),
   input: role('text', 700, 19, 27, 32),
+  /** The mobile number and its prefix on the sign-in page (revision 02). */
+  entry: role('text', 400, 19, 27, 32),
   navigation: role('text', 600, 13, 18, 22),
   value: role('text', 700, 22, 31, 37),
   /** On a reward ticket: whose it is and until when, what it is, and its code (CUS-05-050 and 051). */
@@ -123,6 +125,18 @@ export const mobileSizes = {
    * perforation, the radius of the two notches and the dashes between them (CUS-05-050).
    */
   ticket: { icon: 30, edge: 22, text: 70, head: 92, notch: 9, dash: 5 },
+  /**
+   * The pages before the signed-in area (revision 02, owner decision 71): the page margin, the wordmark's
+   * canvas, the number field and its round flag, a provider's tile and mark, and one box of the code.
+   */
+  entry: {
+    margin: 20,
+    wordmark: { width: 114, height: 27 },
+    field: 54,
+    flag: 26,
+    tile: { size: 60, radius: 16, mark: 24 },
+    box: { height: 55, radius: 14 },
+  },
   /** From the bottom actions to the edge of the system's gesture area. */
   actionsBottom: 20,
   /** A single reading column on wide screens. */
@@ -141,5 +155,8 @@ export const mobileMotion = {
   completion: 420,
 } as const;
 
-/** The design is flat: cards sit on the surface with a border, never with a shadow. */
-export const mobileElevation = { card: 0 } as const;
+/**
+ * The design is flat: cards sit on the surface with a border, never with a shadow. Only the number field and
+ * the provider tiles of revision 02 have a soft shadow in place of a border: its offset, blur and opacity.
+ */
+export const mobileElevation = { card: 0, entry: { y: 1, blur: 5, opacity: 0.08 } } as const;

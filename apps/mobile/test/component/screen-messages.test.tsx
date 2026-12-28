@@ -255,18 +255,18 @@ describe('sign-in marks what the customer must see', () => {
   const words = {
     en: {
       phone: 'Mobile number',
-      send: 'Send code on WhatsApp',
+      send: 'Continue',
       code: 'WhatsApp code',
-      verify: 'Verify and sign in',
-      title: 'Check WhatsApp',
+      verify: 'Verify',
+      title: 'Verify your number',
       wrong: 'That code is not right. Attempts left: 3.',
     },
     ar: {
       phone: 'رقم الهاتف المحمول',
-      send: 'إرسال الرمز عبر واتساب',
+      send: 'متابعة',
       code: 'رمز واتساب',
-      verify: 'تحقّق وسجّل الدخول',
-      title: 'تحقق من واتساب',
+      verify: 'تحقّق',
+      title: 'تحقّق من رقمك',
       wrong: /الرمز غير صحيح.*3/,
     },
   } as const;
@@ -279,7 +279,6 @@ describe('sign-in marks what the customer must see', () => {
       const api = (mockDevice.api = new FakeApi());
       mockDevice.storage = usedPhone(l);
       await render(<SignInScreen />);
-      await press(text.phone);
       await layout(300, 700);
       expect(measureView).not.toHaveBeenCalled(); // no message yet
 

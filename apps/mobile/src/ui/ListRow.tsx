@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { AppText } from './AppText';
 import { Icon } from './Icon';
@@ -9,6 +10,8 @@ interface ListRowProps {
   title: string;
   /** A choice may have none: its place then stays empty until it is chosen. */
   icon?: IconName;
+  /** A picture in the icon's place, such as a flag. The check of a chosen row then stands at the end. */
+  picture?: ReactNode;
   supporting?: string;
   onPress: () => void;
   /** One of several choices, currently chosen: shown by tint and a check, and announced. */
@@ -22,6 +25,7 @@ interface ListRowProps {
 export function ListRow({
   title,
   icon,
+  picture,
   supporting,
   onPress,
   selected,
@@ -47,7 +51,7 @@ export function ListRow({
         focused && focusRing,
       ]}
     >
-      {drawn ? <Icon name={drawn} tint={tint} /> : <View style={styles.noIcon} />}
+      {picture ?? (drawn ? <Icon name={drawn} tint={tint} /> : <View style={styles.noIcon} />)}
       <View style={styles.text}>
         <AppText variant="row" tone={disabled ? 'muted' : 'primary'}>
           {title}
@@ -58,6 +62,7 @@ export function ListRow({
           </AppText>
         )}
       </View>
+      {picture !== undefined && selected && <Icon name="check" tint={tint} />}
       {selected === undefined && <Icon name="next" size={size.icon.chevron} tint={tint} />}
     </Pressable>
   );

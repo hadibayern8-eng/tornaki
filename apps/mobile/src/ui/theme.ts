@@ -1,6 +1,7 @@
 import { Platform, type TextStyle } from 'react-native';
 import type { Locale } from '@tornaki/i18n';
 import {
+  mobileElevation,
   mobileRadii,
   mobileRoles,
   mobileSizes,
@@ -31,6 +32,18 @@ export const buttonRadius = android ? radius.pill : radius.medium;
 export const focusRing = {
   boxShadow: `0 0 0 ${size.focusRing}px ${color['focus.inner']}, 0 0 0 ${2 * size.focusRing}px ${color['focus.outer']}`,
 } as const;
+
+/** The soft shadow of the white parts of the sign-in page (revision 02). */
+export const entryShadow = {
+  boxShadow: [
+    { offsetX: 0, offsetY: mobileElevation.entry.y, blurRadius: mobileElevation.entry.blur, color: shade() },
+  ],
+} as const;
+
+function shade() {
+  const alpha = Math.round(mobileElevation.entry.opacity * 255);
+  return `${color['text.primary']}${alpha.toString(16).padStart(2, '0')}`;
+}
 
 const MONO = Platform.select({ ios: 'Menlo', default: 'monospace' });
 

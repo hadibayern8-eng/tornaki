@@ -18,7 +18,7 @@ export function WelcomeStep({ onSignIn, ...frame }: WelcomeStepProps) {
       {...frame}
       title={t(locale, 'welcome.title')}
       lead={t(locale, 'welcome.body')}
-      actions={<Button label={t(locale, 'welcome.signIn')} onPress={onSignIn} />}
+      actions={<Button round label={t(locale, 'welcome.signIn')} onPress={onSignIn} />}
     >
       <View style={styles.picture} accessible={false} importantForAccessibility="no-hide-descendants">
         <Image source={SYMBOL} resizeMode="contain" style={styles.symbol} />

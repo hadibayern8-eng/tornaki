@@ -3,8 +3,9 @@ import { StyleSheet, View } from 'react-native';
 import { t, type Locale } from '@tornaki/i18n';
 import { describeError } from '../error-info';
 import type { SignInState } from '../sign-in-flow';
-import { AppText, Banner, Button, LocaleArea, Screen, ScreenHeader, ScreenMessage } from '../ui';
-import { space } from '../ui/theme';
+import { AppText, Banner, Button, LocaleArea, Screen, ScreenMessage } from '../ui';
+import { size, space } from '../ui/theme';
+import { EntryHeader } from './EntryHeader';
 
 export interface SignInFrameProps {
   locale: Locale;
@@ -25,7 +26,7 @@ export interface SignInFrameProps {
   children?: ReactNode;
 }
 
-/** What every step before the signed-in area shares: header, title, messages and bottom actions. */
+/** What every page before the signed-in area shares (revision 02): header, title, messages, bottom actions. */
 export function SignInFrame({
   locale,
   onSwitchLanguage,
@@ -42,10 +43,10 @@ export function SignInFrame({
   return (
     <LocaleArea locale={locale}>
       <Screen
+        entry
         header={
-          <ScreenHeader
-            logoLabel={t(locale, 'brand.name')}
-            back={back && { ...back, label: t(locale, 'signIn.cancel') }}
+          <EntryHeader
+            back={back}
             trailing={
               onSwitchLanguage && (
                 <Button variant="link" label={t(locale, 'signIn.language')} onPress={onSwitchLanguage} />
@@ -56,10 +57,10 @@ export function SignInFrame({
         actions={actions}
       >
         <View style={styles.heading}>
-          <AppText variant="title" accessibilityRole="header">
+          <AppText variant="title" center accessibilityRole="header">
             {title}
           </AppText>
-          {lead !== undefined && <AppText tone="muted">{lead}</AppText>}
+          {lead !== undefined && <AppText center>{lead}</AppText>}
         </View>
         {notice && (
           <ScreenMessage>
@@ -89,4 +90,6 @@ export function SignInFrame({
   );
 }
 
-const styles = StyleSheet.create({ heading: { gap: space[3] } });
+const styles = StyleSheet.create({
+  heading: { gap: size.entry.margin, paddingTop: space[2], paddingBottom: space[3] },
+});

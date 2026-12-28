@@ -5,7 +5,7 @@ import { normalizePhone } from '@tornaki/domain';
  * is then typed in full. A number typed with + or 00 always keeps its own prefix, whatever is chosen.
  */
 export const COUNTRIES = [
-  { id: 'LB', prefix: '+961', example: '3 123 456' },
+  { id: 'LB', prefix: '+961', example: '03 123 456' },
   { id: 'AE', prefix: '+971', example: '50 123 4567' },
   { id: 'other', prefix: null, example: '+33 6 39 98 12 34' },
 ] as const;

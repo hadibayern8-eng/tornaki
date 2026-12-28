@@ -13,6 +13,5 @@ export { ListRow } from './ListRow';
 export { LocaleArea, useLocale } from './locale';
 export { Screen, ScreenMessage, type ScreenRows } from './Screen';
 export { ScreenHeader } from './ScreenHeader';
-export { SelectField } from './SelectField';
 export { EmptyState, ErrorState, LoadingRows, LoadingState } from './states';
 export { TextField } from './TextField';

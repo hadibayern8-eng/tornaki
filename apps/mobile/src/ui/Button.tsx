@@ -59,6 +59,8 @@ interface ButtonProps {
   busyLabel?: string;
   /** Why the action is not available; read with the button. */
   disabledReason?: string;
+  /** Fully round ends on both platforms, as the pages before sign-in are drawn (revision 02). */
+  round?: boolean;
 }
 
 /** The four actions of the design (components C08 to C11, C13 and C14). */
@@ -71,6 +73,7 @@ export function Button({
   busy = false,
   busyLabel,
   disabledReason,
+  round = false,
 }: ButtonProps) {
   const { focused, focusHandlers } = useFocus();
   const look = disabled && variant !== 'link' ? DISABLED : LOOKS[variant];
@@ -88,6 +91,7 @@ export function Button({
       style={({ pressed }) => [
         styles.button,
         variant === 'link' ? styles.link : styles.block,
+        round && styles.round,
         { backgroundColor: pressed ? look.pressed : look.background, borderColor: look.border },
         focused && focusRing,
       ]}
@@ -113,6 +117,7 @@ const styles = StyleSheet.create({
     borderWidth: size.border,
   },
   block: { minHeight: size.button, paddingHorizontal: space[7], paddingVertical: space[3] },
+  round: { borderRadius: size.button / 2 },
   link: { minHeight: touchTarget, paddingHorizontal: space[2], alignSelf: 'flex-start' },
   label: { flexShrink: 1 },
   // At the start of the button, as drawn, and outside the row's flow: the label does not move when the

@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { BackHandler } from 'react-native';
 import { encodeSession, SESSION_KEY } from '../../src/credential-format';
 import { SignInScreen } from '../../src/SignInScreen';
+import { BackProvider } from '../../src/ui';
 import { usedPhone } from '../support/controls';
 import { FakeApi } from '../support/fake-api';
 
@@ -35,6 +37,13 @@ const REVOKE = 'DELETE /v1/session';
 const ASSIGNMENTS = 'GET /v1/me/assignments';
 const PHONE = '+961 71 123 401';
 
+/** Android's own Back, as the app's one listener gets it. */
+const phoneBack: { current: (() => boolean | null | undefined) | null } = { current: null };
+jest.spyOn(BackHandler, 'addEventListener').mockImplementation((_event, listener) => {
+  phoneBack.current = listener as () => boolean;
+  return { remove: () => void (phoneBack.current = null) };
+});
+
 let api: FakeApi;
 let storage: ReturnType<typeof usedPhone>;
 beforeEach(() => {
@@ -59,24 +68,27 @@ const signOut = async () => {
 
 const openCodeStep = async () => {
   await render(<SignInScreen />);
-  await press('Mobile number');
   await type('Mobile number', PHONE);
-  await press('Send code on WhatsApp');
-  await title('Check WhatsApp');
+  await press('Continue');
+  await title('Verify your number');
 };
 
 describe('the first screen', () => {
-  it('offers Apple, Google, Facebook and the mobile number, and nothing that does not work', async () => {
+  it('offers the mobile number, Google, Apple and Facebook, and nothing that does not work', async () => {
     await render(<SignInScreen />);
-    await title('Sign in to Tornaki');
+    await title('Sign in');
     const names = screen.getAllByRole('button').map((control) => control.props.accessibilityLabel);
     expect(names).toEqual([
       'العربية',
-      'Continue with Apple',
+      'Country · Lebanon, +961',
+      'Continue',
       'Continue with Google',
+      'Continue with Apple',
       'Continue with Facebook',
-      'Mobile number',
     ]);
+    expect(screen.getByLabelText('Mobile number')).toBeTruthy();
+    // The legal documents do not exist yet, so nothing claims an agreement to them (owner decision 71).
+    expect(screen.queryByText(/Terms|Privacy/)).toBeNull();
     expect(screen.getByRole('image', { name: 'Tornaki' })).toBeTruthy();
   });
 
@@ -87,14 +99,17 @@ describe('the first screen', () => {
     await press('Continue with Google');
     expect(api.requests).toEqual([CONFIG]);
     expect(screen.getByText('This sign-in method is not configured in this environment yet.')).toBeTruthy();
-    expect(await isDisabled('Mobile number')).toBe(false);
+    // The mobile number does not depend on them.
+    await type('Mobile number', PHONE);
+    expect(await isDisabled('Continue')).toBe(false);
   });
 
   it('offers no mobile number where the API has none', async () => {
     api.answer(CONFIG, 200, { authMode: 'fake', apiPhoneSignIn: false });
     await render(<SignInScreen />);
     await button('Continue with Google');
-    expect(screen.queryByRole('button', { name: 'Mobile number' })).toBeNull();
+    expect(screen.queryByLabelText('Mobile number')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
   });
 
   it('offers nothing where sign-in is switched off', async () => {
@@ -118,9 +133,9 @@ describe('the first screen', () => {
 describe('the mobile number and code', () => {
   it('signs in with the code and stores the session in secure storage', async () => {
     await openCodeStep();
-    expect(await isDisabled('Verify and sign in')).toBe(true);
+    expect(await isDisabled('Verify')).toBe(true);
     await type('WhatsApp code', '123456');
-    await press('Verify and sign in');
+    await press('Verify');
     await fireEvent.press(await screen.findByRole('tab', { name: 'Account' }));
     expect(await screen.findByText('Signed in as Synthetic Cashier A')).toBeTruthy();
     expect(storage.value).toMatchObject({ sessionId: 's-1' });
@@ -130,27 +145,26 @@ describe('the mobile number and code', () => {
 
   it('names the field and the button apart, and sends only when there is a number', async () => {
     await render(<SignInScreen />);
-    await press('Mobile number');
-    expect(await isDisabled('Send code on WhatsApp')).toBe(true);
-    await press('Send code on WhatsApp');
+    expect(await isDisabled('Continue')).toBe(true);
+    await press('Continue');
     expect(api.count(SEND)).toBe(0);
-    // One control answers to the name: the field. The button that opened it is gone.
+    // One control answers to the name: the field.
     expect(screen.getAllByLabelText('Mobile number')).toHaveLength(1);
   });
 
-  it('sends one request however often the button is pressed, and holds Back meanwhile', async () => {
+  it('sends one request however often the button is pressed, and holds the page meanwhile', async () => {
     await render(<SignInScreen />);
-    await press('Mobile number');
     await type('Mobile number', PHONE);
     const held = api.hold(SEND);
-    await press('Send code on WhatsApp');
-    const send = await button('Send code on WhatsApp');
+    await press('Continue');
+    const send = await button('Continue');
     expect(send.props.accessibilityState).toMatchObject({ busy: true });
     await fireEvent.press(send);
-    await press('Back');
+    await press('Continue with Google');
+    await fireEvent.press(await screen.findByRole('button', { name: 'Country · Lebanon, +961' }));
     expect(await screen.findByLabelText('Mobile number')).toBeTruthy();
     await act(async () => held.release());
-    await title('Check WhatsApp');
+    await title('Verify your number');
     expect(api.count(SEND)).toBe(1);
   });
 
@@ -160,34 +174,34 @@ describe('the mobile number and code', () => {
   ])('keeps the number after %s and explains it', async (_, status, body) => {
     api.answer(SEND, status, body);
     await render(<SignInScreen />);
-    await press('Mobile number');
     await type('Mobile number', PHONE);
-    await press('Send code on WhatsApp');
+    await press('Continue');
     expect(await screen.findByRole('alert')).toBeTruthy();
     expect(screen.getByLabelText('Mobile number').props.value).toBe(PHONE);
-    await press('Send code on WhatsApp');
-    await title('Check WhatsApp');
+    await press('Continue');
+    await title('Verify your number');
   });
 
-  it('leaves the message behind when going back to the first screen', async () => {
+  it('leaves the message behind when a provider is chosen instead, and the number with the way back', async () => {
     api.answer(SEND, 400, { code: 'invalid_phone' });
     await render(<SignInScreen />);
-    await press('Mobile number');
     await type('Mobile number', '12');
-    await press('Send code on WhatsApp');
+    await press('Continue');
     await screen.findByRole('alert');
-    await press('Back');
-    await button('Continue with Google');
+    await press('Continue with Google');
+    await title('Local synthetic sign-in');
     expect(screen.queryByRole('alert')).toBeNull();
+    await press('Back');
+    expect((await screen.findByLabelText('Mobile number')).props.value).toBe('');
   });
 
   it('says how many attempts are left after a wrong code, then accepts the right one', async () => {
     await openCodeStep();
     await type('WhatsApp code', '000000');
-    await press('Verify and sign in');
+    await press('Verify');
     expect(await screen.findByRole('alert')).toHaveTextContent(/3/);
     await type('WhatsApp code', '123456');
-    await press('Verify and sign in');
+    await press('Verify');
     await openedCustomerArea();
   });
 
@@ -195,7 +209,7 @@ describe('the mobile number and code', () => {
     api.answer(VERIFY, 410, { code: 'challenge_expired' });
     await openCodeStep();
     await type('WhatsApp code', '123456');
-    await press('Verify and sign in');
+    await press('Verify');
     expect(await screen.findByRole('alert')).toBeTruthy();
     expect(storage.value).toBeNull();
     await press('Use a different number');
@@ -212,20 +226,21 @@ describe('the mobile number and code', () => {
     await openCodeStep();
     expect(screen.getByText(/has not confirmed delivery yet/)).toBeTruthy();
     // The described way on exists since owner decision 70: a wait, then a request the customer makes.
-    expect(screen.getByText(/^Resend after /)).toBeTruthy();
+    expect(screen.getByText(/^Resend in \d+s$/)).toBeTruthy();
     await press('العربية');
     expect(screen.getByText(/لم يؤكّد واتساب وصول الرمز بعد/)).toBeTruthy();
     expect(screen.getByText(/^إعادة الإرسال بعد /)).toBeTruthy();
     await type('رمز واتساب', '123');
     await press('رجوع');
-    await press('إرسال الرمز عبر واتساب');
-    await title('تحقق من واتساب');
+    await press('متابعة');
+    await title('تحقّق من رقمك');
     expect(api.count(SEND)).toBe(2);
   });
 
   it('warns against sharing the code, in both languages, beside the masked number', async () => {
     await openCodeStep();
-    expect(screen.getByText(/to .*\. Never share your verification code with anyone\.$/)).toBeTruthy();
+    expect(screen.getByText(/^We sent a 6-digit code on WhatsApp to .*\.$/)).toBeTruthy();
+    expect(screen.getByText('Never share your verification code with anyone.')).toBeTruthy();
     await press('العربية');
     expect(screen.getByText(/لا تشارك رمز التحقق مع أي شخص\.$/)).toBeTruthy();
     // The masked number keeps its order inside the Arabic sentence.
@@ -243,32 +258,30 @@ describe('a code belongs to its challenge, and what was entered to its customer 
   it('asks for the code of a new challenge from the start', async () => {
     await openCodeStep();
     await type('WhatsApp code', '123456');
-    await press('Use a different number');
+    await press('Back');
     await type('Mobile number', OTHER);
-    await press('Send code on WhatsApp');
-    await title('Check WhatsApp');
+    await press('Continue');
+    await title('Verify your number');
     expect(await valueOf('WhatsApp code')).toBe('');
-    expect(await isDisabled('Verify and sign in')).toBe(true);
-    await press('Verify and sign in');
+    expect(await isDisabled('Verify')).toBe(true);
+    await press('Verify');
     expect(api.count(VERIFY)).toBe(0);
   });
 
   it('shows the next customer an empty number after sign-out', async () => {
     await openCodeStep();
     await type('WhatsApp code', '123456');
-    await press('Verify and sign in');
+    await press('Verify');
     await signOut();
-    await press('Mobile number');
     expect(await valueOf('Mobile number')).toBe('');
   });
 
   it('holds the number while it is being sent, and returns it for correction after a refusal', async () => {
     await render(<SignInScreen />);
-    await press('Mobile number');
     await type('Mobile number', PHONE);
     const held = api.hold(SEND);
     api.answer(SEND, 400, { code: 'invalid_phone' });
-    await press('Send code on WhatsApp');
+    await press('Continue');
     expect(await editable('Mobile number')).toBe(false);
     // Switching language neither restarts the request nor opens the field.
     await press('العربية');
@@ -286,10 +299,10 @@ describe('a code belongs to its challenge, and what was entered to its customer 
     await openCodeStep();
     await type('WhatsApp code', '000000');
     const held = api.hold(VERIFY);
-    await press('Verify and sign in');
+    await press('Verify');
     expect(await editable('WhatsApp code')).toBe(false);
-    await press('Use a different number');
-    await title('Check WhatsApp');
+    await press('Back');
+    await title('Verify your number');
     await act(async () => held.release());
     await screen.findByRole('alert');
     expect(await editable('WhatsApp code')).toBe(true);
@@ -300,30 +313,31 @@ describe('a code belongs to its challenge, and what was entered to its customer 
 describe('an abandoned number (decision 64B)', () => {
   const numberShown = async (label = 'Mobile number') => (await screen.findByLabelText(label)).props.value;
 
-  it('is gone when the number entry is opened again, and so is its refusal', async () => {
+  it('is gone with the phone’s Back, and so is its refusal', async () => {
     api.answer(SEND, 400, { code: 'invalid_phone' });
-    await render(<SignInScreen />);
-    await press('Mobile number');
+    await render(
+      <BackProvider>
+        <SignInScreen />
+      </BackProvider>,
+    );
     await type('Mobile number', '12');
-    await press('Send code on WhatsApp');
+    await press('Continue');
     await screen.findByRole('alert');
-    await press('Back');
-    await press('Mobile number');
+    await act(async () => void phoneBack.current?.());
     expect(await numberShown()).toBe('');
     expect(screen.queryByRole('alert')).toBeNull();
-    expect(await isDisabled('Send code on WhatsApp')).toBe(true);
+    expect(await isDisabled('Continue')).toBe(true);
   });
 
-  it('stays while it is corrected from the code, and goes with the way back to the first screen', async () => {
+  it('stays while it is corrected from the code, whatever the language', async () => {
     await openCodeStep();
     await type('WhatsApp code', '123');
-    await press('Use a different number');
+    await press('Back');
     expect(await numberShown()).toBe(PHONE);
+    // Something is entered: the language changes at once, and the number stays.
     await press('العربية');
-    await press('رجوع');
-    await title('تسجيل الدخول إلى Tornaki');
-    await press('رقم الهاتف المحمول');
-    expect(await numberShown('رقم الهاتف المحمول')).toBe('');
+    await title('تسجيل الدخول');
+    expect(await numberShown('رقم الهاتف المحمول')).toBe(PHONE);
     expect(api.count(SEND)).toBe(1);
   });
 });
@@ -334,11 +348,10 @@ describe('the language', () => {
     await press('العربية');
     await title('اللغة');
     await press('حفظ');
-    await title('تسجيل الدخول إلى Tornaki');
-    await press('رقم الهاتف المحمول');
+    await title('تسجيل الدخول');
     await type('رقم الهاتف المحمول', PHONE);
-    await press('إرسال الرمز عبر واتساب');
-    await title('تحقق من واتساب');
+    await press('متابعة');
+    await title('تحقّق من رقمك');
     expect(api.challengeLocales).toEqual(['ar']);
     await type('رمز واتساب', '123');
     const sent = api.requests.length;
@@ -386,7 +399,7 @@ describe('the session', () => {
   it('ends on the server and on the device at sign-out, back at the first screen', async () => {
     await openCodeStep();
     await type('WhatsApp code', '123456');
-    await press('Verify and sign in');
+    await press('Verify');
     await signOut();
     // The first screen, not the number entry the session began from.
     expect(await button('Continue with Google')).toBeTruthy();
