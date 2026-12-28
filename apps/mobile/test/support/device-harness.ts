@@ -79,8 +79,8 @@ export function createDeviceHarness(poolSize = 12) {
       token?: string | null;
       wires?: Wire[];
       adapter?: FakeNotificationAdapter;
-      /** What this app would report as the language (language.ts, `known`). */
-      language?: () => 'en' | 'ar' | undefined;
+      /** What this app would report as the language (language.ts, `toReport`). */
+      language?: Parameters<typeof createDeviceRegistration>[0]['language'];
     } = {},
   ) {
     const sent: number[] = [];

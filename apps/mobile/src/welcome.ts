@@ -30,7 +30,7 @@ export function createWelcome(setting: Setting) {
       if (store.get() !== 'passed') store.set('passed');
       if (kept) return;
       kept = true;
-      setting.save('passed');
+      void setting.save('passed');
     },
   };
 }

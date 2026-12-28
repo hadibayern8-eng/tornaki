@@ -40,7 +40,7 @@ function device(own: Lang | null = 'en') {
     /** What the signed-in customer's app sends, and what the profile says after it. */
     async report(customer: string, language: ReturnType<typeof createLanguage>) {
       const who = await signIn(customer);
-      const { registration } = app(who, installed, { language: () => language.getState().known });
+      const { registration } = app(who, installed, { language: language.toReport });
       expect(await registration.report('start')).toBe('sent');
       registration.close();
       return messagesOf(customer);
@@ -159,4 +159,46 @@ describe('a new phone', () => {
       expect(await on.report(CUSTOMER_1, language)).toBe(own);
     },
   );
+});
+
+/**
+ * Decision 71, C3-R01. The phone speaks English, Arabic is chosen, and the phone refuses to keep the choice. Before
+ * the correction the server was told Arabic, and English again after the restart.
+ */
+describe.each<[string, Lang | null]>([
+  ['nothing kept before', null],
+  ['English kept before', 'en'],
+])('a choice whose write failed, then a restart (%s)', (_, before) => {
+  const chooseArabic = async (refusals: number) => {
+    const on = device('en');
+    if (before) on.storage.entries.set(LANGUAGE_KEY, before);
+    on.storage.failures.keepLanguage = refusals;
+    const language = on.open();
+    await language.load();
+    language.select('ar');
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(on.storage.log).toEqual(['keepLanguage failed']);
+    expect(language.getState().locale).toBe('ar');
+    return { on, language };
+  };
+
+  it('is kept by the report’s own attempt, and stays Arabic on the phone and the server', async () => {
+    const { on, language } = await chooseArabic(1);
+    expect(await on.report(CUSTOMER_1, language)).toBe('ar');
+    for (let start = 0; start < 2; start += 1) {
+      const again = on.open();
+      await again.load();
+      expect(again.getState().locale).toBe('ar');
+      expect(await on.report(CUSTOMER_1, again)).toBe('ar');
+    }
+  });
+
+  it('is not told to the server while the phone refuses it, so no restart contradicts it', async () => {
+    const { on, language } = await chooseArabic(99);
+    expect(await on.report(CUSTOMER_1, language)).toBeNull();
+    const again = on.open();
+    await again.load();
+    expect(again.getState().locale).toBe('en');
+    expect(await on.report(CUSTOMER_1, again)).toBe('en');
+  });
 });

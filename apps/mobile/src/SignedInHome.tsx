@@ -7,6 +7,7 @@ import { CustomerHome } from './CustomerHome';
 import { DeviceReporter } from './DeviceReporter';
 import { describeError } from './error-info';
 import { createHomeFlow } from './home-flow';
+import type { Language } from './language';
 import { ErrorState, LoadingState } from './ui';
 
 /**
@@ -15,12 +16,12 @@ import { ErrorState, LoadingState } from './ui';
  */
 export function SignedInHome({
   locale,
-  knownLanguage,
+  languageToReport,
   call,
 }: {
   locale: Locale;
   /** What may be reported as the customer's language (language.ts). */
-  knownLanguage: Locale | undefined;
+  languageToReport: Language['toReport'];
   call: CheckoutCall;
 }) {
   const [flow] = useState(() => createHomeFlow(call));
@@ -49,7 +50,7 @@ export function SignedInHome({
     <CashierTiles locale={locale} call={call} />
   ) : (
     <>
-      <DeviceReporter language={knownLanguage} call={call} />
+      <DeviceReporter languageToReport={languageToReport} call={call} />
       <CustomerHome locale={locale} call={call} />
     </>
   );

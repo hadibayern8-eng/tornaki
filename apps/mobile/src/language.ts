@@ -12,9 +12,10 @@ export interface LanguageState {
   /** False until the first page may be drawn: until then `locale` means nothing. */
   ready: boolean;
   /**
-   * What may be reported as this customer's language, which the server keeps for messages. Only a choice, or
-   * the phone's own language where certainly no choice is kept. Undefined while the shown language is a
-   * guess (storage gave no answer, or English as the last resort): a guess never replaces what the server has.
+   * What may be reported as this customer's language, which the server keeps for messages. Only a choice the
+   * phone has kept, or its own language where storage holds no choice. Undefined while the shown language is a
+   * guess (storage gave no answer, or English as the last resort), and while a choice is not kept: a report of
+   * it would be contradicted by the next start, which cannot know of it (owner decision 71, C3-R01).
    */
   known: Locale | undefined;
 }
@@ -41,6 +42,14 @@ export function createLanguage(setting: Setting, onDevice: () => Locale | null =
   const store = createStore<LanguageState>({ locale: 'en', ready: false, known: undefined });
   /** A choice was made, or storage has answered. Nothing read later counts. */
   let settled = false;
+  /** Chosen in this run of the app, and not known to be kept. */
+  let unkept: Locale | null = null;
+
+  function confirm(locale: Locale, kept: boolean) {
+    if (!kept || unkept !== locale) return;
+    unkept = null;
+    store.set({ ...store.get(), known: locale });
+  }
 
   function apply(reading: Reading) {
     if (settled) return;
@@ -72,11 +81,19 @@ export function createLanguage(setting: Setting, onDevice: () => Locale | null =
       void read.then((late) => late.kind !== 'failed' && apply(late));
     },
 
-    /** Somebody chose: shown at once, and kept if the phone lets it. */
+    /** Somebody chose: shown at once, kept if the phone lets it, and reported once it is kept. */
     select(locale: Locale) {
       settled = true;
-      store.set({ locale, ready: true, known: locale });
-      setting.save(locale);
+      unkept = locale;
+      store.set({ locale, ready: true, known: undefined });
+      void setting.save(locale).then((kept) => confirm(locale, kept));
+    },
+
+    /** `known` for a report about to be sent. A choice the phone refused is offered to it once more before. */
+    async toReport(): Promise<Locale | undefined> {
+      const waiting = unkept;
+      if (waiting) confirm(waiting, await inTime(setting.keep(), SETTING_DEADLINE_MS, false));
+      return store.get().known;
     },
   };
 }

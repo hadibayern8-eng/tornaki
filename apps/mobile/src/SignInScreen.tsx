@@ -44,7 +44,7 @@ export function SignInScreen() {
   const [flow] = useState(() => createSignInFlow({ call, refresher }));
   const state = useSyncExternalStore(flow.subscribe, flow.getState);
   const { config, configLoading, configError, step, error, notice, busy } = state;
-  const { language, locale, ready, known } = useLanguage();
+  const { language, locale, ready } = useLanguage();
   const { welcome, state: welcomed } = useWelcome(flow);
 
   useEffect(() => {
@@ -86,7 +86,7 @@ export function SignInScreen() {
       return (
         <SignedInFrame
           locale={locale}
-          knownLanguage={known}
+          languageToReport={language.toReport}
           session={step.session}
           call={flow.authed}
           busy={busy}

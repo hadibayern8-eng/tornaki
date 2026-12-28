@@ -6,6 +6,7 @@ import type { NotificationAdapter } from './notifications';
 /** At most one unchanged registration per day: enough for the server's 30-day zone freshness rule. */
 export const REGISTRATION_HEARTBEAT_MS = 24 * 3_600_000;
 
+type Language = 'en' | 'ar';
 export type RegistrationReason = 'sign_in' | 'start' | 'resume';
 /** `superseded`: a later sign-in owns this installation; nothing more is sent for this session. */
 export type RegistrationResult = 'sent' | 'skipped' | 'failed' | 'closed' | 'superseded';
@@ -40,8 +41,11 @@ export function createDeviceRegistration(input: {
   notifications: NotificationAdapter;
   platform: 'android' | 'ios';
   appVersion: string;
-  /** Undefined while the app only guesses: the server then keeps the language it has (decision 70, D11). */
-  language: () => 'en' | 'ar' | undefined;
+  /**
+   * Undefined while the app only guesses or the phone has not kept the choice: the server then keeps the
+   * language it has (decisions 70, D11, and 71, C3-R01). Never waits without end.
+   */
+  language: () => Language | undefined | Promise<Language | undefined>;
   timeZone?: () => string | undefined;
   now?: () => number;
 }) {
@@ -56,13 +60,13 @@ export function createDeviceRegistration(input: {
   const abort = new AbortController();
 
   async function once(): Promise<RegistrationResult | 'behind'> {
-    const [osPermission, pushToken] = await Promise.all([
+    const [osPermission, pushToken, language] = await Promise.all([
       input.notifications.permission(),
       input.notifications.token(),
+      input.language(),
     ]);
     if (closed) return 'closed';
     const timeZone = zoneOf();
-    const language = input.language();
     const content = {
       platform: input.platform,
       pushToken,

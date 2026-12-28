@@ -1,12 +1,13 @@
 import { t, type Locale } from '@tornaki/i18n';
 import { SessionProvider } from './AppScreen';
 import type { StoredSession } from './credential-format';
+import type { Language } from './language';
 import { SignedInHome } from './SignedInHome';
 import type { SignInFlow } from './sign-in-flow';
 
 interface SignedInFrameProps {
   locale: Locale;
-  knownLanguage: Locale | undefined;
+  languageToReport: Language['toReport'];
   session: StoredSession;
   call: SignInFlow['authed'];
   busy: boolean;
@@ -20,7 +21,7 @@ interface SignedInFrameProps {
  */
 export function SignedInFrame({
   locale,
-  knownLanguage,
+  languageToReport,
   session,
   call,
   busy,
@@ -31,7 +32,7 @@ export function SignedInFrame({
   return (
     <SessionProvider value={{ name, busy, onSwitchLanguage, onSignOut }}>
       {/* One area per signed-in session (staff or customer); a token refresh keeps it. */}
-      <SignedInHome key={session.sessionId} locale={locale} knownLanguage={knownLanguage} call={call} />
+      <SignedInHome key={session.sessionId} locale={locale} languageToReport={languageToReport} call={call} />
     </SessionProvider>
   );
 }

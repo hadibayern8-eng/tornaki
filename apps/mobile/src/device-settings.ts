@@ -21,27 +21,42 @@ export type Reading = { kind: 'stored'; value: string } | { kind: 'absent' } | {
 
 export interface Setting {
   read(): Promise<Reading>;
-  /** Keeps the value, if the phone lets it. Of several, the last one stays. Never throws and never waits. */
-  save(value: string): void;
+  /**
+   * Keeps the value, if the phone lets it. Of several, the last one stays. Never throws; tells whether the
+   * newest value is on the phone now.
+   */
+  save(value: string): Promise<boolean>;
+  /** The same for the value saved last: written once more if the phone refused it, else only awaited. */
+  keep(): Promise<boolean>;
 }
 
 export function createSetting(store: SettingStore, key: string): Setting {
+  /** The newest value the phone has not confirmed. A refused one stays here for the next attempt. */
   let wanted: string | null = null;
-  let writing = false;
+  let writing: Promise<void> | null = null;
 
   // One write at a time, so that a slow earlier one can never land on top of a later choice.
   async function write() {
-    writing = true;
-    while (wanted !== null) {
-      const value = wanted;
-      wanted = null;
+    let refused: string | null = null;
+    while (wanted !== null && wanted !== refused) {
+      const value: string = wanted;
       try {
         await store.set(key, value);
+        if (wanted === value) wanted = null;
       } catch {
-        // Not kept: it still counts while the app runs, and the next choice is written again.
+        // Not kept: it still counts while the app runs. A newer value is tried at once, the same one later.
+        refused = value;
       }
     }
-    writing = false;
+    writing = null;
+  }
+
+  async function keep() {
+    if (wanted !== null) {
+      writing ??= write();
+      await writing;
+    }
+    return wanted === null;
   }
 
   return {
@@ -55,7 +70,8 @@ export function createSetting(store: SettingStore, key: string): Setting {
     },
     save(value) {
       wanted = value;
-      if (!writing) void write();
+      return keep();
     },
+    keep,
   };
 }

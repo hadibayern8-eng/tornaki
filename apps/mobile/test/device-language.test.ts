@@ -177,14 +177,14 @@ describe('storage that fails or is slow', () => {
     expect(language.getState()).toBe(shown);
   });
 
-  it('a choice the phone cannot keep still counts and is reported while the app runs', async () => {
+  it('a choice the phone cannot keep still counts while the app runs, and is not reported', async () => {
     const storage = new ControlledStorage();
     storage.failures.keepLanguage = 1;
     const language = onPhone(storage, 'en');
     await language.load();
     language.select('ar');
     await vi.advanceTimersByTimeAsync(0);
-    expect(language.getState()).toEqual({ locale: 'ar', ready: true, known: 'ar' });
+    expect(language.getState()).toEqual({ locale: 'ar', ready: true, known: undefined });
     expect(storage.entries.has(LANGUAGE_KEY)).toBe(false);
     // The next choice is written again.
     language.select('en');
@@ -268,5 +268,89 @@ describe('the welcome page', () => {
     [{ step: { kind: 'done', session: {} as never }, notice: null }, true],
   ])('is not for a phone that has met a session: %j', (state, met) => {
     expect(hasMetSession(state as SignInState)).toBe(met);
+  });
+});
+
+/**
+ * Decision 71, C3-R01: a choice was reported to the server although the phone did not keep it. The next start read
+ * "nothing kept", or an earlier choice, and reported that. What is reported is now what a restart will read.
+ */
+describe('a choice the phone did not keep, and a restart', () => {
+  beforeEach(() => void vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }));
+  afterEach(() => void vi.useRealTimers());
+
+  it.each<[string, () => ControlledStorage]>([
+    ['nothing was kept before', () => new ControlledStorage()],
+    ['another choice was kept before', () => kept('en')],
+  ])('is shown at once, but not reported while it cannot be kept: %s', async (_, phone) => {
+    const storage = phone();
+    storage.failures.keepLanguage = 9;
+    const language = onPhone(storage, 'en');
+    await language.load();
+    language.select('ar');
+    expect(language.getState().locale).toBe('ar');
+    expect(await language.toReport()).toBeUndefined();
+    const again = onPhone(storage, 'en');
+    await again.load();
+    expect(await again.toReport()).toBe('en');
+  });
+
+  it('is kept by a later attempt, which each report makes, and only then reported', async () => {
+    const storage = kept('en');
+    storage.failures.keepLanguage = 1;
+    const language = onPhone(storage, 'en');
+    await language.load();
+    language.select('ar');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(storage.entries.get(LANGUAGE_KEY)).toBe('en');
+    expect(await language.toReport()).toBe('ar');
+    expect(storage.entries.get(LANGUAGE_KEY)).toBe('ar');
+    const again = onPhone(storage, 'en');
+    await again.load();
+    expect(again.getState()).toEqual({ locale: 'ar', ready: true, known: 'ar' });
+  });
+
+  it('is not reported while its write is on the way, and never holds a report without end', async () => {
+    const storage = new ControlledStorage();
+    const slow = storage.hold('keepLanguage');
+    const language = onPhone(storage, 'en');
+    await language.load();
+    language.select('ar');
+    const report = language.toReport();
+    await vi.advanceTimersByTimeAsync(SETTING_DEADLINE_MS);
+    expect(await report).toBeUndefined();
+    slow.release();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(await language.toReport()).toBe('ar');
+    expect(storage.log).toEqual(['keepLanguage ar']); // what is kept is not written again
+  });
+
+  it('is reported as the last of several choices only, once that one is kept', async () => {
+    const storage = new ControlledStorage();
+    const slow = storage.hold('keepLanguage');
+    const language = onPhone(storage, 'en');
+    await language.load();
+    language.select('ar');
+    language.select('en');
+    const report = language.toReport();
+    slow.release();
+    await vi.advanceTimersByTimeAsync(0);
+    await report;
+    expect(await language.toReport()).toBe('en');
+    expect(storage.entries.get(LANGUAGE_KEY)).toBe('en');
+  });
+
+  it('leaves the kept one as it is when a newer one is refused: neither is reported', async () => {
+    const storage = new ControlledStorage();
+    const language = onPhone(storage, 'en');
+    await language.load();
+    language.select('ar');
+    expect(await language.toReport()).toBe('ar');
+    storage.failures.keepLanguage = 9;
+    language.select('en');
+    expect(await language.toReport()).toBeUndefined();
+    const again = onPhone(storage, 'en');
+    await again.load();
+    expect(await again.toReport()).toBe('ar');
   });
 });
