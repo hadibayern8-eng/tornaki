@@ -30,3 +30,12 @@ export function withDeadline(send: CheckoutCall, msFor: (path: string) => number
       );
     });
 }
+
+/** `work`, or `late` when it has not settled in time. The work itself goes on: nothing here cancels it. */
+export function inTime<T, L>(work: Promise<T>, ms: number, late: L): Promise<T | L> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<L>((resolve) => {
+    timer = setTimeout(() => resolve(late), ms);
+  });
+  return Promise.race([work, limit]).finally(() => clearTimeout(timer));
+}
