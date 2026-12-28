@@ -25,12 +25,18 @@ export function CodeField({ value, invalid, disabled, onChange }: CodeFieldProps
   const { fontScale } = useWindowDimensions();
   const { focused, focusHandlers } = useFocus();
   const input = useRef<TextInputInstance>(null);
-  // The page exists to enter the code: the keyboard comes with it. Not with autoFocus: Android (seen on the
-  // emulator) asks for the focus before the input has a size, and then refuses it.
+  const asked = useRef(false);
+  // The page exists to enter the code: the keyboard comes with it, once, and only when the field can be used.
+  // The page may appear a moment before the request behind it has ended, and Android refuses a field that is
+  // disabled. autoFocus is refused as well: it comes before the input has a size (both seen on the emulator).
   useEffect(() => {
-    const frame = requestAnimationFrame(() => input.current?.focus());
+    if (disabled || asked.current) return;
+    const frame = requestAnimationFrame(() => {
+      asked.current = true;
+      input.current?.focus();
+    });
     return () => cancelAnimationFrame(frame);
-  }, []);
+  }, [disabled]);
   const next = Math.min(value.length, CODE_LENGTH - 1);
   // Large digits stay whole, and all six boxes stay in the row.
   const minHeight = Math.max(size.entry.box.height, (typeStyle('value', 'en').lineHeight ?? 0) * fontScale);
