@@ -1,5 +1,7 @@
 # Mobile smoke flow (owner decision 26), shared by Android and iOS.
-# Tornaki opens in Expo Go and renders its own sign-in header, then switches to Arabic and back.
+# Tornaki opens in Expo Go on its welcome page (new phone) or its sign-in, then changes to Arabic and back:
+# before sign-in through the language page, in the signed-in area at once (decision 70). It ends in English,
+# because the phone keeps the language.
 # These elements render before the API answers, so the flow needs no backend.
 # Run it through scripts/mobile/run-maestro.mjs, which sets APP_ID and APP_URL for the platform.
 appId: ${APP_ID}
@@ -17,7 +19,7 @@ tags:
 # on a slow runner the prompt appeared after an immediate optional tap had already given up
 # (run 49511435711).
 - extendedWaitUntil:
-    visible: Open|Sign in to Tornaki|My wallet|Choose your shop for this shift|Programs at .*
+    visible: Open|One wallet, many shops|Sign in to Tornaki|My wallet|Choose your shop for this shift|Programs at .*
     timeout: 180000
 - tapOn:
     text: Open
@@ -25,7 +27,7 @@ tags:
 # The first bundle can take minutes on a cold or overloaded runner (169 s in run 49514939847; the app
 # appeared after 330 s in run 49519453351, whose simulator log was flooded by apsd).
 - extendedWaitUntil:
-    visible: Sign in to Tornaki|My wallet|Choose your shop for this shift|Programs at .*
+    visible: One wallet, many shops|Sign in to Tornaki|My wallet|Choose your shop for this shift|Programs at .*
     timeout: 480000
 - assertVisible: العربية
 # The header logo (owner decision 34) is an image whose accessibility label is exactly "Tornaki".
@@ -33,14 +35,31 @@ tags:
 - takeScreenshot: smoke-en
 - tapOn: العربية
 - extendedWaitUntil:
-    visible: تسجيل الدخول إلى Tornaki|محفظتي|اختر متجرك لهذه المناوبة|البرامج في .*
+    visible: حفظ|محفظتي|اختر متجرك لهذه المناوبة|البرامج في .*
+    timeout: 60000
+- runFlow:
+    when:
+      visible: حفظ
+    commands:
+      - takeScreenshot: smoke-language
+      - tapOn: حفظ
+- extendedWaitUntil:
+    visible: محفظة واحدة لمتاجر عديدة|تسجيل الدخول إلى Tornaki|محفظتي|اختر متجرك لهذه المناوبة|البرامج في .*
     timeout: 60000
 - assertVisible: English
 - assertVisible: Tornaki
 - takeScreenshot: smoke-ar
 - tapOn: English
 - extendedWaitUntil:
-    visible: Sign in to Tornaki|My wallet|Choose your shop for this shift|Programs at .*
+    visible: Save|My wallet|Choose your shop for this shift|Programs at .*
+    timeout: 60000
+- runFlow:
+    when:
+      visible: Save
+    commands:
+      - tapOn: Save
+- extendedWaitUntil:
+    visible: One wallet, many shops|Sign in to Tornaki|My wallet|Choose your shop for this shift|Programs at .*
     timeout: 60000
 # Visible text cannot show alignment; these screenshots are the runtime evidence for the Arabic
 # RTL correction (smoke-ar: right-aligned title and alert; smoke-en-again: English restored).

@@ -10,7 +10,7 @@ name: Decision 65 Back on every inner screen (English)
     stopApp: true
 - openLink: ${APP_URL}
 - extendedWaitUntil:
-    visible: Sign in to Tornaki|My wallet|Choose your shop for this shift|Programs at .*
+    visible: One wallet, many shops|Sign in to Tornaki|My wallet|Choose your shop for this shift|Programs at .*
     timeout: 480000
 - runFlow:
     file: ../phase05/signin.yaml

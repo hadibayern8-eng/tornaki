@@ -11,7 +11,7 @@ name: Decision 52 customer recovery, deadline and notices (English)
     stopApp: true
 - openLink: ${APP_URL}
 - extendedWaitUntil:
-    visible: Sign in to Tornaki|My wallet|Choose your shop for this shift|Programs at .*
+    visible: One wallet, many shops|Sign in to Tornaki|My wallet|Choose your shop for this shift|Programs at .*
     timeout: 480000
 - runFlow:
     file: signin.yaml
