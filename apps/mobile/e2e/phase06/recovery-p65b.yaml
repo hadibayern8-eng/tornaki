@@ -4,10 +4,10 @@
 # scripts/mobile/phase05-corrections-setup.mjs, behind scripts/mobile/fault-proxy.mjs with the rules
 #   {"breakOnce":[{"method":"POST","pathEndsWith":"/sales"},{"method":"POST","pathEndsWith":"/sales"},
 #                 {"method":"POST","pathEndsWith":"/cancel"},
-#                 {"method":"GET","pathStartsWith":"/v1/reward-collections/"}, ... the last one 60 times]}
-# (a collection is read every two seconds) and, in MAESTRO_ENV_CODE, a fresh collection code of Synthetic Customer
-# 1. The purchase is voided and the reservation cancelled at the end. MAESTRO_ENV_SHOT starts the names of the
-# pictures, which show live codes: cover them before they are kept.
+#                 {"method":"GET","pathStartsWith":"/v1/reward-collections/"}, ... the last one 600 times]}
+# (a collection is read every two seconds, and a slow run used up 60) and, in MAESTRO_ENV_CODE, a fresh collection
+# code of Synthetic Customer 1. The purchase is voided and the reservation cancelled at the end. MAESTRO_ENV_SHOT
+# starts the names of the pictures, which show live codes: cover them before they are kept.
 appId: ${APP_ID}
 name: Decision 65B unusable successful answers (English)
 ---
