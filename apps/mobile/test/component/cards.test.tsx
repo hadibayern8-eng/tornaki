@@ -54,7 +54,8 @@ const goBack = async (locale: Locale) => {
 };
 /** The app comes back from the background. */
 const comeBack = () => {
-  for (const [event, listener] of appState.mock.calls) if (event === 'change') listener('active');
+  for (const status of ['background', 'active'] as const)
+    for (const [event, listener] of appState.mock.calls) if (event === 'change') listener(status);
 };
 const press = async (name: string | RegExp) => {
   await fireEvent.press(await screen.findByRole('button', { name }));

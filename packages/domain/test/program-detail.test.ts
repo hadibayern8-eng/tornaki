@@ -229,12 +229,21 @@ describe('a reward', () => {
   });
 
   it('its own page is about that reward, with its shops and reviews', () => {
-    const own = { ...reward, collectedShop: null, shops: detail.shops, cases: [] };
+    const { serverTime } = detail;
+    const own = { ...reward, collectedShop: null, shops: detail.shops, cases: [], serverTime };
     const review = { id: 'x1', kind: 'post_collection_return', status: 'open', outcome: null, reason: null };
     expect(isRewardDetail(own, 'r1')).toBe(true);
     expect(isRewardDetail({ ...own, cases: [review] }, 'r1')).toBe(true);
     expect(isRewardDetail(own, 'r2')).toBe(false);
-    for (const bad of [{ shops: null }, { cases: [{}] }, { collectedShop: 4 }, { timeZone: 'Bad/Zone' }])
+    for (const bad of [
+      { shops: null },
+      { cases: [{}] },
+      { collectedShop: 4 },
+      { timeZone: 'Bad/Zone' },
+      // Decision 68B: a pickup code is timed by it.
+      { serverTime: undefined },
+      { serverTime: 'soon' },
+    ])
       expect(isRewardDetail({ ...own, ...bad }, 'r1')).toBe(false);
   });
 
@@ -242,7 +251,8 @@ describe('a reward', () => {
   describe('with the facts of its program', () => {
     const { brand, balance, threshold, earning, returnPolicy } = program;
     const facts = { brand, balance, threshold, earning, returnPolicy };
-    const own = { ...reward, ...facts, collectedShop: null, shops: detail.shops, cases: [] };
+    const { shops, serverTime } = detail;
+    const own = { ...reward, ...facts, collectedShop: null, shops, cases: [], serverTime };
 
     it.each<[string, object]>([
       ['all of them', {}],

@@ -91,10 +91,15 @@ const setClock = (ms: number) => {
   mockAsleep += ms;
   jest.setSystemTime(Date.now() + ms);
 };
-const toApp = async (status: 'active' | 'background') => {
+const toApp = async (status: 'active' | 'inactive' | 'background') => {
   await act(async () => {
     for (const [event, listener] of appState.mock.calls) if (event === 'change') listener(status);
   });
+};
+/** The app leaves the front and comes back. */
+const awayAndBack = async () => {
+  await toApp('background');
+  await toApp('active');
 };
 
 const freeze = () => jest.useFakeTimers({ now: Date.parse(NOW), doNotFake: ['performance'] });
@@ -303,8 +308,10 @@ describe('C2-R01: the code on screen', () => {
     const { api } = await open(page());
     await press('Show pickup code');
     api.answers[PAGE] = { fail: { code: 'network' } };
-    for (const [event, listener] of appState.mock.calls) if (event === 'change') listener('active');
+    // Read again without leaving the app: by Back from one of its own pages.
+    await press(/^Pickup locations/);
     await act(async () => jest.advanceTimersByTime(60_000));
+    await press('Back');
     expect(screen.getByText('ABCDE2')).toBeTruthy();
     expect(screen.getByText(/You are offline, so this page may be out of date/)).toBeTruthy();
     expect(screen.getByText('Valid for 9:00')).toBeTruthy();
@@ -365,7 +372,7 @@ describe('decision 68A, C2-01: the countdown as drawn', () => {
     expect(screen.queryByText('ABCDE2')).toBeNull();
     title('This code has expired');
     setClock(-300_000);
-    await toApp('active');
+    await awayAndBack();
     expect(screen.queryByText('ABCDE2')).toBeNull();
   });
 
@@ -412,6 +419,90 @@ describe('decision 68A, C2-01: the countdown as drawn', () => {
     const last = mockReadings;
     await act(async () => jest.advanceTimersByTime(600_000));
     expect(mockReadings).toBe(last);
+  });
+});
+
+describe.each(['en', 'ar'] as const)('decision 68B, C2-03: back from the background: %s', (locale) => {
+  const text = (key: Parameters<typeof t>[1], params = {}) => t(locale, key, params);
+  const valid = (time: string) => plain(text('reward.code.validFor', { time }));
+  const reads = (api: { sent: string[] }) => api.sent.filter((path) => path === PAGE).length;
+  /** Asleep, and the clock set back by as much: nothing on the phone shows that time has passed. */
+  const asleep = (seconds: number) => ({ serverTime: later(seconds) });
+  async function withCode() {
+    freeze();
+    const all = await open(page(), locale);
+    await press(text('pickup.code.show'));
+    expect(screen.getByText('ABCDE2')).toBeTruthy();
+    return all;
+  }
+  const checking = () => {
+    title(text('pickup.code.check.title'));
+    expect(screen.getByText(text('pickup.code.hidden'))).toBeTruthy();
+    expect(screen.queryByText('ABCDE2')).toBeNull();
+    expect(texts()).not.toContain(valid('').trim());
+    expect(screen.queryByRole('alert')).toBeNull();
+  };
+
+  it.each([
+    [8, true, '2:00'],
+    [11, true, null],
+    [8, false, '2:00'],
+    [11, false, null],
+  ])('asleep for %s minutes, server reached: %s', async (minutes, reached, left) => {
+    const { api } = await withCode();
+    await toApp('background');
+    expect(screen.queryByText('ABCDE2')).toBeNull();
+    api.answers[PAGE] = reached ? page(asleep(minutes * 60)) : { fail: { code: 'network' } };
+    const answer = api.hold(PAGE);
+    const before = reads(api);
+    await toApp('active');
+    checking();
+    // The same news again asks for nothing more.
+    await toApp('active');
+    expect(reads(api)).toBe(before + 1);
+    checking();
+    await act(async () => answer());
+    if (!reached) {
+      title(text('pickup.code.hidden.title'));
+      expect(screen.queryByText('ABCDE2')).toBeNull();
+      expect(screen.getAllByRole('alert')).toHaveLength(1);
+      expect(screen.getByRole('alert')).toHaveTextContent(text('pickup.code.hidden.body'));
+      expect(screen.queryByText(text('pickup.code.expired'))).toBeNull();
+      api.answers[PAGE] = page(asleep(minutes * 60));
+      await press(text('signIn.retry'));
+    }
+    if (left) expect(texts()).toContain(valid(left));
+    else title(text('pickup.code.expired.title'));
+    expect(screen.queryByText('ABCDE2') !== null).toBe(left !== null);
+    expect(api.sent.filter((path) => path.startsWith('POST'))).toHaveLength(1);
+  });
+
+  it('a moment as inactive, as on iPhone, counts as leaving', async () => {
+    const { api } = await withCode();
+    const answer = api.hold(PAGE);
+    await toApp('inactive');
+    expect(screen.queryByText('ABCDE2')).toBeNull();
+    await toApp('active');
+    checking();
+    await act(async () => answer());
+    expect(texts()).toContain(valid('10:00'));
+  });
+
+  it('a new code is in doubt too: that is said, and no code is drawn before the answer', async () => {
+    const { api } = await withCode();
+    api.answers[CODE] = { fail: { code: 'network' } };
+    await press(text('reward.code.refresh'));
+    api.answers[PAGE] = page(asleep(480));
+    const answer = api.hold(PAGE);
+    await awayAndBack();
+    title(text('pickup.code.doubt.title'));
+    expect(screen.queryByText('ABCDE2')).toBeNull();
+    expect(screen.getByRole('alert')).toHaveTextContent(text('pickup.code.doubt.none'));
+    expect(screen.getByRole('button', { name: text('signIn.retry') })).toBeTruthy();
+    await act(async () => answer());
+    title(text('pickup.code.doubt.title'));
+    expect(texts()).toContain(plain(text('pickup.code.doubt.left', { time: '2:00' })));
+    expect(screen.getByRole('alert')).toHaveTextContent(text('pickup.code.doubt.body'));
   });
 });
 
@@ -503,7 +594,7 @@ describe.each(['en', 'ar'] as const)('decision 68A, C2-02: a replacement without
   it('a failed refresh alone doubts nothing; together with it there is still one warning', async () => {
     const { api } = await doubt();
     api.answers[PAGE] = { fail: { code: 'network' } };
-    await toApp('active');
+    await awayAndBack();
     expect(screen.queryByText(text('pickup.stale.offline'))).toBeNull();
     expect(screen.getAllByRole('alert')).toHaveLength(1);
     api.answers[CODE] = issued({ code: 'FGHJK3' });
@@ -521,7 +612,7 @@ describe.each(['en', 'ar'] as const)('decision 68A, C2-02: a replacement without
   ] as const)('the reward is %s meanwhile: only that is said', async (state, over) => {
     const { api } = await doubt();
     api.answers[PAGE] = page(over);
-    await toApp('active');
+    await awayAndBack();
     title(text(`pickup.${state}.title`));
     expect(screen.queryByText('ABCDE2')).toBeNull();
     expect(screen.queryByRole('button', { name: text('signIn.retry') })).toBeNull();
