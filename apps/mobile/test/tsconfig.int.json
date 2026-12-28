@@ -9,5 +9,5 @@
     "declaration": false,
     "declarationMap": false
   },
-  "include": ["*.int.test.ts", "design-files.test.ts", "evidence-index.test.ts"]
+  "include": ["*.int.test.ts", "design-files.test.ts", "evidence-index.test.ts", "auth-assets.test.ts"]
 }
