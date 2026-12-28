@@ -18,6 +18,7 @@ Where a design differs from these, the repository governs.
 |---|---|---|
 | Owner decisions 17 to 20 | [Below](#approved-owner-decisions) | Approved and recorded |
 | **Corrected candidate: revision 01** (December 14, 2026) | [revisions/01/](revisions/01/README.md) | **Current review entry point.** Claude's technical correction of F-01 to F-11 and the parked-sale gap, as replacement and added files over the unchanged originals. **Accepted** by the owner as the approved implementation design reference (owner decision 27, December 15, 2026) |
+| **Revision 02: sign-in and code** (December 28, 2026) | [revisions/02/](revisions/02/source-README.md) | The visual direction of the pages before sign-in, implemented under owner decision 71 ([mapping](../audits/decision-71/design-mapping.md)). It replaces revision 01 for these pages only; their rules did not change. **Implementation not yet accepted** |
 | Final design candidate, Astra's original (December 14, 2026) | [final-design/](final-design/) | Received and archived unchanged; corrected by revision 01 |
 | Independent technical review of the original candidate | [final-review.md](final-review.md) | Historical; its findings are resolved in the [revision 01 register](revisions/01/finding-resolution.md) |
 | Import manifest for the final candidate | [import-manifest.csv](import-manifest.csv) | One row per original file, with checksums |
@@ -31,6 +32,7 @@ docs/ux/mobile/
 ├── final-design/         Astra's final package, unchanged (3,143 files)
 ├── revisions/01/         revision 01: README, change manifest, finding register, validation report,
 │                         assemble.ps1 and files/ (only replaced and added files)
+├── revisions/02/         revision 02: sign-in and code pages, artwork and its sources, unchanged
 ├── review-notes.md       Stage A and B against the repository (historical)
 ├── asset-manifest.csv    Stage A and B files (historical)
 └── stages-a-b/           Stage A and B package, unchanged (historical)

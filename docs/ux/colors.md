@@ -64,7 +64,7 @@ For a status chip, pair each status foreground with its corresponding tint and a
 
 | Screen or state | Exact treatment |
 |---|---|
-| Splash, sign-in and verification | Brand mark on Canvas. White sign-in panel, provider buttons following provider branding. Phone/WhatsApp action uses the primary style. Code fields use White/Control, active field Brand, invalid code Error plus text. |
+| Splash, sign-in and verification | Brand mark on Canvas. White sign-in panel, provider buttons following provider branding. Phone/WhatsApp action uses the primary style. Code fields use White/Control, active field Brand, invalid code Error plus text. In the app since decision 71: no panel; the number stands in a White pill on Canvas with a soft shadow and no outline, code boxes have a Line edge, active Brand, invalid Error ([revision 02](audits/decision-71/design-mapping.md); the missing outline waits for the owner). |
 | Location and notification permissions | In-app explanation on Canvas, Brand location or bell icon on BrandTint, primary enable button and secondary “Later” action. System permission prompts and OS-delivered push notifications follow the device appearance. |
 | Home, discovery and map | Canvas, White cards, Ink store names and Muted distances. Standard map pins Brand with White icon; selected pin Ink on Apricot with a Brand outline and store-name callout. Nearby radius uses Brand at 12% fill with solid Brand edge. Put map controls on opaque White. |
 | Bottom navigation and wallet | White bar, Brand icon and label for current destination with BrandTint indicator; inactive icons and text Muted. Wallet cards use White, Ink retailer names and Brand progress. Preserve retailer logos on their own neutral tile. |

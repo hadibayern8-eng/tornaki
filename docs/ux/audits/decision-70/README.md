@@ -2,7 +2,7 @@
 
 The app now starts with its logo, greets a new customer once, speaks the language of the phone or the one chosen, and can send another WhatsApp code.
 
-**State: implemented and tested. Not accepted: it waits for independent verification and the owner's decision.** C4 to C8, stage D and phase 06 checkpoint 4 stay on hold. OD-06 stays undecided.
+**State: implemented and tested. Not accepted.** [Decision 71](../decision-71/README.md) keeps its functions as the baseline, corrects one language fault (C3-R01) and gives these pages a new look. This record and its pictures stay as they were. C4 to C8, stage D and phase 06 checkpoint 4 stay on hold. OD-06 stays undecided.
 
 Baseline: `1e3089a`. Pictures: [visual comparison](visual-comparison.md). Checks: [testing](testing.md). Every Astra state: [traceability matrix](traceability-matrix.csv).
 
@@ -50,7 +50,7 @@ Baseline: `1e3089a`. Pictures: [visual comparison](visual-comparison.md). Checks
 | C3-05 Language page | From welcome and sign-in; the other language is marked first and the page is drawn in it | [`LanguageScreen.tsx`](../../../../apps/mobile/src/LanguageScreen.tsx) |
 | C3-06 Country and number | The page shows the whole number the code goes to. A number typed with `+` or `00` keeps its own country | [`countries.ts`](../../../../apps/mobile/src/sign-in/countries.ts), [`CountryStep.tsx`](../../../../apps/mobile/src/sign-in/CountryStep.tsx) |
 | C3-07 Another code | Countdown, *Resend code*, ended codes, lost answers | [`challenge.ts`](../../../../apps/mobile/src/sign-in/challenge.ts), [`resend-wait.ts`](../../../../apps/mobile/src/sign-in/resend-wait.ts), [`CodeStep.tsx`](../../../../apps/mobile/src/sign-in/CodeStep.tsx) |
-| C3-08 Errors | On the page, beside what they are about; a refused number names the country | [`PhoneStep.tsx`](../../../../apps/mobile/src/sign-in/PhoneStep.tsx) |
+| C3-08 Errors | On the page, beside what they are about; a refused number names the country | [`PhoneStep.tsx`](https://github.com/hadibayern8-eng/tornaki/blob/2d088e7/apps/mobile/src/sign-in/PhoneStep.tsx) |
 | C3-09 Arabic | Every new page from right to left; numbers and codes from left to right | [Pictures](visual-comparison.md) |
 | C3-10 Sign-in protections | Unchanged; every earlier session test passes | [Part 7](#7-what-stayed-as-it-was) |
 

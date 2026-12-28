@@ -29,14 +29,14 @@ Every file was copied byte for byte. Nothing was re-encoded, recolored, resized 
 | [store-assets/google-play/](store-assets/google-play/) | `icon-512.png`, from `02-Mobile/Android/play-store-512x512.png` | Store |
 | [email/](email/) | Archive folder `05-Email`: `Backgrounds/` (cream and plum, opaque) and `Transparent/` | Archive, reserved for approved email templates |
 | [social/](social/) | Archive folder `06-Social`: `Avatars/` (plum and cream) and `Branded-layouts/` (square, story, company, profile, page and wide covers, link previews) | Archive, marketing resources only |
-| `apps/mobile/assets/brand/` | Nine selected mobile files (below) | Runtime: the header and launcher icons are in use; the others are prepared, not used |
+| `apps/mobile/assets/brand/` | Ten selected mobile files (below) | Runtime: the header and launcher icons are in use; the others are prepared, not used |
 | `apps/web/public/images/brand/` and `icons/` | Ten logo SVGs and five favicon files (below) | Runtime: in use as listed below; the stacked lockups and the standalone symbol are prepared, not used |
 
 The other launcher sizes, PWA icons, email PNGs and social layouts stay only in this archive.
 
 ### Mobile runtime files
 
-The JavaScript bundle holds three of these files: `header-primary.png` in every header (decision 34), `launch-primary.png` on the first page while the app starts, and `splash-icon.png` as the picture of the welcome page, because no photograph is licensed (decision 70). `apps/mobile/app.json` names `icon.png` and the three adaptive layers for native builds. `header-reverse.png` and `launch-reverse.png` are not used.
+The JavaScript bundle holds four of these files: `wordmark-primary.png` at the top of every page before sign-in (decision 71), `header-primary.png` in the headers after it (decision 34), `launch-primary.png` on the first page while the app starts, and `splash-icon.png` as the picture of the welcome page, because no photograph is licensed (decision 70). `apps/mobile/app.json` names `icon.png` and the three adaptive layers for native builds. `header-reverse.png` and `launch-reverse.png` are not used.
 
 | File | Source in `Tornaki-A/` | Size | Notes |
 |---|---|---|---|
@@ -45,6 +45,7 @@ The JavaScript bundle holds three of these files: `header-primary.png` in every 
 | `adaptive-icon-background.png` | `02-Mobile/Android/Adaptive/background-1024x1024.png` | 1024 × 1024, opaque | Solid plum |
 | `adaptive-icon-monochrome.png` | `02-Mobile/Android/Adaptive/monochrome-1024x1024.png` | 1024 × 1024, transparent | White single-color mask with the same footprint as the foreground |
 | `header-primary.png`, `header-reverse.png` | `02-Mobile/In-app/header-{primary,reverse}-564x122.png` | 564 × 122, transparent | The compact lockup. Primary goes on light surfaces and reverse on plum. |
+| `wordmark-primary.png` | `01-Masters/wordmark/tornaki-wordmark-primary-800x189.png` | 800 × 189, transparent | The wordmark alone, as revision 02 draws it. Plum dot |
 | `launch-primary.png`, `launch-reverse.png` | `02-Mobile/In-app/launch-{primary,reverse}-1280x936.png` | 1280 × 936, transparent | The stacked lockup, for in-app launch art |
 | `splash-icon.png` | `01-Masters/symbol/tornaki-symbol-primary-1024x1024.png` | 1024 × 1024, transparent | The native splash candidate (see below) |
 
@@ -80,7 +81,8 @@ Integrated under owner decision 34 (December 16, 2026). Each placement shows an 
 | Web sign-in | Cream | `compact-primary.svg` | 32 px | `brand.name` |
 | Root language entry page (`/`) | Cream | `horizontal-primary.svg` | 48 px | "Tornaki" (the page's heading; no language yet) |
 | Landing illustrations: the mini app and the stamp card | White, paper | `wordmark-primary.svg` | 20 px | None: inside `aria-hidden` artwork |
-| Mobile sign-in and signed-in cashier screens | Cream | `header-primary.png` | 32 dp (148 dp wide) | `brand.name` (`accessibilityLabel`) |
+| Mobile pages before sign-in (decision 71) | Cream | `wordmark-primary.png` | 27 dp (114 dp wide) | `brand.name` (`accessibilityLabel`) |
+| Mobile signed-in screens | Cream | `header-primary.png` | 32 dp (148 dp wide) | `brand.name` (`accessibilityLabel`) |
 | Android and iOS launcher (native builds only) | — | `icon.png`; `adaptive-icon-{foreground,background,monochrome}.png` | Platform | — |
 
 Clear space was checked from the visible artwork: `brand.spec.ts` measures the logo's drawn pixels and requires at least one rendered apricot dot to every neighbour and edge, on desktop and narrow screens in both languages.

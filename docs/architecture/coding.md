@@ -139,7 +139,7 @@ Evidence: [status](../delivery/status.md#shop-coordinates-and-finance-labels-mi-
 Owner decision 70. The behaviour is in [mobile navigation](mobile-navigation.md#sign-in) and [0005](../decisions/0005-identity-sessions-and-phone-verification.md).
 
 - `apps/mobile/src/language.ts` alone decides the language: the kept choice, then the phone's first language if supported, then English. Screens receive `locale`; they never read the phone's language themselves.
-- The shown language and the **reportable** language are two values. Only a choice, or the phone's language when nothing was chosen for certain, may be sent to the server. Leave `language` out otherwise; never send a default.
+- The shown language and the **reportable** language are two values. Only a choice, or the phone's language when nothing was chosen for certain, may be sent to the server. A choice counts only once the phone has kept it: a write that failed is tried again, and until it succeeds nothing is reported (decision 71). On Android a resolved `setItemAsync` is no proof; a value read back in the same process is none either. Leave `language` out otherwise; never send a default.
 - A failed read never deletes or replaces what is stored, and never holds the first page without a limit.
 - Settings of the phone (`device-settings.ts`) stay apart from the session: signing out ends the session, not the settings. Never store a phone number, a code or a verification challenge there.
 - State holds message keys or outcomes, never translated text, so a page changes language without a new request.
