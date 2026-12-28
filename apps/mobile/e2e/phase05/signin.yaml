@@ -5,7 +5,7 @@ appId: ${APP_ID}
 # The bar's Account also counts: a wallet left scrolled down has its title out of view (decision 66).
 - waitForAnimationToEnd
 - extendedWaitUntil:
-    visible: One wallet, many shops|Sign in to Tornaki|My wallet|Account|Choose your shop for this shift|Programs at .*
+    visible: One wallet, many shops|Sign in|My wallet|Account|Choose your shop for this shift|Programs at .*
     timeout: 60000
 # The welcome page, once on each phone (decision 70).
 - runFlow:

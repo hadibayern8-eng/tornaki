@@ -1,0 +1,74 @@
+# Owner decision 71 on the Android emulator: the sign-in and code pages after revision 02, with the local API and
+# the fake WhatsApp. A number typed with its country, a wrong code, Back that keeps and then forgets the number,
+# the country page, and a provider. PHONE is a fresh synthetic number (+1 202 555 0100 to 0199). In English.
+appId: ${APP_ID}
+name: Decision 71 number, code, country and Back (English)
+---
+- launchApp:
+    stopApp: true
+- openLink: ${APP_URL}
+- extendedWaitUntil:
+    visible: One wallet, many shops|Continue with Google|My wallet|Choose your shop for this shift|Programs at .*
+    timeout: 480000
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible: One wallet, many shops
+    commands:
+      - tapOn: Sign in
+- runFlow:
+    when:
+      visible: My wallet|Account|Choose your shop for this shift|Programs at .*
+    file: ../phase05/signout.yaml
+- extendedWaitUntil:
+    visible: Continue with Google
+    timeout: 60000
+- assertVisible: Continue with Apple
+- assertVisible: Continue with Facebook
+- assertVisible: We’ll send a six-digit code via WhatsApp.
+# The country of a number without its own.
+- tapOn: Country · Lebanon.*
+- extendedWaitUntil:
+    visible: Country code
+    timeout: 30000
+- tapOn: United Arab Emirates.*
+- tapOn: Use United Arab Emirates.*
+- extendedWaitUntil:
+    visible: Country · United Arab Emirates.*
+    timeout: 30000
+# A number that is not complete stays on the page, with the reason.
+- tapOn: Mobile number
+- inputText: '12'
+- tapOn: Continue
+- extendedWaitUntil:
+    visible: This is not a complete mobile number for United Arab Emirates.*
+    timeout: 30000
+- tapOn: Mobile number
+- eraseText: 5
+- inputText: ${PHONE}
+- assertVisible: .*The code goes to.*
+- tapOn: Continue
+- extendedWaitUntil:
+    visible: Verify your number
+    timeout: 60000
+- assertVisible: Never share your verification code with anyone.
+- takeScreenshot: p71-code
+# The keyboard comes with the page: the code is typed without touching the field.
+- inputText: '000000'
+- hideKeyboard
+- tapOn: Verify
+- extendedWaitUntil:
+    visible: That code is not right. Attempts left. 4.
+    timeout: 30000
+- takeScreenshot: p71-wrong
+# The arrow keeps the number for correction; the phone's Back then forgets it and stays in the app.
+- tapOn: Back
+- extendedWaitUntil:
+    visible: .*The code goes to.*
+    timeout: 30000
+- back
+- extendedWaitUntil:
+    visible: We’ll send a six-digit code via WhatsApp.
+    timeout: 30000
+- assertVisible: Country · Lebanon.*
+- takeScreenshot: p71-forgotten

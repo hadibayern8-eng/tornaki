@@ -18,6 +18,8 @@ name: Decision 62 superseded change explained in Arabic
     element: English
     direction: UP
 - tapOn: English
-- extendedWaitUntil:
-    visible: Marketing preferences
+# The page stays scrolled where it was; its title is above.
+- scrollUntilVisible:
+    element: Marketing preferences
+    direction: UP
     timeout: 30000

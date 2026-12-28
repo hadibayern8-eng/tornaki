@@ -9,11 +9,11 @@ name: Decision 54 incomplete escalation answer (Arabic)
     stopApp: true
 - openLink: ${APP_URL}
 - extendedWaitUntil:
-    visible: One wallet, many shops|Sign in to Tornaki|My wallet|Choose your shop for this shift|Programs at .*
+    visible: One wallet, many shops|Sign in|My wallet|Choose your shop for this shift|Programs at .*
     timeout: 480000
 # A restored session: let the wallet finish loading, so the shared sign-out taps a settled screen.
 - extendedWaitUntil:
-    visible: My wallet|Sign in to Tornaki
+    visible: My wallet|Sign in
     timeout: 60000
 - waitForAnimationToEnd
 - runFlow:
@@ -56,3 +56,13 @@ name: Decision 54 incomplete escalation answer (Arabic)
     timeout: 30000
 - assertNotVisible: .*تعذّر تأكيد الإجابة.*
 - takeScreenshot: p54-escalation-confirmed-ar
+# The phone keeps its language (decision 70): leave it in English for the next flow.
+- scrollUntilVisible:
+    element: English
+    direction: UP
+- tapOn:
+    text: English
+    index: 0
+- extendedWaitUntil:
+    visible: You escalated it to Tornaki support
+    timeout: 30000

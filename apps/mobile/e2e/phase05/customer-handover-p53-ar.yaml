@@ -11,11 +11,11 @@ name: Decision 53 held handover answer (Arabic)
     stopApp: true
 - openLink: ${APP_URL}
 - extendedWaitUntil:
-    visible: One wallet, many shops|Sign in to Tornaki|My wallet|Choose your shop for this shift|Programs at .*
+    visible: One wallet, many shops|Sign in|My wallet|Choose your shop for this shift|Programs at .*
     timeout: 480000
 # A restored session: let the wallet finish loading, so the shared sign-out taps a settled screen.
 - extendedWaitUntil:
-    visible: My wallet|Sign in to Tornaki
+    visible: My wallet|Sign in
     timeout: 60000
 - waitForAnimationToEnd
 - runFlow:
