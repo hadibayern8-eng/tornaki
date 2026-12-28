@@ -4,6 +4,8 @@ The sign-in and code pages have the look of [revision 02](../../mobile/revisions
 
 **State: implemented and tested. Not accepted: it waits for independent verification and the owner's decision.** Stage C3 is not accepted either. C4 to C8, stage D and phase 06 checkpoint 4 stay on hold. OD-06 stays undecided.
 
+**Since then:** [decision 71A](../decision-71a/README.md) gives the number field its outline ([question 3](#8-for-the-owner)), replaces the three countries by all, and closes the limit of the stored session ([question 7](#8-for-the-owner)).
+
 Baseline: `2d088e7`, the functions of [decision 70](../decision-70/README.md). Design against rules, page by page: [mapping](design-mapping.md). Pictures: [visual comparison](visual-comparison.md). Artwork and licenses: [artwork](artwork.md). Checks: [testing](testing.md).
 
 | Part | Content |

@@ -143,4 +143,5 @@ Owner decision 70. The behaviour is in [mobile navigation](mobile-navigation.md#
 - A failed read never deletes or replaces what is stored, and never holds the first page without a limit.
 - Settings of the phone (`device-settings.ts`) stay apart from the session: signing out ends the session, not the settings. Never store a phone number, a code or a verification challenge there.
 - State holds message keys or outcomes, never translated text, so a page changes language without a new request.
+- Country names come from `@tornaki/i18n/country-names`, already in each language's order: the app's JavaScript engine has no `Intl.DisplayNames`. A test fails when the phone metadata gains a country without a name (decision 71A).
 - Layout uses `start` and `end`. Phone numbers, codes and country codes are drawn from left to right in both languages.

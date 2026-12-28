@@ -1,6 +1,6 @@
 # Navigation in the mobile app
 
-How the app moves between screens since owner decision 65 (Stage B), corrected by decisions 65A to 65D. Decision 66 added the wallet's inner screens, decision 68 the pages under a reward and rewards opened from a notice, decisions 68A and 68B what a code does while the app is away, decision 70 the pages before sign-in, decision 71 put the number on the first page. Read this before adding a screen. What each business state means stays with the [business flow](../product/business-flow.md) and the [transaction rules](../decisions/0017-checkout-transactions.md).
+How the app moves between screens since owner decision 65 (Stage B), corrected by decisions 65A to 65D. Decision 66 added the wallet's inner screens, decision 68 the pages under a reward and rewards opened from a notice, decisions 68A and 68B what a code does while the app is away, decision 70 the pages before sign-in, decision 71 put the number on the first page, decision 71A made the country page a list of all countries. Read this before adding a screen. What each business state means stays with the [business flow](../product/business-flow.md) and the [transaction rules](../decisions/0017-checkout-transactions.md).
 
 There is no navigation library and no navigation store. Each flow store already knew which screen is shown; it now also answers one question: **where does Back lead from here?**
 
@@ -54,7 +54,7 @@ The shared parts import no feature. A feature gives them an action to run, never
 | Welcome (decision 70) | — | Platform |
 | Sign in: number and providers (decision 71) | None | First the typed number and country are cleared; with nothing typed, platform. The page has no arrow. Held while the number is sent |
 | Language, opened from welcome or sign-in (decision 70) | — | Where it was opened; nothing is changed or kept |
-| Country (decision 70) | — | Sign in; number and country as they were |
+| Country, every country with a search (decision 71A) | — | Sign in; number and country as they were. One tap on a country chooses it and returns |
 | Code, also when it has ended or its replacement is not confirmed | Arrow | Sign in; number and country kept, code cleared. Held while a code is checked or asked for |
 | Provider's people (local fake only) | Arrow | Sign in |
 
