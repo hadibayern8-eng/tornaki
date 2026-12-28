@@ -1,0 +1,132 @@
+# Owner decision 71A on the Android emulator, with the local API and the fake providers: every country by name and code,
+# one tap to choose, a change of country, a code that countries share, numbers with their own code, and a session
+# that is kept over a restart and stays ended after one. PHONE is a fresh synthetic number (+1 202 555 0100 to 0199).
+# In English. Needs Synthetic Customer 1. Android only: it restarts Expo Go.
+appId: ${APP_ID}
+name: Decision 71A countries and a kept session (English)
+---
+- launchApp:
+    stopApp: true
+- openLink: ${APP_URL}
+- extendedWaitUntil:
+    visible: One wallet, many shops|Continue with Google|My wallet|Choose your shop for this shift|Programs at .*
+    timeout: 480000
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible: One wallet, many shops
+    commands:
+      - tapOn: Sign in
+- runFlow:
+    when:
+      visible: My wallet|Account|Choose your shop for this shift|Programs at .*
+    file: ../phase05/signout.yaml
+- extendedWaitUntil:
+    visible: Country · Lebanon.*
+    timeout: 60000
+- tapOn: Country · Lebanon.*
+- extendedWaitUntil:
+    visible: Country code
+    timeout: 30000
+# A search by name, by code, and one that finds nothing. Back leaves the country as it was.
+- tapOn: Search by country or code
+- inputText: united
+- extendedWaitUntil:
+    visible: United Kingdom.*
+    timeout: 30000
+- eraseText: 20
+- inputText: '+965'
+- extendedWaitUntil:
+    visible: Kuwait.*
+    timeout: 30000
+- eraseText: 20
+- inputText: zzzz
+- extendedWaitUntil:
+    visible: No country found
+    timeout: 30000
+- hideKeyboard
+- tapOn: Back
+- extendedWaitUntil:
+    visible: Country · Lebanon.*
+    timeout: 30000
+# One tap chooses. The number then goes to that country.
+- tapOn: Country · .*
+- tapOn: Search by country or code
+- inputText: '966'
+- tapOn: Saudi Arabia.*
+- extendedWaitUntil:
+    visible: Country · Saudi Arabia.*
+    timeout: 30000
+- tapOn: Mobile number
+- inputText: '0512345678'
+- extendedWaitUntil:
+    visible: '.*\+966512345678.*'
+    timeout: 30000
+# Another country keeps what was typed and sends nothing: the page says where the code would go.
+- tapOn: Country · .*
+- tapOn: Search by country or code
+- inputText: CA
+- tapOn: Canada.*
+- extendedWaitUntil:
+    visible: Country · Canada.*
+    timeout: 30000
+- assertNotVisible: '.*\+966512345678.*'
+- tapOn: Mobile number
+- eraseText: 20
+- inputText: '2045550142'
+- extendedWaitUntil:
+    visible: '.*\+12045550142.*'
+    timeout: 30000
+- assertVisible: Country · Canada.*
+# A number with its own code names its country, or none where several share it.
+- eraseText: 20
+- inputText: '+61412345678'
+- extendedWaitUntil:
+    visible: Country · Taken from the number.*
+    timeout: 30000
+- assertVisible: '.*\+61412345678.*'
+- eraseText: 20
+- inputText: ${PHONE}
+- extendedWaitUntil:
+    visible: Country · United States.*
+    timeout: 30000
+- takeScreenshot: p71a-number-en
+- tapOn: Continue
+- extendedWaitUntil:
+    visible: Never share your verification code with anyone.
+    timeout: 60000
+- tapOn: Back
+- extendedWaitUntil:
+    visible: Country · United States.*
+    timeout: 30000
+# The arrow kept the number; the phone's Back forgets it and the country.
+- back
+- extendedWaitUntil:
+    visible: Country · Lebanon.*
+    timeout: 30000
+# A session survives a restart. After a sign-out, a restart brings no session back.
+- tapOn: Continue with Google
+- extendedWaitUntil:
+    visible: Local synthetic sign-in
+    timeout: 30000
+- scrollUntilVisible:
+    element: Synthetic Customer 1
+- tapOn: Synthetic Customer 1
+- extendedWaitUntil:
+    visible: My wallet
+    timeout: 60000
+- launchApp:
+    stopApp: true
+- openLink: ${APP_URL}
+- extendedWaitUntil:
+    visible: My wallet
+    timeout: 480000
+- runFlow: ../phase05/signout.yaml
+- launchApp:
+    stopApp: true
+- openLink: ${APP_URL}
+- extendedWaitUntil:
+    visible: Continue with Google
+    timeout: 480000
+- assertNotVisible: My wallet
+- assertVisible: Country · Lebanon.*

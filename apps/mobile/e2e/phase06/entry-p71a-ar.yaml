@@ -1,0 +1,122 @@
+# Owner decision 71A on the Android emulator, with the local API and the fake providers: every country by name and code,
+# one tap to choose, a change of country, a code that countries share, numbers with their own code, and a session
+# that is kept over a restart and stays ended after one. PHONE is a fresh synthetic number (+1 202 555 0100 to 0199).
+# In Arabic. Needs Synthetic Customer 1. Android only: it restarts Expo Go.
+appId: ${APP_ID}
+name: Decision 71A countries and a kept session (Arabic)
+---
+- launchApp:
+    stopApp: true
+- openLink: ${APP_URL}
+- extendedWaitUntil:
+    visible: One wallet, many shops|Continue with Google|My wallet|Choose your shop for this shift|Programs at .*
+    timeout: 480000
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible: One wallet, many shops
+    commands:
+      - tapOn: Sign in
+- runFlow:
+    when:
+      visible: My wallet|Account|Choose your shop for this shift|Programs at .*
+    file: ../phase05/signout.yaml
+# With nothing typed, the link opens the language page.
+- tapOn: العربية
+- tapOn: حفظ
+- extendedWaitUntil:
+    visible: البلد · لبنان.*
+    timeout: 60000
+- tapOn: البلد · لبنان.*
+- extendedWaitUntil:
+    visible: رمز البلد
+    timeout: 30000
+# A search by name, by code, and one that finds nothing. Back leaves the country as it was.
+- tapOn: ابحث بالبلد أو الرمز
+- inputText: الإمارات
+- extendedWaitUntil:
+    visible: الإمارات العربية المتحدة.*
+    timeout: 30000
+- eraseText: 20
+- inputText: '+965'
+- extendedWaitUntil:
+    visible: الكويت.*
+    timeout: 30000
+- eraseText: 20
+- inputText: zzzz
+- extendedWaitUntil:
+    visible: لم يُعثر على أي بلد
+    timeout: 30000
+- hideKeyboard
+- tapOn: رجوع
+- extendedWaitUntil:
+    visible: البلد · لبنان.*
+    timeout: 30000
+# One tap chooses. The number then goes to that country.
+- tapOn: البلد · .*
+- tapOn: ابحث بالبلد أو الرمز
+- inputText: '966'
+- tapOn: المملكة العربية السعودية.*
+- extendedWaitUntil:
+    visible: البلد · المملكة العربية السعودية.*
+    timeout: 30000
+- tapOn: رقم الهاتف المحمول
+- inputText: '0512345678'
+- extendedWaitUntil:
+    visible: '.*\+966512345678.*'
+    timeout: 30000
+# Another country keeps what was typed and sends nothing: the page says where the code would go.
+- tapOn: البلد · .*
+- tapOn: ابحث بالبلد أو الرمز
+- inputText: CA
+- tapOn: كندا.*
+- extendedWaitUntil:
+    visible: البلد · كندا.*
+    timeout: 30000
+- assertNotVisible: '.*\+966512345678.*'
+- tapOn: رقم الهاتف المحمول
+- eraseText: 20
+- inputText: '2045550142'
+- extendedWaitUntil:
+    visible: '.*\+12045550142.*'
+    timeout: 30000
+- assertVisible: البلد · كندا.*
+# A number with its own code names its country, or none where several share it.
+- eraseText: 20
+- inputText: '+61412345678'
+- extendedWaitUntil:
+    visible: البلد · يُؤخذ من الرقم.*
+    timeout: 30000
+- assertVisible: '.*\+61412345678.*'
+- eraseText: 20
+- inputText: ${PHONE}
+- extendedWaitUntil:
+    visible: البلد · الولايات المتحدة.*
+    timeout: 30000
+- takeScreenshot: p71a-number-ar
+- tapOn: متابعة
+- extendedWaitUntil:
+    visible: '.*لا تشارك رمز التحقق.*'
+    timeout: 60000
+- tapOn: رجوع
+- extendedWaitUntil:
+    visible: البلد · الولايات المتحدة.*
+    timeout: 30000
+# The arrow kept the number; the phone's Back forgets it and the country.
+- back
+- extendedWaitUntil:
+    visible: البلد · لبنان.*
+    timeout: 30000
+# The language is kept over a restart; the country is not.
+- launchApp:
+    stopApp: true
+- openLink: ${APP_URL}
+- extendedWaitUntil:
+    visible: البلد · لبنان.*
+    timeout: 480000
+# The next journeys expect English.
+- tapOn: English
+- tapOn: Save
+- extendedWaitUntil:
+    visible: Country · Lebanon.*
+    timeout: 30000

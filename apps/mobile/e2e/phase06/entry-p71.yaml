@@ -31,8 +31,10 @@ name: Decision 71 number, code, country and Back (English)
 - extendedWaitUntil:
     visible: Country code
     timeout: 30000
+# Decision 71A: every country, found by a search; one tap chooses.
+- tapOn: Search by country or code
+- inputText: emirates
 - tapOn: United Arab Emirates.*
-- tapOn: Use United Arab Emirates.*
 - extendedWaitUntil:
     visible: Country · United Arab Emirates.*
     timeout: 30000
