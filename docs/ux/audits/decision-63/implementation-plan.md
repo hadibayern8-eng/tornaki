@@ -1,6 +1,6 @@
 # Implementation plan (proposal)
 
-**State.** Stage A: delivered and accepted (decisions 64 to 65, [record](../decision-64/README.md)). Stage B: [delivered under decision 65](../decision-65/README.md), corrected by decisions [65A](../decision-65a/README.md), [65B](../decision-65b/README.md) [65C](../decision-65c/README.md) and [65D](../decision-65d/README.md), **accepted** by decision 66. **Stage C: in eight checkpoints, each accepted by the owner before the next begins** ([decision 66](../decision-66/README.md)). C1, wallet, cards and program details, is delivered, reviewed, corrected by decisions [66A](../decision-66a/README.md), [66B](../decision-66b/README.md) and [66C](../decision-66c/README.md), and **accepted** by [decision 67](../decision-67/README.md), which also assesses the readiness of C2. C2, rewards and codes, is implemented under [decision 68](../decision-68/README.md) and **open**: it waits for independent review and the owner's acceptance. **C3 to C8 are not authorized. Stage D is on hold; E and F are not authorized.** The text below is the original proposal.
+**State.** Stage A: delivered and accepted (decisions 64 to 65, [record](../decision-64/README.md)). Stage B: [delivered under decision 65](../decision-65/README.md), corrected by decisions [65A](../decision-65a/README.md), [65B](../decision-65b/README.md) [65C](../decision-65c/README.md) and [65D](../decision-65d/README.md), **accepted** by decision 66. **Stage C: in eight checkpoints, each accepted by the owner before the next begins** ([decision 66](../decision-66/README.md)). C1, wallet, cards and program details, is delivered, reviewed, corrected by decisions [66A](../decision-66a/README.md), [66B](../decision-66b/README.md) and [66C](../decision-66c/README.md), and **accepted** by [decision 67](../decision-67/README.md), which also assesses the readiness of C2. C2, rewards and codes, is delivered under [decision 68](../decision-68/README.md), corrected by decisions [68A](../decision-68a/README.md) and [68B](../decision-68b/README.md), and **accepted and closed** by [decision 69](../decision-69/README.md), which also assesses the readiness of C3, sign-in and language. **C3 to C8 are not authorized. Stage D is on hold; E and F are not authorized.** The text below is the original proposal.
 
 Effort is relative: S small, M medium, L large.
 
@@ -108,6 +108,7 @@ A Foundations ──► B App structure ──► C Customer ──┐
 | Objective | Proof that the whole app follows the design |
 | Findings | MDA-013, MDA-038, MDA-043, MDA-046 |
 | Work | All boards again; three sizes and large text; error and recovery states; accessibility announcements; motion; pilot of screenshot comparison |
+| Required by decision 69 (D4) | The [replacement button of a pickup code](../decision-69/README.md#deferred-to-stage-e-the-replacement-button) follows the state of the code |
 | Dependencies | `expo-haptics`, only if approved |
 | Risks | Small differences accepted because time is short |
 | Accepted when | Every due screen is compliant or has a recorded, approved deviation |

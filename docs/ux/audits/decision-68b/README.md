@@ -2,7 +2,9 @@
 
 The last corrective pass on [decision 68A](../decision-68a/README.md): when the app returns from the background, an existing pickup code is shown only once the server was asked again. The rules for collecting a reward did not change.
 
-**State: implemented. Stage C2 stays open.** It waits for the independent verification of this pass and then for the owner's formal acceptance. C3 to C8, stage D and phase 06 checkpoint 4 stay on hold. OD-06 stays undecided.
+**Accepted by the owner, and Stage C2 closed at `d245ba8`, on December 28, 2026** ([decision 69](../decision-69/README.md#3-acceptance-of-stage-c2)). The [requirement before the pilot](#6-before-the-pilot-the-mobile-privacy-assessment) stays open. The rest of this page is the record as it was.
+
+**State before that: implemented, Stage C2 open.** It waits for the independent verification of this pass and then for the owner's formal acceptance. C3 to C8, stage D and phase 06 checkpoint 4 stay on hold. OD-06 stays undecided.
 
 | Read | For |
 |---|---|
@@ -100,7 +102,7 @@ No screen, text, colour or component changed: the page already had these states.
 - **The price:** every return needs an answer before the code is there again. Without a connection it stays hidden, also when it is still valid.
 - **A clock set back by exactly the time asleep *while the app stays in front*** is not covered by the check. The app gets no news of leaving then. A phone that sleeps takes the app from the front.
 - **Android's saved picture** can still show the code: [part 6](#6-before-the-pilot-the-mobile-privacy-assessment).
-- While the code is checked, *Show a new code* is offered as the main button, as in decision 68A. The page usually stands for a moment only. A tap would replace a code that may still be good. It is the owner's choice whether to tone it down later.
+- While the code is checked, *Show a new code* is offered as the main button, as in decision 68A. The page usually stands for a moment only. A tap would replace a code that may still be good. It is the owner's choice whether to tone it down later. **Answered by decision 69, D4:** yes, [in stage E](../decision-69/README.md#deferred-to-stage-e-the-replacement-button).
 - A code does not survive a restart of the app, as before.
 - Android emulator only. A real sleep, iPhone, physical phones and an installed build are [not verified](testing.md#not-verified).
 - [Pilot and production blockers](../../../delivery/release-readiness.md) all stay open.

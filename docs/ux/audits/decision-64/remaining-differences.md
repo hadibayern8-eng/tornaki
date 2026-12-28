@@ -6,6 +6,8 @@ Sign-in now follows Astra's design closely, but **not completely**. Every differ
 
 ## Your decision was needed
 
+**Correction (decision 69, December 28, 2026):** number 2 rests on a misreading. In Astra's files the icon opens the **language page**, not Discover. The link itself stays approved; when that ends is a [question for the owner](../decision-69/README.md#c3-d04). The text below is as delivered.
+
 | # | Difference | Why | Effect | Recommendation |
 |---|---|---|---|---|
 | 1 | **Recover access** is not shown (CUS-01-004) | Tornaki has no approved way to recover a customer account. A button that does nothing is not allowed | One button instead of two at the bottom | Approve for now; decide the recovery flow later |

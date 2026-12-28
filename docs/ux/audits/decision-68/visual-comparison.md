@@ -1,6 +1,6 @@
 # Visual comparison
 
-Astra's effective reference (revision 01 where it replaces the original) beside the app, in English and Arabic. The app pictures are whole emulator screenshots, unaltered apart from file compression. The assessment is the implementer's; the independent review and the owner's acceptance are pending. Pictures of a code without an answer, without a connection or at its end show the app before [decision 68A](../decision-68a/visual-comparison.md).
+Astra's effective reference (revision 01 where it replaces the original) beside the app, in English and Arabic. The app pictures are whole emulator screenshots, unaltered apart from file compression. The assessment is the implementer's; the independent review followed, and the owner accepted these pages and their approved differences in [decision 69](../decision-69/README.md#3-acceptance-of-stage-c2). Pictures of a code without an answer, without a connection or at its end show the app before [decision 68A](../decision-68a/visual-comparison.md).
 
 **Start here:** all nine states on one page, Astra left and the app right: [English](evidence/comparisons/overview-en.png) · [Arabic](evidence/comparisons/overview-ar.png).
 
@@ -49,7 +49,7 @@ Astra's effective reference (revision 01 where it replaces the original) beside 
 
 ## Differences
 
-**Approved** names the decision. The owner decided 4, 5 and 7 to 14 in [decision 68A](../decision-68a/README.md), D4. That approves how the pages look and authorizes no new function. *Subject to* names the corrections made there, which still wait for independent verification.
+**Approved** names the decision. The owner decided 4, 5 and 7 to 14 in [decision 68A](../decision-68a/README.md), D4. That approves how the pages look and authorizes no new function. *Subject to* names the corrections made there. They were verified independently and accepted by [decision 69](../decision-69/README.md#3-acceptance-of-stage-c2), so the condition is met.
 
 | # | Astra | The app | Why | State |
 |---|---|---|---|---|

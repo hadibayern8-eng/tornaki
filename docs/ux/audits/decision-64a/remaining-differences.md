@@ -6,6 +6,8 @@ Everything known that still differs from Astra's sign-in design.
 
 Decision 64A, D9. **These are temporary or limited approvals. They allow no other difference.**
 
+**Correction (decision 69, December 28, 2026):** number 2 rests on a misreading. In Astra's files the icon opens the **language page**, not Discover. The link itself stays approved; when that ends is a [question for the owner](../decision-69/README.md#c3-d04). The text below is as delivered.
+
 | # | Difference | Approved until, or on condition that |
 |---|---|---|
 | 1 | No *Recover access* | Account recovery is a separate product decision **before production** |

@@ -2,7 +2,9 @@
 
 The reward page, its ticket and its pickup code follow Astra's design in the customer app. The rules for collecting a reward did not change.
 
-**State: implemented. C2 is open.** The independent review found two faults, corrected in [decision 68A](../decision-68a/README.md), which also records the accepted parts and the visual differences, and then a third, corrected in [decision 68B](../decision-68b/README.md). C2 waits for the verification of that last pass, and then for the owner's formal acceptance. C3 to C8, stage D and phase 06 checkpoint 4 stay on hold. OD-06 stays undecided.
+**Accepted, and Stage C2 closed, by the owner on December 28, 2026, at `d245ba8`** ([decision 69](../decision-69/README.md#3-acceptance-of-stage-c2)). It accepts the development, not readiness for production or a pilot. The rest of this page is the record as it was.
+
+**State before that: implemented, C2 open.** The independent review found two faults, corrected in [decision 68A](../decision-68a/README.md), which also records the accepted parts and the visual differences, and then a third, corrected in [decision 68B](../decision-68b/README.md). C2 waits for the verification of that last pass, and then for the owner's formal acceptance. C3 to C8, stage D and phase 06 checkpoint 4 stay on hold. OD-06 stays undecided.
 
 | Read | For |
 |---|---|

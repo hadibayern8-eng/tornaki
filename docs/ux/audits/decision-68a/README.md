@@ -2,6 +2,8 @@
 
 A corrective pass on [decision 68](../decision-68/README.md): how long a pickup code may be shown, and what the page says while a replacement has no answer. The rules for collecting a reward did not change.
 
+**Accepted with Stage C2 by [decision 69](../decision-69/README.md#3-acceptance-of-stage-c2) (December 28, 2026).** The rest of this page is the record as it was.
+
 **Followed by [decision 68B](../decision-68b/README.md) (December 28, 2026).** The verified parts of this pass and C2-02 are accepted. One case in [part 5](#5-limits) was a fault, C2-03: after the background a code could be shown before the server was asked. It is corrected there. [Part 6](#6-a-decision-for-the-owner) is answered: accepted for development only, to be resolved before the pilot.
 
 **State on December 27: implemented. Stage C2 stays open.** It waits for the independent verification of this pass and then for the owner's formal acceptance. C3 to C8, stage D and phase 06 checkpoint 4 stay on hold. OD-06 stays undecided.
