@@ -140,5 +140,6 @@ export function CodeStep({
 
 const styles = StyleSheet.create({
   // The wait and the button that follows it take the same room, so nothing moves when the wait is over.
-  resend: { minHeight: touchTarget, alignItems: 'center', justifyContent: 'center' },
+  // A row, because a link stands at the start of a column.
+  resend: { minHeight: touchTarget, flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
 });
