@@ -7,6 +7,7 @@ import {
   type SecureKeyValue,
   type StoredSession,
 } from '../../src/credential-format';
+import { LANGUAGE_KEY, WELCOME_KEY } from '../../src/device-settings';
 import type { Deadline } from '../../src/refresh';
 
 /**
@@ -32,14 +33,26 @@ export function gate(): Gate & { arrive(): void; opened: Promise<void> } {
 export const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 /**
- * The storage operations, by entry: the tokens (`load`, `save`, `clear`) and the termination
- * marker (`readMark`, `mark`, `unmark`).
+ * The storage operations, by entry: the tokens (`load`, `save`, `clear`), the termination marker
+ * (`readMark`, `mark`, `unmark`), and the phone's own settings, which nothing may delete.
  */
-export type StorageOp = 'load' | 'save' | 'clear' | 'readMark' | 'mark' | 'unmark';
+export type StorageOp =
+  | 'load'
+  | 'save'
+  | 'clear'
+  | 'readMark'
+  | 'mark'
+  | 'unmark'
+  | 'readLanguage'
+  | 'keepLanguage'
+  | 'readWelcome'
+  | 'keepWelcome';
 
-const KEYED: Record<string, { get: StorageOp; set: StorageOp; delete: StorageOp }> = {
+const KEYED: Record<string, { get: StorageOp; set: StorageOp; delete?: StorageOp }> = {
   [SESSION_KEY]: { get: 'load', set: 'save', delete: 'clear' },
   [TERMINATION_KEY]: { get: 'readMark', set: 'mark', delete: 'unmark' },
+  [LANGUAGE_KEY]: { get: 'readLanguage', set: 'keepLanguage' },
+  [WELCOME_KEY]: { get: 'readWelcome', set: 'keepWelcome' },
 };
 
 /**
@@ -99,7 +112,7 @@ export class ControlledStorage implements SecureKeyValue {
     const left = this.failures[op] ?? 0;
     if (left > 0) {
       this.failures[op] = left - 1;
-      if (op !== 'load' && op !== 'readMark') this.log.push(`${op} failed`);
+      if (op !== 'load' && !op.startsWith('read')) this.log.push(`${op} failed`);
       throw new Error('keystore unavailable');
     }
   }
@@ -124,6 +137,8 @@ export class ControlledStorage implements SecureKeyValue {
       this.log.push(
         session && session !== 'malformed' ? `save ${session.sessionId} ${session.refreshToken}` : 'save ?',
       );
+    } else if (op !== 'mark') {
+      this.log.push(`${op} ${value}`);
     } else {
       this.log.push(`mark ${decodeTermination(value)?.sessionId ?? '*'}`);
     }
@@ -131,10 +146,19 @@ export class ControlledStorage implements SecureKeyValue {
 
   delete = async (key: string): Promise<void> => {
     const op = this.ops(key).delete;
+    if (!op) throw new Error(`${key} must never be deleted`);
     await this.pass(op);
     this.entries.delete(key);
     this.log.push(op);
   };
+}
+
+/** The storage of a phone on which the app was used before, in this language: no welcome page is due. */
+export function usedPhone(language: 'en' | 'ar' = 'en'): ControlledStorage {
+  const storage = new ControlledStorage();
+  storage.entries.set(LANGUAGE_KEY, language);
+  storage.entries.set(WELCOME_KEY, 'passed');
+  return storage;
 }
 
 /** The sign-out deadline, expired only when the test says so. */

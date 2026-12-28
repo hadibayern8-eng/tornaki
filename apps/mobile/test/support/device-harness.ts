@@ -75,7 +75,13 @@ export function createDeviceHarness(poolSize = 12) {
   function app(
     who: Principal,
     on: Phone,
-    options: { token?: string | null; wires?: Wire[]; adapter?: FakeNotificationAdapter } = {},
+    options: {
+      token?: string | null;
+      wires?: Wire[];
+      adapter?: FakeNotificationAdapter;
+      /** What this app would report as the language (language.ts, `known`). */
+      language?: () => 'en' | 'ar' | undefined;
+    } = {},
   ) {
     const sent: number[] = [];
     const answers: { stale: boolean; registrationSequence: number }[] = [];
@@ -95,7 +101,7 @@ export function createDeviceHarness(poolSize = 12) {
       notifications: options.adapter ?? new FakeNotificationAdapter('granted', options.token ?? null),
       platform: 'android',
       appVersion: '1.0.0',
-      language: () => 'en',
+      language: options.language ?? (() => 'en'),
       timeZone: () => 'Asia/Beirut',
       now: () => h.clock.now().getTime(),
     });

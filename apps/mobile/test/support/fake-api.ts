@@ -38,6 +38,10 @@ export class FakeApi {
   sessions: ServerSession[] = [];
   attemptsRemaining = 4;
   challengeLocales: string[] = [];
+  /** The requests for a code as they arrived. Only the last challenge can be checked, as on the server. */
+  challenges: { phone: string; country?: string; locale: string }[] = [];
+  /** What the next challenges say about the wait and the delivery. */
+  challenge = { resendAvailableAt: '2026-12-15T10:01:00Z', delivery: 'sent' };
   private holds = new Map<string, { point: HoldPoint; gate: ReturnType<typeof gate> }[]>();
   private lost = new Map<string, number>();
   private dropped = new Map<string, number>();
@@ -192,18 +196,23 @@ export class FakeApi {
     }
     if (key === 'POST /v1/auth/sessions') return this.issued();
     if (key === 'POST /v1/auth/phone/challenges') {
-      this.challengeLocales.push((body as { locale: string }).locale);
+      const asked = body as { phone: string; country?: string; locale: string };
+      this.challengeLocales.push(asked.locale);
+      this.challenges.push(asked);
       return {
         status: 201,
         body: {
-          challengeId: 'ch-1',
+          challengeId: `ch-${this.challenges.length}`,
           maskedPhone: '+961•••••01',
-          resendAvailableAt: '2026-12-15T10:01:00Z',
-          delivery: 'sent',
+          ...this.challenge,
         },
       };
     }
-    if (key === 'POST /v1/auth/phone/challenges/ch-1/verify') {
+    const checked = /^POST \/v1\/auth\/phone\/challenges\/ch-(\d+)\/verify$/.exec(key);
+    if (checked) {
+      // A later request superseded it (apps/api/src/identity/phone.service.ts).
+      if (Number(checked[1]) < this.challenges.length)
+        return { status: 410, body: { code: 'challenge_expired' } };
       if ((body as { code: string }).code === '123456') return this.issued();
       this.attemptsRemaining -= 1;
       return { status: 400, body: { code: 'invalid_code', attemptsRemaining: this.attemptsRemaining } };

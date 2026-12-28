@@ -11,7 +11,7 @@ import { CustomerHome } from '../../src/CustomerHome';
 import { SignInScreen } from '../../src/SignInScreen';
 import { BackProvider, BottomBar, LocaleArea, Screen, ScreenHeader } from '../../src/ui';
 import { BACK_REPEAT_MS } from '../../src/ui/back';
-import { ControlledStorage } from '../support/controls';
+import { usedPhone } from '../support/controls';
 import { FakeApi } from '../support/fake-api';
 import { FakeSales, NOW, saleId } from '../support/fake-sales';
 import { walletOf } from '../support/cards';
@@ -21,7 +21,7 @@ import { walletOf } from '../support/cards';
  * every screen, the customer's bar, the frame around each role's screens, and what redraws. Where
  * each screen leads, and what Back never does, is in navigation.test.ts. Synthetic data only.
  */
-const mockDevice = { api: new FakeApi(), storage: new ControlledStorage() };
+const mockDevice = { api: new FakeApi(), storage: usedPhone() };
 jest.mock('../../src/transport', () => ({
   createTransport: () => ({
     http: (...args: Parameters<FakeApi['http']>) => mockDevice.api.http(...args),
@@ -48,7 +48,7 @@ beforeEach(() => {
     return { remove: () => void listeners.delete(listener as () => boolean) };
   });
   mockDevice.api = new FakeApi();
-  mockDevice.storage = new ControlledStorage();
+  mockDevice.storage = usedPhone();
 });
 afterEach(() => {
   // The library has unmounted what was shown: nothing is left listening.

@@ -5,6 +5,7 @@ import { DeviceEventEmitter, ScrollView, Text, TextInput, View } from 'react-nat
 import { Banner, Button, Screen, TextField } from '../../src/ui';
 import { keyboardScroll, revealScroll, ScreenMessage } from '../../src/ui/Screen';
 import { SignInScreen } from '../../src/SignInScreen';
+import { usedPhone } from '../support/controls';
 import { FakeApi } from '../support/fake-api';
 
 /**
@@ -13,7 +14,7 @@ import { FakeApi } from '../support/fake-api';
  * reads where the page was scrolled. The real geometry is checked on the emulator
  * (docs/ux/audits/decision-64b).
  */
-const mockDevice = { api: new FakeApi() };
+const mockDevice = { api: new FakeApi(), storage: usedPhone() };
 jest.mock('../../src/transport', () => ({
   createTransport: () => ({
     http: (...args: Parameters<FakeApi['http']>) => mockDevice.api.http(...args),
@@ -21,7 +22,11 @@ jest.mock('../../src/transport', () => ({
   }),
 }));
 jest.mock('../../src/session', () => ({
-  secureStorage: { get: async () => null, set: async () => {}, delete: async () => {} },
+  secureStorage: {
+    get: (key: string) => mockDevice.storage.get(key),
+    set: (key: string, value: string) => mockDevice.storage.set(key, value),
+    delete: (key: string) => mockDevice.storage.delete(key),
+  },
 }));
 jest.setTimeout(20_000);
 
@@ -272,9 +277,8 @@ describe('sign-in marks what the customer must see', () => {
     async (l) => {
       const text = words[l];
       const api = (mockDevice.api = new FakeApi());
+      mockDevice.storage = usedPhone(l);
       await render(<SignInScreen />);
-      await screen.findByRole('button', { name: 'Continue with Google' });
-      if (l === 'ar') await press('العربية');
       await press(text.phone);
       await layout(300, 700);
       expect(measureView).not.toHaveBeenCalled(); // no message yet

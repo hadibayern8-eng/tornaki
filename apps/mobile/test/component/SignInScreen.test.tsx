@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { encodeSession, SESSION_KEY } from '../../src/credential-format';
 import { SignInScreen } from '../../src/SignInScreen';
-import { ControlledStorage } from '../support/controls';
+import { usedPhone } from '../support/controls';
 import { FakeApi } from '../support/fake-api';
 
 /**
@@ -10,7 +10,7 @@ import { FakeApi } from '../support/fake-api';
  * recovery path and protection. The session rules themselves are tested in sign-in-flow.test.ts and
  * credential-lifecycle.test.ts; here the screen is checked to reach them. Synthetic identities only.
  */
-const mockDevice = { api: new FakeApi(), storage: new ControlledStorage() };
+const mockDevice = { api: new FakeApi(), storage: usedPhone() };
 jest.mock('../../src/transport', () => ({
   createTransport: () => ({
     http: (...args: Parameters<FakeApi['http']>) => mockDevice.api.http(...args),
@@ -36,10 +36,10 @@ const ASSIGNMENTS = 'GET /v1/me/assignments';
 const PHONE = '+961 71 123 401';
 
 let api: FakeApi;
-let storage: ControlledStorage;
+let storage: ReturnType<typeof usedPhone>;
 beforeEach(() => {
   api = mockDevice.api = new FakeApi();
-  storage = mockDevice.storage = new ControlledStorage();
+  storage = mockDevice.storage = usedPhone();
 });
 
 const button = (name: string) => screen.findByRole('button', { name });
@@ -211,13 +211,11 @@ describe('the mobile number and code', () => {
     });
     await openCodeStep();
     expect(screen.getByText(/has not confirmed delivery yet/)).toBeTruthy();
-    // Only steps this screen has: no Resend button and no promised time (decision 64A).
-    expect(screen.getByText(/go back and send it again/)).toBeTruthy();
-    expect(screen.queryByText(/resend|in a minute/i)).toBeNull();
+    // The described way on exists since owner decision 70: a wait, then a request the customer makes.
+    expect(screen.getByText(/^Resend after /)).toBeTruthy();
     await press('العربية');
-    expect(screen.getByText(/ارجع إلى الخطوة السابقة وأرسله مجددًا/)).toBeTruthy();
-    expect(screen.queryByText(/بعد دقيقة/)).toBeNull();
-    // The code can still be entered, and the described way on leads to a new request.
+    expect(screen.getByText(/لم يؤكّد واتساب وصول الرمز بعد/)).toBeTruthy();
+    expect(screen.getByText(/^إعادة الإرسال بعد /)).toBeTruthy();
     await type('رمز واتساب', '123');
     await press('رجوع');
     await press('إرسال الرمز عبر واتساب');
@@ -331,9 +329,11 @@ describe('an abandoned number (decision 64B)', () => {
 });
 
 describe('the language', () => {
-  it('switches at any step, asks for the code in it and keeps what was entered', async () => {
+  it('is chosen on its page at first, switches at once later, asks for the code in it and keeps what was entered', async () => {
     await render(<SignInScreen />);
     await press('العربية');
+    await title('اللغة');
+    await press('حفظ');
     await title('تسجيل الدخول إلى Tornaki');
     await press('رقم الهاتف المحمول');
     await type('رقم الهاتف المحمول', PHONE);
