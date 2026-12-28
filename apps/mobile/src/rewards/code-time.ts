@@ -1,3 +1,4 @@
+import { readClocks, type ClockReading } from '../clocks';
 import { REQUEST_MS } from '../request-deadline';
 
 /**
@@ -16,12 +17,7 @@ import { REQUEST_MS } from '../request-deadline';
  * That they agree proves nothing once the app was in the background: a sleep and a clock set back by as much
  * look like no time at all. The app then marks its code `unchecked` (owner decision 68B, C2-03).
  */
-export interface ClockReading {
-  steady: number;
-  wall: number;
-}
-
-export const readClocks = (): ClockReading => ({ steady: performance.now(), wall: Date.now() });
+export { readClocks, type ClockReading };
 
 /**
  * A time the server named in an answer, with the clocks as the request left. The answer took time, so the
