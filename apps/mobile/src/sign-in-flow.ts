@@ -1,4 +1,5 @@
 import { toAsciiDigits, type Locale } from '@tornaki/i18n';
+import { readClocks, type ClockReading } from './clocks';
 import { errorInfo, type ErrorInfo } from './error-info';
 import type {
   RefreshOutcome,
@@ -8,7 +9,20 @@ import type {
   StoredSession,
   StoredState,
 } from './refresh';
+import { inTime, REQUEST_MS, withDeadline } from './request-deadline';
+import {
+  isLimited,
+  readChallenge,
+  standingAfterCheck,
+  standingAfterResend,
+  type Challenge,
+  type CodeStanding,
+} from './sign-in/challenge';
+import { countryCode, DEFAULT_COUNTRY, type PhoneCountry } from './sign-in/countries';
+import { waitAfterCode, waitAfterRefusal, waitLeft, type Wait } from './sign-in/resend-wait';
 import { createStore } from './store';
+
+export type { Challenge } from './sign-in/challenge';
 
 /**
  * The sign-in screen's authentication lifecycle, kept free of React Native so it runs in unit
@@ -22,12 +36,6 @@ import { createStore } from './store';
  */
 export type Method = 'google' | 'apple' | 'facebook';
 export type Persona = { id: string; displayName: string; method: string; hasAccount: boolean };
-export type Challenge = {
-  challengeId: string;
-  maskedPhone: string;
-  resendAvailableAt: string;
-  delivery: 'sent' | 'uncertain';
-};
 export type AuthConfig = { authMode: 'fake' | 'cognito' | 'disabled'; apiPhoneSignIn: boolean };
 type Issued = {
   sessionId: string;
@@ -107,25 +115,42 @@ export interface SignInState {
   configError: ErrorInfo | null;
   step: Step;
   phone: string;
+  /** Whose prefix a number typed without one gets. */
+  country: PhoneCountry;
   code: string;
+  /** What is known about the code asked for, and how long until another may be. */
+  standing: CodeStanding;
+  wait: Wait | null;
   /** The last sign-in action's failure. */
   error: ErrorInfo | null;
   notice: Notice | null;
   busy: boolean;
+  /** The action in progress asks for another code. */
+  resending: boolean;
 }
 
 export interface SignInDeps {
   call: ApiCall;
   /** The only owner of the stored tokens: every read, write and delete goes through it. */
   refresher: SessionRefresher;
+  clocks?: () => ClockReading;
 }
+
+/** A code belongs to one challenge: each one starts without any. */
+const NEW_CODE = { code: '', standing: 'open', wait: null } satisfies Partial<SignInState>;
 
 /**
  * No number and no code. Both belong to the customer signing in: they end with the sign-in, with
  * the session on this device and when the number entry is left, so the next person never sees them
  * (owner decisions 64A and 64B).
  */
-const NOTHING_ENTERED = { phone: '', code: '' } satisfies Partial<SignInState>;
+const NOTHING_ENTERED = {
+  phone: '',
+  country: DEFAULT_COUNTRY,
+  ...NEW_CODE,
+} satisfies Partial<SignInState>;
+
+const CHALLENGES = '/v1/auth/phone/challenges';
 
 export type SignInFlow = ReturnType<typeof createSignInFlow>;
 
@@ -139,7 +164,9 @@ export function createSignInFlow(deps: SignInDeps) {
     error: null,
     notice: null,
     busy: false,
+    resending: false,
   });
+  const clocks = deps.clocks ?? readClocks;
   const state = store.get;
   const update = (patch: Partial<SignInState>) => store.set({ ...state(), ...patch });
   let started = false;
@@ -149,10 +176,17 @@ export function createSignInFlow(deps: SignInDeps) {
    */
   let epoch = 0;
 
+  /** Every request before the signed-in area has a deadline: past it, its answer counts as lost. */
+  const ask = <T>(method: string, path: string, body?: unknown, token?: string): Promise<T> =>
+    withDeadline(
+      (...[verb, to, headers, content, signal]) => deps.call(verb, to, content, token, headers, signal),
+      () => REQUEST_MS,
+    )<T>(method, path, undefined, body);
+
   async function loadConfig() {
     update({ configLoading: true, configError: null });
     try {
-      const config = await deps.call<AuthConfig>('GET', '/v1/auth/config');
+      const config = await ask<AuthConfig>('GET', '/v1/auth/config');
       update({ config, configLoading: false });
     } catch (failure) {
       update({ configLoading: false, configError: errorInfo(failure) });
@@ -171,9 +205,17 @@ export function createSignInFlow(deps: SignInDeps) {
    * are never restored. A stored session then counts only if the server still accepts it: after
    * a revocation (sign out elsewhere, removed staff access does not end the session, but
    * sign-out-all does) the stored tokens are deleted.
+   *
+   * No wait here is without end: storage that does not answer counts as unreadable, and a server that does
+   * not as unreachable. Neither ever counts as signed out.
    */
   async function restore(): Promise<{ step: Step; notice: Notice | null }> {
-    const found = await deps.refresher.current().catch((): StoredState => ({ kind: 'unreadable' }));
+    const unreadable: StoredState = { kind: 'unreadable' };
+    const found = await inTime(
+      deps.refresher.current().catch(() => unreadable),
+      REQUEST_MS,
+      unreadable,
+    );
     if (found.kind === 'none') return { step: { kind: 'start' }, notice: null };
     if (found.kind === 'cleanupPending')
       return { step: { kind: 'signOutFailed', notice: null }, notice: null };
@@ -181,29 +223,55 @@ export function createSignInFlow(deps: SignInDeps) {
     const stored = found.session;
     const done = (session: StoredSession) => ({ step: { kind: 'done', session } as Step, notice: null });
     try {
-      await deps.call('GET', '/v1/session', undefined, stored.accessToken);
+      await ask('GET', '/v1/session', undefined, stored.accessToken);
       return done(stored);
     } catch (failure) {
       if ((failure as ApiError).code === 'network') return done(stored);
     }
     // Single flight, with lost-response handling (src/refresh.ts).
-    const outcome = await deps.refresher.refresh();
-    if (outcome.kind === 'ok') return done(outcome.session);
-    if (outcome.kind === 'unavailable') return done(stored);
+    const refreshing = deps.refresher.refresh();
+    const outcome = await inTime(refreshing, REQUEST_MS, null);
+    if (!outcome) void refreshing.then(refreshedLate);
+    if (outcome?.kind === 'ok') return done(outcome.session);
+    if (!outcome || outcome.kind === 'unavailable') return done(stored);
     return endedStep(ENDED_NOTICE[outcome.reason]);
   }
 
+  /** The refresh the start no longer waited for has ended, while its session is still the one shown. */
+  function refreshedLate(outcome: RefreshOutcome) {
+    if (epoch !== 0 || state().step.kind !== 'done') return;
+    if (outcome.kind === 'ok') update({ step: { kind: 'done', session: outcome.session } });
+    if (outcome.kind === 'signed_out') endedOnDevice(outcome);
+  }
+
+  /** Asks for a code for the number entered, and reads the answer. */
+  async function requestCode(locale: Locale, replaced: Challenge | null): Promise<Partial<SignInState>> {
+    const { phone, country } = state();
+    const sent = clocks();
+    const answer = await ask<unknown>('POST', CHALLENGES, {
+      phone: toAsciiDigits(phone),
+      country: countryCode(country),
+      locale,
+    });
+    const challenge = readChallenge(answer, replaced);
+    return {
+      ...NEW_CODE,
+      step: { kind: 'code', challenge },
+      wait: waitAfterCode(challenge.resendAvailableAt, sent, clocks()),
+    };
+  }
+
   /** One sign-in action at a time; its failure is kept as a code, not as text. */
-  async function run(action: (begunIn: number) => Promise<void>) {
+  async function run(action: (begunIn: number) => Promise<void>, resending = false) {
     if (state().busy) return;
     const begunIn = epoch;
-    update({ busy: true, error: null, notice: null });
+    update({ busy: true, resending, error: null, notice: null });
     try {
       await action(begunIn);
     } catch (failure) {
       if (begunIn === epoch) update({ error: errorInfo(failure) });
     } finally {
-      if (begunIn === epoch) update({ busy: false });
+      if (begunIn === epoch) update({ busy: false, resending: false });
     }
   }
 
@@ -243,12 +311,11 @@ export function createSignInFlow(deps: SignInDeps) {
     getState: store.get,
     subscribe: store.subscribe,
 
-    /** Once per app start: configuration, then the stored session. */
+    /** Once per app start: the configuration and the stored session, neither waiting for the other. */
     async start() {
       if (started) return;
       started = true;
-      await loadConfig();
-      update(await restore());
+      await Promise.all([loadConfig(), restore().then(update)]);
     },
 
     /** Secure storage could not be read at start: read it again (never restores on a failure). */
@@ -270,16 +337,22 @@ export function createSignInFlow(deps: SignInDeps) {
       if (step.kind === 'start' && !busy) update({ phone });
     },
 
+    /** The country of a number typed without a prefix. What was typed stays. */
+    setCountry(country: PhoneCountry) {
+      const { step, busy } = state();
+      if (step.kind === 'start' && !busy) update({ country, error: null });
+    },
+
     /** For the open challenge only, and not while a request is pending. */
     setCode(value: string) {
-      const { step, busy } = state();
-      if (step.kind !== 'code' || busy) return;
+      const { step, busy, standing } = state();
+      if (step.kind !== 'code' || busy || standing !== 'open') return;
       update({ code: toAsciiDigits(value).replace(/\D/g, '').slice(0, 6) });
     },
 
     choose(method: Method) {
       return run(async (begunIn) => {
-        const { personas } = await deps.call<{ personas: Persona[] }>('GET', '/v1/auth/fake/personas');
+        const { personas } = await ask<{ personas: Persona[] }>('GET', '/v1/auth/fake/personas');
         if (begunIn !== epoch) return;
         update({
           step: { kind: 'personas', personas: personas.filter((persona) => persona.method === method) },
@@ -290,7 +363,7 @@ export function createSignInFlow(deps: SignInDeps) {
     signInAs(persona: Persona) {
       return run(async (begunIn) =>
         finish(
-          await deps.call<Issued>('POST', '/v1/auth/sessions', {
+          await ask<Issued>('POST', '/v1/auth/sessions', {
             credential: `fake-${persona.id}`,
             client: 'mobile',
           }),
@@ -302,28 +375,52 @@ export function createSignInFlow(deps: SignInDeps) {
     /** `locale` is the language of the WhatsApp message, read when the user asks for a code. */
     sendCode(locale: Locale) {
       return run(async (begunIn) => {
-        const challenge = await deps.call<Challenge>('POST', '/v1/auth/phone/challenges', {
-          phone: toAsciiDigits(state().phone),
-          locale,
-        });
-        if (begunIn !== epoch) return;
-        // A code belongs to one challenge: this one starts without any.
-        update({ step: { kind: 'code', challenge }, code: '' });
+        const opened = await requestCode(locale, null);
+        if (begunIn === epoch) update(opened);
       });
     },
 
+    /**
+     * Another code for the same number, only when the customer asks (owner decision 70, D7). The endpoint
+     * offers no way to repeat a request or to ask what became of it, so a lost answer is never repeated by
+     * itself: the earlier code is then given up, and the next request is again the customer's.
+     */
+    resendCode(locale: Locale) {
+      const { step, wait } = state();
+      if (step.kind !== 'code' || waitLeft(wait, clocks()) > 0) return Promise.resolve();
+      return run(async (begunIn) => {
+        const sent = clocks();
+        try {
+          const opened = await requestCode(locale, step.challenge);
+          if (begunIn === epoch) update(opened);
+        } catch (failure) {
+          if (begunIn !== epoch) return;
+          const standing = standingAfterResend(failure, state().standing);
+          const seconds = (failure as ApiError).retryAfterSeconds;
+          update({
+            standing,
+            code: standing === 'open' ? state().code : '',
+            // Without an answer the server may have counted the request from the moment it left.
+            wait: waitAfterRefusal(seconds, seconds === undefined ? sent : clocks()),
+          });
+          throw isLimited(failure) ? { code: 'resend_limited' } : failure;
+        }
+      }, true);
+    },
+
     verify() {
-      const { step, code } = state();
-      if (step.kind !== 'code') return Promise.resolve();
-      return run(async (begunIn) =>
-        finish(
-          await deps.call<Issued>('POST', `/v1/auth/phone/challenges/${step.challenge.challengeId}/verify`, {
-            code,
-            client: 'mobile',
-          }),
-          begunIn,
-        ),
-      );
+      const { step, code, standing } = state();
+      if (step.kind !== 'code' || standing !== 'open') return Promise.resolve();
+      return run(async (begunIn) => {
+        const path = `${CHALLENGES}/${step.challenge.challengeId}/verify`;
+        const issued = await ask<Issued>('POST', path, { code, client: 'mobile' }).catch(
+          (failure: ApiError) => {
+            if (begunIn === epoch) update({ standing: standingAfterCheck(failure.code) });
+            throw failure;
+          },
+        );
+        await finish(issued, begunIn);
+      });
     },
 
     /**
@@ -333,11 +430,11 @@ export function createSignInFlow(deps: SignInDeps) {
      * it is abandoned too, so the next person never sees it (owner decision 64B, D2).
      */
     back() {
-      const { step, busy, phone } = state();
+      const { step, busy, phone, country } = state();
       if (busy) return;
       update({
         ...NOTHING_ENTERED,
-        phone: step.kind === 'code' ? phone : '',
+        ...(step.kind === 'code' ? { phone, country } : {}),
         step: { kind: 'start' },
         error: null,
       });

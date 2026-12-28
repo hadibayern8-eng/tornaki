@@ -8,12 +8,15 @@ import { space } from '../ui/theme';
 
 export interface SignInFrameProps {
   locale: Locale;
-  onSwitchLanguage: () => void;
+  /** The language control of the header. Absent on the language page itself. */
+  onSwitchLanguage?: () => void;
   title: string;
   /** The sentence under the title. */
   lead?: ReactNode;
   /** The last action's failure and what the last sign-out left to say. */
   error?: SignInState['error'];
+  /** Said instead of the usual message for `error`, where this step can say it better. */
+  errorText?: string;
   notice?: SignInState['notice'];
   /** What the customer should know about this step; shown before a failure, which stays beside the field. */
   information?: string;
@@ -29,6 +32,7 @@ export function SignInFrame({
   title,
   lead,
   error,
+  errorText,
   notice,
   information,
   back,
@@ -43,7 +47,9 @@ export function SignInFrame({
             logoLabel={t(locale, 'brand.name')}
             back={back && { ...back, label: t(locale, 'signIn.cancel') }}
             trailing={
-              <Button variant="link" label={t(locale, 'signIn.language')} onPress={onSwitchLanguage} />
+              onSwitchLanguage && (
+                <Button variant="link" label={t(locale, 'signIn.language')} onPress={onSwitchLanguage} />
+              )
             }
           />
         }
@@ -74,7 +80,7 @@ export function SignInFrame({
         )}
         {error && (
           <ScreenMessage>
-            <Banner tone="error" message={describeError(locale, error)} />
+            <Banner tone="error" message={errorText ?? describeError(locale, error)} />
           </ScreenMessage>
         )}
         {children}

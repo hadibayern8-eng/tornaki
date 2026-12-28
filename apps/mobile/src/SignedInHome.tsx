@@ -13,7 +13,16 @@ import { ErrorState, LoadingState } from './ui';
  * The signed-in area: the cashier panel for staff, the customer area for everyone else (home-flow.ts).
  * Mounted once per session by the sign-in screen, so another account never sees this one's screens.
  */
-export function SignedInHome({ locale, call }: { locale: Locale; call: CheckoutCall }) {
+export function SignedInHome({
+  locale,
+  knownLanguage,
+  call,
+}: {
+  locale: Locale;
+  /** What may be reported as the customer's language (language.ts). */
+  knownLanguage: Locale | undefined;
+  call: CheckoutCall;
+}) {
   const [flow] = useState(() => createHomeFlow(call));
   const state = useSyncExternalStore(flow.subscribe, flow.getState);
   useEffect(() => {
@@ -40,7 +49,7 @@ export function SignedInHome({ locale, call }: { locale: Locale; call: CheckoutC
     <CashierTiles locale={locale} call={call} />
   ) : (
     <>
-      <DeviceReporter locale={locale} call={call} />
+      <DeviceReporter language={knownLanguage} call={call} />
       <CustomerHome locale={locale} call={call} />
     </>
   );

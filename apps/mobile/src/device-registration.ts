@@ -40,7 +40,8 @@ export function createDeviceRegistration(input: {
   notifications: NotificationAdapter;
   platform: 'android' | 'ios';
   appVersion: string;
-  language: () => 'en' | 'ar';
+  /** Undefined while the app only guesses: the server then keeps the language it has (decision 70, D11). */
+  language: () => 'en' | 'ar' | undefined;
   timeZone?: () => string | undefined;
   now?: () => number;
 }) {
@@ -61,12 +62,13 @@ export function createDeviceRegistration(input: {
     ]);
     if (closed) return 'closed';
     const timeZone = zoneOf();
+    const language = input.language();
     const content = {
       platform: input.platform,
       pushToken,
       osPermission,
       ...(timeZone ? { timeZone } : {}),
-      language: input.language(),
+      ...(language ? { language } : {}),
       appVersion: input.appVersion,
     };
     const snapshot = JSON.stringify(content);

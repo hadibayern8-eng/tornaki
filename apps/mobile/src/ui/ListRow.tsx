@@ -7,7 +7,8 @@ import { useFocus } from './use-focus';
 
 interface ListRowProps {
   title: string;
-  icon: IconName;
+  /** A choice may have none: its place then stays empty until it is chosen. */
+  icon?: IconName;
   supporting?: string;
   onPress: () => void;
   /** One of several choices, currently chosen: shown by tint and a check, and announced. */
@@ -28,6 +29,7 @@ export function ListRow({
   tinted = false,
 }: ListRowProps) {
   const { focused, focusHandlers } = useFocus();
+  const drawn = selected ? 'check' : icon;
   const tint = disabled ? color['control.disabled.text'] : color['icon.default'];
   return (
     <Pressable
@@ -45,7 +47,7 @@ export function ListRow({
         focused && focusRing,
       ]}
     >
-      <Icon name={selected ? 'check' : icon} tint={tint} />
+      {drawn ? <Icon name={drawn} tint={tint} /> : <View style={styles.noIcon} />}
       <View style={styles.text}>
         <AppText variant="row" tone={disabled ? 'muted' : 'primary'}>
           {title}
@@ -76,6 +78,7 @@ const styles = StyleSheet.create({
     borderColor: color['border.decorative'],
     backgroundColor: color['surface.card'],
   },
+  noIcon: { width: size.icon.row },
   text: { flex: 1 },
   selected: { backgroundColor: color['surface.tint'], borderColor: color['surface.tint'] },
   pressed: { backgroundColor: color['action.secondary.hover'] },

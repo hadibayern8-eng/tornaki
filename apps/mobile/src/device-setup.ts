@@ -3,9 +3,12 @@ import { Linking, Platform } from 'react-native';
 import appConfig from '../app.json';
 import type { CheckoutCall } from './checkout-flow';
 import { createDeviceRegistration } from './device-registration';
+import { createSetting, LANGUAGE_KEY, WELCOME_KEY } from './device-settings';
 import { createInstallation, type KeyValueStore } from './installation';
+import { createLanguage } from './language';
 import { unavailableNotifications, type NotificationAdapter } from './notifications';
 import { secureStorage } from './session';
+import { createWelcome } from './welcome';
 
 /**
  * The app's real wiring of device registration (owner decision 61): the installation identity in the device's
@@ -28,7 +31,11 @@ export const appNotifications: NotificationAdapter = unavailableNotifications(()
 
 export const APP_VERSION: string = appConfig.expo.version;
 
-export function appDeviceRegistration(call: CheckoutCall, language: () => 'en' | 'ar') {
+/** The phone's own settings (owner decision 70): beside, never inside, the session. */
+export const appLanguage = () => createLanguage(createSetting(secureStorage, LANGUAGE_KEY));
+export const appWelcome = () => createWelcome(createSetting(secureStorage, WELCOME_KEY));
+
+export function appDeviceRegistration(call: CheckoutCall, language: () => 'en' | 'ar' | undefined) {
   return createDeviceRegistration({
     call,
     installation: appInstallation,

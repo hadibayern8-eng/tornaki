@@ -14,6 +14,9 @@ import { rewardsAr, rewardsEn } from './rewards.js';
 export const LOCALES = ['en', 'ar'] as const;
 export type Locale = (typeof LOCALES)[number];
 
+/** Each language in its own script, the same in every language: a person finds their own. */
+export const LOCALE_NAMES: Readonly<Record<Locale, string>> = { en: 'English', ar: 'العربية' };
+
 export function isLocale(value: unknown): value is Locale {
   return value === 'en' || value === 'ar';
 }
@@ -99,9 +102,35 @@ const signInEn = {
   'signIn.code.changeNumber': 'Use a different number',
   'signIn.code.uncertain':
     'WhatsApp has not confirmed delivery yet. If the code arrives, enter it here. Otherwise, resend it in a minute.',
-  // The app has no Resend button (owner decision 64A): the number step sends another code.
-  'signIn.code.uncertain.app':
-    'WhatsApp has not confirmed delivery yet. If the code arrives, enter it here. For another code, go back and send it again.',
+  // The app's code page, where another code can be asked for (owner decision 70, D7).
+  'signIn.code.resendAfter': 'Resend after {time}',
+  'signIn.code.expired.title': 'Code expired',
+  'signIn.code.locked.title': 'Code locked',
+  'signIn.code.ended.body': 'We can send a new code on WhatsApp to {phone}.',
+  'signIn.code.unconfirmed.title': 'New code not confirmed',
+  'signIn.code.unconfirmed.body':
+    'We asked for a new code for {phone} but got no answer. If a code arrives on WhatsApp, it cannot be checked here. Ask for another one.',
+  'signIn.code.notSent.title': 'Code not sent',
+  'signIn.code.notSent.body': 'No new code was sent to {phone}, and the earlier one no longer works.',
+  'signIn.phone.sendsTo': 'The code goes to {phone}.',
+  'signIn.phone.hint.country': 'For example {example}. You can also type a full number that starts with +.',
+  'signIn.phone.invalid.country':
+    'This is not a complete mobile number for {country}. Check it, or choose another country.',
+  'signIn.country.field': 'Country',
+  'signIn.country.change': 'Change country',
+  'signIn.country.title': 'Country code',
+  'signIn.country.body': 'Select the country for your mobile number.',
+  'signIn.country.use': 'Use {country}',
+  'signIn.country.LB': 'Lebanon',
+  'signIn.country.AE': 'United Arab Emirates',
+  'signIn.country.other': 'Another country',
+  'signIn.country.other.body': 'Type the full number, starting with + or 00.',
+  'welcome.title': 'One wallet, many shops',
+  'welcome.body': 'Scan at checkout to earn stamps, visits or points at participating shops.',
+  'welcome.signIn': 'Sign in',
+  'language.title': 'Language',
+  'language.body': 'Use this language throughout Tornaki.',
+  'language.save': 'Save',
   'signIn.code.neverShare': 'Never share your verification code with anyone.',
   'signIn.done.title': 'You are signed in',
   'signIn.done.as': 'Signed in as {name}',
@@ -129,6 +158,9 @@ const signInEn = {
   'signIn.storage.unreadable': 'Tornaki could not read the sign-in saved on this device. Try again.',
   'error.invalid_phone': 'Enter a valid mobile number with its country code.',
   'error.rate_limited': 'Too many attempts. Try again in {seconds} seconds.',
+  // A refused request for another code: the wait stands beside it and counts down.
+  'error.resend_limited':
+    'No new code was sent: there were too many requests. Ask again when the wait is over.',
   'error.verification_unavailable':
     'We cannot send WhatsApp codes right now. Try again later, or continue with Google, Apple or Facebook.',
   'error.whatsapp_unreachable': 'This number cannot receive WhatsApp messages.',
@@ -177,8 +209,33 @@ const signInAr: Record<keyof typeof signInEn, string> = {
   'signIn.code.changeNumber': 'استخدام رقم آخر',
   'signIn.code.uncertain':
     'لم يؤكّد واتساب وصول الرمز بعد. إذا وصلك الرمز فأدخله هنا، وإلّا فأعد إرساله بعد دقيقة.',
-  'signIn.code.uncertain.app':
-    'لم يؤكّد واتساب وصول الرمز بعد. إذا وصلك الرمز فأدخله هنا. لطلب رمز آخر، ارجع إلى الخطوة السابقة وأرسله مجددًا.',
+  'signIn.code.resendAfter': 'إعادة الإرسال بعد {time}',
+  'signIn.code.expired.title': 'انتهت صلاحية الرمز',
+  'signIn.code.locked.title': 'الرمز مقفل',
+  'signIn.code.ended.body': 'يمكننا إرسال رمز جديد عبر واتساب إلى {phone}.',
+  'signIn.code.unconfirmed.title': 'الرمز الجديد غير مؤكّد',
+  'signIn.code.unconfirmed.body':
+    'طلبنا رمزًا جديدًا للرقم {phone} ولم يصلنا رد. إذا وصلك رمز عبر واتساب فلا يمكن التحقق منه هنا. اطلب رمزًا آخر.',
+  'signIn.code.notSent.title': 'لم يُرسل الرمز',
+  'signIn.code.notSent.body': 'لم يُرسل رمز جديد إلى {phone}، ولم يعد الرمز السابق صالحًا.',
+  'signIn.phone.sendsTo': 'سيُرسل الرمز إلى {phone}.',
+  'signIn.phone.hint.country': 'مثل {example}. يمكنك أيضًا كتابة رقم كامل يبدأ بعلامة +.',
+  'signIn.phone.invalid.country': 'هذا ليس رقم هاتف محمول كاملًا في {country}. راجعه أو اختر بلدًا آخر.',
+  'signIn.country.field': 'البلد',
+  'signIn.country.change': 'تغيير البلد',
+  'signIn.country.title': 'رمز البلد',
+  'signIn.country.body': 'اختر بلد رقم هاتفك.',
+  'signIn.country.use': 'اختيار {country}',
+  'signIn.country.LB': 'لبنان',
+  'signIn.country.AE': 'الإمارات العربية المتحدة',
+  'signIn.country.other': 'بلد آخر',
+  'signIn.country.other.body': 'اكتب الرقم كاملًا، بدءًا بـ + أو 00.',
+  'welcome.title': 'محفظة واحدة لمتاجر عديدة',
+  'welcome.body': 'امسح الرمز عند الدفع لجمع الأختام أو الزيارات أو النقاط لدى المتاجر المشاركة.',
+  'welcome.signIn': 'تسجيل الدخول',
+  'language.title': 'اللغة',
+  'language.body': 'اختر لغة التطبيق.',
+  'language.save': 'حفظ',
   'signIn.code.neverShare': 'لا تشارك رمز التحقق مع أي شخص.',
   'signIn.done.title': 'تم تسجيل دخولك',
   'signIn.done.as': 'مسجَّل الدخول باسم {name}',
@@ -206,6 +263,7 @@ const signInAr: Record<keyof typeof signInEn, string> = {
   'signIn.storage.unreadable': 'تعذّر على Tornaki قراءة تسجيل الدخول المحفوظ على هذا الجهاز. حاول مجددًا.',
   'error.invalid_phone': 'أدخل رقم هاتف محمول صحيحًا مع رمز البلد.',
   'error.rate_limited': 'محاولات كثيرة. حاول مجددًا بعد {seconds} ثانية.',
+  'error.resend_limited': 'لم يُرسل رمز جديد لكثرة الطلبات. اطلبه مجددًا بعد انتهاء الانتظار.',
   'error.verification_unavailable':
     'لا يمكننا إرسال رموز واتساب الآن. حاول لاحقًا، أو تابع باستخدام Google أو Apple أو Facebook.',
   'error.whatsapp_unreachable': 'لا يمكن لهذا الرقم استقبال رسائل واتساب.',

@@ -6,6 +6,7 @@ import type { SignInFlow } from './sign-in-flow';
 
 interface SignedInFrameProps {
   locale: Locale;
+  knownLanguage: Locale | undefined;
   session: StoredSession;
   call: SignInFlow['authed'];
   busy: boolean;
@@ -19,6 +20,7 @@ interface SignedInFrameProps {
  */
 export function SignedInFrame({
   locale,
+  knownLanguage,
   session,
   call,
   busy,
@@ -29,7 +31,7 @@ export function SignedInFrame({
   return (
     <SessionProvider value={{ name, busy, onSwitchLanguage, onSignOut }}>
       {/* One area per signed-in session (staff or customer); a token refresh keeps it. */}
-      <SignedInHome key={session.sessionId} locale={locale} call={call} />
+      <SignedInHome key={session.sessionId} locale={locale} knownLanguage={knownLanguage} call={call} />
     </SessionProvider>
   );
 }

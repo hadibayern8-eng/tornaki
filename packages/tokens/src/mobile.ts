@@ -108,7 +108,12 @@ export const mobileSizes = {
   row: 60,
   header: 48,
   /** Logo A in the header: leading on a first screen, centred beside a Back control. */
-  logo: { leading: { width: 132, height: 29 }, centred: { width: 110, height: 24 } },
+  logo: {
+    leading: { width: 132, height: 29 },
+    centred: { width: 110, height: 24 },
+    /** The stacked lockup while the app starts (CUS-01-001). */
+    launch: { width: 270, height: 197 },
+  },
   icon: { header: 23, row: 22, banner: 21, chevron: 17, navigation: 21 },
   iconStroke: 1.85,
   /** The bottom bar above the gesture area, and the tint behind the icon of the area shown. */
@@ -123,6 +128,8 @@ export const mobileSizes = {
   /** A single reading column on wide screens. */
   maxContent: 544,
   illustration: 176,
+  /** The picture of the welcome page: its shape, and the least it shrinks to (CUS-01-002). */
+  picture: { ratio: 358 / 280, min: 120 },
 } as const;
 
 /** Milliseconds. Reduced motion uses 0 for all of them. */
