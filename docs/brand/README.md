@@ -36,7 +36,7 @@ The other launcher sizes, PWA icons, email PNGs and social layouts stay only in 
 
 ### Mobile runtime files
 
-Since decision 34, `SignInScreen.tsx` imports `header-primary.png`, the only one of these files in the JavaScript bundle (`expo export` lists it as the bundle's single asset). `apps/mobile/app.json` names `icon.png` and the three adaptive layers for native builds. `header-reverse.png`, both launch files and `splash-icon.png` are not used.
+The JavaScript bundle holds three of these files: `header-primary.png` in every header (decision 34), `launch-primary.png` on the first page while the app starts, and `splash-icon.png` as the picture of the welcome page, because no photograph is licensed (decision 70). `apps/mobile/app.json` names `icon.png` and the three adaptive layers for native builds. `header-reverse.png` and `launch-reverse.png` are not used.
 
 | File | Source in `Tornaki-A/` | Size | Notes |
 |---|---|---|---|

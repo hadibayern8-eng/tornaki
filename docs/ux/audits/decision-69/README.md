@@ -6,6 +6,8 @@ The owner accepted the reward pages and pickup codes, and asked what the sign-in
 
 Baseline of everything below: `d245ba8`.
 
+**Since then:** the owner accepted this record and answered [C3-D01 to C3-D08](#11-decisions-for-the-owner) with [decision 70](../decision-70/README.md), which implements Stage C3. The text below is the assessment as it was, with one marked correction.
+
 | Part | Content |
 |---|---|
 | 1 | [Summary](#1-summary) |
@@ -347,7 +349,7 @@ Already open elsewhere and not needed for C3: account recovery (before productio
 - **Options:** **the phone:** same language for whoever uses it, also after sign-out. **The person:** the language comes with the sign-in.
 - **The phone:** works before sign-in and without a connection; staff and customers alike. On a shared phone the next person may have to switch. **The person:** follows to a new phone, but the page can change after sign-in, and needs an API addition and a rule for conflicts.
 - **Recommended: the phone.** The account's language stays a report for later messages and never changes the app. *Example:* a till phone stays Arabic for every cashier.
-- **Technical:** none beyond D01. **Later:** with two phones in two languages, messages would follow the last report; to decide with the message engine (checkpoint 5, P06-D24), not now. **Blocks C3:** yes.
+- **Technical:** none beyond D01. **Later:** with two phones in two languages, messages would follow the last report; to decide with the message engine (checkpoint 5), not now. *Corrected by [decision 70](../decision-70/README.md#6-p06-d24-corrected), D12: this sentence first named P06-D24, which is another question.* **Blocks C3:** yes.
 
 ### C3-D03
 

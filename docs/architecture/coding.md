@@ -133,3 +133,14 @@ A shop's map pin is typed in signed decimal degrees and read by one parser: `par
 - Every other shop field, the time zone, the country, ownership, MFA, plan, slot and verification rules are unchanged. No map, geocoding or country boundary check is involved.
 
 Evidence: [status](../delivery/status.md#shop-coordinates-and-finance-labels-mi-05-and-mi-06--december-16-2026).
+
+## Language of the app
+
+Owner decision 70. The behaviour is in [mobile navigation](mobile-navigation.md#sign-in) and [0005](../decisions/0005-identity-sessions-and-phone-verification.md).
+
+- `apps/mobile/src/language.ts` alone decides the language: the kept choice, then the phone's first language if supported, then English. Screens receive `locale`; they never read the phone's language themselves.
+- The shown language and the **reportable** language are two values. Only a choice, or the phone's language when nothing was chosen for certain, may be sent to the server. Leave `language` out otherwise; never send a default.
+- A failed read never deletes or replaces what is stored, and never holds the first page without a limit.
+- Settings of the phone (`device-settings.ts`) stay apart from the session: signing out ends the session, not the settings. Never store a phone number, a code or a verification challenge there.
+- State holds message keys or outcomes, never translated text, so a page changes language without a new request.
+- Layout uses `start` and `end`. Phone numbers, codes and country codes are drawn from left to right in both languages.

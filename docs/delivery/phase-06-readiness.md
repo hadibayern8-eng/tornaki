@@ -710,3 +710,10 @@ Owner decision 59 (December 23, 2026) accepted [ADR 0022](../decisions/0022-disc
 ## 24. Decision 61 addendum
 
 Owner decision 61 (December 23, 2026) accepted and closed checkpoint 2 and authorized checkpoint 3. For this register: **P06-D05 is answered** (option (a): explicitly opting into a brand's marketing is following it, with no separate follow state and no membership or purchase needed; nothing else grants consent; revision R29) and **P06-D15 is answered** (option (a): push and the in-app updates list only, no email, WhatsApp or SMS marketing, transactional communications separate; revision R30). Durable recovery of unconfirmed flag changes and opening-hours saves is a production requirement (D6). Every other decision of the register and its addenda stays pending; before checkpoint 4 the gating of [0022, section 16](../decisions/0022-discovery-campaigns-and-reporting.md#16-implementation-sequence) asks for P06-D14 (discovery without signing in). This review is otherwise kept unchanged as the historical record.
+
+## 25. Decision 70 addendum
+
+Recorded December 28, 2026 under owner decision 70, D12.
+
+- **P06-D24 keeps its meaning:** the languages of a retailer's campaign and offer copy, needed before checkpoint 7. Decision 69 had named it by mistake for the question below.
+- **Open, not decided: which language a message uses when one customer has several phones in different languages.** Each phone reports its own language, and the customer's messaging profile holds the last one reported ([data and API](../architecture/data-api.md)). *Example:* a customer keeps the phone in Arabic and a tablet in English; opening the tablet makes English the stored language of every later message. *Possible answers:* the last report, as today; the receiving device's own language; a choice in the preferences. For the messaging engine, before checkpoint 5. Nothing is sent today, and decision 70 changes nothing about it: the app only stops reporting a language it merely guesses.

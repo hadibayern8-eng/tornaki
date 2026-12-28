@@ -6,7 +6,7 @@ Sign-in now follows Astra's design closely, but **not completely**. Every differ
 
 ## Your decision was needed
 
-**Correction (decision 69, December 28, 2026):** number 2 rests on a misreading. In Astra's files the icon opens the **language page**, not Discover. The link itself stays approved; when that ends is a [question for the owner](../decision-69/README.md#c3-d04). The text below is as delivered.
+**Correction (decision 69, December 28, 2026):** number 2 rests on a misreading. In Astra's files the icon opens the **language page**, not Discover. The link itself stays approved; when that ends is a [question for the owner](../decision-69/README.md#c3-d04). The text below is as delivered. **Answered by [decision 70](../decision-70/README.md) (D6, D7, D8):** the language link is a permanent difference and opens the language page before sign-in; *Resend code* and the country choice exist.
 
 | # | Difference | Why | Effect | Recommendation |
 |---|---|---|---|---|
