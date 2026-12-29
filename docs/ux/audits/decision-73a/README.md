@@ -2,6 +2,8 @@
 
 *Account access* shows a number only if it is written exactly as the server masks one. A press that begins before a deciding button answers does nothing, however long it lasts.
 
+> **Accepted (December 29, 2026):** [decision 74](../decision-74/README.md) accepts these corrections and closes Stage C4.1 for development. The text below is the state before that.
+
 **State:** implemented and tested. **Stage C4.1 is open and not accepted:** it waits for independent verification and the owner's formal acceptance. C4.2, C4.3, C5 to C8, stages D, E and F and phase 06 checkpoint 4 are on hold. OD-06 is undecided.
 
 Baseline: `a111747`, [decision 73](../decision-73/README.md). Corrections: `d953723` (numbers) and `13edc08` (presses). Evidence: [pictures](evidence/index.csv), [every timed touch](evidence/touch-timing.csv).

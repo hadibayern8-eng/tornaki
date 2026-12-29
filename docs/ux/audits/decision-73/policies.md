@@ -2,7 +2,7 @@
 
 Approved by the owner with decision 73 (D2), December 29, 2026. They answer the [questions of decision 72](../decision-72/owner-decisions.md). Back to the [record](README.md).
 
-**An approved policy is not an authorization to build it.** The last column says where each one stands.
+**An approved policy is not an authorization to build it.** The last column says where each one stands. Decision 74 closed C4.1 and changed no policy.
 
 | ID | Policy | Stands |
 |---|---|---|
@@ -25,3 +25,5 @@ OD-06, the switch between customer and workspace, is **undecided**.
 ## Before C4-D01 is built
 
 The architecture must first answer whether renewing the proof for the whole session would also permit managing sign-in methods. Before authorization, these are reviewed: separation of purposes, binding to the session, expiry, protection against replay, audit records, limits on attempts, and any migration.
+
+**Examined (December 29, 2026):** [decision 74](../decision-74/architecture.md) answers these points with a proposal. It is not authorized; the owner decides ([C42-D01](../decision-74/owner-decisions.md#c42-d01)).

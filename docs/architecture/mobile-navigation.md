@@ -79,7 +79,7 @@ The shared parts import no feature. A feature gives them an action to run, never
 | Profile (decision 73; earlier Account) | Tab | Wallet |
 | Account access, Language, Privacy & permissions, Your reports (decision 73) | — | Profile. Language changes nothing without *Save*; *Save* returns there too |
 | Preferences, opened as *Messages from shops* | Tab | Profile |
-| Deletion request (decision 73: a page, earlier a part of Account) | — | Privacy & permissions. Opening it sends nothing |
+| Deletion request (decision 73: a page, earlier a part of Account) | — | Privacy & permissions. Opening it sends nothing. Its four pages for Stage C4.2 are [proposed](../ux/audits/decision-74/journeys.md), not authorized |
 | Sign out? (decision 73) | — | Profile, like *Cancel*. Nothing is sent |
 | Reward, with its code | *Back* link | Where it was opened: the wallet, *Past programs*, the program or a notice (decision 68) |
 | Pickup locations; published terms opened from a reward (decision 68) | — | The reward, with the same code while it is valid |

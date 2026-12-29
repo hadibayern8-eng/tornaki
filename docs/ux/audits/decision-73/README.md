@@ -2,6 +2,8 @@
 
 Customers now have a Profile. It leads to everything about their own account that works today, shows how they can sign in, holds the language, and asks before signing out.
 
+> **Accepted (December 29, 2026):** [decision 74](../decision-74/README.md) accepts this record with 73A and closes Stage C4.1 for development. The text below is the state before that. C4.2 is assessed there and not authorized.
+
 **State:** Stage C4.1 is **implemented, not accepted**. [Decision 73A](../decision-73a/README.md) (December 29, 2026) accepts its direction, approves its visual differences and corrects two faults, C4.1-01 and C4.1-02; the parts below say where. It waits for independent verification and the owner's decision. **Stage C4 is not complete:** proof of identity and the deletion pages (C4.2) and changing sign-in methods (C4.3) are not authorized. C5 to C8, stages D, E and F and phase 06 checkpoint 4 are not authorized. OD-06 is undecided. Production readiness is not granted.
 
 Baseline: `b53222c`.
@@ -137,7 +139,7 @@ Local, on December 29, 2026. The full suites run in CI on the pushed commit.
 
 | | |
 |---|---|
-| **C4-F01, C4-F02, C4-F11** | **Open, for C4.2.** The deletion request goes out at one tap; after ten minutes the page asks for a new sign-in without offering one |
+| **C4-F01, C4-F02, C4-F11** | **Open, for C4.2.** The deletion request goes out at one tap; after ten minutes the page asks for a new sign-in without offering one. Examined again, with C4-F13, by [decision 74](../decision-74/README.md#the-open-findings) |
 | Staff in the page before the role is known | If the app cannot read who signed in, *Sign out* asks there, because it may be a customer. A cashier could meet the question in that one place |
 | Reports and the deletion request | They use the shared text, banners and buttons now, not the earlier local styles. Their words and behaviour are the same; their design follows in C7 and C4.2 |
 | Not observed | iPhone, physical phones, installed builds, real sign-in providers, real WhatsApp, screen readers, a phone that refuses to open its settings (tested with a stand-in only) |

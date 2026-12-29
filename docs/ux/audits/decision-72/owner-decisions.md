@@ -1,6 +1,6 @@
 # Decisions and findings for Stage C4
 
-> **Answered (December 29, 2026):** decision 73 approved a policy for each question ([policies](../decision-73/policies.md)). The text below is the state before the answers.
+> **Answered (December 29, 2026):** decision 73 approved a policy for each question ([policies](../decision-73/policies.md)). The text below is the state before the answers. [Decision 74](../decision-74/README.md#the-open-findings) examines C4-F01, C4-F02 and C4-F11 again and adds C4-F13.
 
 Questions only the owner can answer, and faults that need no answer. **A recommendation is not an approval.** Decisions already taken (OD-01 to OD-08, C3-D01 to C3-D08) are not reopened. Back to the [record](README.md).
 
