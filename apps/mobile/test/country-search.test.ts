@@ -135,6 +135,47 @@ describe('the number and its country', () => {
     expect(page()).toMatchObject({ country: 'AU', prefix: '+61', phone: '412 345 678', to: '+61412345678' });
   });
 
+  /** Owner decision 71B, section 5: the four cases of a code that several countries share. */
+  describe('when several countries share the code', () => {
+    it.each([
+      ['CX', '+61 412 345 678', '+61412345678'],
+      ['CA', '+1 800 555 1212', '+18005551212'],
+      ['CA', '001 800 555 1212', '+18005551212'],
+      ['KZ', '+7', null],
+    ] as const)('1. the customer chose %s: it stays beside %s', async (chosen, typed, to) => {
+      const { flow, page } = await atNumber();
+      flow.setCountry(chosen);
+      flow.setPhone(typed);
+      expect(page()).toMatchObject({ country: chosen, prefix: null, to });
+    });
+
+    it('2. a number only one of them can own names it, also against the choice', async () => {
+      const { flow, page } = await atNumber();
+      flow.setCountry('US');
+      flow.setPhone('+1 416 555 0123');
+      expect(page()).toMatchObject({ country: 'CA', prefix: null, to: '+14165550123' });
+    });
+
+    it('3. nothing fitting was chosen: no country is named', async () => {
+      const { flow, page } = await atNumber();
+      flow.setPhone('+1 800 555 1212');
+      expect(page()).toMatchObject({ country: null, prefix: null, to: '+18005551212' });
+    });
+
+    /**
+     * Today's behaviour, not a rule: the flow keeps one country and not who chose it, so one taken from an earlier
+     * number is treated as in case 1. Reported to the owner (docs/ux/audits/decision-71b). The destination is right.
+     */
+    it('4. a country taken from the number before stays beside an ambiguous one', async () => {
+      const { api, flow, page } = await atNumber();
+      flow.setPhone('+1 416 555 0123');
+      flow.setPhone('+1 800 555 1212');
+      expect(page()).toMatchObject({ country: 'CA', prefix: null, to: '+18005551212' });
+      await flow.sendCode('en');
+      expect(api.challenges[0]).toMatchObject({ phone: '+1 800 555 1212' });
+    });
+  });
+
   it('chosen after the code was sent changes nothing', async () => {
     const { api, flow } = await atNumber();
     flow.setPhone('71 123 401');
