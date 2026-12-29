@@ -65,14 +65,12 @@ const RECEIVED = deletion({
 
 let api: FakeApi;
 let storage: ReturnType<typeof usedPhone>;
-let clock = 0;
 let phoneBack: (() => boolean | null | undefined) | null = null;
 let foreground: ((status: 'active' | 'background') => void)[] = [];
 beforeEach(() => {
-  clock = 10_000;
+  jest.useFakeTimers();
   phoneBack = null;
   foreground = [];
-  jest.spyOn(performance, 'now').mockImplementation(() => clock);
   jest.spyOn(BackHandler, 'addEventListener').mockImplementation((_event, listener) => {
     phoneBack = listener as () => boolean;
     return { remove: () => void (phoneBack = null) };
@@ -86,18 +84,23 @@ beforeEach(() => {
   api.data.set(ME, () => me(['google']));
   api.data.set(`GET ${DELETION}`, () => deletion());
 });
-afterEach(() => void jest.restoreAllMocks());
+afterEach(() => {
+  jest.restoreAllMocks();
+  jest.useRealTimers();
+});
 
 const button = (name: string) => screen.findByRole('button', { name });
 const press = async (name: string) => fireEvent.press(await button(name));
 const title = (name: string) => screen.findByRole('header', { name });
 const buttons = () => screen.queryAllByRole('button').map(({ props }) => props.accessibilityLabel as string);
-const back = () => {
-  clock += BACK_REPEAT_MS;
+/** Time passes, for the clock and for whatever waits on it. */
+const pass = (ms = BACK_REPEAT_MS) => act(async () => void jest.advanceTimersByTime(ms));
+const back = async () => {
+  await pass();
   return act(async () => void phoneBack?.());
 };
 const headerBack = async () => {
-  clock += BACK_REPEAT_MS;
+  await pass();
   await fireEvent.press(await screen.findByRole('button', { name: /^(Back|رجوع)$/ }));
 };
 const returnToApp = () => act(async () => foreground.forEach((listener) => listener('active')));
@@ -238,6 +241,11 @@ describe('Account access', () => {
     ['a refusal', () => api.answer(ME, 403, { code: 'forbidden' })],
     ['an answer that cannot be used', () => api.answer(ME, 200, { identities: 'x' })],
     ['a number that is not masked', () => api.answer(ME, 200, me([], { ...PHONE, masked: '+96171123401' }))],
+    [
+      'an address for a number',
+      () => api.answer(ME, 200, me([], { ...PHONE, masked: 'c71123401@example.com' })),
+    ],
+    ['WhatsApp without a number', () => api.answer(ME, 200, me(['phone']))],
   ])('%s: explained, and Try again reads anew', async (_, prepare) => {
     prepare();
     await open();
@@ -261,6 +269,22 @@ describe('Account access', () => {
     expect(await screen.findByText('Apple')).toBeTruthy();
     expect(screen.queryByText('Google')).toBeNull();
     expect(screen.queryByText(/^This may be out of date\./)).toBeNull();
+  });
+
+  it('a malformed number read later is neither shown, read aloud, logged nor kept', async () => {
+    const logs = (['log', 'info', 'warn', 'error', 'debug'] as const).map((level) =>
+      jest.spyOn(console, level),
+    );
+    api.data.set(ME, () => me(['google'], PHONE));
+    await open();
+    await screen.findByText(PHONE.masked);
+    api.answer(ME, 200, me(['apple'], { ...PHONE, masked: 'customer@example.com' }));
+    await returnToApp();
+    expect(await screen.findByText(/^This may be out of date\./)).toBeTruthy();
+    expect(screen.getByText(PHONE.masked)).toBeTruthy();
+    expect(screen.queryByText('Apple')).toBeNull();
+    for (const place of [everything(), [...storage.entries], logs.flatMap(({ mock }) => mock.calls)])
+      expect(JSON.stringify(place)).not.toContain('customer@example.com');
   });
 
   it('a session refused by the server takes away what was shown', async () => {
@@ -295,7 +319,7 @@ describe('Account access', () => {
     await late.reached;
     await back();
     await press('Sign out');
-    clock += BACK_REPEAT_MS;
+    await pass();
     await press('Sign out');
     await press('Continue with Google');
     await press('Synthetic Cashier A');
@@ -378,7 +402,7 @@ describe('signing out', () => {
     await press('Sign out');
     await title('Sign out?');
     expect(api.count(REVOKE)).toBe(0);
-    clock += BACK_REPEAT_MS;
+    await pass();
     const held = api.hold(REVOKE);
     const confirm = await button('Sign out');
     await fireEvent.press(confirm);
@@ -393,7 +417,7 @@ describe('signing out', () => {
   it('without a connection it still ends here, and says that the server could not confirm it', async () => {
     await openProfile();
     await press('Sign out');
-    clock += BACK_REPEAT_MS;
+    await pass();
     api.online = false;
     await press('Sign out');
     expect(await screen.findByText(t('en', 'signIn.signedOut.unconfirmed'))).toBeTruthy();
@@ -454,7 +478,7 @@ describe('the deletion request, as before', () => {
   /** Once the button has been there for a moment. */
   const send = async () => {
     await button(SEND);
-    clock += BACK_REPEAT_MS;
+    await pass();
     await press(SEND);
   };
   const keys = () =>
@@ -472,10 +496,10 @@ describe('the deletion request, as before', () => {
     api.data.set(POST, () => RECEIVED);
     await open();
     await press(SEND);
-    clock += BACK_REPEAT_MS - 1;
+    await pass(BACK_REPEAT_MS - 1);
     await press(SEND);
     expect(api.count(POST)).toBe(0);
-    clock += 1;
+    await pass(1);
     await press(SEND);
     expect(await screen.findByText(/D7K2PX9Q/)).toBeTruthy();
     expect(api.count(POST)).toBe(1);

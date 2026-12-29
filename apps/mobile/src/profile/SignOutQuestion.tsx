@@ -1,7 +1,6 @@
 import { t, type Locale } from '@tornaki/i18n';
 import { CustomerScreen, useSession } from '../AppScreen';
-import { AppText, Button } from '../ui';
-import { useDeliberate } from '../ui/deliberate';
+import { AppText, Button, DeliberateButton } from '../ui';
 
 /**
  * CUS-01-075, *Sign out?*: asked before a customer signs out (owner decision 73, C4-D06). It only asks: Cancel and
@@ -10,7 +9,6 @@ import { useDeliberate } from '../ui/deliberate';
  */
 export function SignOutQuestion({ locale, onCancel }: { locale: Locale; onCancel: () => void }) {
   const session = useSession();
-  const deliberate = useDeliberate();
 
   return (
     <CustomerScreen
@@ -19,11 +17,11 @@ export function SignOutQuestion({ locale, onCancel }: { locale: Locale; onCancel
       back={{ onPress: onCancel }}
       actions={
         <>
-          <Button
+          <DeliberateButton
             variant="danger"
             label={t(locale, 'signIn.signOut')}
             disabled={!session || session.busy}
-            onPress={() => deliberate(() => session?.onSignOut())}
+            onPress={() => session?.onSignOut()}
           />
           <Button variant="secondary" label={t(locale, 'common.cancel')} onPress={onCancel} />
         </>

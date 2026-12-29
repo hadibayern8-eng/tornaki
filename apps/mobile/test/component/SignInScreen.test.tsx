@@ -4,9 +4,9 @@ import { BackHandler } from 'react-native';
 import { encodeSession, SESSION_KEY } from '../../src/credential-format';
 import { SignInScreen } from '../../src/SignInScreen';
 import { BackProvider } from '../../src/ui';
-import { BACK_REPEAT_MS } from '../../src/ui/back';
 import { usedPhone } from '../support/controls';
 import { FakeApi } from '../support/fake-api';
+import { openAndWait } from '../support/protected-time';
 
 /**
  * Sign-in as rendered (owner decision 64): the redesign keeps every sign-in method, message,
@@ -48,9 +48,7 @@ jest.spyOn(BackHandler, 'addEventListener').mockImplementation((_event, listener
 
 let api: FakeApi;
 let storage: ReturnType<typeof usedPhone>;
-let clock = 0;
 beforeEach(() => {
-  jest.spyOn(performance, 'now').mockImplementation(() => clock);
   api = mockDevice.api = new FakeApi();
   storage = mockDevice.storage = usedPhone();
 });
@@ -67,9 +65,10 @@ const openedCustomerArea = () => screen.findByRole('tab', { name: 'Wallet' });
 /** Signing out is on the customer's Profile, and is asked about (decision 73). */
 const signOut = async () => {
   await fireEvent.press(await screen.findByRole('tab', { name: 'Profile' }));
-  await press('Sign out');
-  await title('Sign out?');
-  clock += BACK_REPEAT_MS;
+  await openAndWait(async () => {
+    await press('Sign out');
+    await title('Sign out?');
+  });
   await press('Sign out');
 };
 

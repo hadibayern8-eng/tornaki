@@ -6,6 +6,7 @@ export { BottomBar, type Destination } from './BottomBar';
 export { Button } from './Button';
 export { Card } from './Card';
 export { ConfirmDialog } from './ConfirmDialog';
+export { DeliberateButton } from './DeliberateButton';
 export { FontProvider } from './fonts';
 export { Icon } from './Icon';
 export { IconButton } from './IconButton';

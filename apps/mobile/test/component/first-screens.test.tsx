@@ -12,6 +12,7 @@ import { countryName } from '../../src/sign-in/country-search';
 import { color } from '../../src/ui/theme';
 import { ControlledStorage, usedPhone } from '../support/controls';
 import { FakeApi } from '../support/fake-api';
+import { openAndWait } from '../support/protected-time';
 
 /**
  * The pages before the signed-in area as rendered (owner decision 70): the logo, the welcome page once, the
@@ -118,9 +119,10 @@ const signedInAs = (name = 'Synthetic Customer 1') => {
 /** From Profile, with the question asked before it (decision 73). */
 const signOut = async (l: Locale) => {
   await fireEvent.press(await screen.findByRole('tab', { name: TABS[l].profile }));
-  await press(t(l, 'signIn.signOut'));
-  await title(t(l, 'signOut.title'));
-  clock += 1000;
+  await openAndWait(async () => {
+    await press(t(l, 'signIn.signOut'));
+    await title(t(l, 'signOut.title'));
+  });
   await press(t(l, 'signIn.signOut'));
   await title(t(l, 'entry.title'));
 };
