@@ -184,8 +184,8 @@ describe('a renewed session the device could not save', () => {
 
 describe('a session that ended for another reason, and could not be removed', () => {
   it.each([
-    ['refused by the server', () => void (api.latest.atRefreshLimit = true), 'signInAgain'],
-    ['its renewal lost on the way', () => void api.loseResponse(REFRESH), 'signedOutUnconfirmed'],
+    ['refused by the server', (): void => void (api.latest.atRefreshLimit = true), 'signInAgain'],
+    ['its renewal lost on the way', (): void => void api.loseResponse(REFRESH), 'signedOutUnconfirmed'],
   ] as const)('%s: no failure to save is claimed', async (_name, stage, notice) => {
     const app = await signedIn();
     api.latest.accessExpired = true;
