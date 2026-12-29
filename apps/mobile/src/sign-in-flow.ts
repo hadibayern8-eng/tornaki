@@ -18,7 +18,13 @@ import {
   type Challenge,
   type CodeStanding,
 } from './sign-in/challenge';
-import { behindCode, countryWith, DEFAULT_COUNTRY, type PhoneCountry } from './sign-in/countries';
+import {
+  behindCode,
+  countryWith,
+  DEFAULT_COUNTRY,
+  type CountryOrigin,
+  type PhoneCountry,
+} from './sign-in/countries';
 import { waitAfterCode, waitAfterRefusal, waitLeft, type Wait } from './sign-in/resend-wait';
 import { createStore } from './store';
 
@@ -126,6 +132,8 @@ export interface SignInState {
   phone: string;
   /** Whose prefix a number typed without one gets. A number typed with its own chooses its country itself. */
   country: PhoneCountry;
+  /** Who put that country there. Like the country it belongs to the number, and is not kept. */
+  countryFrom: CountryOrigin;
   code: string;
   /** What is known about the code asked for, and how long until another may be. */
   standing: CodeStanding;
@@ -156,6 +164,7 @@ const NEW_CODE = { code: '', standing: 'open', wait: null } satisfies Partial<Si
 const NOTHING_ENTERED = {
   phone: '',
   country: DEFAULT_COUNTRY,
+  countryFrom: 'default',
   ...NEW_CODE,
 } satisfies Partial<SignInState>;
 
@@ -351,14 +360,18 @@ export function createSignInFlow(deps: SignInDeps) {
 
     /** Not while a request is pending: the number shown is the number that was sent. */
     setPhone(phone: string) {
-      const { step, busy } = state();
-      if (step.kind === 'start' && !busy) update({ phone, country: countryWith(phone, state().country) });
+      const { step, busy, country, countryFrom } = state();
+      if (step.kind === 'start' && !busy) update({ phone, ...countryWith(phone, country, countryFrom) });
     },
 
-    /** The country somebody chose. What was typed stays, but for another prefix, which the chosen one replaces. */
+    /**
+     * The country somebody chose, also when it stood there already. What was typed stays, but for another prefix,
+     * which the chosen one replaces.
+     */
     setCountry(country: PhoneCountry) {
       const { step, busy, phone } = state();
-      if (step.kind === 'start' && !busy) update({ country, phone: behindCode(phone, country), error: null });
+      if (step.kind !== 'start' || busy) return;
+      update({ country, countryFrom: 'chosen', phone: behindCode(phone, country), error: null });
     },
 
     /** For the open challenge only, and not while a request is pending. */
@@ -448,11 +461,11 @@ export function createSignInFlow(deps: SignInDeps) {
      * it is abandoned too, so the next person never sees it (owner decision 64B, D2).
      */
     back() {
-      const { step, busy, phone, country } = state();
+      const { step, busy, phone, country, countryFrom } = state();
       if (busy) return;
       update({
         ...NOTHING_ENTERED,
-        ...(step.kind === 'code' ? { phone, country } : {}),
+        ...(step.kind === 'code' ? { phone, country, countryFrom } : {}),
         step: { kind: 'start' },
         error: null,
       });

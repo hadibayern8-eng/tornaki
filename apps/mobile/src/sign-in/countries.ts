@@ -16,24 +16,37 @@ export type { PhoneCountry } from '@tornaki/domain/phone-countries';
  */
 export const DEFAULT_COUNTRY: PhoneCountry = 'LB';
 
+/**
+ * Who put the country there (owner decision 71C, C3-05): nobody yet, the customer in the list, or the last number
+ * that only one country can own. Only the customer's own choice is shown beside a number that several could own.
+ */
+export type CountryOrigin = 'default' | 'chosen' | 'inferred';
+
 /** The example of the approved drawing for Lebanon; elsewhere the one of the phone metadata. */
 export const exampleFor = (country: PhoneCountry) =>
   country === DEFAULT_COUNTRY ? '03 123 456' : exampleNumber(country);
 
-/** The country chosen after this was typed: the number's own if that is certain, else the one before. */
-export function countryWith(phone: string, chosen: PhoneCountry): PhoneCountry {
+/**
+ * The country after this was typed: the number's own if that is certain, else the one before. A choice that the
+ * number confirms stays a choice; one that it contradicts is over.
+ */
+export function countryWith(phone: string, country: PhoneCountry, countryFrom: CountryOrigin) {
   const own = possibleCountries(phone);
-  return own?.length === 1 && own[0] ? own[0] : chosen;
+  const certain = own?.length === 1 ? own[0] : undefined;
+  if (!certain || (certain === country && countryFrom === 'chosen')) return { country, countryFrom };
+  return { country: certain, countryFrom: 'inferred' as const };
 }
 
 /**
  * What the field shows before the number. No prefix beside a number that has its own, and no country while that
- * number does not settle it: a prefix not yet complete, or one that several countries share.
+ * number does not settle it: a prefix not yet complete, or one that several countries share, unless the customer
+ * chose one of them.
  */
-export function shownBefore(phone: string, chosen: PhoneCountry) {
+export function shownBefore(phone: string, country: PhoneCountry, countryFrom: CountryOrigin) {
   const own = possibleCountries(phone);
-  if (own === null) return { country: chosen, prefix: callingCode(chosen) };
-  return { country: own.includes(chosen) ? chosen : null, prefix: null };
+  if (own === null) return { country, prefix: callingCode(country) };
+  const settled = own.length === 1 || countryFrom === 'chosen';
+  return { country: settled && own.includes(country) ? country : null, prefix: null };
 }
 
 /** The number typed, for the country chosen now: another prefix in it gives way to the chosen one. */

@@ -4,7 +4,7 @@ import { isolateLtr, t } from '@tornaki/i18n';
 import type { AuthConfig, Method } from '../sign-in-flow';
 import { AppText, Button, useBack } from '../ui';
 import { color, size, space } from '../ui/theme';
-import { DEFAULT_COUNTRY, recipient, shownBefore, type PhoneCountry } from './countries';
+import { DEFAULT_COUNTRY, recipient, shownBefore, type CountryOrigin, type PhoneCountry } from './countries';
 import { countryName } from './country-search';
 import { CountryStep } from './CountryStep';
 import { PhoneField } from './PhoneField';
@@ -15,6 +15,7 @@ interface EntryStepProps extends Pick<SignInFrameProps, 'locale' | 'onSwitchLang
   config: AuthConfig;
   phone: string;
   country: PhoneCountry;
+  countryFrom: CountryOrigin;
   busy: boolean;
   onPhone: (phone: string) => void;
   onCountry: (country: PhoneCountry) => void;
@@ -34,6 +35,7 @@ export function EntryStep({
   config,
   phone,
   country,
+  countryFrom,
   busy,
   onPhone,
   onCountry,
@@ -50,12 +52,13 @@ export function EntryStep({
   // The phone's Back forgets what was entered first, as it did while the number had a page of its own (owner
   // decision 64B). With nothing entered this is a first screen, and Back is the platform's.
   useBack(!choosing && (entered || busy) ? { onPress: onClear, disabled: busy } : undefined);
+  const shown = shownBefore(phone, country, countryFrom);
   if (choosing) {
     return (
       <CountryStep
         locale={locale}
         onSwitchLanguage={onOtherLanguage}
-        country={shownBefore(phone, country).country}
+        country={shown.country}
         onChoose={(chosen) => {
           onCountry(chosen);
           setChoosing(false);
@@ -66,7 +69,6 @@ export function EntryStep({
   }
   // Real providers are not connected yet; only the local fakes answer (docs/decisions/0005).
   const connected = config.authMode === 'fake';
-  const { prefix } = shownBefore(phone, country);
   // The whole number as the server will read it, so that nobody has to guess who gets the code.
   const to = recipient(phone, country);
   const info = to
@@ -77,7 +79,7 @@ export function EntryStep({
     <SignInFrame
       {...frame}
       errorText={
-        refused && prefix
+        refused && shown.prefix
           ? t(locale, 'signIn.phone.invalid.country', { country: countryName(locale, country) })
           : undefined
       }
@@ -89,6 +91,7 @@ export function EntryStep({
             <PhoneField
               value={phone}
               country={country}
+              shown={shown}
               hint={info}
               invalid={refused}
               disabled={busy}

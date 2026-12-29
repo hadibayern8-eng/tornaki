@@ -14,7 +14,7 @@ import {
 } from '../../../tests/support/integration.js';
 import { createSessionRefresher } from '../src/refresh';
 import { createSignInFlow } from '../src/sign-in-flow';
-import { recipient, type PhoneCountry } from '../src/sign-in/countries';
+import { recipient, shownBefore, type PhoneCountry } from '../src/sign-in/countries';
 import { waitLeft } from '../src/sign-in/resend-wait';
 import { createTransport } from '../src/transport';
 import { ControlledStorage } from './support/controls';
@@ -284,5 +284,32 @@ describe('a number and its country', () => {
     expect(await challenges(recipient(flow.getState().phone, flow.getState().country) ?? '')).toMatchObject([
       { superseded: true },
     ]);
+  });
+
+  /** Owner decision 71C, C3-05: what stands beside a shared code changes the flag, never the one request or its number. */
+  it.each<[string, PhoneCountry | null, PhoneCountry | null, string]>([
+    ['a country taken from the number before', null, null, '+1 800 555 1212'],
+    ['Canada chosen', 'CA', 'CA', '+1 800 555 1213'],
+    ['the United States chosen, with 00', 'US', 'US', '001 800 555 1214'],
+    ['Christmas Island chosen', 'CX', 'CX', '+61 412 345 679'],
+  ])('%s: the ambiguous number reaches the server whole, once', async (_name, chosen, beside, typed) => {
+    const { call, http } = createTransport(base);
+    globalThis.fetch = network;
+    const flow = createSignInFlow({
+      call,
+      refresher: createSessionRefresher({ http, storage: new ControlledStorage() }),
+    });
+    await flow.start();
+    if (chosen) flow.setCountry(chosen);
+    else flow.setPhone('+1 416 555 0123');
+    flow.setPhone(typed);
+    const { phone, country, countryFrom } = flow.getState();
+    expect(shownBefore(phone, country, countryFrom)).toEqual({ country: beside, prefix: null });
+    const before = await pool.query('SELECT count(*)::int AS n FROM phone_challenges');
+    await flow.sendCode('en');
+    const number = `+${typed.replace(/\D/g, '').replace(/^00/, '')}`;
+    expect(await challenges(number)).toHaveLength(1);
+    const after = await pool.query('SELECT count(*)::int AS n FROM phone_challenges');
+    expect(after.rows[0].n).toBe(before.rows[0].n + 1);
   });
 });

@@ -4,13 +4,16 @@ import { LTR_FIELD } from '../text-direction';
 import { AppText, Icon, useLocale } from '../ui';
 import { color, entryShadow, size, space, touchTarget, typeStyle } from '../ui/theme';
 import { useFocus } from '../ui/use-focus';
-import { exampleFor, shownBefore, type PhoneCountry } from './countries';
+import { exampleFor, type PhoneCountry, type shownBefore } from './countries';
 import { countryName } from './country-search';
 import { Flag } from './Flag';
 
 interface PhoneFieldProps {
   value: string;
+  /** Whose example an empty field shows. */
   country: PhoneCountry;
+  /** The country and the prefix before the number. */
+  shown: ReturnType<typeof shownBefore>;
   /** What a screen reader adds to the name of the field. */
   hint: string;
   /** Marks the field; the reason is shown in a message. */
@@ -25,6 +28,7 @@ interface PhoneFieldProps {
 export function PhoneField({
   value,
   country,
+  shown,
   hint,
   invalid,
   disabled,
@@ -34,7 +38,6 @@ export function PhoneField({
   const locale = useLocale();
   const { fontScale } = useWindowDimensions();
   const { focused, focusHandlers } = useFocus();
-  const shown = shownBefore(value, country);
   // The least height keeps Android from measuring the input as empty (see TextField).
   const { lineHeight, ...type } = typeStyle('entry', locale);
   const name = shown.country ? countryName(locale, shown.country) : t(locale, 'signIn.country.fromNumber');

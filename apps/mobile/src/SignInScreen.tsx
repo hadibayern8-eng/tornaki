@@ -195,6 +195,7 @@ export function SignInScreen() {
       config={config}
       phone={state.phone}
       country={state.country}
+      countryFrom={state.countryFrom}
       busy={busy}
       onPhone={flow.setPhone}
       onCountry={flow.setCountry}

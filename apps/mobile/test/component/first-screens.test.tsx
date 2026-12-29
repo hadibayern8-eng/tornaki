@@ -454,6 +454,58 @@ describe.each(LOCALES)('the country of a number (%s)', (l) => {
     expect(screen.getByText(/\+61412345678/)).toBeTruthy();
   });
 
+  /** Owner decision 71C, C3-05. */
+  it('taken from a number is gone beside an ambiguous one, whatever the language and the list opened', async () => {
+    await atNumber();
+    await typeNumber('+1 416 555 0123');
+    await control(name('CA'));
+    expect(rows()).toEqual(['CA']);
+    // Looked at the list and left it: no choice.
+    await openCountries();
+    await press(say('signIn.cancel'));
+    await typeNumber('+1 800 555 1212');
+    await control(say('signIn.country.fromNumber'));
+    expect(rows()).toEqual([]);
+    expect(screen.queryByText('+1')).toBeNull();
+    expect(number().props.value).toBe('+1 800 555 1212');
+    expect(screen.getByText(/\+18005551212/)).toBeTruthy();
+    const other = l === 'en' ? 'ar' : 'en';
+    await press(say('signIn.language'));
+    await screen.findByRole('button', {
+      name: `${t(other, 'signIn.country.field')} · ${t(other, 'signIn.country.fromNumber')}`,
+    });
+    expect(rows()).toEqual([]);
+    expect(api.challenges).toEqual([]);
+    await press(t(other, 'entry.continue'));
+    await title(t(other, 'verify.title'));
+    expect(api.challenges).toEqual([{ phone: '+1 800 555 1212', country: 'CA', locale: other }]);
+  });
+
+  it('already shown and then chosen is a choice, and stays beside an ambiguous number', async () => {
+    await atNumber();
+    await typeNumber('+1 416 555 0123');
+    await openCountries();
+    await search('canada');
+    expect(row('CA').props.accessibilityState).toMatchObject({ selected: true });
+    await fireEvent.press(row('CA'));
+    await control(`${name('CA')}, +1`);
+    await typeNumber('+1 800 555 1212');
+    await control(name('CA'));
+    expect(rows()).toEqual(['CA']);
+    expect(screen.getByText(/\+18005551212/)).toBeTruthy();
+    // The list marks it, and another country of the code can be chosen: the number stays the same.
+    await openCountries();
+    await search('us');
+    await fireEvent.press(row('US'));
+    await control(`${name('US')}, +1`);
+    expect(number().props.value).toBe('800 555 1212');
+    expect(screen.getByText(/\+18005551212/)).toBeTruthy();
+    expect(api.challenges).toEqual([]);
+    await press(say('entry.continue'));
+    await title(say('verify.title'));
+    expect(api.challenges).toEqual([{ phone: '800 555 1212', country: 'US', locale: l }]);
+  });
+
   it('chosen by hand replaces the code of a pasted number, in sight', async () => {
     await atNumber();
     await typeNumber('00965 500 12345');
