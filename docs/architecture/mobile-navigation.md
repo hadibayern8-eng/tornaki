@@ -1,6 +1,6 @@
 # Navigation in the mobile app
 
-How the app moves between screens since owner decision 65 (Stage B), corrected by decisions 65A to 65D. Decision 66 added the wallet's inner screens, decision 68 the pages under a reward and rewards opened from a notice, decisions 68A and 68B what a code does while the app is away, decision 70 the pages before sign-in, decision 71 put the number on the first page, decision 71A made the country page a list of all countries, decision 71B gave the unfinished cleanup its own words. Read this before adding a screen. What each business state means stays with the [business flow](../product/business-flow.md) and the [transaction rules](../decisions/0017-checkout-transactions.md).
+How the app moves between screens since owner decision 65 (Stage B), corrected by decisions 65A to 65D. Decision 66 added the wallet's inner screens, decision 68 the pages under a reward and rewards opened from a notice, decisions 68A and 68B what a code does while the app is away, decision 70 the pages before sign-in, decision 71 put the number on the first page, decision 71A made the country page a list of all countries, decision 71B gave the unfinished cleanup its own words, decision 71C made the page remember who put the country there. Read this before adding a screen. What each business state means stays with the [business flow](../product/business-flow.md) and the [transaction rules](../decisions/0017-checkout-transactions.md).
 
 There is no navigation library and no navigation store. Each flow store already knew which screen is shown; it now also answers one question: **where does Back lead from here?**
 
@@ -52,10 +52,10 @@ The shared parts import no feature. A feature gives them an action to run, never
 |---|---|---|
 | Logo while the app starts (decision 70) | — | Platform. Nothing can be pressed; the app goes on by itself |
 | Welcome (decision 70) | — | Platform |
-| Sign in: number and providers (decision 71) | None | First the typed number and country are cleared; with nothing typed, platform. The page has no arrow. Held while the number is sent |
+| Sign in: number and providers (decision 71) | None | First the typed number and country are cleared, and with them whether the country was chosen (71C); with nothing typed, platform. The page has no arrow. Held while the number is sent |
 | Language, opened from welcome or sign-in (decision 70) | — | Where it was opened; nothing is changed or kept |
-| Country, every country with a search (decision 71A) | — | Sign in; number and country as they were. One tap on a country chooses it and returns |
-| Code, also when it has ended or its replacement is not confirmed | Arrow | Sign in; number and country kept, code cleared. Held while a code is checked or asked for |
+| Country, every country with a search (decision 71A) | — | Sign in; number and country as they were, and no choice is recorded. One tap on a country chooses it, also the one already shown (71C), and returns |
+| Code, also when it has ended or its replacement is not confirmed | Arrow | Sign in; number and country kept, a chosen country as chosen and an inferred one as inferred (71C); code cleared. Held while a code is checked or asked for |
 | Provider's people (local fake only) | Arrow | Sign in |
 | Unfinished cleanup: tokens nobody may use are still on the phone (decision 71B) | — | Platform. The title names the sign-in, the session or the sign-out that failed, or nothing certain. Its one button deletes them and sends no request; then sign-in |
 

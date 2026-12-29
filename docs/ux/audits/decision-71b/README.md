@@ -2,7 +2,7 @@
 
 When a phone's storage refuses, the app now says what really failed: the sign-in, the session or the sign-out. Two high advisories in a build tool are gone, and a test that failed by chance no longer can.
 
-**State: implemented and tested. Not accepted: it waits for independent verification and the owner's decision.** Stage C3 stays open. C4 to C8, stages D and E and phase 06 checkpoint 4 stay on hold.
+**State: accepted by [decision 71C](../decision-71c/README.md), D1.** Stage C3 stays open. C4 to C8, stages D and E and phase 06 checkpoint 4 stay on hold.
 
 Baseline: `288ee30`, [decision 71A](../decision-71a/README.md). Checks: [testing](testing.md). Every picture: [index](evidence/index.csv).
 
@@ -78,6 +78,8 @@ Decision 71A said that a flag appears only if one country can own the number. Th
 | 3 | Several could, and none of them stands in the field | No flag | `+1 800 555 1212` with Lebanon |
 | 4 | Several could, and one of them stands there only because an **earlier number** named it | That country stays | First `+1 416 555 0123`, then `+1 800 555 1212`: Canada |
 
+*Since then corrected by [decision 71C](../decision-71c/README.md): in case 4 the page now shows no flag. The text below is the record of December 29, 2026 before that.*
+
 **Case 4 is a finding, not corrected.** The approved principle is that a country the app only inferred is not shown as certain. The app keeps one country and does not remember who chose it. To reproduce it, enter the two numbers of case 4 one after the other, without touching the country. It would take a second mark in the state of the page, which this assignment reserves for the owner ([question 1](#8-for-the-owner)).
 
 **The destination is right in all four cases:** a number with its own code keeps it, its prefix is never doubled, and the page names the whole number. The wrong thing in case 4 is a flag.
@@ -137,7 +139,7 @@ The same ranking over 2,000 random draws fell below 250 three times; the smalles
 
 | # | Question | Recommendation |
 |---|---|---|
-| 1 | **An inferred country beside an ambiguous number** ([case 4](#4-codes-that-countries-share)) | Correct it later with a small change: remember whether the customer chose the country. It shows a wrong flag, never a wrong destination, so it need not hold up C3 |
+| 1 | **An inferred country beside an ambiguous number** ([case 4](#4-codes-that-countries-share)) | Correct it later with a small change: remember whether the customer chose the country. It shows a wrong flag, never a wrong destination, so it need not hold up C3. **Answered by [decision 71C](../decision-71c/README.md): corrected** |
 | 2 | Formal acceptance of Stage C3 with this work | After independent verification |
 
 **Still open from before, unchanged:** every point under *Still open* in [decision 71A](../decision-71a/README.md#8-for-the-owner) and every row of [release readiness](../../../delivery/release-readiness.md).
