@@ -1,5 +1,5 @@
 -- 0019_deletion_identity_proof: proving who you are for a deletion request (owner decision 75, Stage C4.2;
--- docs/decisions/0005, section 11). Forward-only and additive: nullable columns, two indexes, and two checks of
+-- docs/decisions/0005, section 9). Forward-only and additive: nullable columns, two indexes, and two checks of
 -- 0002 replaced by wider ones that every existing row already meets. No table is created, no row is changed and
 -- nothing is backfilled. The 0018 release runs on this schema unchanged: it never writes the new purpose or
 -- columns, and it finds no such code as its own.

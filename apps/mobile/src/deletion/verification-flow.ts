@@ -19,7 +19,7 @@ import { createProviders, type Person, type Provider } from './providers';
 
 /**
  * The way through the pages of a deletion request, and the proof of identity on it (owner decision 75; docs/decisions/
- * 0005, section 11), free of React Native. The status of the request, and the sending of it, belong to the customer's
+ * 0005, section 9), free of React Native. The status of the request, and the sending of it, belong to the customer's
  * flow: nothing here can send one.
  *
  * - The server says which methods count, sends its code to the number it holds, and judges every proof. The app never

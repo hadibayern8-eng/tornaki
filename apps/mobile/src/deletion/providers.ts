@@ -5,7 +5,7 @@ import { UNUSABLE } from '../error-info';
 /**
  * Where a proof with Google, Apple or Facebook comes from. Today only the synthetic provider of local development
  * answers; elsewhere the method is said to be unavailable. A real provider must first show that its answer comes from
- * a sign-in made just now, which is a condition of the pilot (owner decision 75, D12; docs/decisions/0005, section 11).
+ * a sign-in made just now, which is a condition of the pilot (owner decision 75, D12; docs/decisions/0005, section 9).
  */
 export type Provider = Exclude<ProofMethod, 'phone'>;
 

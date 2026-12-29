@@ -206,11 +206,30 @@ describe('Delete account', () => {
     expect(buttons()).toEqual(['Back', 'Cancel']);
   });
 
+  it('an account without a method that can confirm: the same', async () => {
+    server.methods = [];
+    await open();
+    expect(await screen.findByText(t('en', 'deletion.reauth'))).toBeTruthy();
+    expect(buttons()).toEqual(['Back', 'Cancel']);
+  });
+
   it('a request that exists shows its receipt at once, without a proof', async () => {
     server.record('web');
     await open();
     await title('Request received');
     expect(screen.getByLabelText(new RegExp(REFERENCE))).toBeTruthy();
+  });
+
+  it('a receipt stays when it cannot be read again, and says that it may be out of date', async () => {
+    server.record();
+    await open();
+    await title('Request received');
+    api.data.set(READ, () => ({}));
+    await act(async () => foreground.forEach((listener) => listener('background')));
+    await act(async () => foreground.forEach((listener) => listener('active')));
+    expect(await screen.findByText(/may be out of date/)).toBeTruthy();
+    expect(screen.getByLabelText(new RegExp(REFERENCE))).toBeTruthy();
+    expect(buttons()).not.toContain('Submit request');
   });
 });
 

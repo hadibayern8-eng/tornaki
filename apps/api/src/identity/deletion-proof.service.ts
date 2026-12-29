@@ -41,7 +41,7 @@ interface LinkedMethod {
 }
 
 /**
- * Proving who you are for a deletion request (owner decision 75; docs/decisions/0005, section 11). A signed-in
+ * Proving who you are for a deletion request (owner decision 75; docs/decisions/0005, section 9). A signed-in
  * customer confirms with a sign-in method already linked to this account. The proof is a note on the running
  * session that only the deletion request reads: it counts for ten minutes from the authentication, once, and ends
  * with the session or when its method is removed. It never touches the session's sign-in time, so every other

@@ -1,5 +1,5 @@
 /**
- * When a proof of identity for a deletion request counts (owner decision 75, D3; docs/decisions/0005, section 11).
+ * When a proof of identity for a deletion request counts (owner decision 75, D3; docs/decisions/0005, section 9).
  * Pure: the caller holds the locks and the clock is the server's.
  */
 export const DELETION_PROOF_MS = 10 * 60 * 1000;
