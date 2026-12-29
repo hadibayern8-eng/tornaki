@@ -7,6 +7,8 @@ import {
   errorMessage,
   isolateLtr,
   isolateName,
+  joinWords,
+  pluralForm,
   t,
   timeZoneText,
   toAsciiDigits,
@@ -48,6 +50,22 @@ describe('a name of the other script', () => {
   it('is left alone in its own language, and so are digits', () => {
     expect(isolateName('en', 'Cedar Cup')).toBe('Cedar Cup');
     expect(isolateName('ar', 'مقهى 14')).toBe('مقهى 14');
+  });
+});
+
+describe('words that follow a number', () => {
+  it('have a form of their own for two, and otherwise that of the count', () => {
+    for (const locale of ['en', 'ar'] as const)
+      for (let count = 0; count <= 210; count += 1)
+        expect(pluralForm(locale, count)).toBe(count === 2 ? 'two' : countForm(locale, count));
+  });
+  it('are joined as each language does', () => {
+    expect(['a', 'b', 'c'].map((_, n, all) => joinWords('en', all.slice(0, n + 1)))).toEqual([
+      'a',
+      'a and b',
+      'a, b and c',
+    ]);
+    expect(joinWords('ar', ['ا', 'ب', 'ت'])).toBe('ا وب وت');
   });
 });
 

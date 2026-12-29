@@ -5,6 +5,7 @@
  * platform console (retail.ts); phase 03 adds loyalty programs and cashier tiles (programs.ts); phase 04 adds checkout, claims and outage receipts (checkout.ts); phase 05 adds wallet, collection, returns, complaints, support and deletion intake (rewards.ts); phase 06 checkpoint 2 adds feature flags and opening hours (foundations.ts); checkpoint 3 adds marketing preferences (preferences.ts); design stage C4 adds the customer's Profile (profile.ts). Brand and provider names stay in Latin script.
  */
 import { checkoutAr, checkoutEn } from './checkout.js';
+import { deletionAr, deletionEn } from './deletion.js';
 import { foundationsAr, foundationsEn } from './foundations.js';
 import { preferencesAr, preferencesEn } from './preferences.js';
 import { profileAr, profileEn } from './profile.js';
@@ -69,6 +70,16 @@ export function countForm(locale: Locale, count: number): CountForm {
   if (locale !== 'ar') return 'other';
   const rest = count % 100;
   return rest >= 3 && rest <= 10 ? 'few' : rest >= 11 ? 'many' : 'other';
+}
+
+/** As `countForm`, with a form of its own for two: for words that are written without the number in Arabic. */
+export const pluralForm = (locale: Locale, count: number): CountForm | 'two' =>
+  count === 2 ? 'two' : countForm(locale, count);
+
+/** "a, b and c", and in Arabic each after the first with its own و. */
+export function joinWords(locale: Locale, words: readonly string[]): string {
+  if (locale === 'ar') return words.join(' و');
+  return [words.slice(0, -1).join(', '), ...words.slice(-1)].filter(Boolean).join(' and ');
 }
 
 /** Arabic-Indic and Extended Arabic-Indic digits to ASCII, for code and phone entry. */
@@ -208,6 +219,7 @@ const en = {
   ...foundationsEn,
   ...preferencesEn,
   ...profileEn,
+  ...deletionEn,
 } as const;
 
 export type MessageKey = keyof typeof en;
@@ -332,6 +344,7 @@ const ar: Record<MessageKey, string> = {
   ...foundationsAr,
   ...preferencesAr,
   ...profileAr,
+  ...deletionAr,
 };
 
 export const CATALOGS: Readonly<Record<Locale, Readonly<Record<MessageKey, string>>>> = { en, ar };
