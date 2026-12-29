@@ -438,7 +438,7 @@ describe('P05-15 and P05-16: every uncertain outcome keeps the exact operation',
     await flow.retry();
     expect(flow.getState()).toMatchObject({ uncertain: null, done: 'escalate' });
     expect(server.posts('/escalation').map((entry) => entry.key)).toEqual(['key-1', 'key-1', 'key-1']);
-    flow.selectTab('account');
+    flow.selectTab('deletion');
     await flush();
     server.deliver({ status: 500, code: 'internal_error' }, { body: { request: null } });
     await flow.requestDeletion();

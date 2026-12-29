@@ -77,7 +77,7 @@ type Element = NonNullable<typeof screen.container>;
 const elements = (match: (element: Element) => boolean) => screen.container?.queryAll(match) ?? [];
 const show = (children: ReactElement) => render(<BackProvider>{children}</BackProvider>);
 
-const session = { name: 'Synthetic Person', busy: false, onSwitchLanguage: () => {}, onSignOut: () => {} };
+const session = { name: 'Synthetic Person', busy: false, onLanguage: () => {}, onSignOut: () => {} };
 const signedIn = (children: ReactElement, over: Partial<typeof session> = {}) => (
   <BackProvider>
     <SessionProvider value={{ ...session, ...over }}>{children}</SessionProvider>
@@ -258,7 +258,7 @@ describe('the customer’s area', () => {
       const text = (key: Parameters<typeof t>[1], params?: Record<string, string>) => t(locale, key, params);
       const { posts, call } = customerApi();
       await render(signedIn(<CustomerHome locale={locale} call={call} />));
-      const tab = (name: 'wallet' | 'notices' | 'account') =>
+      const tab = (name: 'wallet' | 'notices' | 'profile') =>
         fireEvent.press(screen.getByRole('tab', { name: text(`customer.tab.${name}`) }));
       await screen.findByText(/Free coffee 1/);
 
@@ -273,13 +273,13 @@ describe('the customer’s area', () => {
       expect(await phoneBack()).toBe(true);
       await heading(text('card.title'));
 
-      await tab('account');
-      await screen.findByText(text('signIn.done.as', { name: 'Synthetic Person' }));
+      await tab('profile');
+      await screen.findByText(/Synthetic Person.* · /);
       expect(screen.getByRole('button', { name: text('signIn.signOut') })).toBeTruthy();
-      await press(text('customer.tab.preferences'));
+      await press(text('profile.messages'));
       await heading(text('prefs.title'));
       await headerBack(text('signIn.cancel'));
-      await heading(text('customer.tab.account'));
+      await heading(text('profile.title'));
       expect(await phoneBack()).toBe(true);
 
       await fireEvent.press(await screen.findByText(/Free coffee 1/));
@@ -308,10 +308,10 @@ describe('the customer’s area', () => {
     expect(tabs()).toEqual([
       ['Wallet', true],
       ['Notices', false],
-      ['Account', false],
+      ['Profile', false],
     ]);
-    await fireEvent.press(screen.getByRole('tab', { name: 'Account' }));
-    expect(tabs().filter(([, selected]) => selected)).toEqual([['Account', true]]);
+    await fireEvent.press(screen.getByRole('tab', { name: 'Profile' }));
+    expect(tabs().filter(([, selected]) => selected)).toEqual([['Profile', true]]);
     await act(async () => void DeviceEventEmitter.emit('keyboardDidShow', {}));
     await act(async () => void DeviceEventEmitter.emit('keyboardWillShow', {}));
     expect(screen.queryByRole('tab')).toBeNull();

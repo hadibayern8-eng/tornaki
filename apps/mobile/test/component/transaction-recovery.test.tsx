@@ -76,7 +76,7 @@ const background = async () => {
   await act(async () => appState.forEach((listener) => listener('active')));
 };
 
-const session = { name: 'Synthetic Person', busy: false, onSwitchLanguage: () => {}, onSignOut: () => {} };
+const session = { name: 'Synthetic Person', busy: false, onLanguage: () => {}, onSignOut: () => {} };
 const signedIn = (children: ReactElement, over: Partial<typeof session> = {}) => (
   <BackProvider>
     <SessionProvider value={{ ...session, ...over }}>{children}</SessionProvider>

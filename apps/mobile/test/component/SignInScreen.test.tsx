@@ -4,6 +4,7 @@ import { BackHandler } from 'react-native';
 import { encodeSession, SESSION_KEY } from '../../src/credential-format';
 import { SignInScreen } from '../../src/SignInScreen';
 import { BackProvider } from '../../src/ui';
+import { BACK_REPEAT_MS } from '../../src/ui/back';
 import { usedPhone } from '../support/controls';
 import { FakeApi } from '../support/fake-api';
 
@@ -47,7 +48,9 @@ jest.spyOn(BackHandler, 'addEventListener').mockImplementation((_event, listener
 
 let api: FakeApi;
 let storage: ReturnType<typeof usedPhone>;
+let clock = 0;
 beforeEach(() => {
+  jest.spyOn(performance, 'now').mockImplementation(() => clock);
   api = mockDevice.api = new FakeApi();
   storage = mockDevice.storage = usedPhone();
 });
@@ -61,9 +64,12 @@ const isDisabled = async (name: string) =>
   ((await button(name)).props.accessibilityState as { disabled: boolean }).disabled;
 
 const openedCustomerArea = () => screen.findByRole('tab', { name: 'Wallet' });
-/** Signing out is on the customer's account. */
+/** Signing out is on the customer's Profile, and is asked about (decision 73). */
 const signOut = async () => {
-  await fireEvent.press(await screen.findByRole('tab', { name: 'Account' }));
+  await fireEvent.press(await screen.findByRole('tab', { name: 'Profile' }));
+  await press('Sign out');
+  await title('Sign out?');
+  clock += BACK_REPEAT_MS;
   await press('Sign out');
 };
 
@@ -137,8 +143,8 @@ describe('the mobile number and code', () => {
     expect(await isDisabled('Verify')).toBe(true);
     await type('WhatsApp code', '123456');
     await press('Verify');
-    await fireEvent.press(await screen.findByRole('tab', { name: 'Account' }));
-    expect(await screen.findByText('Signed in as Synthetic Cashier A')).toBeTruthy();
+    await fireEvent.press(await screen.findByRole('tab', { name: 'Profile' }));
+    expect(await screen.findByText('Synthetic Cashier A · Personal account')).toBeTruthy();
     expect(storage.value).toMatchObject({ sessionId: 's-1' });
     expect(api.count(SEND)).toBe(1);
     expect(api.count(VERIFY)).toBe(1);

@@ -14,7 +14,8 @@ interface LanguageScreenProps {
 
 /**
  * CUS-01-003: the language of the app. The page itself is drawn in the language marked, so whoever looks for
- * theirs can read the button. Nothing outside it changes before Save. Free of sign-in: a later page can open it.
+ * theirs can read the button. Nothing outside it changes before Save. It knows nothing of who opened it: the pages
+ * before sign-in suggest the other language, Profile the one in use (owner decision 73).
  */
 export function LanguageScreen({ suggested, onSave, onBack }: LanguageScreenProps) {
   const [marked, setMarked] = useState(suggested);

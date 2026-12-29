@@ -225,7 +225,7 @@ describe('customer flow', () => {
       return { programs: [], rewards: [] };
     });
     const flow = createCustomerFlow({ call, newId: ids() });
-    flow.selectTab('account');
+    flow.selectTab('deletion');
     await flush();
     await flow.requestDeletion();
     expect(sent.find((entry) => entry.method === 'POST')?.body).toEqual({ confirm: true, channel: 'app' });

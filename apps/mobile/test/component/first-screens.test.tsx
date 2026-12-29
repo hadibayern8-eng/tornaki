@@ -45,8 +45,8 @@ const DEVICES = 'POST /v1/me/devices';
 const verify = (n: number) => `${SEND}/ch-${n}/verify`;
 const LOCALES: Locale[] = ['en', 'ar'];
 const TABS = {
-  en: { wallet: 'Wallet', account: 'Account' },
-  ar: { wallet: 'المحفظة', account: 'الحساب' },
+  en: { wallet: 'Wallet', profile: 'Profile' },
+  ar: { wallet: 'المحفظة', profile: 'حسابي' },
 };
 
 const STAFF = {
@@ -114,6 +114,15 @@ const signedInAs = (name = 'Synthetic Customer 1') => {
   const session = api.issue();
   storage.entries.set(SESSION_KEY, encodeSession(FakeApi.stored(session, name)));
   storage.entries.set(INSTALLATION_KEY, JSON.stringify({ id: 'i-synthetic-phone', sequence: 0 }));
+};
+/** From Profile, with the question asked before it (decision 73). */
+const signOut = async (l: Locale) => {
+  await fireEvent.press(await screen.findByRole('tab', { name: TABS[l].profile }));
+  await press(t(l, 'signIn.signOut'));
+  await title(t(l, 'signOut.title'));
+  clock += 1000;
+  await press(t(l, 'signIn.signOut'));
+  await title(t(l, 'entry.title'));
 };
 /** The storage of the installation belongs to the device registration, not to this test's storage model. */
 const storageWithInstallation = () => {
@@ -185,9 +194,9 @@ describe('the welcome page', () => {
     storageWithInstallation();
     signedInAs();
     await start();
-    await fireEvent.press(await screen.findByRole('tab', { name: 'Account' }));
+    await screen.findByRole('tab', { name: TABS.en.profile });
     expect(screen.queryByText(t('en', 'welcome.title'))).toBeNull();
-    await press('Sign out');
+    await signOut('en');
     await title('Sign in');
     expect(storage.entries.get(WELCOME_KEY)).toBe('passed');
   });
@@ -276,11 +285,6 @@ describe('the language belongs to the phone', () => {
     await press(t(l, 'signIn.continue.google'));
     await press('Synthetic Cashier A');
     await screen.findByRole('tab', { name: TABS[l].wallet });
-  };
-  const signOut = async (l: Locale) => {
-    await fireEvent.press(await screen.findByRole('tab', { name: TABS[l].account }));
-    await press(t(l, 'signIn.signOut'));
-    await title(t(l, 'entry.title'));
   };
 
   it('stays through sign-out, the next customer and a restart, and each registration names it', async () => {

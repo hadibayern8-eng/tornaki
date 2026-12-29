@@ -6,7 +6,7 @@ import {
   type AttemptView,
   type CollectionState,
 } from '../src/collection-flow';
-import { createCustomerFlow, customerCanGoBack } from '../src/customer-flow';
+import { createCustomerFlow, customerCanGoBack, type NoticeView, type Tab } from '../src/customer-flow';
 import { flush } from './support/controls';
 import { FakeSales, NOW, saleId, saleView } from './support/fake-sales';
 import { rewardPage, walletOf } from './support/cards';
@@ -417,12 +417,13 @@ describe('collection: Back never abandons a reward being handed over', () => {
 });
 
 describe('customer: every screen has one parent', () => {
+  const REWARD_ID = '10000000-0000-4000-8000-000000000001';
   const setup = () => {
     const sent: string[] = [];
     const flow = createCustomerFlow({
       call: (async (method: string, path: string) => {
         sent.push(`${method} ${path.split('?')[0]}`);
-        if (path.startsWith('/v1/me/rewards/')) return rewardPage({ id: 'r1' });
+        if (path.startsWith('/v1/me/rewards/')) return rewardPage({ id: path.split('/').at(-1) });
         if (path.startsWith('/v1/me/wallet')) return walletOf([]);
         if (path.startsWith('/v1/me/history')) return { items: [], nextCursor: null };
         return { notices: [], complaints: [], nextCursor: null };
@@ -441,14 +442,20 @@ describe('customer: every screen has one parent', () => {
       }
       return seen;
     };
-    return { flow, sent, walk };
+    return { flow, sent, walk, at };
   };
 
   it.each([
     ['history', ['history', 'wallet']],
     ['notices', ['notices', 'wallet']],
-    ['account', ['account', 'wallet']],
-    ['preferences', ['preferences', 'account', 'wallet']],
+    ['profile', ['profile', 'wallet']],
+    ['access', ['access', 'profile', 'wallet']],
+    ['language', ['language', 'profile', 'wallet']],
+    ['preferences', ['preferences', 'profile', 'wallet']],
+    ['privacy', ['privacy', 'profile', 'wallet']],
+    ['deletion', ['deletion', 'privacy', 'profile', 'wallet']],
+    ['reports', ['reports', 'profile', 'wallet']],
+    ['signOut', ['signOut', 'profile', 'wallet']],
   ] as const)('%s', (tab, path) => {
     const { flow, walk } = setup();
     flow.selectTab(tab);
@@ -467,11 +474,67 @@ describe('customer: every screen has one parent', () => {
     expect(walk()).toEqual(['complaint', 'reward', 'wallet']);
   });
 
-  it('a report opened from the account returns to the account', async () => {
+  it('a report opened from the reports returns to them', async () => {
     const { flow, walk } = setup();
-    flow.selectTab('account');
+    flow.selectTab('reports');
     await flow.openComplaint('c1');
-    expect(walk()).toEqual(['complaint', 'account', 'wallet']);
+    expect(walk()).toEqual(['complaint', 'reports', 'profile', 'wallet']);
+  });
+
+  describe('the notices have two ways in, and Back leads to the one taken (decision 73)', () => {
+    const notice = { id: 'n1', kind: 'reward_ready', rewardId: REWARD_ID } as NoticeView;
+
+    it('from the bar: the wallet', async () => {
+      const { flow, walk } = setup();
+      flow.selectTab('notices');
+      await flow.openNotice(notice);
+      expect(walk()).toEqual(['reward', 'notices', 'wallet']);
+    });
+
+    it('from Profile: Profile, also after a reward, its history and a return from the background', async () => {
+      const { flow, walk, at } = setup();
+      flow.selectTab('profile');
+      flow.openNoticesOverProfile();
+      await flow.openNotice(notice);
+      flow.openHistory();
+      flow.back();
+      await flush();
+      expect(at()).toBe('reward');
+      await flow.refresh();
+      expect(walk()).toEqual(['reward', 'notices', 'profile', 'wallet']);
+    });
+
+    it('from the bar after Profile: the wallet again', () => {
+      const { flow, walk } = setup();
+      flow.openNoticesOverProfile();
+      flow.back();
+      flow.selectTab('notices');
+      expect(walk()).toEqual(['notices', 'wallet']);
+    });
+
+    it('the list is read once for each opening, and not again after a reward', async () => {
+      const { flow, sent } = setup();
+      flow.openNoticesOverProfile();
+      await flush();
+      await flow.openNotice(notice);
+      flow.back();
+      await flush();
+      expect(sent.filter((request) => request === 'GET /v1/me/notices')).toHaveLength(1);
+    });
+  });
+
+  it('Profile and the pages without a list ask for nothing, and the others only for their own', async () => {
+    const { flow, sent } = setup();
+    const asked = async (tab: Tab) => {
+      sent.length = 0;
+      flow.selectTab(tab);
+      await flush();
+      return [...sent];
+    };
+    for (const tab of ['profile', 'access', 'language', 'preferences', 'privacy', 'signOut'] as const)
+      expect(await asked(tab), tab).toEqual([]);
+    expect(await asked('reports')).toEqual(['GET /v1/me/complaints']);
+    expect(await asked('deletion')).toEqual(['GET /v1/me/deletion-request']);
   });
 
   it('on the wallet there is nothing to go back to, and Back never writes', async () => {

@@ -85,7 +85,7 @@ export function SignInScreen() {
           session={step.session}
           call={flow.authed}
           busy={busy}
-          onSwitchLanguage={onSwitchLanguage}
+          onLanguage={language.select}
           onSignOut={() => void flow.signOut()}
         />
       );

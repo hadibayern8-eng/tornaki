@@ -1,5 +1,5 @@
-import { t, type Locale } from '@tornaki/i18n';
-import { SessionProvider } from './AppScreen';
+import type { Locale } from '@tornaki/i18n';
+import { SessionProvider, type Session } from './AppScreen';
 import type { StoredSession } from './credential-format';
 import type { Language } from './language';
 import { SignedInHome } from './SignedInHome';
@@ -11,13 +11,13 @@ interface SignedInFrameProps {
   session: StoredSession;
   call: SignInFlow['authed'];
   busy: boolean;
-  onSwitchLanguage: () => void;
+  onLanguage: Session['onLanguage'];
   onSignOut: () => void;
 }
 
 /**
  * The signed-in area. It draws nothing itself: every screen has its own frame (AppScreen.tsx) and takes
- * the language switch and signing out from here.
+ * the choice of language and signing out from here.
  */
 export function SignedInFrame({
   locale,
@@ -25,12 +25,11 @@ export function SignedInFrame({
   session,
   call,
   busy,
-  onSwitchLanguage,
+  onLanguage,
   onSignOut,
 }: SignedInFrameProps) {
-  const name = session.displayName ?? t(locale, 'signIn.done.unnamed');
   return (
-    <SessionProvider value={{ name, busy, onSwitchLanguage, onSignOut }}>
+    <SessionProvider value={{ name: session.displayName, busy, onLanguage, onSignOut }}>
       {/* One area per signed-in session (staff or customer); a token refresh keeps it. */}
       <SignedInHome key={session.sessionId} locale={locale} languageToReport={languageToReport} call={call} />
     </SessionProvider>

@@ -5,16 +5,19 @@ import { useKeyboardOpen } from './ui/use-keyboard-open';
 
 /** What every signed-in screen offers, whatever it shows. */
 export interface Session {
-  name: string;
+  /** Null when the way of signing in gave none, as a WhatsApp number does. */
+  name: string | null;
   /** Signing out: its button waits. */
   busy: boolean;
-  onSwitchLanguage: () => void;
+  /** The language of the app, chosen on this phone. */
+  onLanguage: (chosen: Locale) => void;
   onSignOut: () => void;
 }
 
 const SessionContext = createContext<Session | null>(null);
 
 export const SessionProvider = SessionContext.Provider;
+export const useSession = () => useContext(SessionContext);
 
 interface AppScreenProps<Row> {
   locale: Locale;
@@ -30,6 +33,11 @@ interface AppScreenProps<Row> {
   rows?: ScreenRows<Row>;
   actions?: ReactNode;
   bar?: ReactNode;
+  /**
+   * The link in the header that switches the language. Customers choose it in Profile (owner decision 73), so only
+   * a screen from which Profile cannot be reached has it.
+   */
+  languageLink?: boolean;
   children?: ReactNode;
 }
 
@@ -42,9 +50,10 @@ function Frame<Row>({
   back,
   children,
   staff = false,
+  languageLink = staff,
   ...screen
 }: Omit<AppScreenProps<Row>, 'context'> & { staff?: boolean }) {
-  const session = useContext(SessionContext);
+  const session = useSession();
   return (
     <LocaleArea locale={locale}>
       <Screen
@@ -63,11 +72,11 @@ function Frame<Row>({
             }
             trailing={
               <>
-                {session && (
+                {languageLink && session && (
                   <Button
                     variant="link"
                     label={t(locale, 'signIn.language')}
-                    onPress={session.onSwitchLanguage}
+                    onPress={() => session.onLanguage(locale === 'en' ? 'ar' : 'en')}
                   />
                 )}
                 {trailing}
@@ -101,9 +110,10 @@ export function CustomerScreen<Row>(props: Omit<AppScreenProps<Row>, 'context'>)
  * signed in and where, and signing out stays possible even while a sale keeps the cashier on it.
  */
 export function StaffScreen<Row>({ context, actions, children, ...props }: AppScreenProps<Row>) {
-  const session = useContext(SessionContext);
+  const session = useSession();
   const keyboardOpen = useKeyboardOpen();
-  const signedIn = session && t(props.locale, 'signIn.done.as', { name: session.name });
+  const name = session?.name ?? t(props.locale, 'signIn.done.unnamed');
+  const signedIn = session && t(props.locale, 'signIn.done.as', { name });
   // The sentence first: a line that began with a Latin shop name would run left to right in Arabic.
   const where = [signedIn, context].filter(Boolean).join(' · ');
   return (
@@ -114,7 +124,7 @@ export function StaffScreen<Row>({ context, actions, children, ...props }: AppSc
         <>
           {actions}
           {/* While typing, the room goes to the form's own actions. */}
-          {!keyboardOpen && <SignOut locale={props.locale} variant="link" />}
+          {!keyboardOpen && <SignOut locale={props.locale} />}
         </>
       }
     >
@@ -128,24 +138,13 @@ export function StaffScreen<Row>({ context, actions, children, ...props }: AppSc
   );
 }
 
-/** Who is signed in, on the customer's account. */
-export function SignedInAs({ locale }: { locale: Locale }) {
-  const session = useContext(SessionContext);
-  return session && <AppText tone="muted">{t(locale, 'signIn.done.as', { name: session.name })}</AppText>;
-}
-
-export function SignOut({
-  locale,
-  variant = 'secondary',
-}: {
-  locale: Locale;
-  variant?: 'secondary' | 'link';
-}) {
-  const session = useContext(SessionContext);
+/** Signs out at once: staff, whose till may change hands. A customer is asked first (profile/SignOutQuestion.tsx). */
+function SignOut({ locale }: { locale: Locale }) {
+  const session = useSession();
   return (
     session && (
       <Button
-        variant={variant}
+        variant="link"
         label={t(locale, 'signIn.signOut')}
         disabled={session.busy}
         onPress={session.onSignOut}

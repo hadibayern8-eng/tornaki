@@ -11,7 +11,6 @@ export const rewardsEn = {
   'customer.tab.wallet': 'Wallet',
   'customer.tab.history': 'History',
   'customer.tab.notices': 'Notices',
-  'customer.tab.account': 'Account',
   // The app's loyalty cards and program pages (owner decision 66).
   'card.title': 'My wallet',
   'card.active': 'Active programs',
@@ -506,7 +505,6 @@ export const rewardsAr: Record<keyof typeof rewardsEn, string> = {
   'customer.tab.wallet': 'المحفظة',
   'customer.tab.history': 'السجل',
   'customer.tab.notices': 'الإشعارات',
-  'customer.tab.account': 'الحساب',
   'card.title': 'محفظتي',
   'card.active': 'البرامج النشطة',
   'card.progress': '{balance} من {threshold} {unit}',

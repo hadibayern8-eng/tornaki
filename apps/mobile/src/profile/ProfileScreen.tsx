@@ -1,0 +1,40 @@
+import { StyleSheet, View } from 'react-native';
+import { useSession } from '../AppScreen';
+import { Page, type ViewProps } from '../customer-page';
+import { AppText, Button, ListRow } from '../ui';
+import { space } from '../ui/theme';
+
+/**
+ * CUS-01-069, *Your profile*: the way to everything about the customer's own account (owner decision 73). Only rows
+ * that lead somewhere. Reports and notices are not drawn by Astra and were added by the owner (C4-D03). It reads
+ * nothing: each page asks for what it shows when it is opened.
+ */
+export function ProfileScreen({ flow, state, ui }: ViewProps) {
+  const name = useSession()?.name;
+  const kind = ui.text('profile.personal');
+  return (
+    <Page
+      flow={flow}
+      state={state}
+      ui={ui}
+      title={ui.text('profile.title')}
+      actions={<Button label={ui.text('signIn.signOut')} onPress={() => flow.selectTab('signOut')} />}
+    >
+      <AppText tone="muted">{name ? `${ui.name(name)} · ${kind}` : kind}</AppText>
+      <View style={styles.rows}>
+        <ListRow icon="profile" title={ui.text('profile.access')} onPress={() => flow.selectTab('access')} />
+        <ListRow icon="book" title={ui.text('language.title')} onPress={() => flow.selectTab('language')} />
+        <ListRow
+          icon="store"
+          title={ui.text('profile.messages')}
+          onPress={() => flow.selectTab('preferences')}
+        />
+        <ListRow icon="list" title={ui.text('profile.privacy')} onPress={() => flow.selectTab('privacy')} />
+        <ListRow icon="receipt" title={ui.text('complaint.list')} onPress={() => flow.selectTab('reports')} />
+        <ListRow icon="bell" title={ui.text('notices.title')} onPress={flow.openNoticesOverProfile} />
+      </View>
+    </Page>
+  );
+}
+
+const styles = StyleSheet.create({ rows: { gap: space[2] } });

@@ -237,8 +237,23 @@ export type ShownProgram = Loadable<ProgramDetail> & { reading?: boolean; stale?
 /** The reward shown, in the same way. */
 export type ShownReward = Loadable<RewardDetail> & { reading?: boolean; stale?: ErrorInfo };
 
-/** preferences is read by its own flow (preferences-flow.ts), which outlives the tab. */
-export type Tab = 'wallet' | 'history' | 'notices' | 'account' | 'preferences';
+/**
+ * The first screens of the bar, and the pages opened from Profile (owner decision 73). Preferences are read by their
+ * own flow (preferences-flow.ts), which outlives the page, and the sign-in methods by theirs, which does not
+ * (profile/account-access.ts). Profile itself and the other pages without a list read nothing.
+ */
+export type Tab =
+  | 'wallet'
+  | 'history'
+  | 'notices'
+  | 'profile'
+  | 'access'
+  | 'language'
+  | 'preferences'
+  | 'privacy'
+  | 'deletion'
+  | 'reports'
+  | 'signOut';
 
 /** `reward`: its terms were opened from that reward, and Back returns to it. */
 interface OverList {
@@ -265,7 +280,7 @@ export type Screen =
   /** The shops where this reward can be collected. */
   | ({ kind: 'pickup'; rewardId: string } & RewardOrigin)
   | ({ kind: 'complaintForm'; rewardId: string } & RewardOrigin)
-  /** `rewardId`: opened from that reward, not from the account. */
+  /** `rewardId`: opened from that reward, not from the customer's reports. */
   | ({ kind: 'complaint'; complaintId: string; rewardId?: string } & RewardOrigin);
 
 /** The reward a screen shows, or was opened from. */
@@ -297,8 +312,14 @@ export function cardScreens(screen: Screen): CardScreen[] {
 const PARENT_TAB: Partial<Record<Tab, Tab>> = {
   history: 'wallet',
   notices: 'wallet',
-  account: 'wallet',
-  preferences: 'account',
+  profile: 'wallet',
+  access: 'profile',
+  language: 'profile',
+  preferences: 'profile',
+  privacy: 'profile',
+  deletion: 'privacy',
+  reports: 'profile',
+  signOut: 'profile',
 };
 
 /** Whether Back stays in the app: on the first screen it is the phone's own (owner decision 65). */
@@ -327,6 +348,8 @@ export interface HeldRequest {
 
 export interface CustomerState {
   tab: Tab;
+  /** The notices were opened from Profile, not from the bar: Back returns there (owner decision 73). */
+  noticesOverProfile: boolean;
   screen: Screen;
   wallet: Cards;
   /** Programs with nothing left to earn or collect (owner decision 66). */
@@ -388,7 +411,7 @@ const emptyPage = <T>(): Paged<T> => ({
 interface Operation {
   readonly name: CommandName;
   readonly slot: string;
-  /** The screen it acts from (`reward:<id>`, `complaintForm:<id>`, `complaint:<id>`, `tabs:account`). */
+  /** The screen it acts from (`reward:<id>`, `complaintForm:<id>`, `complaint:<id>`, `tabs:deletion`). */
   readonly screen: string;
   readonly key: string;
   readonly method: 'POST';
@@ -453,6 +476,7 @@ export function createCustomerFlow(input: {
   const clocks = input.clocks ?? readClocks;
   const store = createStore<CustomerState>({
     tab: 'wallet',
+    noticesOverProfile: false,
     screen: { kind: 'tabs' },
     wallet: { ...emptyPage(), rewards: [], serverTime: null },
     past: { ...emptyPage(), rewards: [], serverTime: null },
@@ -810,10 +834,11 @@ export function createCustomerFlow(input: {
     if (tab === 'wallet') return walletPage(true);
     if (tab === 'history') return historyPage(true);
     if (tab === 'notices') return noticesPage(true);
-    if (tab === 'preferences') return;
+    if (tab === 'reports') return complaintsPage(true);
+    if (tab !== 'deletion') return;
     const at = screenGeneration;
     patch({ deletion: { status: 'loading' } });
-    const [deletion] = await Promise.all([readDeletion(), complaintsPage(true)]);
+    const deletion = await readDeletion();
     if (at === screenGeneration && newer('deletion', deletion.sent)) patch({ deletion: deletion.value });
   }
 
@@ -827,7 +852,7 @@ export function createCustomerFlow(input: {
   async function rereadDeletion() {
     const at = screenGeneration;
     const deletion = await readDeletion();
-    if (at === screenGeneration && screenKey() === 'tabs:account' && newer('deletion', deletion.sent))
+    if (at === screenGeneration && screenKey() === 'tabs:deletion' && newer('deletion', deletion.sent))
       patch({ deletion: deletion.value });
   }
 
@@ -1048,12 +1073,12 @@ export function createCustomerFlow(input: {
   const heldIn = (slot: string) => operations.get(slot)?.held;
 
   /** Where the history was opened, when Back returns there: the past programs, or a reward. */
-  let historyOver: Pick<CustomerState, 'tab' | 'screen'> | null = null;
+  let historyOver: Pick<CustomerState, 'tab' | 'screen' | 'noticesOverProfile'> | null = null;
 
-  function selectTab(tab: Tab) {
+  function selectTab(tab: Tab, noticesOverProfile = false) {
     leave();
     historyOver = null;
-    patch({ tab, screen: { kind: 'tabs' }, error: null, done: null, code: null });
+    patch({ tab, noticesOverProfile, screen: { kind: 'tabs' }, error: null, done: null, code: null });
     void loadTab(tab);
   }
 
@@ -1061,7 +1086,10 @@ export function createCustomerFlow(input: {
     getState: store.get,
     subscribe: store.subscribe,
     start: () => loadTab('wallet'),
-    selectTab,
+    /** A first screen of the bar, or a page of Profile. */
+    selectTab: (tab: Tab) => selectTab(tab),
+    /** The notices as a page of Profile: the same list, with Back to Profile. */
+    openNoticesOverProfile: () => selectTab('notices', true),
     /** Re-read what is on screen (pull to refresh, back from the background); commands go on. */
     refresh() {
       const screen = state().screen;
@@ -1106,12 +1134,13 @@ export function createCustomerFlow(input: {
       if (screen.kind === 'tabs' && tab === 'history' && historyOver) {
         const over = historyOver;
         historyOver = null;
-        patch({ tab: over.tab });
+        patch({ tab: over.tab, noticesOverProfile: over.noticesOverProfile });
         if (over.screen.kind === 'reward')
           return void openReward(over.screen.rewardId, originOf(over.screen));
         return void showCards({ kind: 'past' });
       }
-      const to = screen.kind === 'tabs' ? PARENT_TAB[tab] : tab;
+      const parent = state().noticesOverProfile ? 'profile' : PARENT_TAB[tab];
+      const to = screen.kind === 'tabs' ? parent : tab;
       if (to) selectTab(to);
     },
     openReward: (rewardId: string) => openReward(rewardId),
@@ -1159,9 +1188,10 @@ export function createCustomerFlow(input: {
       return screen.kind === 'program' ? readProgram(screen.programId) : Promise.resolve();
     },
     openHistory() {
-      const { tab, screen } = state();
+      const { tab, screen, noticesOverProfile } = state();
       selectTab('history');
-      historyOver = screen.kind === 'past' || screen.kind === 'reward' ? { tab, screen } : null;
+      historyOver =
+        screen.kind === 'past' || screen.kind === 'reward' ? { tab, screen, noticesOverProfile } : null;
     },
     openShops() {
       const { screen, program } = state();
@@ -1333,7 +1363,7 @@ export function createCustomerFlow(input: {
         'deletion',
         () => ({
           name: 'deletion',
-          screen: 'tabs:account',
+          screen: 'tabs:deletion',
           method: 'POST',
           path: '/v1/me/deletion-request',
           body: { confirm: true, channel: 'app' },

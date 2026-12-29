@@ -2,22 +2,23 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { AppState, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { Locale } from '@tornaki/i18n';
 import { roles } from '@tornaki/tokens';
-import { SignedInAs, SignOut } from './AppScreen';
 import type { CheckoutCall } from './checkout-flow';
-import { cardScreens, createCustomerFlow, reportChanged, type ComplaintView } from './customer-flow';
-import { Failed, ListFooter, Loading, Page, customerUi, type Ui, type ViewProps } from './customer-page';
+import { cardScreens, createCustomerFlow, reportChanged } from './customer-flow';
+import { Failed, ListFooter, Loading, Page, customerUi, type ViewProps } from './customer-page';
 import { appNotifications } from './device-setup';
 import { useLeaveGuard } from './leave-guard';
 import { createPreferencesFlow } from './preferences-flow';
 import { PreferencesScreen } from './PreferencesScreen';
+import { ProfilePages } from './profile/ProfilePages';
+import { complaintStatus } from './profile/ReportsScreen';
 import { PickupScreen } from './rewards/PickupScreen';
 import { RewardScreen } from './rewards/RewardScreen';
-import { Button, ListRow } from './ui';
+import { Button } from './ui';
 import { CardScreens } from './wallet/CardScreens';
 
 /**
  * The customer's area of the app (phase 05; owner decision 51, D14): wallet, reward record and short
- * code, the answer to a handover report, refusal reports, history, notices and the deletion request.
+ * code, the answer to a handover report, refusal reports, history, notices, and Profile with its pages (./profile).
  * Collection is confirmed on the collection link the phone's own camera opens (no in-app camera). One
  * flow per signed-in session: the sign-in screen mounts this with the session as its key.
  */
@@ -63,15 +64,16 @@ export function CustomerHome({ locale, call }: { locale: Locale; call: CheckoutC
     );
   if (front) return front;
   if (tab === 'history') return <History {...view} />;
-  if (tab === 'account') return <Account {...view} />;
-  return (
-    <PreferencesScreen
-      locale={locale}
-      flow={preferences}
-      notifications={appNotifications}
-      onBack={flow.back}
-    />
-  );
+  if (tab === 'preferences')
+    return (
+      <PreferencesScreen
+        locale={locale}
+        flow={preferences}
+        notifications={appNotifications}
+        onBack={flow.back}
+      />
+    );
+  return <ProfilePages {...view} page={tab} call={call} notifications={appNotifications} />;
 }
 
 function ComplaintForm({ flow, state, ui }: ViewProps) {
@@ -128,12 +130,6 @@ function ComplaintForm({ flow, state, ui }: ViewProps) {
       {dialog}
     </>
   );
-}
-
-function complaintStatus(complaint: ComplaintView, ui: Ui): string {
-  if (complaint.outcome === 'collected') return ui.text('complaint.outcome.collected');
-  if (complaint.outcome === 'rejected_final') return ui.text('complaint.outcome.rejected_final');
-  return ui.text(`complaint.status.${complaint.status}`);
 }
 
 function Complaint({ flow, state, ui }: ViewProps) {
@@ -246,88 +242,7 @@ function History({ flow, state, ui }: ViewProps) {
   );
 }
 
-function Account({ flow, state, ui }: ViewProps) {
-  return (
-    <Page
-      flow={flow}
-      state={state}
-      ui={ui}
-      title={ui.text('customer.tab.account')}
-      actions={<SignOut locale={ui.locale} />}
-    >
-      <SignedInAs locale={ui.locale} />
-      <ListRow
-        icon="bell"
-        title={ui.text('customer.tab.preferences')}
-        onPress={() => flow.selectTab('preferences')}
-      />
-      <Text accessibilityRole="header" style={[styles.subtitle, ui.align]}>
-        {ui.text('complaint.list')}
-      </Text>
-      {state.complaints.loaded && state.complaints.items.length === 0 && (
-        <Text style={[styles.body, ui.align]}>{ui.text('complaint.none')}</Text>
-      )}
-      {state.complaints.items.map((complaint) => (
-        <Pressable
-          key={complaint.id}
-          accessibilityRole="button"
-          onPress={() => void flow.openComplaint(complaint.id)}
-          style={styles.card}
-        >
-          <Text style={[styles.cardTitle, ui.align]}>
-            {ui.text('complaint.reference', { reference: ui.ltr(complaint.reference) })}
-          </Text>
-          <Text style={[styles.muted, ui.align]}>{complaintStatus(complaint, ui)}</Text>
-        </Pressable>
-      ))}
-      <ListFooter
-        ui={ui}
-        list={state.complaints}
-        onMore={() => void flow.moreComplaints()}
-        onRetry={() => void flow.retryList('complaints')}
-      />
-      <Text accessibilityRole="header" style={[styles.subtitle, ui.align]}>
-        {ui.text('deletion.title')}
-      </Text>
-      {state.deletion.status === 'loading' && <Loading ui={ui} label="signIn.loading" />}
-      {state.deletion.status === 'error' && (
-        <Failed ui={ui} error={state.deletion.error} onRetry={() => void flow.refresh()} />
-      )}
-      {state.deletion.status === 'ready' && (
-        <>
-          <Text style={[styles.body, ui.align]}>{ui.text('deletion.intro')}</Text>
-          <Text style={[styles.body, ui.align]}>{ui.text('deletion.keeps')}</Text>
-          <Text style={[styles.alert, styles.info, ui.align]}>
-            {ui.text('deletion.pending', {
-              rewards: state.deletion.value.pending.pendingRewards,
-              complaints: state.deletion.value.pending.openComplaints,
-              claims: state.deletion.value.pending.pendingOutageClaims,
-            })}
-          </Text>
-          {state.deletion.value.request ? (
-            <Text accessibilityRole="alert" style={[styles.alert, styles.success, ui.align]}>
-              {ui.text('deletion.received', {
-                reference: ui.ltr(state.deletion.value.request.reference),
-                date: ui.date(state.deletion.value.request.receivedAt),
-              })}
-            </Text>
-          ) : state.deletion.value.recentlyAuthenticated ? (
-            <Button
-              label={ui.text('deletion.confirm')}
-              disabled={state.busy !== null}
-              onPress={() => void flow.requestDeletion()}
-            />
-          ) : (
-            <Text style={[styles.alert, styles.warning, ui.align]}>{ui.text('deletion.reauth')}</Text>
-          )}
-        </>
-      )}
-    </Page>
-  );
-}
-
 const styles = StyleSheet.create({
-  subtitle: { fontSize: 17, fontWeight: '700', color: roles['text.primary'] },
   label: { fontSize: 16, fontWeight: '600', color: roles['text.primary'] },
   body: { fontSize: 15, color: roles['text.primary'] },
   muted: { fontSize: 14, color: roles['text.muted'] },
@@ -364,6 +279,5 @@ const styles = StyleSheet.create({
   choiceSelected: { borderColor: roles['action.primary.background'], borderWidth: 2 },
   alert: { borderRadius: 8, padding: 12, fontSize: 15 },
   info: { color: roles['status.info.text'], backgroundColor: roles['status.info.background'] },
-  warning: { color: roles['status.warning.text'], backgroundColor: roles['status.warning.background'] },
   success: { color: roles['status.success.text'], backgroundColor: roles['status.success.background'] },
 });

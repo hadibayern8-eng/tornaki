@@ -38,8 +38,8 @@ export interface Ui {
   /** A time zone's identifier, set inside a sentence. */
   zone: (value: string) => string;
   date: (iso: string, timeZone?: string) => string;
-  /** On the loyalty cards: the month in words, as drawn, in the program's own zone. */
-  day: (iso: string, timeZone: string) => string;
+  /** The month in words, as drawn: in the program's own zone, or in the phone's where nothing else is known. */
+  day: (iso: string, timeZone?: string) => string;
   moment: (iso: string, timeZone: string) => string;
   locale: Locale;
 }
@@ -52,7 +52,7 @@ export interface ViewProps {
 
 /** Texts, amounts and dates in the language shown. */
 export function customerUi(locale: Locale): Ui {
-  const inWords = (iso: string, timeZone: string, time: Intl.DateTimeFormatOptions = {}) =>
+  const inWords = (iso: string, timeZone?: string, time: Intl.DateTimeFormatOptions = {}) =>
     new Intl.DateTimeFormat(locale === 'ar' ? 'ar-LB-u-nu-latn' : 'en-GB', {
       day: 'numeric',
       month: locale === 'ar' ? 'long' : 'short',
@@ -80,12 +80,13 @@ export function customerUi(locale: Locale): Ui {
 
 /**
  * The areas of the bottom bar: only those that exist (owner decision 65). Home and Discover join it with
- * their own features, and Account becomes part of Profile, with the notices in it (OD-08, decision 66).
+ * their own features. Profile has a row for the notices as well (decision 73); their place here ends only once
+ * Home has a verified mark for new ones (OD-08).
  */
 const AREAS = [
   { key: 'wallet', icon: 'wallet' },
   { key: 'notices', icon: 'bell' },
-  { key: 'account', icon: 'profile' },
+  { key: 'profile', icon: 'profile' },
 ] as const satisfies readonly { key: Tab; icon: Destination['icon'] }[];
 
 /**
@@ -121,7 +122,8 @@ export function Page<Row>({
   onBack?: () => void;
   children?: ReactNode;
 }) {
-  const area = state.screen.kind === 'tabs' ? AREAS.find(({ key }) => key === state.tab) : undefined;
+  const first = state.screen.kind === 'tabs' && !state.noticesOverProfile;
+  const area = first ? AREAS.find(({ key }) => key === state.tab) : undefined;
   // The wallet is the first screen of the app: Back on another area returns to it, as Android expects.
   useBack(area && customerCanGoBack(state) ? { onPress: flow.back } : undefined);
   return (

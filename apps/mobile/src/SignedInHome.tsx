@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { t, type Locale } from '@tornaki/i18n';
-import { CustomerScreen, SignOut } from './AppScreen';
+import { CustomerScreen } from './AppScreen';
 import { CashierTiles } from './CashierTiles';
 import type { CheckoutCall } from './checkout-flow';
 import { CustomerHome } from './CustomerHome';
@@ -8,7 +8,8 @@ import { DeviceReporter } from './DeviceReporter';
 import { describeError } from './error-info';
 import { createHomeFlow } from './home-flow';
 import type { Language } from './language';
-import { ErrorState, LoadingState } from './ui';
+import { SignOutQuestion } from './profile/SignOutQuestion';
+import { Button, ErrorState, LoadingState } from './ui';
 
 /**
  * The signed-in area: the cashier panel for staff, the customer area for everyone else (home-flow.ts).
@@ -30,10 +31,26 @@ export function SignedInHome({
     void flow.start();
     return flow.close;
   }, [flow]);
-  // Who this is, is not known yet: signing out is offered in case it cannot be read.
+  const [leaving, setLeaving] = useState(false);
+  // Who this is, is not known yet, so it may be a customer: signing out is offered, and asked about, in case it
+  // cannot be read. Profile is out of reach here, so the language stays in the header.
   if (state.kind === 'loading' || state.kind === 'error') {
+    if (state.kind === 'error' && leaving)
+      return <SignOutQuestion locale={locale} onCancel={() => setLeaving(false)} />;
     return (
-      <CustomerScreen locale={locale} actions={state.kind === 'error' && <SignOut locale={locale} />}>
+      <CustomerScreen
+        languageLink
+        locale={locale}
+        actions={
+          state.kind === 'error' && (
+            <Button
+              variant="secondary"
+              label={t(locale, 'signIn.signOut')}
+              onPress={() => setLeaving(true)}
+            />
+          )
+        }
+      >
         {state.kind === 'loading' ? (
           <LoadingState label={t(locale, 'signIn.loading')} />
         ) : (

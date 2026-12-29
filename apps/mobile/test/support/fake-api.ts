@@ -42,6 +42,8 @@ export class FakeApi {
   challenges: { phone: string; country?: string; locale: string }[] = [];
   /** What the next challenges say about the wait and the delivery. */
   challenge = { resendAvailableAt: '2026-12-15T10:01:00Z', delivery: 'sent' };
+  /** What the server knows, read after the session is checked: by "METHOD path", for whoever is signed in. */
+  data = new Map<string, (session: ServerSession) => unknown>();
   private holds = new Map<string, { point: HoldPoint; gate: ReturnType<typeof gate> }[]>();
   private lost = new Map<string, number>();
   private dropped = new Map<string, number>();
@@ -222,6 +224,8 @@ export class FakeApi {
     }
     const auth = this.authorize(token);
     if ('denied' in auth) return auth.denied;
+    const known = this.data.get(key);
+    if (known) return { status: 200, body: known(auth.session) };
     if (key === 'GET /v1/session') return { status: 200, body: { sessionId: auth.session.id } };
     if (key === 'DELETE /v1/session') {
       auth.session.revoked = 'sign_out';

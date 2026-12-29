@@ -267,7 +267,7 @@ describe('P05-21: older reads and older commands never replace newer records', (
   it('an older deletion status (from before a reward was collected) after a newer read', async () => {
     const server = stagedServer();
     const flow = createCustomerFlow({ call: server.call, newId: ids() });
-    flow.selectTab('account');
+    flow.selectTab('deletion');
     await flush();
     server.hold(is('POST', '/v1/me/deletion-request'));
     const request = flow.requestDeletion();
@@ -292,9 +292,9 @@ describe('P05-21: older reads and older commands never replace newer records', (
   it('an old read completing after a newer command result', async () => {
     const server = stagedServer();
     const flow = createCustomerFlow({ call: server.call, newId: ids() });
-    // The account tab's read sees no request, and is delayed.
+    // The deletion page's read sees no request, and is delayed.
     server.hold(is('GET', '/v1/me/deletion-request'));
-    flow.selectTab('account');
+    flow.selectTab('deletion');
     await flush();
     // The request is made and answered first (the flow allows it; the screen may lag).
     await flow.requestDeletion();
