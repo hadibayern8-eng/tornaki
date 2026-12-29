@@ -76,6 +76,8 @@ import { CashierProgramsService } from './loyalty/cashier.service.js';
 import { ContactEmailService } from './loyalty/contact-email.service.js';
 import { ProgramsController } from './loyalty/programs.controller.js';
 import { ProgramsService } from './loyalty/programs.service.js';
+import { DeletionProofController } from './identity/deletion-proof.controller.js';
+import { DeletionProofService } from './identity/deletion-proof.service.js';
 import { IdentityService } from './identity/identity.service.js';
 import { MeController } from './identity/me.controller.js';
 import { PhoneVerificationService } from './identity/phone.service.js';
@@ -131,6 +133,7 @@ import {
   REWARD_CASES_SERVICE,
   COMPLAINTS_SERVICE,
   WALLET_SERVICE,
+  DELETION_PROOF_SERVICE,
   DELETION_SERVICE,
   PREFERENCES_SERVICE,
   DEVICES_SERVICE,
@@ -177,6 +180,7 @@ export class AppModule {
         AuthController,
         SessionController,
         MeController,
+        DeletionProofController,
         StaffController,
         InvitationController,
         CatalogController,
@@ -264,6 +268,18 @@ export class AppModule {
             );
           },
           inject: [DB, CLOCK, RATE_LIMITER, IDENTITY_SERVICE],
+        },
+        {
+          provide: DELETION_PROOF_SERVICE,
+          useFactory: (
+            db: AnyDb,
+            clock: Clock,
+            sessions: SessionService,
+            provider: IdentityProvider,
+            phones: PhoneVerificationService,
+            limiter: PostgresRateLimiter,
+          ) => new DeletionProofService(db, clock, sessions, provider, phones, limiter),
+          inject: [DB, CLOCK, SESSION_SERVICE, IDENTITY_PROVIDER, PHONE_SERVICE, RATE_LIMITER],
         },
         {
           provide: AUTHORIZATION_SERVICE,
@@ -521,9 +537,9 @@ export class AppModule {
         },
         {
           provide: DELETION_SERVICE,
-          useFactory: (db: AnyDb, clock: Clock, sessions: SessionService, limiter: PostgresRateLimiter) =>
-            new DeletionService(db, clock, sessions, limiter),
-          inject: [DB, CLOCK, SESSION_SERVICE, RATE_LIMITER],
+          useFactory: (db: AnyDb, clock: Clock, limiter: PostgresRateLimiter, proofs: DeletionProofService) =>
+            new DeletionService(db, clock, limiter, proofs),
+          inject: [DB, CLOCK, RATE_LIMITER, DELETION_PROOF_SERVICE],
         },
         // Phase 06 checkpoint 3: consent, preferences and device registration.
         {

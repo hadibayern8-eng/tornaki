@@ -101,6 +101,11 @@ export const LIMITS = {
   deletionRequest: (userId: string): RateRule[] => [
     { bucket: `deletion:user:${userId}:1d`, limit: 10, windowSeconds: DAY },
   ],
+  /** Owner decision 75: provider confirmations for a deletion request. Codes keep the limits of every code. */
+  deletionProof: (userId: string): RateRule[] => [
+    { bucket: `deletion-proof:user:${userId}:10m`, limit: 10, windowSeconds: 10 * MINUTE },
+    { bucket: `deletion-proof:user:${userId}:1d`, limit: 30, windowSeconds: DAY },
+  ],
   /**
    * Phase 06 checkpoint 3 (docs/decisions/0022, section 13, routine): a customer's consent and mute commands,
    * and the app's device registrations, each 30 per 10 minutes per user. Separate from marketing caps.

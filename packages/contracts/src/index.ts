@@ -767,6 +767,19 @@ export const deletionRequestBody = z.strictObject({
 });
 
 /**
+ * Proving who you are for a deletion request (owner decision 75, D8). No request carries a number: the server
+ * sends the code to the account's own sign-in number.
+ */
+export const deletionProofRequest = z.strictObject({ credential: z.string().min(1).max(8192) });
+export const deletionProofPhoneRequest = z.strictObject({ locale: locale.default('en') });
+export const deletionProofCodeAnswer = z.strictObject({
+  challengeId: z.uuid(),
+  code: z.string().min(1).max(20),
+});
+export const deletionProofResponse = z.object({ method: signInMethod, provedUntil: z.iso.datetime() });
+export type DeletionProofResponse = z.infer<typeof deletionProofResponse>;
+
+/**
  * A keyset page of the customer's or the shop's history, newest first (owner decision 53, P05-14 and
  * P05-18): the cursor names the history and the kind and ID of the last record shown.
  */

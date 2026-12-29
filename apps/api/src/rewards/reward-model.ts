@@ -79,8 +79,26 @@ export function deadlineOf(reward: Pick<RewardRow, 'ends_at' | 'individual_colle
   return rewardDeadline(reward.ends_at, reward.individual_collect_until);
 }
 
-export function stateOf(reward: RewardRow, now: Date): RewardState {
+export function stateOf(
+  reward: Pick<RewardRow, 'status' | 'ends_at' | 'individual_collect_until'>,
+  now: Date,
+): RewardState {
   return rewardState({ status: reward.status, deadline: deadlineOf(reward), now });
+}
+
+/**
+ * How many rewards of a customer can still be collected: available, or paused until the program is completed
+ * again. Read at once, however many there are (owner decision 75, C4.2-R03); the rule is `stateOf`, as everywhere.
+ */
+export async function countCollectable(db: Db, customerId: string, now: Date): Promise<number> {
+  const rewards = await db
+    .selectFrom('program_rewards as r')
+    .innerJoin('programs as p', 'p.id', 'r.program_id')
+    .select(['r.status', 'r.individual_collect_until', 'p.ends_at'])
+    .where('r.customer_id', '=', customerId)
+    .where('r.status', '<>', 'collected')
+    .execute();
+  return rewards.filter((reward) => stateOf(reward, now) !== 'expired').length;
 }
 
 /** The reward to hand over, as the cashier and the customer read it: no identity, no balance. */

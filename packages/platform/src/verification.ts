@@ -12,7 +12,7 @@ export interface VerificationCodeMessage {
   e164: string;
   code: string;
   locale: 'en' | 'ar';
-  purpose: 'sign_in' | 'verify';
+  purpose: 'sign_in' | 'verify' | 'deletion_request';
 }
 
 export type VerificationSendOutcome =

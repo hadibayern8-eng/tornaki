@@ -2,18 +2,19 @@ import { HttpStatus } from '@nestjs/common';
 import type { Kysely } from 'kysely';
 import { insertAuditEvent, type Database } from '@tornaki/db';
 import type { Clock } from '@tornaki/platform';
-import type { Principal, SessionService } from '../auth/session.service.js';
+import type { Principal } from '../auth/session.service.js';
 import { claimOperation, completeOperation } from '../checkout/operations.js';
 import { newSaleReference } from '../checkout/secrets.js';
-import { ApiError, rateLimited, unauthenticated } from '../errors.js';
+import { ApiError, rateLimited } from '../errors.js';
+import type { DeletionProofService } from '../identity/deletion-proof.service.js';
 import { recentlyAuthenticated } from '../identity/identity.service.js';
 import { LIMITS, type PostgresRateLimiter } from '../rate-limit.js';
-import { deadlineOf, stateOf, type RewardRow, readReward } from '../rewards/reward-model.js';
+import { countCollectable } from '../rewards/reward-model.js';
 
 /**
- * Account deletion intake (owner decision 51, D15 and D16; docs/decisions/0021, section 9). The signed-in,
- * recently authenticated customer sees what is still pending, confirms explicitly, and gets an
- * acknowledgement and a status. Nothing is deleted, anonymized or disabled, and no session ends:
+ * Account deletion intake (owner decision 51, D15 and D16; docs/decisions/0021, section 9). The signed-in
+ * customer sees what is still pending, confirms explicitly, and gets an acknowledgement and a status. A new
+ * request needs a recent sign-in or a proof of identity for it, used once (owner decision 75). Nothing is deleted, anonymized or disabled, and no session ends:
  * outstanding rewards and complaints stay usable. Processing waits for approved legal and retention
  * rules (a release dependency).
  */
@@ -21,24 +22,13 @@ export class DeletionService {
   constructor(
     private readonly db: Kysely<Database>,
     private readonly clock: Clock,
-    private readonly sessions: SessionService,
     private readonly limiter: PostgresRateLimiter,
+    private readonly proofs: DeletionProofService,
   ) {}
 
   /** What a deletion request would leave pending: counts only. */
   async #pending(userId: string, now: Date) {
-    const rewards = await this.db
-      .selectFrom('program_rewards')
-      .select('id')
-      .where('customer_id', '=', userId)
-      .where('status', '<>', 'collected')
-      .execute();
-    let pendingRewards = 0;
-    for (const row of rewards) {
-      const reward = (await readReward(this.db, row.id)) as RewardRow;
-      if (stateOf(reward, now) !== 'expired' && deadlineOf(reward).getTime() > now.getTime())
-        pendingRewards += 1;
-    }
+    const pendingRewards = await countCollectable(this.db, userId, now);
     const complaints = await this.db
       .selectFrom('reward_complaints')
       .select((eb) => eb.fn.countAll<string>().as('n'))
@@ -81,22 +71,15 @@ export class DeletionService {
       // Shown with every answer: nothing is deleted until processing rules are approved.
       processing: 'awaiting_retention_rules',
       recentlyAuthenticated: recentlyAuthenticated(principal.authenticatedAt, now),
+      verification: await this.proofs.describe(principal),
     };
   }
 
   async request(principal: Principal, key: string, body: { channel: 'app' | 'web' }) {
     const decision = await this.limiter.consume(LIMITS.deletionRequest(principal.userId));
     if (!decision.allowed) throw rateLimited(decision.retryAfterSeconds);
-    const now = this.clock.now();
-    // Authenticated identity verification: a recent sign-in, as for linking identities.
-    if (!recentlyAuthenticated(principal.authenticatedAt, now)) {
-      throw new ApiError(
-        HttpStatus.FORBIDDEN,
-        'reauthentication_required',
-        'Sign in again to confirm it is you',
-      );
-    }
-    const pending = await this.#pending(principal.userId, now);
+    const received = this.clock.now();
+    const pending = await this.#pending(principal.userId, received);
     await this.db.transaction().execute(async (trx) => {
       await claimOperation(trx, {
         actorUserId: principal.userId,
@@ -104,16 +87,25 @@ export class DeletionService {
         key,
         request: { channel: body.channel },
         record: {},
-        now,
+        now: received,
       });
-      if (!(await this.sessions.lockActive(trx, principal.sessionId))) throw unauthenticated();
+      // Locks the linked methods and the session, so a sign-out or a removal either came first or waits.
+      const { now, basis } = await this.proofs.lockBasis(trx, principal);
       const open = await trx
         .selectFrom('deletion_requests')
         .select('id')
         .where('user_id', '=', principal.userId)
         .where('status', '=', 'received')
         .executeTakeFirst();
+      // One already recorded is the answer, whoever asks and however old the sign-in: nothing new is allowed by it.
       if (open) return;
+      if (!basis) {
+        throw new ApiError(
+          HttpStatus.FORBIDDEN,
+          'reauthentication_required',
+          'Sign in again to confirm it is you',
+        );
+      }
       let created: { id: string } | undefined;
       for (let attempt = 0; attempt < 8 && !created; attempt += 1) {
         // Any conflict does nothing: a concurrent request from another session already opened the one
@@ -126,7 +118,7 @@ export class DeletionService {
             channel: body.channel,
             status: 'received',
             pending_summary: JSON.stringify(pending),
-            verified_at: principal.authenticatedAt,
+            verified_at: basis.at,
             confirmed_at: now,
             acknowledged_at: now,
             operation_key: key,
@@ -145,6 +137,7 @@ export class DeletionService {
         }
       }
       if (!created) throw new Error('Could not allocate a deletion request reference');
+      await this.proofs.consume(trx, principal.sessionId);
       await trx
         .insertInto('outbox')
         .values({
@@ -156,7 +149,7 @@ export class DeletionService {
         action: 'privacy.deletion_requested',
         actorUserId: principal.userId,
         subjectUserId: principal.userId,
-        details: { deletionRequestId: created.id, channel: body.channel, ...pending },
+        details: { deletionRequestId: created.id, channel: body.channel, proof: basis.kind, ...pending },
       });
       await completeOperation(trx, {
         actorUserId: principal.userId,

@@ -1,8 +1,10 @@
 import { SYNTHETIC_PERSONAS } from '@tornaki/db';
 import { localDateOf } from '@tornaki/domain';
+import { FakeIdentityProvider } from '../../src/auth/identity-provider.js';
 import type { Principal } from '../../src/auth/session.service.js';
 import { ComplaintsService } from '../../src/complaints/complaints.service.js';
 import { VerificationCodeKeyring } from '../../src/identity/code-keys.js';
+import { DeletionProofService } from '../../src/identity/deletion-proof.service.js';
 import { PlatformAuthorizationService } from '../../src/platform/platform-authorization.service.js';
 import { DeletionService } from '../../src/privacy/deletion.service.js';
 import { ReturnsService } from '../../src/returns/returns.service.js';
@@ -33,6 +35,7 @@ export function createRewardsHarness(poolSize = 16) {
     cases: RewardCasesService;
     complaints: ComplaintsService;
     wallet: WalletService;
+    proofs: DeletionProofService;
     deletion: DeletionService;
     platform: PlatformAuthorizationService;
   };
@@ -53,7 +56,15 @@ export function createRewardsHarness(poolSize = 16) {
     r.cases = new RewardCasesService(db, h.clock, c.authz, h.sessions);
     r.complaints = new ComplaintsService(db, h.clock, c.authz, r.platform, h.sessions, c.limiter);
     r.wallet = new WalletService(db, h.clock, c.authz);
-    r.deletion = new DeletionService(db, h.clock, h.sessions, c.limiter);
+    r.proofs = new DeletionProofService(
+      db,
+      h.clock,
+      h.sessions,
+      new FakeIdentityProvider('test', h.clock),
+      c.phones,
+      c.limiter,
+    );
+    r.deletion = new DeletionService(db, h.clock, c.limiter, r.proofs);
   }
 
   /**

@@ -21,6 +21,9 @@ export type AuditAction =
   | 'phone.verified'
   | 'phone.released'
   | 'phone.reassignment_refused'
+  // Owner decision 75: which kind of method, never a credential, a code or a number
+  | 'privacy.deletion_proof_given'
+  | 'privacy.deletion_proof_refused'
   | 'mfa.verified'
   | 'mfa.recovered'
   | 'assignment.revoked'

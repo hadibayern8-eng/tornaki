@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto';
-import type { Kysely } from 'kysely';
+import { sql, type Kysely, type Transaction } from 'kysely';
 import type { Database } from '@tornaki/db';
 import { maskPhone, normalizePhone, toAsciiDigits } from '@tornaki/domain';
 import {
@@ -23,7 +23,12 @@ export const CHALLENGE_POLICY = {
   unavailableRetrySeconds: 60,
 } as const;
 
-export type Purpose = 'sign_in' | 'verify';
+export type Purpose = 'sign_in' | 'verify' | 'deletion_request';
+
+/** What a code for a deletion request belongs to, besides the account (owner decision 75). */
+type ProofScope =
+  | { purpose: 'sign_in' | 'verify'; sessionId?: undefined; identityId?: undefined }
+  | { purpose: 'deletion_request'; sessionId: string; identityId: string };
 
 export type StartOutcome =
   | {
@@ -42,11 +47,12 @@ export type ConfirmOutcome =
   | { ok: false; code: 'challenge_not_found' | 'challenge_expired' | 'challenge_locked' }
   | { ok: false; code: 'invalid_code'; attemptsRemaining: number }
   | { ok: false; code: 'rate_limited'; retryAfterSeconds: number }
-  | { ok: false; code: 'phone_in_use' | 'phone_is_sign_in_identity' };
+  | { ok: false; code: 'phone_in_use' | 'phone_is_sign_in_identity' }
+  | { ok: false; code: 'identity_not_linked' };
 
 /**
- * WhatsApp code challenges for phone sign-in (local fake provider only) and for verifying a
- * number on a signed-in account. Network calls run outside database transactions.
+ * WhatsApp code challenges for phone sign-in (local fake provider only), for verifying a number on a
+ * signed-in account, and for proving who you are for a deletion request (deletion-proof.service.ts). Network calls run outside database transactions.
  *
  * Codes are stored only as HMAC-SHA-256 digests under a server-side key (code-keys.ts), with
  * the key ID beside them. Without keys the service fails closed: it sends nothing and
@@ -66,14 +72,15 @@ export class PhoneVerificationService {
     this.#breaker = new CircuitBreaker({ name: 'whatsapp', clock, failureThreshold: 5, openMs: 30_000 });
   }
 
-  async start(input: {
-    purpose: Purpose;
-    phone: string;
-    country?: string | undefined;
-    locale: 'en' | 'ar';
-    userId: string | null;
-    ip: string;
-  }): Promise<StartOutcome> {
+  async start(
+    input: ProofScope & {
+      phone: string;
+      country?: string | undefined;
+      locale: 'en' | 'ar';
+      userId: string | null;
+      ip: string;
+    },
+  ): Promise<StartOutcome> {
     const normalized = normalizePhone(input.phone, input.country);
     if (!normalized.ok) return { ok: false, code: 'invalid_phone' };
     const e164 = normalized.e164;
@@ -109,6 +116,11 @@ export class PhoneVerificationService {
     const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
     const expiresAt = new Date(now.getTime() + CHALLENGE_POLICY.codeTtlMs);
     const challengeId = await this.db.transaction().execute(async (trx) => {
+      // Two requests of one session at once: the later one ends the code of the earlier.
+      if (input.purpose === 'deletion_request')
+        await sql`SELECT pg_advisory_xact_lock(hashtextextended(${`deletion-code:${input.sessionId}`}, 0))`.execute(
+          trx,
+        );
       let open = trx
         .updateTable('phone_challenges')
         .set({ superseded_at: now })
@@ -117,13 +129,16 @@ export class PhoneVerificationService {
         .where('consumed_at', 'is', null)
         .where('superseded_at', 'is', null);
       if (input.purpose === 'verify' && input.userId) open = open.where('user_id', '=', input.userId);
+      if (input.purpose === 'deletion_request') open = open.where('session_id', '=', input.sessionId);
       await open.execute();
       const row = await trx
         .insertInto('phone_challenges')
         .values({
           purpose: input.purpose,
           e164,
-          user_id: input.purpose === 'verify' ? input.userId : null,
+          user_id: input.purpose === 'sign_in' ? null : input.userId,
+          session_id: input.sessionId ?? null,
+          identity_id: input.identityId ?? null,
           code_digest: '0'.repeat(64),
           max_attempts: CODE_ATTEMPTS_PER_CHALLENGE,
           created_at: now,
@@ -186,20 +201,26 @@ export class PhoneVerificationService {
     challengeId: string;
     code: string;
     userId: string | null;
-    /** The acting session for "verify"; it must still be active when the number is recorded. */
+    /** The acting session; it must still be active when a number or a proof is recorded. */
     sessionId: string | null;
     ip: string;
+    /**
+     * For a deletion request: notes the proof in the transaction that uses the code up. False when the method
+     * the code was sent to is no longer linked.
+     */
+    prove?: (trx: Transaction<Database>, identityId: string) => Promise<boolean>;
   }): Promise<ConfirmOutcome> {
     const code = toAsciiDigits(input.code).replace(/\s/g, '');
     const peek = await this.db
       .selectFrom('phone_challenges')
-      .select(['e164', 'purpose', 'user_id'])
+      .select(['e164', 'purpose', 'user_id', 'session_id'])
       .where('id', '=', input.challengeId)
       .executeTakeFirst();
     if (
       !peek ||
       peek.purpose !== input.purpose ||
-      (input.purpose === 'verify' && peek.user_id !== input.userId)
+      (input.purpose !== 'sign_in' && peek.user_id !== input.userId) ||
+      (input.purpose === 'deletion_request' && peek.session_id !== input.sessionId)
     ) {
       return { ok: false, code: 'challenge_not_found' };
     }
@@ -243,6 +264,13 @@ export class PhoneVerificationService {
           .where('id', '=', challenge.id)
           .execute();
         const masked = maskPhone(challenge.e164);
+        if (challenge.purpose === 'deletion_request') {
+          if (!input.prove || !challenge.identity_id)
+            throw new Error('A deletion code proves a linked method');
+          return (await input.prove(trx, challenge.identity_id))
+            ? { ok: true, e164: challenge.e164, maskedPhone: masked, verifiedAt: now }
+            : { ok: false, code: 'identity_not_linked' };
+        }
         if (challenge.purpose === 'sign_in' || !challenge.user_id) {
           return { ok: true, e164: challenge.e164, maskedPhone: masked, verifiedAt: now };
         }

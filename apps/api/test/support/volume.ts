@@ -376,3 +376,70 @@ export async function seedNotices(
            ${input.now}::timestamptz - ((i / ${input.sameTime ?? 5}) || ' seconds')::interval
       FROM generate_series(1, ${input.count}::int) AS i`.execute(db);
 }
+
+/** What a reward of `seedCustomerRewards` is, in turn; the first, second and fourth can still be collected. */
+export const REWARD_STATES = ['available', 'paused', 'ended', 'honored'] as const;
+
+/**
+ * `count` rewards of ONE customer, each from a program of its own (a program gives a customer one reward), in the
+ * states of `REWARD_STATES` in turn: available; paused; of a program that has ended; of a program that has ended,
+ * with the customer's own later deadline (owner decision 75, C4.2-R03).
+ */
+export async function seedCustomerRewards(
+  db: Kysely<Database>,
+  input: {
+    tag: string;
+    customerId: string;
+    retailerId: string;
+    brandId: string;
+    shopId: string;
+    ownerId: string;
+    count: number;
+    now: Date;
+  },
+) {
+  const name = `Volume ${input.tag} `;
+  const later = '2027-07-15T19:00:00Z';
+  await db.transaction().execute(async (trx) => {
+    await sql`
+      INSERT INTO programs (retailer_id, brand_id, name, emblem, mechanic, threshold, stamps_per_item, qualifying_item,
+        reward_kind, reward_description, sharing, return_policy, time_zone, start_date, end_date, end_cutoff,
+        starts_at, ends_at, created_by, created_at, updated_by, updated_at)
+      SELECT ${input.retailerId}, ${input.brandId}, ${name} || lpad(i::text, 5, '0'), 'cup', 'stamps', 2, 1, 'Coffee cup',
+             'item', 'Free coffee', 'sharing', 'pause_until_requalified', 'Asia/Beirut', '2027-05-01',
+             (e.ends AT TIME ZONE 'Asia/Beirut')::date, '22:00', '2027-04-30T21:00:00Z', e.ends,
+             ${input.ownerId}, now(), ${input.ownerId}, now()
+        FROM generate_series(0, ${input.count}::int - 1) AS i
+        CROSS JOIN LATERAL (SELECT CASE WHEN i % 4 >= 2 THEN ${input.now}::timestamptz - interval '1 hour'
+                                        ELSE ${later}::timestamptz END AS ends) e`.execute(trx);
+    const seeded = sql`p.retailer_id = ${input.retailerId} AND p.name LIKE ${`${name}%`}`;
+    await sql`INSERT INTO program_shops (program_id, retailer_id, brand_id, shop_id)
+              SELECT p.id, p.retailer_id, p.brand_id, ${input.shopId} FROM programs p WHERE ${seeded}`.execute(
+      trx,
+    );
+    await sql`UPDATE programs p SET status = 'published', current_version = 1, published_at = now(), published_by = ${input.ownerId}
+              WHERE ${seeded}`.execute(trx);
+    await sql`INSERT INTO program_versions (program_id, retailer_id, version, change_kind, terms, shop_ids, ends_at, created_by, created_at)
+              SELECT p.id, p.retailer_id, 1, 'publication', program_terms_snapshot(p), ARRAY[${input.shopId}]::uuid[], p.ends_at,
+                     ${input.ownerId}, now() FROM programs p WHERE ${seeded}`.execute(trx);
+    const source = `vol-${input.tag}`;
+    await sql`INSERT INTO ledger_entries (retailer_id, program_id, program_version, customer_id, shop_id, entry_kind, quantity,
+                source_kind, source_ref, earning_inputs, occurred_at, recorded_at)
+              SELECT p.retailer_id, p.id, 1, ${input.customerId}, ${input.shopId}, 'earn', 2, 'synthetic',
+                     ${source} || '-' || p.id, '{"itemCount":2}', now() - interval '3 days', now() - interval '3 days'
+                FROM programs p WHERE ${seeded}`.execute(trx);
+    await sql`INSERT INTO program_progress (program_id, retailer_id, customer_id, balance, entry_count, last_entry_id, completed_at, updated_at)
+              SELECT program_id, retailer_id, customer_id, 2, 1, id, recorded_at, recorded_at
+                FROM ledger_entries WHERE source_ref LIKE ${`${source}-%`}`.execute(trx);
+    await sql`INSERT INTO program_rewards (program_id, retailer_id, customer_id, program_version, earned_entry_id, earned_at,
+                status, paused_at, individual_collect_until)
+              SELECT l.program_id, l.retailer_id, l.customer_id, 1, l.id, l.recorded_at,
+                     CASE WHEN n % 4 = 1 THEN 'paused' ELSE 'earned' END,
+                     CASE WHEN n % 4 = 1 THEN now() END,
+                     CASE WHEN n % 4 = 3 THEN ${input.now}::timestamptz + interval '7 days' END
+                FROM ledger_entries l
+                JOIN programs p ON p.id = l.program_id
+                CROSS JOIN LATERAL (SELECT right(p.name, 5)::int AS n) x
+               WHERE l.source_ref LIKE ${`${source}-%`}`.execute(trx);
+  });
+}
