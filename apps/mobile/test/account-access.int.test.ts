@@ -123,6 +123,20 @@ describe('what the server tells about the account', () => {
     expect(view.phone).toMatchObject({ masked: '+120••••••62', signsIn: true });
   });
 
+  it('a number that signs in cannot be given up, so its method never stands without it (decision 73A)', async () => {
+    const customer = await verifyNumber<Session>('/v1/auth/phone/challenges', '+12025550163');
+    const linked = await api(base, 'POST', '/v1/me/identities', {
+      token: customer.accessToken,
+      body: { credential: credentialFor('synthetic-spare-facebook') },
+    });
+    expect(linked.status).toBe(201);
+    const released = await api(base, 'DELETE', '/v1/me/phone', { token: customer.accessToken });
+    expect(released).toMatchObject({ status: 409, body: { code: 'phone_is_sign_in_identity' } });
+    const view = await shown(customer);
+    expect(view.methods).toEqual(['facebook', 'phone']);
+    expect(view.phone).toMatchObject({ masked: '+120••••••63', signsIn: true });
+  });
+
   it('each customer sees only their own', async () => {
     const [first, second] = [await signIn('synthetic-customer-1'), await signIn('synthetic-customer-2')];
     const [one, two] = await Promise.all([shown(first), shown(second)]);

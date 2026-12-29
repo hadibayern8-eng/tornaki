@@ -1,3 +1,4 @@
+import { isMaskedPhone } from '@tornaki/domain/phone';
 import { isInstant } from '@tornaki/domain/rewards';
 import type { CheckoutCall } from '../checkout-flow';
 import { errorInfo, operationOutcome, UNUSABLE, type ErrorInfo } from '../error-info';
@@ -35,13 +36,10 @@ export type AccountAccessState =
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null;
 
-/** Masked as the server masks it: at most five digits are left (packages/domain/src/phone.ts, `maskPhone`). */
-const isMasked = (value: unknown): value is string =>
-  typeof value === 'string' && value.length > 0 && (value.match(/\p{Nd}/gu) ?? []).length <= 5;
-
 /**
- * What the page shows of an answer, or null when it cannot be used: incomplete, of an unknown kind, or with a
- * number that is not masked. Identifiers and everything else in the answer are left behind here.
+ * What the page shows of an answer, or null when it cannot be used: incomplete, of an unknown kind, with anything
+ * but the server's own mask for a number, or contradicting itself (owner decision 73A). Identifiers and everything
+ * else in the answer are left behind here.
  */
 export function readAccountAccess(answer: unknown): AccountAccessView | null {
   if (!isRecord(answer) || !Array.isArray(answer.identities)) return null;
@@ -52,10 +50,11 @@ export function readAccountAccess(answer: unknown): AccountAccessView | null {
     if (!method) return null;
     methods.push({ method, linkedAt: entry.linkedAt });
   }
-  const { phone } = answer;
-  if (phone === null) return { methods, phone };
-  if (!isRecord(phone) || !isMasked(phone.masked) || !isInstant(phone.verifiedAt)) return null;
   const signsIn = methods.some(({ method }) => method === 'phone');
+  const { phone } = answer;
+  // The server never keeps a phone method without its number (see `signsIn` above): one of the two would be wrong.
+  if (phone === null) return signsIn ? null : { methods, phone };
+  if (!isRecord(phone) || !isMaskedPhone(phone.masked) || !isInstant(phone.verifiedAt)) return null;
   return { methods, phone: { masked: phone.masked, verifiedAt: phone.verifiedAt, signsIn } };
 }
 

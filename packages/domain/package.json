@@ -28,6 +28,10 @@
       "types": "./dist/coordinate-input.d.ts",
       "default": "./dist/coordinate-input.js"
     },
+    "./phone": {
+      "types": "./dist/phone.d.ts",
+      "default": "./dist/phone.js"
+    },
     "./phone-countries": {
       "types": "./dist/phone-countries.d.ts",
       "default": "./dist/phone-countries.js"

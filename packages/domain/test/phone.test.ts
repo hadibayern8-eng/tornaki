@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { maskPhone, normalizePhone, toAsciiDigits } from '../src/phone.js';
+import { isMaskedPhone, maskPhone, normalizePhone, toAsciiDigits } from '../src/phone.js';
 
 describe('normalizePhone', () => {
   it('normalizes every spelling of one Lebanese mobile number to the same E.164 value', () => {
@@ -65,4 +65,18 @@ describe('toAsciiDigits and maskPhone', () => {
     expect(maskPhone('+9613123456')).toBe('+961•••••56');
     expect(maskPhone('not a number')).toBe('***');
   });
+
+  it('a mask of every length a stored number can have is known as one, and *** is', () => {
+    for (let digits = 7; digits <= 15; digits += 1) {
+      const e164 = `+${'9613123456789012'.slice(0, digits)}`;
+      expect(isMaskedPhone(maskPhone(e164)), e164).toBe(true);
+      expect(isMaskedPhone(e164), e164).toBe(false);
+    }
+    expect(isMaskedPhone(maskPhone(''))).toBe(true);
+  });
+
+  it.each(['', ' ', '12345', '+961••56', '+961*****56', '+961•••••56\n', 'a@example.com', null, 3])(
+    'is no mask: %j',
+    (value) => expect(isMaskedPhone(value)).toBe(false),
+  );
 });

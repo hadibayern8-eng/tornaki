@@ -57,3 +57,12 @@ export function maskPhone(e164: string): string {
   if (!/^\+[0-9]{7,15}$/.test(e164)) return '***';
   return `${e164.slice(0, 4)}${'•'.repeat(Math.max(e164.length - 6, 3))}${e164.slice(-2)}`;
 }
+
+/**
+ * Whether a text is what `maskPhone` writes for a stored number, and nothing else (owner decision 73A): "+", three
+ * digits, one "•" for each digit left out and never fewer than three, the last two digits; or its *** when there was
+ * nothing to mask. For whoever shows a mask that came from elsewhere, so that no other text is shown for one.
+ */
+export function isMaskedPhone(value: unknown): value is string {
+  return typeof value === 'string' && /^(?:\+[1-9][0-9]{2}•{3,10}[0-9]{2}|\*{3})$/.test(value);
+}

@@ -1,3 +1,4 @@
+import { maskPhone } from '@tornaki/domain/phone';
 import { describe, expect, it } from 'vitest';
 import type { CheckoutCall } from '../src/checkout-flow';
 import { createAccountAccess, readAccountAccess } from '../src/profile/account-access';
@@ -22,10 +23,50 @@ const me = (over: object = {}) => ({
   ...over,
 });
 
+/** Nothing the server writes for a number. Up to decision 73A most of these were shown. */
+const MALFORMED: [string, unknown][] = [
+  ['a whole number', '+96171123401'],
+  ['a short whole number', '+12345'],
+  ['one in Arabic digits', '+٩٦١٧١١٢٣٤٠١'],
+  ['a mask with Arabic digits', '+٩٦١••••••٠١'],
+  ['digits alone', '12345'],
+  ['nothing', ''],
+  ['a space', ' '],
+  ['white space', ' \t\n'],
+  ['an email address', 'customer@example.com'],
+  ['words', 'not available'],
+  ['a mark alone', '•••'],
+  ['two stars', '**'],
+  ['four stars', '****'],
+  ['stars for dots', '+961******01'],
+  ['another dot', '+961······01'],
+  ['no plus', '961••••••01'],
+  ['a country code that starts with 0', '+061••••••01'],
+  ['too few dots', '+961••01'],
+  ['too many dots', `+961${'•'.repeat(11)}01`],
+  ['two digits before', '+96••••••01'],
+  ['four digits before', '+9617•••••01'],
+  ['one digit after', '+961••••••1'],
+  ['three digits after', '+961••••••401'],
+  ['a digit between', '+961•••4••01'],
+  ['a space between', '+961 •••••• 01'],
+  ['a space before', ' +961••••••01'],
+  ['a line after', '+961••••••01\n'],
+  ['a second line', '+961••••••01\n+96171123401'],
+  ['a null character', '+961••••••01\u0000'],
+  ['a mark of direction', '\u202a+961••••••01\u202c'],
+  ['an invisible space', '+961•••\u200b•••01'],
+  ['no text at all', null],
+  ['a list', ['+961••••••01']],
+];
+
 describe('what is read of an answer', () => {
   it('each linked method, in the order of the server, and no identifier', () => {
     const view = readAccountAccess(
-      me({ identities: ['facebook', 'google', 'apple', 'phone'].map((method, n) => identity(method, n)) }),
+      me({
+        identities: ['facebook', 'google', 'apple', 'phone'].map((method, n) => identity(method, n)),
+        phone: PHONE,
+      }),
     );
     expect(view?.methods).toEqual(
       ['facebook', 'google', 'apple', 'phone'].map((method) => ({ method, linkedAt: AT })),
@@ -55,11 +96,51 @@ describe('what is read of an answer', () => {
     ['a null method', me({ identities: [null] })],
     ['nothing said about the number', me({ phone: undefined })],
     ['a number without its date', me({ phone: { masked: PHONE.masked } })],
-    ['an empty number', me({ phone: { ...PHONE, masked: '' } })],
-    ['a number that is not masked', me({ phone: { ...PHONE, masked: '+96171123401' } })],
-    ['one in Arabic digits', me({ phone: { ...PHONE, masked: '+٩٦١٧١١٢٣٤٠١' } })],
+    ['a number that is text', me({ phone: PHONE.masked })],
+    ['a number without its mask', me({ phone: { verifiedAt: AT } })],
+    ['a mask that is a number', me({ phone: { ...PHONE, masked: 12345 } })],
   ])('%s cannot be used', (_, answer) => {
     expect(readAccountAccess(answer)).toBeNull();
+  });
+});
+
+/** Decision 73A, C4.1-01: what stands for a number is exactly what the server's `maskPhone` writes. */
+describe('the masked number', () => {
+  const withMask = (masked: unknown, methods = [identity('google')]) =>
+    me({ phone: { masked, verifiedAt: AT }, identities: methods });
+
+  it.each(Array.from({ length: 9 }, (_, n) => n + 7))('of a number with %i digits is shown', (digits) => {
+    const masked = maskPhone(`+${'9617112340156789'.slice(0, digits)}`);
+    expect(readAccountAccess(withMask(masked))?.phone).toEqual({ masked, verifiedAt: AT, signsIn: false });
+  });
+
+  it('is shown as *** when the server could not mask it better', () => {
+    expect(maskPhone('unreadable')).toBe('***');
+    expect(readAccountAccess(withMask('***'))?.phone?.masked).toBe('***');
+  });
+
+  it.each(MALFORMED)('%s is refused with the whole answer', (_, masked) => {
+    expect(readAccountAccess(withMask(masked))).toBeNull();
+    expect(readAccountAccess(withMask(masked, [identity('phone')]))).toBeNull();
+  });
+});
+
+/**
+ * Decision 73A: the server gives an account that signs in by phone its verified number in the same transaction, and
+ * refuses to release or replace it while that method is linked. So the method without the number is no answer of it.
+ */
+describe('an answer that contradicts itself', () => {
+  it.each<[string, object[]]>([
+    ['the phone alone', [identity('phone')]],
+    ['the phone beside others', [identity('google'), identity('phone', 2), identity('apple', 3)]],
+  ])('%s signs in, but there is no number: refused as a whole', (_, identities) => {
+    expect(readAccountAccess(me({ identities, phone: null }))).toBeNull();
+    expect(readAccountAccess(me({ identities, phone: PHONE }))?.methods).toHaveLength(identities.length);
+  });
+
+  it('several methods of one kind contradict nothing', () => {
+    const twice = me({ identities: [identity('apple'), identity('apple', 2)] });
+    expect(readAccountAccess(twice)?.methods).toHaveLength(2);
   });
 });
 
@@ -135,6 +216,45 @@ describe('which answer counts', () => {
     await access.read();
     expect(access.getState()).not.toHaveProperty('stale');
     expect(methods(access)).toEqual(['apple']);
+  });
+
+  it.each<[string, unknown]>([
+    ['a malformed number', me({ phone: { ...PHONE, masked: 'customer@example.com' } })],
+    ['a method without its number', me({ identities: [identity('phone')] })],
+  ])('%s when it opens is a failure that holds nothing of the answer', async (_, body) => {
+    const { access } = reader({ body }, { body: APPLE });
+    await access.read();
+    expect(access.getState()).toEqual({ status: 'failed', error: { code: 'network' } });
+    await access.read();
+    expect(methods(access)).toEqual(['apple']);
+  });
+
+  it('a malformed number read later leaves what was good, marked as out of date', async () => {
+    const good = me({ phone: PHONE });
+    const { access } = reader({ body: good }, { body: me({ phone: { ...PHONE, masked: '12345' } }) });
+    await access.read();
+    await access.read();
+    expect(access.getState()).toEqual({
+      status: 'ready',
+      value: readAccountAccess(good),
+      stale: { code: 'network' },
+    });
+  });
+
+  it('a refused answer that comes late changes nothing, before or after the page is left', async () => {
+    const held = [gate(), gate()] as const;
+    const bad = me({ phone: { ...PHONE, masked: '+96171123401' } });
+    const { access } = reader({ body: bad, held: held[0] }, { body: APPLE }, { body: bad, held: held[1] });
+    const first = access.read();
+    await access.read();
+    held[0].release();
+    await first;
+    expect(access.getState()).toEqual({ status: 'ready', value: readAccountAccess(APPLE) });
+    const last = access.read();
+    access.close();
+    held[1].release();
+    await last;
+    expect(access.getState()).toEqual({ status: 'loading' });
   });
 
   it('a session that is no longer good takes it away', async () => {
