@@ -1,0 +1,135 @@
+# Owner decision 71C on the Android emulator, with the local API and the fake WhatsApp: who put the country in the
+# number field, and what stays beside a calling code that countries share. PHONE is a fresh synthetic number
+# (+1 202 555 0100 to 0199). In English. Android only: it restarts Expo Go.
+appId: ${APP_ID}
+name: Decision 71C chosen and inferred countries (English)
+---
+- launchApp:
+    stopApp: true
+- openLink: ${APP_URL}
+- extendedWaitUntil:
+    visible: One wallet, many shops|Continue with Google|My wallet|Choose your shop for this shift|Programs at .*
+    timeout: 480000
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible: One wallet, many shops
+    commands:
+      - tapOn: Sign in
+- runFlow:
+    when:
+      visible: My wallet|Account|Choose your shop for this shift|Programs at .*
+    file: ../phase05/signout.yaml
+- extendedWaitUntil:
+    visible: Country · Lebanon.*
+    timeout: 60000
+# Taken from a number, it is gone beside the next one that several countries share.
+- tapOn: Mobile number
+- eraseText: 20
+- inputText: '+14165550123'
+- extendedWaitUntil:
+    visible: Country · Canada.*
+    timeout: 30000
+- tapOn: Mobile number
+- eraseText: 20
+- inputText: '+18005551212'
+- extendedWaitUntil:
+    visible: Country · Taken from the number.*
+    timeout: 30000
+- assertVisible: '.*\+18005551212.*'
+# The list opened and left is no choice.
+- tapOn: Country · .*
+- extendedWaitUntil:
+    visible: Country code
+    timeout: 30000
+- tapOn: Back
+- extendedWaitUntil:
+    visible: Country · Taken from the number.*
+    timeout: 30000
+# Chosen, it stays; so does another one of the same code. The number stays the same.
+- tapOn: Country · .*
+- tapOn: Search by country or code
+- inputText: CA
+- tapOn: Canada.*
+- extendedWaitUntil:
+    visible: Country · Canada.*
+    timeout: 30000
+- assertVisible: '.*\+18005551212.*'
+- tapOn: Mobile number
+- eraseText: 20
+- inputText: '+18005551212'
+- extendedWaitUntil:
+    visible: Country · Canada.*
+    timeout: 30000
+- tapOn: Country · .*
+- tapOn: Search by country or code
+- inputText: US
+- tapOn: United States.*
+- extendedWaitUntil:
+    visible: Country · United States.*
+    timeout: 30000
+- assertVisible: '.*\+18005551212.*'
+- tapOn: Mobile number
+- eraseText: 20
+- inputText: '+18005551212'
+- extendedWaitUntil:
+    visible: Country · United States.*
+    timeout: 30000
+- tapOn: Country · .*
+- tapOn: Search by country or code
+- inputText: CX
+- tapOn: Christmas Island.*
+- extendedWaitUntil:
+    visible: Country · Christmas Island.*
+    timeout: 30000
+- tapOn: Mobile number
+- eraseText: 20
+- inputText: '+61412345678'
+- extendedWaitUntil:
+    visible: Country · Christmas Island.*
+    timeout: 30000
+- assertVisible: '.*\+61412345678.*'
+# A certain number ends the choice, and clearing the field makes no new one.
+- tapOn: Mobile number
+- eraseText: 20
+- inputText: '+96550012345'
+- extendedWaitUntil:
+    visible: Country · Kuwait.*
+    timeout: 30000
+- eraseText: 20
+- extendedWaitUntil:
+    visible: Country · Kuwait.*
+    timeout: 30000
+- tapOn: Mobile number
+- eraseText: 20
+- inputText: '+18005551212'
+- extendedWaitUntil:
+    visible: Country · Taken from the number.*
+    timeout: 30000
+# One request, for the number shown; back from the code the country is still only taken from the number.
+- tapOn: Mobile number
+- eraseText: 20
+- inputText: ${PHONE}
+- extendedWaitUntil:
+    visible: Country · United States.*
+    timeout: 30000
+- tapOn: Continue
+- extendedWaitUntil:
+    visible: Never share your verification code with anyone.
+    timeout: 30000
+- tapOn: Back
+- extendedWaitUntil:
+    visible: Country · United States.*
+    timeout: 30000
+- tapOn: Mobile number
+- eraseText: 20
+- inputText: '+18005551212'
+- extendedWaitUntil:
+    visible: Country · Taken from the number.*
+    timeout: 30000
+# The phone's Back closes the keyboard, then forgets the number and the country.
+- hideKeyboard
+- back
+- extendedWaitUntil:
+    visible: Country · Lebanon.*
+    timeout: 30000
