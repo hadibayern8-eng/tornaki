@@ -36,13 +36,20 @@ export function LoadingRows({ label, rows }: { label: string; rows: number }) {
   );
 }
 
+/** The symbol of Tornaki in its circle, as the design draws it on a page with little to say. Decoration only. */
+export function Emblem() {
+  return (
+    <View style={styles.circle} accessible={false} importantForAccessibility="no-hide-descendants">
+      <Image source={SYMBOL} resizeMode="contain" style={styles.symbol} />
+    </View>
+  );
+}
+
 /** Nothing here yet: what will appear, and the one next step if there is one (component C61). */
 export function EmptyState({ title, body, action }: { title: string; body: string; action?: ReactNode }) {
   return (
     <View style={styles.empty}>
-      <View style={styles.circle} accessible={false} importantForAccessibility="no-hide-descendants">
-        <Image source={SYMBOL} resizeMode="contain" style={styles.symbol} />
-      </View>
+      <Emblem />
       <AppText variant="title" center accessibilityRole="header">
         {title}
       </AppText>

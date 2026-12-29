@@ -1,28 +1,13 @@
-import { StyleSheet, Text, View } from 'react-native';
-import { CATALOGS, countForm, isolateLtr, t, type Locale, type MessageKey } from '@tornaki/i18n';
+import { StyleSheet, View } from 'react-native';
+import { t } from '@tornaki/i18n';
 import { AppText, Button } from '../ui';
 import { touchTarget } from '../ui/theme';
 import type { Challenge, CodeStanding } from './challenge';
 import { CODE_LENGTH, CodeField } from './CodeField';
-import { RESEND_WAIT_MS, waitText, type Wait } from './resend-wait';
+import { CODE_PAGES, CodeSentence, waitingText } from './code-text';
+import type { Wait } from './resend-wait';
 import { SignInFrame, type SignInFrameProps } from './SignInFrame';
 import { useWaitLeft } from './use-wait';
-
-/** The page of a code in each state: its title, and its sentence with the masked number in it. */
-const PAGES: Record<CodeStanding, { title: MessageKey; body: MessageKey }> = {
-  open: { title: 'verify.title', body: 'verify.body' },
-  expired: { title: 'signIn.code.expired.title', body: 'signIn.code.ended.body' },
-  locked: { title: 'signIn.code.locked.title', body: 'signIn.code.ended.body' },
-  unconfirmed: { title: 'signIn.code.unconfirmed.title', body: 'signIn.code.unconfirmed.body' },
-  notSent: { title: 'signIn.code.notSent.title', body: 'signIn.code.notSent.body' },
-};
-
-/** Seconds for the usual wait, a clock for the longer ones of the hourly and daily limits. */
-function waitingText(locale: Locale, ms: number): string {
-  if (ms > RESEND_WAIT_MS) return t(locale, 'signIn.code.resendAfter', { time: isolateLtr(waitText(ms)) });
-  const seconds = Math.ceil(ms / 1000);
-  return t(locale, `verify.resendIn.${countForm(locale, seconds)}`, { seconds });
-}
 
 interface CodeStepProps extends Pick<SignInFrameProps, 'locale' | 'onSwitchLanguage' | 'error' | 'notice'> {
   challenge: Challenge;
@@ -58,8 +43,6 @@ export function CodeStep({
   const { locale, error } = frame;
   const left = useWaitLeft(wait);
   const open = standing === 'open';
-  const page = PAGES[standing];
-  const [before = '', after = ''] = CATALOGS[locale][page.body].split('{phone}');
   const waiting = left > 0 && waitingText(locale, left);
   const countdown = waiting && (
     <View style={styles.resend}>
@@ -92,14 +75,8 @@ export function CodeStep({
   return (
     <SignInFrame
       {...frame}
-      title={t(locale, page.title)}
-      lead={
-        <>
-          {before}
-          <Text style={styles.phone}>{isolateLtr(challenge.maskedPhone)}</Text>
-          {after}
-        </>
-      }
+      title={t(locale, CODE_PAGES[standing].title)}
+      lead={<CodeSentence locale={locale} standing={standing} phone={challenge.maskedPhone} />}
       information={
         open && challenge.delivery === 'uncertain' ? t(locale, 'signIn.code.uncertain') : undefined
       }
@@ -144,7 +121,6 @@ export function CodeStep({
 }
 
 const styles = StyleSheet.create({
-  phone: { writingDirection: 'ltr', fontWeight: '700' },
   // The wait and the button that follows it take the same room, so nothing moves when the wait is over.
   // A row, because a link stands at the start of a column.
   resend: { minHeight: touchTarget, flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
