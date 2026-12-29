@@ -410,6 +410,13 @@ describe('P05-08: complete review-case and customer lists', () => {
       count: 1100,
     });
     await seedCases(db, { programId: program, cashierId: CASHIER_A, now });
+    // Exactly even, whatever the random reward IDs are (owner decision 71B, Q71A-01).
+    const groups = await db
+      .selectFrom('reward_cases')
+      .select(['shop_id', 'status', sql<number>`count(*)::int`.as('cases')])
+      .groupBy(['shop_id', 'status'])
+      .execute();
+    expect(groups.map((group) => group.cases)).toEqual([275, 275, 275, 275]);
     await sql`ANALYZE`.execute(db);
     const manager = await sessionFor(MANAGER_A);
     for (const status of ['open', 'resolved'] as const) {

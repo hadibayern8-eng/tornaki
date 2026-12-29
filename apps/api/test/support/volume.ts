@@ -171,16 +171,21 @@ export async function seedComplaints(
       FROM timed`.execute(db);
 }
 
-/** An unconfirmed-handover review case per reward of `programId`, open or resolved in turn. */
+/**
+ * An unconfirmed-handover review case per reward of `programId`, resolved or open in turn **within each shop**,
+ * so every shop holds both in equal measure (within one). In the order of the customer IDs, as in
+ * `seedComplaints`: by the random reward IDs one shop could hold too few of one (owner decision 71B, Q71A-01).
+ */
 export async function seedCases(
   db: Kysely<Database>,
   input: { programId: string; cashierId: string; now: Date; sameTime?: number },
 ) {
   await sql`
     WITH base AS (
-      SELECT r.*, row_number() OVER (ORDER BY r.id) AS n,
-             (SELECT shop_id FROM ledger_entries e WHERE e.id = r.earned_entry_id) AS shop
-        FROM program_rewards r WHERE r.program_id = ${input.programId}
+      SELECT r.*, row_number() OVER (PARTITION BY e.shop_id ORDER BY r.customer_id, r.id) AS n, e.shop_id AS shop
+        FROM program_rewards r
+        JOIN ledger_entries e ON e.id = r.earned_entry_id
+       WHERE r.program_id = ${input.programId}
     )
     INSERT INTO reward_collection_attempts (retailer_id, reward_id, program_id, shop_id, cashier_id, status, verified_at,
       active_until, operation_key, ended_at, end_reason)
