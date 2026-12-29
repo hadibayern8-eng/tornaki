@@ -2,7 +2,7 @@
 
 When a phone's storage refuses, the app now says what really failed: the sign-in, the session or the sign-out. Two high advisories in a build tool are gone, and a test that failed by chance no longer can.
 
-**State: accepted by [decision 71C](../decision-71c/README.md), D1.** Stage C3 stays open. C4 to C8, stages D and E and phase 06 checkpoint 4 stay on hold.
+**State: accepted by [decision 71C](../decision-71c/README.md), D1.** Stage C3, open at the time, is closed by [decision 72](../decision-72/README.md). C4 to C8, stages D and E and phase 06 checkpoint 4 stay on hold.
 
 Baseline: `288ee30`, [decision 71A](../decision-71a/README.md). Checks: [testing](testing.md). Every picture: [index](evidence/index.csv).
 

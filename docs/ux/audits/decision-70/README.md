@@ -2,7 +2,7 @@
 
 The app now starts with its logo, greets a new customer once, speaks the language of the phone or the one chosen, and can send another WhatsApp code.
 
-**State: implemented and tested. Not accepted.** [Decision 71](../decision-71/README.md) keeps its functions as the baseline, corrects one language fault (C3-R01) and gives these pages a new look. This record and its pictures stay as they were. C4 to C8, stage D and phase 06 checkpoint 4 stay on hold. OD-06 stays undecided.
+**State: implemented, tested, and accepted with the closure of Stage C3 by [decision 72](../decision-72/README.md) (December 29, 2026).** [Decision 71](../decision-71/README.md) keeps its functions as the baseline, corrects one language fault (C3-R01) and gives these pages a new look. This record and its pictures stay as they were. C4 to C8, stage D and phase 06 checkpoint 4 stay on hold. OD-06 stays undecided.
 
 Baseline: `1e3089a`. Pictures: [visual comparison](visual-comparison.md). Checks: [testing](testing.md). Every Astra state: [traceability matrix](traceability-matrix.csv).
 

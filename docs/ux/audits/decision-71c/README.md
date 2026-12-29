@@ -2,7 +2,7 @@
 
 A country the app only took from an earlier number no longer stays beside a number that several countries could own. A country the customer chose does.
 
-**State: implemented and tested. Not accepted: it waits for independent verification and the owner's decision.** Stage C3 stays open. C4 to C8, stages D and E and phase 06 checkpoint 4 stay on hold.
+**State: implemented, tested, and accepted with the closure of Stage C3 by [decision 72](../decision-72/README.md) (December 29, 2026).** When it was delivered it waited for independent verification, and Stage C3 was open. C4 to C8, stages D and E and phase 06 checkpoint 4 stay on hold.
 
 Baseline: `56b6a92`, [decision 71B](../decision-71b/README.md). Checks: [testing](testing.md). Every picture: [index](evidence/index.csv).
 

@@ -4,7 +4,7 @@ The sign-in accepts a number from any country, chosen from a searchable list. A 
 
 **Since then:** [decision 71B](../decision-71b/README.md) accepts the names, the list, the number field and, for development, the confirmed storage; it corrects the words of the recovery page and says more precisely what a shared code shows.
 
-**State: implemented and tested. Not accepted: it waits for independent verification and the owner's decision.** Stage C3 stays open. C4 to C8, stages D and E and phase 06 checkpoint 4 stay on hold.
+**State: implemented, tested, and accepted with the closure of Stage C3 by [decision 72](../decision-72/README.md) (December 29, 2026).** When it was delivered it waited for independent verification, and Stage C3 was open. C4 to C8, stages D and E and phase 06 checkpoint 4 stay on hold.
 
 Baseline: `bceefba`, the functions and look of [decision 71](../decision-71/README.md). Pictures: [visual comparison](visual-comparison.md). Checks: [testing](testing.md). Code: `f0a2f61` (countries, field) and `8751d18` (storage).
 
