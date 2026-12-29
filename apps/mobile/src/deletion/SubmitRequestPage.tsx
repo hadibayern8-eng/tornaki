@@ -75,7 +75,8 @@ export function SubmitRequestPage({ verification, progress: _progress, ...view }
           )}
         </>
       )}
-      <Banner tone="info" message={ui.text('deletion.submit.lead')} />
+      {/* What a press would do. In doubt it may have been done already. */}
+      {!doubt && <Banner tone="info" message={ui.text('deletion.submit.lead')} />}
       {doubt && deletion.stale && <AppText tone="muted">{failureText(ui.locale, deletion.stale)}</AppText>}
     </Page>
   );

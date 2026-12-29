@@ -161,6 +161,7 @@ describe.each(LOCALES)('the four pages (%s)', (l) => {
     await press(text('deletion.submit.send'));
     expect(await screen.findByText(text('deletion.submit.uncertain'))).toBeTruthy();
     expect(buttons().slice(1)).toEqual([text('deletion.submit.check')]);
+    expect(screen.queryByText(text('deletion.submit.lead'))).toBeNull();
     server.recent = false;
     await press(text('deletion.submit.check'));
     await title(text('deletion.done.title'));
