@@ -2,7 +2,7 @@
 
 Customers now have a Profile. It leads to everything about their own account that works today, shows how they can sign in, holds the language, and asks before signing out.
 
-**State:** Stage C4.1 is **implemented, not accepted**. It waits for independent verification and the owner's decision. **Stage C4 is not complete:** proof of identity and the deletion pages (C4.2) and changing sign-in methods (C4.3) are not authorized. C5 to C8, stages D, E and F and phase 06 checkpoint 4 are not authorized. OD-06 is undecided. Production readiness is not granted.
+**State:** Stage C4.1 is **implemented, not accepted**. [Decision 73A](../decision-73a/README.md) (December 29, 2026) accepts its direction, approves its visual differences and corrects two faults, C4.1-01 and C4.1-02; the parts below say where. It waits for independent verification and the owner's decision. **Stage C4 is not complete:** proof of identity and the deletion pages (C4.2) and changing sign-in methods (C4.3) are not authorized. C5 to C8, stages D, E and F and phase 06 checkpoint 4 are not authorized. OD-06 is undecided. Production readiness is not granted.
 
 Baseline: `b53222c`.
 
@@ -11,6 +11,7 @@ Baseline: `b53222c`.
 | This page | What changed, how it is built, what differs from Astra, what is open |
 | [Policies of C4](policies.md) | What the owner approved for C4-D01 to C4-D13, and what of it exists |
 | [Traceability matrix](traceability-matrix.csv) | Every screen and state of C4, one row each |
+| [Decision 73A](../decision-73a/README.md) | The two corrections after the independent review |
 | [Index of pictures](evidence/index.csv) | Every picture with its device, state and origin |
 
 ## 1. Owner decisions (December 29, 2026)
@@ -53,11 +54,11 @@ The bar is **Wallet · Notices · Profile**. Customers have no language link in 
 - **A module of its own:** [`apps/mobile/src/profile/`](../../../../apps/mobile/src/profile/), one small file for each page. The old Account page was removed from `CustomerHome.tsx`.
 - **No new API, database, package, session, native or CI change.** `GET /v1/me` already told the methods and the masked number. Everything else existed.
 - **Navigation** stays in `customer-flow.ts`: one parent for each page. Profile asks the server for nothing; each page reads what it shows when it opens.
-- **Private data.** [`account-access.ts`](../../../../apps/mobile/src/profile/account-access.ts) checks the answer whole and keeps only methods, dates and the masked number, in memory, while the page is open. Identifiers are dropped at once. Nothing is stored or logged. A number that is not masked is refused, not shown.
+- **Private data.** [`account-access.ts`](../../../../apps/mobile/src/profile/account-access.ts) checks the answer whole and keeps only methods, dates and the masked number, in memory, while the page is open. Identifiers are dropped at once. Nothing is stored or logged. A number that is not masked is refused, not shown. **Corrected by 73A:** the check accepted any text with at most five digits; now only the server's own mask passes, and an answer that contradicts itself is refused.
 - **Late answers.** Only the newest read counts. Leaving the page, signing out or another customer ends the reader, so an old answer has nowhere to arrive.
 - **A number that signs in, and one for contact only.** The server keeps the number of a WhatsApp sign-in and the verified number the same. So the page can say which of the two it is without a new field.
 - **Signing out** still runs the one function of [0005](../../../decisions/0005-identity-sessions-and-phone-verification.md). The page only asks before it. For 300 ms after it opens the red button does not answer, because it appears almost where the first one was pressed.
-- **A double press never sends the deletion request.** The pictures of Arabic on a small phone showed its button exactly where *Delete account* was pressed. The same 300 ms hold there too ([`deliberate.ts`](../../../../apps/mobile/src/ui/deliberate.ts)).
+- **A double press never sends the deletion request.** The pictures of Arabic on a small phone showed its button exactly where *Delete account* was pressed. The same 300 ms hold there too. **Corrected by 73A:** they were checked when the press ended, so a press that began inside them could still act ([`DeliberateButton.tsx`](../../../../apps/mobile/src/ui/DeliberateButton.tsx)).
 
 ## 4. Beside Astra
 
@@ -80,12 +81,12 @@ The bar is **Wallet · Notices · Profile**. Customers have no language link in 
 | 069 | Rows for reports and notices | Approved (C4-D03) |
 | 069 | No rows for terms, help and cashier | Approved (C4-D03, C4-D11); OD-06 |
 | 069 | Bar with Notices, without Home and Discover; no history icon in the header | Temporarily deferred (C8, C6) |
-| 069, 071 | An icon that fits each row; Astra repeats one person | **Needs the owner's approval** |
+| 069, 071 | An icon that fits each row; Astra repeats one person. In 071 a bell for notification access | Approved for the current scope (73A, D2) |
 | 070 | No *Link a method* and *Recover access* | Approved (C4-D02), until C4.3 and the recovery design |
 | 070 | A part of its own for the verified number, saying whether it signs in | Required by business rules |
-| 070 | The sentence under the title says what the page lists. Astra's speaks of proving ownership to add a method, which cannot be done yet | **Needs the owner's approval** |
-| 070 | The date of each method | **Needs the owner's approval** |
-| 070 | One icon for every method instead of the companies' marks, whose official files are still missing | **Needs the owner's approval** |
+| 070 | The sentence under the title says what the page lists. Astra's speaks of proving ownership to add a method, which cannot be done yet | Approved for the current scope (73A, D2) |
+| 070 | The date of each method | Approved for the current scope (73A, D2) |
+| 070 | One icon for every method instead of the companies' marks, whose official files are still missing | **Temporarily** approved, until official artwork is available and approved (73A, D3) |
 | 070 | Loading, failure, nothing linked, out of date | Not drawn; asked for by the assignment |
 | 071 | No rows for camera, nearby shops and policy | Approved (C4-D03) |
 | 075 | — | None found beyond the platform |

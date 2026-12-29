@@ -199,7 +199,7 @@ How is undecided. Opaque operation identifiers, protected storage on the phone a
 
 ## Signing out
 
-**Customers are asked first (decision 73).** *Sign out* on Profile opens the page *Sign out?*. Opening it, *Cancel* and Back send nothing. *Sign out* there runs the one sign-out of [0005](../decisions/0005-identity-sessions-and-phone-verification.md) once. The red button appears almost where the first one was pressed, so for 300 ms after the page opens it does not answer: a double press never signs anybody out. The button that sends the deletion request waits in the same way.
+**Customers are asked first (decision 73).** *Sign out* on Profile opens the page *Sign out?*. Opening it, *Cancel* and Back send nothing. *Sign out* there runs the one sign-out of [0005](../decisions/0005-identity-sessions-and-phone-verification.md) once. The red button appears almost where the first one was pressed, so for 300 ms after the page opens it does not answer: a double press never signs anybody out. **What counts is when the finger comes down** (decision 73A): a press that begins in that time does nothing, also when it ends later. The button that sends the deletion request waits in the same way ([`DeliberateButton.tsx`](../../apps/mobile/src/ui/DeliberateButton.tsx)).
 
 **Never asked:** a session that ends by itself (the next page says why), and staff, until Stage D. While it is not known who signed in, the page asks, because it may be a customer.
 
