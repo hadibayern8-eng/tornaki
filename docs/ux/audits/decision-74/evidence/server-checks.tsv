@@ -1,0 +1,10 @@
+P01	{"again":"reauthentication_required","sameReference":true,"recent":false,"rows":1}
+P02	{"references":1,"rows":1,"audit":1,"outbox":1}
+P03	{"answer":"unauthenticated","rows":0,"claims":0}
+P04	{"eleventh":"rate_limited","statusStillShows":true}
+P05	{"sameSession":true,"recent":false}
+P06	{"methods":["google"],"before":{"link":"reauthentication_required","unlink":"reauthentication_required","release":"reauthentication_required"},"after":{"link":true,"unlink":true,"release":true}}
+P07	{"newSession":true,"earlierStillOpen":true,"typoCreatedAccount":true,"usersAdded":1}
+P08	{"verify":"phone_already_verified","signIn":"phone_in_use","contactIsSignIn":false,"phoneCustomerIsSignIn":true}
+P09	{"thirdPurpose":"phone_challenges_purpose_check","signInWithAccount":"phone_challenges_user_check"}
+P10	{"opened":true,"sent":"reauthentication_required","rows":0,"personas":22}

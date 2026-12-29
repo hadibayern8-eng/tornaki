@@ -1,0 +1,130 @@
+import { appendFileSync } from 'node:fs';
+import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { SYNTHETIC_PERSONAS, SYNTHETIC_PHONES } from '@tornaki/db';
+import { FakeIdentityProvider } from '../src/auth/identity-provider.js';
+import { SESSION_POLICY } from '../src/auth/session.service.js';
+import { IdentityService } from '../src/identity/identity.service.js';
+import { CUSTOMER_1, code, createRewardsHarness, key } from './support/rewards-harness.js';
+
+/** Temporary, read-only assessment of decision 74: what the unchanged services do today. Not part of the suite. */
+const t = createRewardsHarness();
+const { h, db, c, r, reset, sessionFor } = t;
+const note = (id: string, value: unknown) =>
+  appendFileSync(process.env.D74_OUT as string, `${id}\t${JSON.stringify(value)}\n`);
+const LATE = SESSION_POLICY.recentAuthMs + 1_000;
+const count = async (table: 'deletion_requests' | 'users' | 'sessions') =>
+  (await db.selectFrom(table).select('id').execute()).length;
+const events = async (action: string) =>
+  (await db.selectFrom('audit_events').select('id').where('action', '=', action).execute()).length;
+const outbox = async () =>
+  (await db.selectFrom('outbox').select('id').where('topic', '=', 'privacy.deletion_received').execute()).length;
+
+beforeEach(() => reset());
+afterAll(() => db.destroy());
+
+describe('decision 74: the deletion request as it is', () => {
+  it('P01 a recorded request repeated under its own key after ten minutes', async () => {
+    const me = await sessionFor(CUSTOMER_1);
+    const k = key();
+    const first = await r.deletion.request(me, k, { channel: 'app' });
+    h.clock.advance(LATE);
+    const again = await code(r.deletion.request(me, k, { channel: 'app' }));
+    const read = await r.deletion.status(me);
+    note('P01', { again, sameReference: read.request?.reference === first.request?.reference, recent: read.recentlyAuthenticated, rows: await count('deletion_requests') });
+    expect(again).toBe('reauthentication_required');
+  });
+
+  it('P02 eight requests at once from eight sessions', async () => {
+    const all = await Promise.all(Array.from({ length: 8 }, () => sessionFor(CUSTOMER_1)));
+    const answers = await Promise.all(all.map((s, i) => r.deletion.request(s, key(), { channel: i % 2 ? 'web' : 'app' })));
+    note('P02', { references: new Set(answers.map((a) => a.request?.reference)).size, rows: await count('deletion_requests'), audit: await events('privacy.deletion_requested'), outbox: await outbox() });
+  });
+
+  it('P03 a session ended before the transaction: nothing is left behind', async () => {
+    const me = await sessionFor(CUSTOMER_1);
+    await h.sessions.revoke(me.sessionId, me.userId, 'sign_out');
+    const answer = await code(r.deletion.request(me, key(), { channel: 'app' }));
+    const claims = await db.selectFrom('idempotency_records').select('command').where('command', '=', 'privacy.deletion_request').execute();
+    note('P03', { answer, rows: await count('deletion_requests'), claims: claims.length });
+  });
+
+  it('P04 the daily limit counts repeats and refusals, and hides nothing from the status', async () => {
+    const me = await sessionFor(CUSTOMER_1);
+    const k = key();
+    for (let i = 0; i < 10; i += 1) await r.deletion.request(me, k, { channel: 'app' });
+    note('P04', { eleventh: await code(r.deletion.request(me, k, { channel: 'app' })), statusStillShows: (await r.deletion.status(me)).request !== null });
+  });
+
+  it('P05 renewing the tokens does not renew the proof; no purpose or method is kept', async () => {
+    const issued = await h.sessions.issue({ userId: CUSTOMER_1, identityId: null, clientKind: 'mobile', authenticatedAt: h.clock.now() });
+    h.clock.advance(LATE);
+    const next = await h.sessions.refresh(issued.refreshToken);
+    const who = await h.sessions.authenticate(next?.issued.accessToken ?? '');
+    if (!who.ok) throw new Error('session');
+    note('P05', { sameSession: next?.issued.sessionId === issued.sessionId, recent: (await r.deletion.status(who.principal)).recentlyAuthenticated });
+  });
+
+  it('P06 a general renewal (option A, simulated on the row) opens the other sensitive operations', async () => {
+    const ids = new IdentityService(db, h.clock, h.sessions);
+    const provider = new FakeIdentityProvider('test', h.clock);
+    const issued = await h.sessions.issue({ userId: CUSTOMER_1, identityId: null, clientKind: 'mobile', authenticatedAt: h.clock.now() });
+    h.clock.advance(LATE);
+    const principal = async () => {
+      const who = await h.sessions.authenticate(issued.accessToken);
+      if (!who.ok) throw new Error('session');
+      return who.principal;
+    };
+    const spare = await provider.verify('fake-synthetic-spare-apple');
+    if (!spare.ok) throw new Error('spare');
+    const mine = await db.selectFrom('linked_identities').select(['id', 'method']).where('user_id', '=', CUSTOMER_1).where('unlinked_at', 'is', null).execute();
+    const all = async () => {
+      const p = await principal();
+      const link = await ids.link(p, spare.identity);
+      const unlink = await ids.unlink(p, mine[0]?.id ?? '');
+      const release = await ids.releasePhone(p);
+      return { link: link.ok || link.code, unlink: unlink.ok || unlink.code, release: release.ok || release.code };
+    };
+    const before = await all();
+    await db.updateTable('sessions').set({ authenticated_at: h.clock.now() }).where('id', '=', issued.sessionId).execute();
+    note('P06', { methods: mine.map((m) => m.method), before, after: await all() });
+  });
+
+  it('P07 the ordinary sign-in: another session, and an account for a mistyped number', async () => {
+    const ids = new IdentityService(db, h.clock, h.sessions);
+    const provider = new FakeIdentityProvider('test', h.clock);
+    const own = SYNTHETIC_PHONES.phoneCustomer;
+    const one = await ids.signIn(provider.phoneIdentity(own.e164), 'mobile');
+    const two = await ids.signIn(provider.phoneIdentity(own.e164), 'mobile');
+    if (!one.ok || !two.ok) throw new Error('sign-in');
+    const users = await count('users');
+    const typo = await ids.signIn(provider.phoneIdentity('+12025550178'), 'mobile');
+    const firstOpen = (await h.sessions.authenticate(one.session.accessToken)).ok;
+    note('P07', { newSession: one.session.sessionId !== two.session.sessionId, earlierStillOpen: firstOpen, typoCreatedAccount: typo.ok && typo.accountCreated, usersAdded: (await count('users')) - users });
+  });
+
+  it('P08 a contact-only number: today\'s two code purposes', async () => {
+    const ids = new IdentityService(db, h.clock, h.sessions);
+    const provider = new FakeIdentityProvider('test', h.clock);
+    const contact = SYNTHETIC_PHONES.customer2;
+    const verify = await c.phones.start({ purpose: 'verify', phone: contact.e164, locale: 'en', userId: contact.userId, ip: '192.0.2.7' });
+    const signIn = await ids.signIn(provider.phoneIdentity(contact.e164), 'mobile');
+    const identity = await ids.hasPhoneIdentity(db as never, contact.userId, contact.e164);
+    const phone = SYNTHETIC_PHONES.phoneCustomer;
+    note('P08', { verify: verify.ok || verify.code, signIn: signIn.ok || signIn.code, contactIsSignIn: identity, phoneCustomerIsSignIn: await ids.hasPhoneIdentity(db as never, phone.userId, phone.e164) });
+  });
+
+  it('P09 the database: a third code purpose, or an account on a sign-in code, is refused', async () => {
+    const now = h.clock.now();
+    const row = (purpose: string, user_id: string | null) =>
+      db.insertInto('phone_challenges').values({ purpose, user_id, e164: '+12025550101', code_digest: '0'.repeat(64), max_attempts: 5, created_at: now, expires_at: new Date(now.getTime() + 1000) } as never).execute().then(() => 'accepted', (e: { constraint?: string }) => e.constraint);
+    note('P09', { thirdPurpose: await row('deletion', CUSTOMER_1), signInWithAccount: await row('sign_in', CUSTOMER_1) });
+  });
+
+  it('P10 the proof is judged when the request arrives, not when the page was opened', async () => {
+    const me = await sessionFor(CUSTOMER_1);
+    h.clock.advance(SESSION_POLICY.recentAuthMs - 1_000);
+    const opened = (await r.deletion.status(me)).recentlyAuthenticated;
+    h.clock.advance(2_000);
+    note('P10', { opened, sent: await code(r.deletion.request(me, key(), { channel: 'app' })), rows: await count('deletion_requests'), personas: Object.keys(SYNTHETIC_PERSONAS).length });
+  });
+});
