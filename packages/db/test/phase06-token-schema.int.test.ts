@@ -76,7 +76,7 @@ const contents = async () => {
 
 describe('0018 install, upgrade, rerun and rollback', () => {
   it('upgrades a populated 0017 database: every row unchanged, no history invented, rerun does nothing', async () => {
-    await at0017();
+    const dir = await at0017();
     const [a, b] = [await session(C1, 'a'), await session(C2, 'b')];
     const first = await bind(C1, a, 'installation-0018-one', 'synthetic-0018-token-1');
     await setToken(first, 'synthetic-0018-token-2'); // replaced before the migration: no trace is left
@@ -85,8 +85,10 @@ describe('0018 install, upgrade, rerun and rollback', () => {
       second,
     ]);
     const before = await contents();
-    expect((await migrate(pool, MIGRATIONS_DIR)).applied).toEqual([VERSION]);
-    expect((await migrate(pool, MIGRATIONS_DIR)).applied).toEqual([]);
+    // This migration alone: a later one may add columns.
+    await copyFile(join(MIGRATIONS_DIR, `${VERSION}.sql`), join(dir, `${VERSION}.sql`));
+    expect((await migrate(pool, dir)).applied).toEqual([VERSION]);
+    expect((await migrate(pool, dir)).applied).toEqual([]);
     expect(await contents()).toEqual(before);
     expect(await history()).toEqual([]);
   });

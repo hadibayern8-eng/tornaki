@@ -51,6 +51,7 @@ describe('0006_programs_ledger on a populated 0005 database', () => {
       '0016_plan_feature_validation',
       '0017_phase06_consent_devices',
       '0018_phase06_token_ownership',
+      '0019_deletion_identity_proof',
     ]);
     expect((await pool.query(snapshot)).rows).toEqual(before);
     const columns = await pool.query(

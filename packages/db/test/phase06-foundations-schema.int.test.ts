@@ -211,15 +211,16 @@ const NEW_TABLES = [
 ] as const;
 
 describe('0015 install and upgrade', () => {
-  it('installs cleanly from 0001 through 0018 and reruns as a no-op', async () => {
+  it('installs cleanly from 0001 through 0019 and reruns as a no-op', async () => {
     await dropSchema(pool);
     const result = await migrate(pool, MIGRATIONS_DIR);
-    expect(result.applied).toHaveLength(18);
-    expect(result.applied.slice(-4)).toEqual([
+    expect(result.applied).toHaveLength(19);
+    expect(result.applied.slice(-5)).toEqual([
       '0015_phase06_foundations',
       '0016_plan_feature_validation',
       '0017_phase06_consent_devices',
       '0018_phase06_token_ownership',
+      '0019_deletion_identity_proof',
     ]);
     expect((await migrate(pool, MIGRATIONS_DIR)).applied).toEqual([]);
     for (const table of NEW_TABLES)
@@ -240,6 +241,7 @@ describe('0015 install and upgrade', () => {
       '0016_plan_feature_validation',
       '0017_phase06_consent_devices',
       '0018_phase06_token_ownership',
+      '0019_deletion_identity_proof',
     ]);
     expect((await migrate(pool, MIGRATIONS_DIR)).applied).toEqual([]);
     const after = await snapshot();

@@ -185,6 +185,7 @@ describe('0008_phase03_closure on a populated 0007 database', () => {
       '0016_plan_feature_validation',
       '0017_phase06_consent_devices',
       '0018_phase06_token_ownership',
+      '0019_deletion_identity_proof',
     ]);
     expect((await query(snapshot)).rows).toEqual(before);
     const activation = async (id: string) =>

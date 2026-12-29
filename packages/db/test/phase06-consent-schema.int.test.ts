@@ -98,12 +98,13 @@ async function contents() {
 }
 
 describe('0017 install, upgrade, rerun and rollback', () => {
-  it('installs cleanly from 0001 through 0018, reruns as a no-op, and the seed adds only the synthetic wordings', async () => {
+  it('installs cleanly from 0001 through 0019, reruns as a no-op, and the seed adds only the synthetic wordings', async () => {
     await dropSchema(pool);
     const result = await migrate(pool, MIGRATIONS_DIR);
-    expect(result.applied.slice(-2)).toEqual([
+    expect(result.applied.slice(-3)).toEqual([
       '0017_phase06_consent_devices',
       '0018_phase06_token_ownership',
+      '0019_deletion_identity_proof',
     ]);
     expect((await migrate(pool, MIGRATIONS_DIR)).applied).toEqual([]);
     for (const table of NEW_TABLES)
@@ -150,12 +151,14 @@ describe('0017 install, upgrade, rerun and rollback', () => {
       `INSERT INTO audit_events (occurred_at, action, details) VALUES (now(), 'session.created', '{}')`,
     );
     const before = await contents();
-    expect((await migrate(pool, MIGRATIONS_DIR)).applied).toEqual([
+    // 0019 adds columns to the sessions compared here; it has its own upgrade test.
+    expect((await migrate(pool, await migrationsBefore('0019'))).applied).toEqual([
       '0017_phase06_consent_devices',
       '0018_phase06_token_ownership',
     ]);
-    expect((await migrate(pool, MIGRATIONS_DIR)).applied).toEqual([]);
     expect(await contents()).toEqual(before);
+    expect((await migrate(pool, MIGRATIONS_DIR)).applied).toEqual(['0019_deletion_identity_proof']);
+    expect((await migrate(pool, MIGRATIONS_DIR)).applied).toEqual([]);
     for (const table of NEW_TABLES)
       expect((await q(`SELECT count(*)::int AS n FROM ${table}`)).rows[0].n).toBe(0);
     // The 0016 release still signs in and out (sessions gained only a unique key on (id, user_id)).

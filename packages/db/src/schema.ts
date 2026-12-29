@@ -147,7 +147,7 @@ export interface VerifiedPhonesTable {
 
 export interface PhoneChallengesTable {
   id: Generated<string>;
-  purpose: 'sign_in' | 'verify';
+  purpose: 'sign_in' | 'verify' | 'deletion_request';
   e164: string;
   user_id: string | null;
   code_digest: string;
@@ -159,6 +159,9 @@ export interface PhoneChallengesTable {
   superseded_at: Timestamp | null;
   /** 0003: the key behind code_digest; null for challenges that can never be confirmed. */
   code_key_id: ColumnType<string | null, string | null | undefined, string | null>;
+  /** 0019: the session and the linked method a deletion code belongs to; null for every other purpose. */
+  session_id: OptNull<string>;
+  identity_id: OptNull<string>;
 }
 
 export type SessionRevokeReason =
@@ -184,6 +187,10 @@ export interface SessionsTable {
   revoke_reason: SessionRevokeReason | null;
   active_retailer_id: string | null;
   active_shop_id: string | null;
+  /** 0019: the proof of identity for a deletion request, and the newest authentication accepted for one. */
+  deletion_proved_at: OptNull<Date>;
+  deletion_proof_identity_id: OptNull<string>;
+  deletion_proof_latest: OptNull<Date>;
 }
 
 export interface RoleAssignmentsTable {
