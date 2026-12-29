@@ -2,6 +2,8 @@
 
 The owner accepted the sign-in and language stage, and asked what profile, account and deletion still need. This page records both.
 
+> **Continued (December 29, 2026):** accepted by [decision 73](../decision-73/README.md), which approved the [policies](../decision-73/policies.md) for C4-D01 to C4-D13 and implemented Stage C4.1. This page stays as it was written; the counts of today are in the [matrix of 73](../decision-73/traceability-matrix.csv).
+
 **State:** Stage C3 is formally accepted and closed. Stage C4 is assessed and **awaits the owner's authorization; its implementation is not started**. C5 to C8, stages D and E and phase 06 checkpoint 4 are on hold. OD-06 is undecided. **Production readiness is not granted.**
 
 Baseline of everything below: `e5ee5bf`. Documents and pictures only; the app, the server and their tests are unchanged.

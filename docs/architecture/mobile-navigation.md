@@ -1,6 +1,6 @@
 # Navigation in the mobile app
 
-How the app moves between screens since owner decision 65 (Stage B), corrected by decisions 65A to 65D. Decision 66 added the wallet's inner screens, decision 68 the pages under a reward and rewards opened from a notice, decisions 68A and 68B what a code does while the app is away, decision 70 the pages before sign-in, decision 71 put the number on the first page, decision 71A made the country page a list of all countries, decision 71B gave the unfinished cleanup its own words, decision 71C made the page remember who put the country there. Read this before adding a screen. What each business state means stays with the [business flow](../product/business-flow.md) and the [transaction rules](../decisions/0017-checkout-transactions.md).
+How the app moves between screens since owner decision 65 (Stage B), corrected by decisions 65A to 65D. Decision 66 added the wallet's inner screens, decision 68 the pages under a reward and rewards opened from a notice, decisions 68A and 68B what a code does while the app is away, decision 70 the pages before sign-in, decision 71 put the number on the first page, decision 71A made the country page a list of all countries, decision 71B gave the unfinished cleanup its own words, decision 71C made the page remember who put the country there, decision 73 replaced Account with Profile and its pages. Read this before adding a screen. What each business state means stays with the [business flow](../product/business-flow.md) and the [transaction rules](../decisions/0017-checkout-transactions.md).
 
 There is no navigation library and no navigation store. Each flow store already knew which screen is shown; it now also answers one question: **where does Back lead from here?**
 
@@ -10,11 +10,12 @@ There is no navigation library and no navigation store. Each flow store already 
 App.tsx
 └─ BackProvider                 the one listener for Android's Back
    └─ SignInScreen              sign-in-flow.ts · signed out, or the session
-      └─ SessionProvider        name, language switch and sign-out for the screens below
+      └─ SessionProvider        name, choice of language and sign-out for the screens below
          ├─ CustomerHome        customer-flow.ts · CustomerScreen (cream, bottom bar)
          │   ├─ CardScreens     wallet, past programs, a program, its shops, or the notices list
          │   │   └─ rewards/     a reward, its code, its shops, its handover question
-         │   └─ PreferencesScreen
+         │   ├─ PreferencesScreen
+         │   └─ ProfilePages     profile/ · Profile, access, language, privacy, deletion, reports, sign-out question
          └─ CashierTiles        cashier-flow.ts · StaffScreen (grey, never the customer's bar)
              ├─ CheckoutScreen    checkout-flow.ts
              └─ CollectionScreen  collection-flow.ts
@@ -25,7 +26,8 @@ App.tsx
 | Flow stores (`*-flow.ts`, no React) | The screen shown, its parent, every operation in progress | How it looks |
 | [ui/back.tsx](../../apps/mobile/src/ui/back.tsx) | The Android listener; which screen is in front; one press at a time | Where Back leads |
 | [ui/Screen.tsx](../../apps/mobile/src/ui/Screen.tsx) | Header, one scroll view or one list, actions, bar, keyboard, system bars | Accounts, purchases, network |
-| [AppScreen.tsx](../../apps/mobile/src/AppScreen.tsx) | The customer's and the staff's frame, session context, sign-out | Business states |
+| [AppScreen.tsx](../../apps/mobile/src/AppScreen.tsx) | The customer's and the staff's frame, session context, sign-out of staff | Business states |
+| [profile/](../../apps/mobile/src/profile/) (decision 73) | How Profile and its pages look; what *Account access* reads, for one visit ([`account-access.ts`](../../apps/mobile/src/profile/account-access.ts)) | Which of them is shown and where Back leads (`customer-flow.ts`); the sign-out itself (`sign-in-flow.ts`) |
 
 The shared parts import no feature. A feature gives them an action to run, never the reverse.
 
@@ -61,7 +63,7 @@ The shared parts import no feature. A feature gives them an action to run, never
 
 **What the app opens with (decision 70).** [`SignInScreen.tsx`](../../apps/mobile/src/SignInScreen.tsx) shows the logo until the language is read and the stored session is settled. Then: the session's screens; or sign-in with one notice, if a session ended; or the welcome page, if this phone never passed it and storage says so for certain; or sign-in. The configuration and the session are asked for together and neither waits for the other. Limits: 1.5 seconds for a stored setting, 15 seconds for each answer of the server or of the session's storage. Past them the app goes on: with the phone's language, without the welcome page, with the stored session, or with **Try again** when storage itself is silent. None of them counts as signed out.
 
-**The language link.** On welcome, and on sign-in while no number is typed, it opens the language page. With a number typed, on the country and code pages and in the signed-in area it switches at once, so nobody leaves a step that has begun.
+**The language link.** On welcome, and on sign-in while no number is typed, it opens the language page. With a number typed, on the country and code pages and on the staff's screens it switches at once, so nobody leaves a step that has begun. **A customer's screens have no language link (decision 73):** the language is a page of Profile. The one exception is the page before the app knows whether a customer or staff signed in, loading or failed: Profile cannot be reached from there, so the link stays.
 
 ### Customer
 
@@ -72,12 +74,17 @@ The shared parts import no feature. A feature gives them an action to run, never
 | Program (decision 66) | — | The list it was opened from, where it was left |
 | Participating shops (decision 66) | — | The program |
 | History | Tab | Wallet, or where it was opened: *Past programs*, or a reward that is collected or expired |
-| Notices, Account | Tab | Wallet |
-| Preferences | Tab | Account |
+| Notices, from the bar | Tab | Wallet |
+| Notices, from Profile (decision 73) | — | Profile. The page has the arrow and no bar; a reward opened from it, and that reward's history, return to it and then to Profile |
+| Profile (decision 73; earlier Account) | Tab | Wallet |
+| Account access, Language, Privacy & permissions, Your reports (decision 73) | — | Profile. Language changes nothing without *Save*; *Save* returns there too |
+| Preferences, opened as *Messages from shops* | Tab | Profile |
+| Deletion request (decision 73: a page, earlier a part of Account) | — | Privacy & permissions. Opening it sends nothing |
+| Sign out? (decision 73) | — | Profile, like *Cancel*. Nothing is sent |
 | Reward, with its code | *Back* link | Where it was opened: the wallet, *Past programs*, the program or a notice (decision 68) |
 | Pickup locations; published terms opened from a reward (decision 68) | — | The reward, with the same code while it is valid |
 | Report form | *Back* link, to the wallet | The reward, asking first when something was typed. A report already sent stays held and is shown again |
-| Report status | *Back* link, to the tab | The reward it was sent from, or Account |
+| Report status | *Back* link, to the tab | The reward it was sent from, or Your reports |
 
 **Lists keep their place (decision 66).** The wallet, *Past programs* and an open program stay mounted under the screen in front, out of reach of touch and screen readers. Back therefore shows the same loaded pages at the same position, without a request. Only a read that really changed something behind them (a collected reward, a return from the background) refreshes them.
 
@@ -174,7 +181,7 @@ How is undecided. Opaque operation identifiers, protected storage on the phone a
 
 *Discard changes?* appears only when leaving would really lose something. In this order, the first that applies decides:
 
-1. The session: signing out never asks.
+1. The session: signing out never asks about unsaved input. A customer is asked once whether to sign out at all (below); staff are not.
 2. An operation that is open: the screen is held, and nothing is asked. A question never opens a way around it.
 3. The rules of the purchase or reward.
 4. Unsaved input: ask.
@@ -190,16 +197,22 @@ How is undecided. Opaque operation identifiers, protected storage on the phone a
 
 `ui/ConfirmDialog.tsx` draws the question and knows no feature. `leave-guard.tsx` decides when it is shown and runs the chosen exit once. What *changed* means belongs to the feature: `purchaseFormChanged`, `reportChanged`, `noteWritten`. Back and Escape mean *Continue editing*. The question closes by itself when there is nothing left to lose, and when it closes the store still checks whether leaving is allowed.
 
+## Signing out
+
+**Customers are asked first (decision 73).** *Sign out* on Profile opens the page *Sign out?*. Opening it, *Cancel* and Back send nothing. *Sign out* there runs the one sign-out of [0005](../decisions/0005-identity-sessions-and-phone-verification.md) once. The red button appears almost where the first one was pressed, so for 300 ms after the page opens it does not answer: a double press never signs anybody out. The button that sends the deletion request waits in the same way.
+
+**Never asked:** a session that ends by itself (the next page says why), and staff, until Stage D. While it is not known who signed in, the page asks, because it may be a customer.
+
 ## The bottom bar for now
 
-**Wallet · Notices · Account.** Only destinations that work are shown; staff never see the bar. History opens from the clock in the wallet's header and from *Past programs* (decision 66), Preferences from a row on Account.
+**Wallet · Notices · Profile.** Only destinations that work are shown; staff never see the bar. History opens from the clock in the wallet's header and from *Past programs* (decision 66), Preferences from *Messages from shops* on Profile. Notices are also a row on Profile (decision 73).
 
 This is **temporary**. Decision 19's bar is Home, Discover, Wallet, Profile:
 
 | When | Change |
 |---|---|
 | Home is authorized | First destination, and the first screen (`PARENT_TAB` in `customer-flow.ts`) |
-| Profile is authorized | Takes over from Account |
+| Profile is authorized | **Done by decision 73:** it took over from Account |
 | Checkpoint 4 | Discover joins |
 | Home and Profile are implemented and verified | **Notices** move into Profile, with a mark on Home (OD-08, decision 65A). Until then they stay in the bar |
 
