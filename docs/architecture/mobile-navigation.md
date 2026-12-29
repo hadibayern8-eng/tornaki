@@ -1,6 +1,6 @@
 # Navigation in the mobile app
 
-How the app moves between screens since owner decision 65 (Stage B), corrected by decisions 65A to 65D. Decision 66 added the wallet's inner screens, decision 68 the pages under a reward and rewards opened from a notice, decisions 68A and 68B what a code does while the app is away, decision 70 the pages before sign-in, decision 71 put the number on the first page, decision 71A made the country page a list of all countries. Read this before adding a screen. What each business state means stays with the [business flow](../product/business-flow.md) and the [transaction rules](../decisions/0017-checkout-transactions.md).
+How the app moves between screens since owner decision 65 (Stage B), corrected by decisions 65A to 65D. Decision 66 added the wallet's inner screens, decision 68 the pages under a reward and rewards opened from a notice, decisions 68A and 68B what a code does while the app is away, decision 70 the pages before sign-in, decision 71 put the number on the first page, decision 71A made the country page a list of all countries, decision 71B gave the unfinished cleanup its own words. Read this before adding a screen. What each business state means stays with the [business flow](../product/business-flow.md) and the [transaction rules](../decisions/0017-checkout-transactions.md).
 
 There is no navigation library and no navigation store. Each flow store already knew which screen is shown; it now also answers one question: **where does Back lead from here?**
 
@@ -57,6 +57,7 @@ The shared parts import no feature. A feature gives them an action to run, never
 | Country, every country with a search (decision 71A) | — | Sign in; number and country as they were. One tap on a country chooses it and returns |
 | Code, also when it has ended or its replacement is not confirmed | Arrow | Sign in; number and country kept, code cleared. Held while a code is checked or asked for |
 | Provider's people (local fake only) | Arrow | Sign in |
+| Unfinished cleanup: tokens nobody may use are still on the phone (decision 71B) | — | Platform. The title names the sign-in, the session or the sign-out that failed, or nothing certain. Its one button deletes them and sends no request; then sign-in |
 
 **What the app opens with (decision 70).** [`SignInScreen.tsx`](../../apps/mobile/src/SignInScreen.tsx) shows the logo until the language is read and the stored session is settled. Then: the session's screens; or sign-in with one notice, if a session ended; or the welcome page, if this phone never passed it and storage says so for certain; or sign-in. The configuration and the session are asked for together and neither waits for the other. Limits: 1.5 seconds for a stored setting, 15 seconds for each answer of the server or of the session's storage. Past them the app goes on: with the phone's language, without the welcome page, with the stored session, or with **Try again** when storage itself is silent. None of them counts as signed out.
 

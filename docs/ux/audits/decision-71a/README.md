@@ -2,6 +2,8 @@
 
 The sign-in accepts a number from any country, chosen from a searchable list. A sign-in, a refresh and a sign-out now count only once Android has written them.
 
+**Since then:** [decision 71B](../decision-71b/README.md) accepts the names, the list, the number field and, for development, the confirmed storage; it corrects the words of the recovery page and says more precisely what a shared code shows.
+
 **State: implemented and tested. Not accepted: it waits for independent verification and the owner's decision.** Stage C3 stays open. C4 to C8, stages D and E and phase 06 checkpoint 4 stay on hold.
 
 Baseline: `bceefba`, the functions and look of [decision 71](../decision-71/README.md). Pictures: [visual comparison](visual-comparison.md). Checks: [testing](testing.md). Code: `f0a2f61` (countries, field) and `8751d18` (storage).
@@ -43,7 +45,7 @@ Baseline: `bceefba`, the functions and look of [decision 71](../decision-71/READ
 | Search | By name in the page's language (without regard to accents, vowel marks or forms of the alef), by a few usual other names, by code with or without `+` or `00`, in any of the three kinds of digits, by the two ISO letters |
 | Choice | One tap chooses and returns. Back changes nothing. Neither sends anything |
 | A number with its own code, `+` or `00`, typed or pasted | Keeps it. The prefix beside it disappears and its country's flag appears |
-| Codes that countries share | Each can be chosen by itself. The flag of a typed number appears only if **one** country can own it. `+1 204…` is Canada, `+1 202…` the United States, `+61 412…` could be three countries: a compass, no flag |
+| Codes that countries share | Each can be chosen by itself. The flag of a typed number appears only if **one** country can own it (*more precisely: or if the country already in the field is one of those that can, [decision 71B](../decision-71b/README.md#4-codes-that-countries-share)*). `+1 204…` is Canada, `+1 202…` the United States, `+61 412…` could be three countries: a compass, no flag |
 | Another country chosen while a full number stands in the field | The prefix gives way to the chosen one |
 | Before sending | *The code goes to +…* names the whole number, made by the function the server uses. Shown and sent are compared in a test for every country |
 | A code already asked for | Not touched by the country |
@@ -111,7 +113,7 @@ Texts changed: the sign-out that is not complete now adds *Keep the app open*; a
 ## 7. Limits
 
 - **The trade-off.** On a phone that refuses every write, the session now ends at the next refresh instead of seeming to go on until the app closes. It was lost before as well, only later and without a word.
-- **The recovery page speaks of a sign-out** also when it was a sign-in or a refresh that could not be kept. What it asks for is right in every case: keep the app open, try again. A text of its own would need the page to know the reason; left as it is.
+- **The recovery page speaks of a sign-out** also when it was a sign-in or a refresh that could not be kept. What it asks for is right in every case: keep the app open, try again. A text of its own would need the page to know the reason; left as it is. *Corrected by [decision 71B](../decision-71b/README.md#2-the-recovery-page-c3-04).*
 - **Not covered:** loss of power in the moment of writing, a damaged file, a lost Keystore key. The first can bring back the state before the last write. The other two leave no session.
 - **It rests on this version of the package.** At every update of `expo-secure-store` its code must be read again; the tests use a model and cannot notice a change.
 - Flags look as the phone draws them. A phone without flag characters shows two letters.

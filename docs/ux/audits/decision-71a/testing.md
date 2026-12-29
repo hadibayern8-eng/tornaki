@@ -28,7 +28,7 @@ Tests of the three choices of decision 70 now test the list that replaces them. 
 
 ### One test that fails by chance
 
-`phase05-queues.int.test.ts` (*every open and resolved case of a shop is reached once*) spreads 1,100 rows over four groups by random identifiers and expects at least 250 in each. The average is 275 with a spread of about 8, so about one run in several hundred has too few. It got 248 once. It has nothing to do with this work and was **not changed**; a fixed order in `support/volume.ts` would end it.
+`phase05-queues.int.test.ts` (*every open and resolved case of a shop is reached once*) spreads 1,100 rows over four groups by random identifiers and expects at least 250 in each. The average is 275 with a spread of about 8, so about one run in several hundred has too few. It got 248 once. It has nothing to do with this work and was **not changed**; a fixed order in `support/volume.ts` would end it. *Done by [decision 71B](../decision-71b/README.md#6-the-unreliable-test-q71a-01).*
 
 ## Android's disk, really refused
 
