@@ -1,5 +1,6 @@
 import { Failed, Loading, Page, type ViewProps } from '../customer-page';
 import { AppText, Banner, Button } from '../ui';
+import { useDeliberate } from '../ui/deliberate';
 
 /**
  * The deletion request as it was on the earlier Account screen, on a page of its own (owner decision 73). It stays
@@ -35,16 +36,24 @@ export function DeletionScreen({ flow, state, ui }: ViewProps) {
               })}
             />
           ) : deletion.value.recentlyAuthenticated ? (
-            <Button
-              label={ui.text('deletion.confirm')}
-              disabled={state.busy !== null}
-              onPress={() => void flow.requestDeletion()}
-            />
+            <Send flow={flow} state={state} ui={ui} />
           ) : (
             <Banner tone="warning" message={ui.text('deletion.reauth')} />
           )}
         </>
       )}
     </Page>
+  );
+}
+
+/** On a small screen it can appear where *Delete account* was pressed, so a double press must not send. */
+function Send({ flow, state, ui }: ViewProps) {
+  const deliberate = useDeliberate();
+  return (
+    <Button
+      label={ui.text('deletion.confirm')}
+      disabled={state.busy !== null}
+      onPress={() => deliberate(() => void flow.requestDeletion())}
+    />
   );
 }

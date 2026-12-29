@@ -1,8 +1,7 @@
-import { useState } from 'react';
 import { t, type Locale } from '@tornaki/i18n';
 import { CustomerScreen, useSession } from '../AppScreen';
 import { AppText, Button } from '../ui';
-import { BACK_REPEAT_MS } from '../ui/back';
+import { useDeliberate } from '../ui/deliberate';
 
 /**
  * CUS-01-075, *Sign out?*: asked before a customer signs out (owner decision 73, C4-D06). It only asks: Cancel and
@@ -11,11 +10,7 @@ import { BACK_REPEAT_MS } from '../ui/back';
  */
 export function SignOutQuestion({ locale, onCancel }: { locale: Locale; onCancel: () => void }) {
   const session = useSession();
-  const [askedAt] = useState(() => performance.now());
-
-  function confirm() {
-    if (performance.now() - askedAt >= BACK_REPEAT_MS) session?.onSignOut();
-  }
+  const deliberate = useDeliberate();
 
   return (
     <CustomerScreen
@@ -28,7 +23,7 @@ export function SignOutQuestion({ locale, onCancel }: { locale: Locale; onCancel
             variant="danger"
             label={t(locale, 'signIn.signOut')}
             disabled={!session || session.busy}
-            onPress={confirm}
+            onPress={() => deliberate(() => session?.onSignOut())}
           />
           <Button variant="secondary" label={t(locale, 'common.cancel')} onPress={onCancel} />
         </>

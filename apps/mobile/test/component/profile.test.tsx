@@ -451,6 +451,12 @@ describe('the deletion request, as before', () => {
     await press('Delete account');
     await title('Delete my account');
   };
+  /** Once the button has been there for a moment. */
+  const send = async () => {
+    await button(SEND);
+    clock += BACK_REPEAT_MS;
+    await press(SEND);
+  };
   const keys = () =>
     api.sent.filter(({ key }) => key === POST).map(({ headers }) => headers?.['idempotency-key']);
 
@@ -462,10 +468,23 @@ describe('the deletion request, as before', () => {
     expect(api.count(POST)).toBe(0);
   });
 
-  it('sends once, and shows the reference and the date', async () => {
+  it('a double press on Delete account does not send it', async () => {
     api.data.set(POST, () => RECEIVED);
     await open();
     await press(SEND);
+    clock += BACK_REPEAT_MS - 1;
+    await press(SEND);
+    expect(api.count(POST)).toBe(0);
+    clock += 1;
+    await press(SEND);
+    expect(await screen.findByText(/D7K2PX9Q/)).toBeTruthy();
+    expect(api.count(POST)).toBe(1);
+  });
+
+  it('sends once, and shows the reference and the date', async () => {
+    api.data.set(POST, () => RECEIVED);
+    await open();
+    await send();
     expect(await screen.findByText(/D7K2PX9Q.*received on 14 Dec 2026/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: SEND })).toBeNull();
     expect(api.count(POST)).toBe(1);
@@ -475,7 +494,7 @@ describe('the deletion request, as before', () => {
     api.data.set(POST, () => RECEIVED);
     api.loseResponse(POST);
     await open();
-    await press(SEND);
+    await send();
     await press(
       await screen
         .findByRole('button', { name: /again/i })
