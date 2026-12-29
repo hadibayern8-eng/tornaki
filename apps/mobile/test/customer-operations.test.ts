@@ -441,11 +441,18 @@ describe('P05-15 and P05-16: every uncertain outcome keeps the exact operation',
     flow.selectTab('deletion');
     await flush();
     server.deliver({ status: 500, code: 'internal_error' }, { body: { request: null } });
+    // Neither answer says what became of the request, so the status is read. It shows none, and only another press
+    // sends the same request again; Try again never does (owner decision 75, C4-F11).
+    for (let lost = 0; lost < 2; lost += 1) {
+      await flow.requestDeletion();
+      await flush();
+      expect(flow.getState()).toMatchObject({ uncertain: null, held: [{ notRecorded: true }] });
+      await flow.retry();
+      await flush();
+      expect(server.posts('/deletion-request')).toHaveLength(lost + 1);
+    }
     await flow.requestDeletion();
-    await flow.retry();
-    expect(flow.getState().uncertain).toBe('deletion');
-    await flow.retry();
-    expect(flow.getState()).toMatchObject({ uncertain: null, done: 'deletion' });
+    expect(flow.getState()).toMatchObject({ uncertain: null, held: [], done: 'deletion' });
     expect(server.posts('/deletion-request').map((entry) => entry.key)).toEqual(['key-2', 'key-2', 'key-2']);
     expect(effects(server, '/deletion-request')).toHaveLength(1);
   });

@@ -1,9 +1,9 @@
 import type { CheckoutCall } from '../checkout-flow';
 import type { Tab } from '../customer-flow';
 import type { ViewProps } from '../customer-page';
+import { DeletionPages } from '../deletion/DeletionPages';
 import type { NotificationAdapter } from '../notifications';
 import { AccountAccessScreen } from './AccountAccessScreen';
-import { DeletionScreen } from './DeletionScreen';
 import { PrivacyScreen } from './PrivacyScreen';
 import { ProfileLanguageScreen } from './ProfileLanguageScreen';
 import { ProfileScreen } from './ProfileScreen';
@@ -29,7 +29,7 @@ export function ProfilePages({ page, call, notifications, ...view }: ProfilePage
     case 'privacy':
       return <PrivacyScreen {...view} openSettings={() => notifications.openSettings()} />;
     case 'deletion':
-      return <DeletionScreen {...view} />;
+      return <DeletionPages {...view} call={call} />;
     case 'reports':
       return <ReportsScreen {...view} />;
     case 'signOut':

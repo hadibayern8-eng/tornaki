@@ -104,9 +104,12 @@ interface Place {
 const PLACES: Place[] = [
   {
     name: 'the deletion request',
-    button: 'I understand. Send my deletion request',
-    before: () => tap('Privacy & permissions'),
-    open: () => tap('Delete account'),
+    button: 'Submit request',
+    before: async () => {
+      await tap('Privacy & permissions');
+      await tap('Delete account');
+    },
+    open: () => tap('Continue'),
     request: `POST ${DELETION}`,
   },
   {

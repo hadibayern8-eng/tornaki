@@ -296,15 +296,15 @@ describe('P05-21: older reads and older commands never replace newer records', (
     server.hold(is('GET', '/v1/me/deletion-request'));
     flow.selectTab('deletion');
     await flush();
-    // The request is made and answered first (the flow allows it; the screen may lag).
+    // Until it is known, nothing can be requested (owner decision 75): no older read can follow the result.
+    await flow.requestDeletion();
+    expect(server.effects('/deletion-request')).toHaveLength(0);
+    await server.release(is('GET', '/v1/me/deletion-request'));
     await flow.requestDeletion();
     const deletion = () => {
       const value = flow.getState().deletion;
       return value.status === 'ready' ? value.value : null;
     };
-    expect(deletion()).toMatchObject({ request: { reference: 'D7K2PX9Q' } });
-    // The older read arrives: it saw no request, and it is not shown.
-    await server.release(is('GET', '/v1/me/deletion-request'));
     expect(deletion()).toMatchObject({ request: { reference: 'D7K2PX9Q' } });
     expect(flow.getState()).toMatchObject({ done: 'deletion' });
   });

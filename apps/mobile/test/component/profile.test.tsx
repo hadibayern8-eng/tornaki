@@ -52,15 +52,11 @@ const me = (methods: string[], phone: object | null = null) => ({
   phone,
   assignments: [],
 });
-const deletion = (over: object = {}) => ({
+const deletion = () => ({
   request: null,
   pending: { pendingRewards: 2, openComplaints: 1, pendingOutageClaims: 0 },
   processing: 'awaiting_retention_rules',
   recentlyAuthenticated: true,
-  ...over,
-});
-const RECEIVED = deletion({
-  request: { reference: 'D7K2PX9Q', status: 'received', channel: 'app', receivedAt: AT },
 });
 
 let api: FakeApi;
@@ -463,83 +459,5 @@ describe('Privacy & permissions', () => {
     open.mockResolvedValue();
     await press('Notification access');
     await waitFor(() => expect(screen.queryByText(t('en', 'privacy.settingsFailed'))).toBeNull());
-  });
-});
-
-describe('the deletion request, as before', () => {
-  const POST = `POST ${DELETION}`;
-  const SEND = 'I understand. Send my deletion request';
-  const open = async () => {
-    await openProfile();
-    await press('Privacy & permissions');
-    await press('Delete account');
-    await title('Delete my account');
-  };
-  /** Once the button has been there for a moment. */
-  const send = async () => {
-    await button(SEND);
-    await pass();
-    await press(SEND);
-  };
-  const keys = () =>
-    api.sent.filter(({ key }) => key === POST).map(({ headers }) => headers?.['idempotency-key']);
-
-  it('is not sent by opening it; Back returns to Privacy', async () => {
-    await open();
-    await button(SEND);
-    await back();
-    await title('Privacy & permissions');
-    expect(api.count(POST)).toBe(0);
-  });
-
-  it('a double press on Delete account does not send it', async () => {
-    api.data.set(POST, () => RECEIVED);
-    await open();
-    await press(SEND);
-    await pass(BACK_REPEAT_MS - 1);
-    await press(SEND);
-    expect(api.count(POST)).toBe(0);
-    await pass(1);
-    await press(SEND);
-    expect(await screen.findByText(/D7K2PX9Q/)).toBeTruthy();
-    expect(api.count(POST)).toBe(1);
-  });
-
-  it('sends once, and shows the reference and the date', async () => {
-    api.data.set(POST, () => RECEIVED);
-    await open();
-    await send();
-    expect(await screen.findByText(/D7K2PX9Q.*received on 14 Dec 2026/)).toBeTruthy();
-    expect(screen.queryByRole('button', { name: SEND })).toBeNull();
-    expect(api.count(POST)).toBe(1);
-  });
-
-  it('an unanswered one is sent again as the same request', async () => {
-    api.data.set(POST, () => RECEIVED);
-    api.loseResponse(POST);
-    await open();
-    await send();
-    await press(
-      await screen
-        .findByRole('button', { name: /again/i })
-        .then((it) => it.props.accessibilityLabel as string),
-    );
-    expect(await screen.findByText(/D7K2PX9Q/)).toBeTruthy();
-    expect(keys()).toHaveLength(2);
-    expect(new Set(keys()).size).toBe(1);
-  });
-
-  it('asks for a recent sign-in, and offers no button then', async () => {
-    api.data.set(`GET ${DELETION}`, () => deletion({ recentlyAuthenticated: false }));
-    await open();
-    expect(await screen.findByText(/sign in again before you send this request/)).toBeTruthy();
-    expect(buttons()).toEqual(['Back']);
-  });
-
-  it('one already received is shown as received', async () => {
-    api.data.set(`GET ${DELETION}`, () => RECEIVED);
-    await open();
-    expect(await screen.findByText(/D7K2PX9Q/)).toBeTruthy();
-    expect(buttons()).toEqual(['Back']);
   });
 });

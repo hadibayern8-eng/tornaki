@@ -3,13 +3,16 @@ import {
   continuesWholeWallet,
   isComplaintAnswer,
   isDeletionAnswer,
+  isDeletionStatus,
   isHandoverAnswer,
   isProgramDetail,
   isRewardDetail,
   isShopsPage,
+  isProved,
   isUuid,
   isWalletPage,
   readIssuedCode,
+  type DeletionStatus,
 } from '@tornaki/domain/rewards';
 import { errorInfo, operationOutcome, type ErrorInfo } from './error-info';
 import { newOperationId } from './operation-id';
@@ -70,6 +73,11 @@ import { createPageTrail, type PageTrail } from './wallet/page-trail';
  *   read of its reward sent during the present stay in front does, whatever the clocks say. An answer to
  *   anything sent before, also a new code itself, is kept but shows no code. A read that fails leaves it
  *   hidden; one that fails while the app stayed in front changes nothing, as before.
+ * - A deletion request whose outcome is unknown is never sent again by itself, by Try again or by a return to the
+ *   app (owner decision 75, C4-F11). The status is read instead: a request it shows ends the doubt; none, read
+ *   after the request was sent, ends it too, and the next deliberate press sends the same operation; a status that
+ *   cannot be read changes nothing. The status stays on screen while it is read again, but only one that is up to
+ *   date allows the request to be sent.
  * - Operations live in memory for this signed-in session only: nothing about them is stored on the
  *   device, and another account starts with none.
  * - Every list is read page by page to its end (P05-08); every visible Try again does what it says.
@@ -210,13 +218,6 @@ const READY_NOTICES = new Set(['reward_ready', 'reward_resumed', 'pickup_availab
 export const noticeReward = ({ kind, rewardId }: NoticeView): string | null =>
   READY_NOTICES.has(kind) && isUuid(rewardId) ? rewardId : null;
 
-export interface DeletionStatus {
-  request: { reference: string; status: string; channel: string; receivedAt: string } | null;
-  pending: { pendingRewards: number; openComplaints: number; pendingOutageClaims: number };
-  processing: string;
-  recentlyAuthenticated: boolean;
-}
-
 /** A list read page by page: what is shown, where the next page starts, and the state of the next read. */
 export interface Paged<T> {
   items: T[];
@@ -236,6 +237,12 @@ export type Cards = Paged<ProgramCardView> & { rewards: RewardSummary[]; serverT
 export type ShownProgram = Loadable<ProgramDetail> & { reading?: boolean; stale?: ErrorInfo };
 /** The reward shown, in the same way. */
 export type ShownReward = Loadable<RewardDetail> & { reading?: boolean; stale?: ErrorInfo };
+/** The deletion request, in the same way. */
+export type ShownDeletion = Loadable<DeletionStatus> & { reading?: boolean; stale?: ErrorInfo };
+
+/** Whether what is shown of the deletion request is what the server said last, and may be acted on. */
+export const isCurrent = (shown: ShownDeletion): shown is ShownDeletion & { status: 'ready' } =>
+  shown.status === 'ready' && !shown.reading && !shown.stale;
 
 /**
  * The first screens of the bar, and the pages opened from Profile (owner decision 73). Preferences are read by their
@@ -338,6 +345,8 @@ export interface HeldRequest {
   sending: boolean;
   /** On its way again, after an earlier sending without a definite answer. */
   resending?: true;
+  /** Without an answer, and the server has nothing recorded: it can be sent again. */
+  notRecorded?: true;
   rewardId?: string;
   reviewId?: string;
   answer?: 'received' | 'not_received';
@@ -374,7 +383,7 @@ export interface CustomerState {
   complaints: Paged<ComplaintView>;
   history: Paged<HistoryItem>;
   notices: Paged<NoticeView>;
-  deletion: Loadable<DeletionStatus>;
+  deletion: ShownDeletion;
   /** A command of this screen on its way. */
   busy: CommandName | null;
   error: ErrorInfo | null;
@@ -419,9 +428,11 @@ interface Operation {
   readonly body: unknown;
   /** Whether a successful answer is this request's (P05-16); anything else is no answer. */
   readonly accept: (value: unknown) => boolean;
-  readonly held: Omit<HeldRequest, 'sending' | 'resending'>;
+  readonly held: Omit<HeldRequest, 'sending' | 'resending' | 'notRecorded'>;
   /** The API judged it and recorded nothing. */
   readonly refused?: (error: ErrorInfo) => void;
+  /** It failed, whatever the reason: asks the server what it knows. */
+  readonly failed?: () => void;
   /** The visit that sent it last: only that visit shows its notice or error. */
   visit: number;
   /** When it was sent last: a read of its record started later is newer than its answer (P05-21). */
@@ -430,6 +441,8 @@ interface Operation {
   sentClocks: ClockReading;
   sending: boolean;
   unknown: boolean;
+  /** A read sent after it shows nothing recorded: the doubt is over, and its key serves the next press. */
+  notRecorded?: boolean;
 }
 
 /** An answer about a reward, with when it was asked for. */
@@ -546,7 +559,8 @@ export function createCustomerFlow(input: {
    */
   const unansweredOf = (shown: CustomerState) => {
     const waiting = [...operations.values()].filter(
-      ({ screen, unknown, sending }) => screen === screenOf(shown) && unknown && !sending,
+      ({ screen, unknown, sending, notRecorded }) =>
+        screen === screenOf(shown) && unknown && !sending && !notRecorded,
     );
     return waiting.find(({ name }) => name !== 'code') ?? waiting[0];
   };
@@ -560,6 +574,7 @@ export function createCustomerFlow(input: {
         ...operation.held,
         sending: operation.sending,
         ...(operation.sending && operation.unknown && { resending: true as const }),
+        ...(!operation.sending && operation.notRecorded && { notRecorded: true as const }),
       })),
     };
   };
@@ -835,25 +850,42 @@ export function createCustomerFlow(input: {
     if (tab === 'history') return historyPage(true);
     if (tab === 'notices') return noticesPage(true);
     if (tab === 'reports') return complaintsPage(true);
-    if (tab !== 'deletion') return;
-    const at = screenGeneration;
-    patch({ deletion: { status: 'loading' } });
-    const deletion = await readDeletion();
-    if (at === screenGeneration && newer('deletion', deletion.sent)) patch({ deletion: deletion.value });
+    if (tab === 'deletion') return readDeletion();
   }
 
-  /** The deletion status, with when it was asked for. */
+  /** Read the deletion status on screen; what was shown before stays meanwhile. */
   async function readDeletion() {
+    const at = screenGeneration;
     const sent = beginRead('deletion');
-    return { sent, value: await load<DeletionStatus>('/v1/me/deletion-request') };
+    const { deletion: before } = state();
+    patch({ deletion: before.status === 'ready' ? { ...before, reading: true } : { status: 'loading' } });
+    const read = await load<DeletionStatus>('/v1/me/deletion-request', isDeletionStatus);
+    if (at === screenGeneration && newer('deletion', sent)) showDeletion(read, sent);
   }
 
-  /** Read the deletion status on screen again, without a new visit (after a command's late answer). */
-  async function rereadDeletion() {
-    const at = screenGeneration;
-    const deletion = await readDeletion();
-    if (at === screenGeneration && screenKey() === 'tabs:deletion' && newer('deletion', deletion.sent))
-      patch({ deletion: deletion.value });
+  /**
+   * Show a deletion status read. A passing failure tells nothing new: neither that there is no request, nor what
+   * became of one sent. A request the server shows ends every doubt; none ends that about one sent before the read.
+   */
+  function showDeletion(read: Loadable<DeletionStatus>, sent: number) {
+    const { deletion: shown, error } = state();
+    // Another read of it was sent since, and is still on its way.
+    const reading = (readAt.get('deletion') ?? 0) > sent;
+    if (read.status !== 'ready') {
+      const kept = shown.status === 'ready' && read.status === 'error' && !read.lasting;
+      return patch({ deletion: kept ? { ...shown, reading, stale: read.error } : read });
+    }
+    const operation = operations.get('deletion');
+    if (operation && !operation.sending && sent > operation.sentAt) {
+      if (read.value.request) operations.delete('deletion');
+      else operation.notRecorded = true;
+    }
+    // What the read has answered is not said again. A limit still holds.
+    const answered = read.value.request || !error?.code || error.code === 'reauthentication_required';
+    patch({
+      deletion: { ...read, ...(reading && { reading }) },
+      ...(answered && { error: null }),
+    });
   }
 
   /**
@@ -1043,12 +1075,16 @@ export function createCustomerFlow(input: {
     } catch (failure) {
       const outcome = operationOutcome(failure);
       sent.sending = false;
-      if (outcome === 'unknown') sent.unknown = true;
+      if (outcome === 'unknown') {
+        sent.unknown = true;
+        sent.notRecorded = false;
+      }
       // Never judged: a first attempt ends; one whose earlier outcome is unknown stays unknown.
       else if (outcome === 'refused' || !sent.unknown) operations.delete(slot);
       if (closed) return;
       patch(sent.visit === visit ? { error: outcome === 'unknown' ? {} : errorInfo(failure) } : {});
       if (outcome === 'refused') sent.refused?.(errorInfo(failure));
+      sent.failed?.();
     }
   }
 
@@ -1358,7 +1394,15 @@ export function createCustomerFlow(input: {
         },
       );
     },
+    /**
+     * Send the deletion request: only from its own page, on a status that is up to date, shows no request and
+     * allows one, and never while the outcome of an earlier one is unknown (owner decision 75, C4-F11).
+     */
     requestDeletion() {
+      const { deletion } = state();
+      if (screenKey() !== 'tabs:deletion' || !isCurrent(deletion)) return Promise.resolve();
+      const unresolved = unansweredOf(state())?.name === 'deletion';
+      if (unresolved || deletion.value.request || !isProved(deletion.value)) return Promise.resolve();
       return send(
         'deletion',
         () => ({
@@ -1369,17 +1413,22 @@ export function createCustomerFlow(input: {
           body: { confirm: true, channel: 'app' },
           accept: isDeletionAnswer,
           held: { name: 'deletion' },
+          failed: () => void flow.checkDeletion(),
         }),
         (value, operation) => {
           if (answerIsNewest('deletion', operation))
             patch({ deletion: { status: 'ready', value: value as DeletionStatus } });
-          else void rereadDeletion();
+          else void readDeletion();
         },
       );
     },
+    /** Ask the server for the deletion status on screen. Only reads. */
+    checkDeletion() {
+      return screenKey() === 'tabs:deletion' ? readDeletion() : Promise.resolve();
+    },
     /**
      * Try again: the unresolved command of this screen, exactly as it was sent, with its key; else the
-     * screen is read again.
+     * screen is read again. A deletion request is only looked up.
      */
     retry() {
       const failed = unansweredOf(state());
@@ -1388,7 +1437,7 @@ export function createCustomerFlow(input: {
       if (failed.name === 'handover') return flow.answerHandover(failed.held.answer ?? 'received');
       if (failed.name === 'complaint') return flow.fileComplaint();
       if (failed.name === 'escalate') return flow.escalate();
-      return flow.requestDeletion();
+      return flow.checkDeletion();
     },
     codeLeft,
     checkCode,
