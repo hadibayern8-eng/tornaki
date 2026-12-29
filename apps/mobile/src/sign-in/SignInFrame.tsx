@@ -6,6 +6,7 @@ import type { SignInState } from '../sign-in-flow';
 import { AppText, Banner, Button, LocaleArea, Screen, ScreenMessage } from '../ui';
 import { size, space } from '../ui/theme';
 import { EntryHeader } from './EntryHeader';
+import { NOTICE_TEXT } from './ending-text';
 
 export interface SignInFrameProps {
   locale: Locale;
@@ -64,14 +65,7 @@ export function SignInFrame({
         </View>
         {notice && (
           <ScreenMessage>
-            <Banner
-              alert
-              tone="info"
-              message={t(
-                locale,
-                notice === 'signInAgain' ? 'signIn.signInAgain' : 'signIn.signedOut.unconfirmed',
-              )}
-            />
+            <Banner alert tone="info" message={t(locale, NOTICE_TEXT[notice])} />
           </ScreenMessage>
         )}
         {information !== undefined && (

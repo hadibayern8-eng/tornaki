@@ -428,12 +428,47 @@ describe('the session', () => {
     storage.failClears = 5;
     await signOut();
     await button('Try again');
+    await title('Sign-out is not complete');
     expect(screen.queryByRole('button', { name: 'Continue with Google' })).toBeNull();
     expect(screen.queryByRole('tab')).toBeNull();
     storage.failClears = 0;
     await press('Try again');
     expect(await button('Continue with Google')).toBeTruthy();
     expect(storage.value).toBeNull();
+  });
+
+  it('names a sign-in the device could not save, and its button only cleans up (decision 71B)', async () => {
+    await openCodeStep();
+    await type('WhatsApp code', '123456');
+    storage.failures.save = 1;
+    storage.failClears = 2;
+    await press('Verify');
+    await title('Couldn’t save your sign-in');
+    expect(screen.queryByText(/Sign-out|Sign out/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    const sent = api.requests.length;
+    await press('Finish cleanup');
+    await title('Couldn’t save your sign-in');
+    await press('العربية');
+    await title('تعذّر حفظ تسجيل دخولك');
+    await press('إكمال الإزالة');
+    await title('تسجيل الدخول');
+    expect(api.requests.slice(sent)).toEqual([]);
+    expect(storage.value).toBeNull();
+  });
+
+  it('names a renewed session the device could not save, then asks to sign in again (decision 71B)', async () => {
+    restore().accessExpired = true;
+    storage.failures.save = 1;
+    storage.failClears = 1;
+    await render(<SignInScreen />);
+    await title('Your session couldn’t be saved');
+    expect(screen.queryByText(/Sign-out|Sign out/)).toBeNull();
+    const sent = api.requests.length;
+    await press('Finish cleanup');
+    await title('Sign in');
+    expect(screen.getByText(/^Your session couldn’t be saved on this device/)).toBeTruthy();
+    expect(api.requests.slice(sent)).toEqual([]);
   });
 
   it('offers only Try again while secure storage cannot be read, then restores the session', async () => {

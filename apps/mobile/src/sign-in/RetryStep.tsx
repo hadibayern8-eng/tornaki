@@ -8,12 +8,14 @@ interface RetryStepProps extends Pick<
 > {
   /** Why sign-in, or sign-out, cannot continue. */
   message: string;
+  /** What the button does, where "Try again" would not say it. */
+  action?: string;
   busy?: boolean;
   onRetry: () => void;
 }
 
 /** Something must succeed before anything else is offered; the only way on is to try again. */
-export function RetryStep({ message, busy, onRetry, ...frame }: RetryStepProps) {
+export function RetryStep({ message, action, busy, onRetry, ...frame }: RetryStepProps) {
   const { locale } = frame;
   return (
     <SignInFrame
@@ -21,7 +23,7 @@ export function RetryStep({ message, busy, onRetry, ...frame }: RetryStepProps) 
       actions={
         <Button
           round
-          label={t(locale, 'signIn.retry')}
+          label={action ?? t(locale, 'signIn.retry')}
           busy={busy}
           busyLabel={t(locale, 'signIn.loading')}
           onPress={onRetry}

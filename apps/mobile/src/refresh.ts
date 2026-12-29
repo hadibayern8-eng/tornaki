@@ -91,13 +91,13 @@ export interface RefresherDeps {
  * Why a refresh did not produce tokens and the session cannot continue on this device:
  * - `refused`: the server answered and refused this device's refresh token. The user must sign
  *   in again. It does not prove that the server ended the session (see the module comment).
- * - `orphaned`: a rotation's response was lost, or secure storage refused to save it. The old
- *   refresh token was sent once on purpose so that the server revokes the orphaned session;
- *   whether it did is unknown here.
+ * - `orphaned`: a rotation's response was lost. The old refresh token was sent once on purpose so
+ *   that the server revokes the orphaned session; whether it did is unknown here.
+ * - `unsaved`: the rotation arrived, and secure storage refused to save it. Otherwise as `orphaned`.
  * - `superseded`: this refresh belonged to a session that was signed out or replaced on this
  *   device meanwhile, or nothing usable was stored. The server was not asked about it.
  */
-export type SignedOutReason = 'refused' | 'orphaned' | 'superseded';
+export type SignedOutReason = 'refused' | 'orphaned' | 'unsaved' | 'superseded';
 
 export type RefreshOutcome =
   | { kind: 'ok'; session: StoredSession }
@@ -434,14 +434,18 @@ export function createSessionRefresher(deps: RefresherDeps): SessionRefresher {
     });
     if (saved !== 'unsaved') return saved;
     if (startedIn !== generation) return superseded;
-    return orphan(stored, startedIn);
+    return orphan(stored, startedIn, 'unsaved');
   }
 
   /** Revoke an orphaned rotation on purpose (the replay rule), then sign out on the device. */
-  async function orphan(stored: StoredSession, startedIn: number): Promise<RefreshOutcome> {
+  async function orphan(
+    stored: StoredSession,
+    startedIn: number,
+    reason: 'orphaned' | 'unsaved',
+  ): Promise<RefreshOutcome> {
     // Whatever the replay is answered, the device cannot tell whether the server revoked it.
     await attempt(stored.refreshToken);
-    return signedOut(startedIn, 'orphaned');
+    return signedOut(startedIn, reason);
   }
 
   async function signedOut(startedIn: number, reason: SignedOutReason): Promise<RefreshOutcome> {
@@ -466,7 +470,7 @@ export function createSessionRefresher(deps: RefresherDeps): SessionRefresher {
       if (second.kind === 'rejected') return signedOut(startedIn, 'refused');
       return { kind: 'unavailable' };
     }
-    if (state === 'unrecognized') return orphan(stored, startedIn);
+    if (state === 'unrecognized') return orphan(stored, startedIn, 'orphaned');
     return { kind: 'unavailable' };
   }
 

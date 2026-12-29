@@ -103,9 +103,9 @@ describe('a new sign-in', () => {
     const app = await launch();
     phone.refuses = true;
     await app.flow.signInAs(PERSONA);
-    expect(step(app)).toBe('signOutFailed');
+    expect(step(app)).toBe('cleanup');
     phone.refuses = false;
-    await app.flow.retrySignOut();
+    await app.flow.retryCleanup();
     expect(step(app)).toBe('start');
     await app.flow.signInAs(PERSONA);
     expect(step(app)).toBe('done');
@@ -141,10 +141,10 @@ describe('a refresh', () => {
     const outcome = await app.refresher.refresh();
     // The earlier tokens are still whole on the disk, and the server has retired them.
     expect(onDisk()).toMatchObject({ sessionId: 's-1', refreshToken: 'tkr_1_0' });
-    expect(outcome).toEqual({ kind: 'signed_out', reason: 'orphaned' });
+    expect(outcome).toEqual({ kind: 'signed_out', reason: 'unsaved' });
     expect(api.latest.revoked).toBe('refresh_reuse');
     // Still refusing after a restart: the tokens cannot be deleted, and nothing uses them.
-    expect(step(await relaunch())).toBe('signOutFailed');
+    expect(step(await relaunch())).toBe('cleanup');
     phone.refuses = false;
     expect(step(await relaunch())).toBe('start');
     diskHolds(null);
@@ -218,11 +218,11 @@ describe('signing out', () => {
     api.online = false;
     phone.refuses = true;
     await app.flow.signOut();
-    expect(step(app)).toBe('signOutFailed');
-    await app.flow.retrySignOut();
-    expect(step(app)).toBe('signOutFailed');
+    expect(step(app)).toBe('cleanup');
+    await app.flow.retryCleanup();
+    expect(step(app)).toBe('cleanup');
     phone.refuses = false;
-    await app.flow.retrySignOut();
+    await app.flow.retryCleanup();
     expect(step(app)).toBe('start');
     expect([...phone.disk.keys()]).toEqual([]);
     expect(step(await relaunch())).toBe('start');
@@ -235,9 +235,9 @@ describe('signing out', () => {
     await app.flow.signOut();
     // Memory: a marker and no tokens. Disk: the tokens and no marker.
     const again = await launch();
-    expect(step(again)).toBe('signOutFailed');
+    expect(step(again)).toBe('cleanup');
     phone.refuses = false;
-    await again.flow.retrySignOut();
+    await again.flow.retryCleanup();
     expect(step(await relaunch())).toBe('start');
   });
 
@@ -247,7 +247,7 @@ describe('signing out', () => {
     api.online = false;
     phone.refuses = true;
     await app.flow.signOut();
-    expect(step(app)).toBe('signOutFailed');
+    expect(step(app)).toBe('cleanup');
     api.online = true;
     expect(step(await relaunch())).toBe('done');
   });
@@ -256,7 +256,7 @@ describe('signing out', () => {
     const app = await signedIn();
     phone.refuses = true;
     await app.flow.signOut();
-    expect(step(app)).toBe('signOutFailed');
+    expect(step(app)).toBe('cleanup');
     expect(api.latest.revoked).toBe('sign_out');
     phone.refuses = false;
     expect(step(await relaunch())).toBe('start');

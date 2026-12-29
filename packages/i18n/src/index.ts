@@ -160,8 +160,22 @@ const signInEn = {
   'signIn.signedOut.unconfirmed':
     'You are signed out on this device, but Tornaki could not confirm that the session ended on its servers.',
   'signIn.signInAgain': 'Your sign-in can no longer be used on this device. Sign in again.',
-  'signIn.signOut.failed':
-    'Sign-out is not complete: Tornaki could not remove your sign-in from this device. Keep the app open and try again.',
+  'signIn.sessionNotSaved':
+    'Your session couldn’t be saved on this device, so you are signed out here. Sign in again.',
+  // Tokens nobody may use are still on the device. The title and text name what left them there.
+  'signIn.cleanup.signIn.title': 'Couldn’t save your sign-in',
+  'signIn.cleanup.signIn.message':
+    'You are not signed in: Tornaki could not safely save your sign-in on this device. What is left of it must be removed before you continue. Keep the app open and finish the cleanup.',
+  'signIn.cleanup.refresh.title': 'Your session couldn’t be saved',
+  'signIn.cleanup.refresh.message':
+    'Tornaki could not safely save your renewed session on this device, so it can no longer be used here. Keep the app open and finish the cleanup, then sign in again.',
+  'signIn.cleanup.signOut.title': 'Sign-out is not complete',
+  'signIn.cleanup.signOut.message':
+    'Tornaki could not remove your sign-in from this device. Keep the app open and try again.',
+  'signIn.cleanup.other.title': 'Cleanup is not complete',
+  'signIn.cleanup.other.message':
+    'A sign-in that can no longer be used must be removed from this device before you continue. Keep the app open and finish the cleanup.',
+  'signIn.cleanup.finish': 'Finish cleanup',
   'signIn.storage.unreadable': 'Tornaki could not read the sign-in saved on this device. Try again.',
   'error.invalid_phone': 'Enter a valid mobile number with its country code.',
   'error.rate_limited': 'Too many attempts. Try again in {seconds} seconds.',
@@ -273,8 +287,20 @@ const signInAr: Record<keyof typeof signInEn, string> = {
   'signIn.signedOut.unconfirmed':
     'تم تسجيل خروجك على هذا الجهاز، لكن تعذّر على Tornaki تأكيد إنهاء الجلسة على خوادمه.',
   'signIn.signInAgain': 'لم يعد بالإمكان استخدام تسجيل دخولك على هذا الجهاز. سجّل الدخول مجددًا.',
-  'signIn.signOut.failed':
-    'لم يكتمل تسجيل الخروج: تعذّر على Tornaki إزالة تسجيل دخولك من هذا الجهاز. أبقِ التطبيق مفتوحًا وحاول مجددًا.',
+  'signIn.sessionNotSaved': 'تعذّر حفظ جلستك على هذا الجهاز، فتم تسجيل خروجك هنا. سجّل الدخول مجددًا.',
+  'signIn.cleanup.signIn.title': 'تعذّر حفظ تسجيل دخولك',
+  'signIn.cleanup.signIn.message':
+    'لم يتم تسجيل دخولك: تعذّر على Tornaki حفظ تسجيل دخولك بأمان على هذا الجهاز. يجب إزالة ما تبقّى منه قبل المتابعة. أبقِ التطبيق مفتوحًا وأكمل الإزالة.',
+  'signIn.cleanup.refresh.title': 'تعذّر حفظ جلستك',
+  'signIn.cleanup.refresh.message':
+    'تعذّر على Tornaki حفظ جلستك المجدَّدة بأمان على هذا الجهاز، فلم يعد بالإمكان استخدامها هنا. أبقِ التطبيق مفتوحًا وأكمل الإزالة، ثم سجّل الدخول مجددًا.',
+  'signIn.cleanup.signOut.title': 'لم يكتمل تسجيل الخروج',
+  'signIn.cleanup.signOut.message':
+    'تعذّر على Tornaki إزالة تسجيل دخولك من هذا الجهاز. أبقِ التطبيق مفتوحًا وحاول مجددًا.',
+  'signIn.cleanup.other.title': 'لم تكتمل الإزالة',
+  'signIn.cleanup.other.message':
+    'يجب أن يُزال من هذا الجهاز تسجيل دخول لم يعد بالإمكان استخدامه قبل المتابعة. أبقِ التطبيق مفتوحًا وأكمل الإزالة.',
+  'signIn.cleanup.finish': 'إكمال الإزالة',
   'signIn.storage.unreadable': 'تعذّر على Tornaki قراءة تسجيل الدخول المحفوظ على هذا الجهاز. حاول مجددًا.',
   'error.invalid_phone': 'أدخل رقم هاتف محمول صحيحًا مع رمز البلد.',
   'error.rate_limited': 'محاولات كثيرة. حاول مجددًا بعد {seconds} ثانية.',

@@ -5,6 +5,7 @@ import { LanguageScreen } from './LanguageScreen';
 import { createSessionRefresher } from './refresh';
 import { secureStorage } from './session';
 import { CodeStep } from './sign-in/CodeStep';
+import { CLEANUP_TEXT } from './sign-in/ending-text';
 import { EntryStep } from './sign-in/EntryStep';
 import { LaunchStep } from './sign-in/LaunchStep';
 import { PersonaStep } from './sign-in/PersonaStep';
@@ -98,16 +99,19 @@ export function SignInScreen() {
       );
 
     // Secure storage kept the tokens: nothing signed-in is offered until they are gone.
-    case 'signOutFailed':
+    case 'cleanup': {
+      const text = CLEANUP_TEXT[step.cause];
       return (
         <RetryStep
           {...frame}
-          title={t(locale, 'signIn.signOut')}
-          message={t(locale, 'signIn.signOut.failed')}
+          title={t(locale, text.title)}
+          message={t(locale, text.message)}
+          action={t(locale, text.action)}
           busy={busy}
-          onRetry={() => void flow.retrySignOut()}
+          onRetry={() => void flow.retryCleanup()}
         />
       );
+    }
 
     // Secure storage could not be read at start: nothing is restored or offered but a retry.
     case 'storageUnreadable':

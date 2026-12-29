@@ -3,6 +3,7 @@ import { CATALOGS, type Locale } from '@tornaki/i18n';
 import { SESSION_KEY, TERMINATION_KEY } from '../src/credential-format';
 import { describeError } from '../src/error-info';
 import { createSessionRefresher, type StoredSession } from '../src/refresh';
+import { CLEANUP_TEXT, NOTICE_TEXT } from '../src/sign-in/ending-text';
 import { createSignInFlow, type Persona, type SignInState } from '../src/sign-in-flow';
 import { ControlledStorage, flush, ManualDeadline } from './support/controls';
 import { FakeApi } from './support/fake-api';
@@ -53,13 +54,13 @@ function shown(state: SignInState, locale: Locale): string[] {
   const catalog = CATALOGS[locale];
   const lines: string[] = [];
   if (state.notice) {
-    lines.push(
-      catalog[state.notice === 'signInAgain' ? 'signIn.signInAgain' : 'signIn.signedOut.unconfirmed'],
-    );
+    lines.push(catalog[NOTICE_TEXT[state.notice]]);
   }
   if (state.error) lines.push(describeError(locale, state.error));
-  if (state.step.kind === 'signOutFailed')
-    lines.push(catalog['signIn.signOut.failed'], catalog['signIn.retry']);
+  if (state.step.kind === 'cleanup') {
+    const { title, message, action } = CLEANUP_TEXT[state.step.cause];
+    lines.push(catalog[title], catalog[message], catalog[action]);
+  }
   if (state.step.kind === 'storageUnreadable') {
     lines.push(catalog['signIn.storage.unreadable'], catalog['signIn.retry']);
   }
@@ -340,7 +341,7 @@ describe('ST-06: a local sign-out survives an app restart', () => {
     const { api, storage, app } = await signedIn();
     storage.failClears = 1;
     await app.flow.signOut();
-    expect(app.flow.getState().step).toEqual({ kind: 'signOutFailed', notice: null });
+    expect(app.flow.getState().step).toEqual({ kind: 'cleanup', cause: 'signOut', notice: null });
     expect(storage.value?.sessionId).toBe('s-1');
     expect(storage.marker).toBe('{"v":1,"sessionId":"s-1"}');
 
@@ -361,21 +362,22 @@ describe('ST-06: a local sign-out survives an app restart', () => {
     const restarted = launch(api, storage);
     await restarted.flow.start(); // second failure
     expect(restarted.flow.getState()).toMatchObject({
-      step: { kind: 'signOutFailed', notice: null },
+      step: { kind: 'cleanup', cause: 'other', notice: null },
       busy: false,
     });
     expect(shown(restarted.flow.getState(), 'en')).toEqual([
-      'Sign-out is not complete: Tornaki could not remove your sign-in from this device. Keep the app open and try again.',
-      'Try again',
+      'Cleanup is not complete',
+      'A sign-in that can no longer be used must be removed from this device before you continue. Keep the app open and finish the cleanup.',
+      'Finish cleanup',
     ]);
     await expect(restarted.flow.authed('GET', '/v1/me/assignments')).rejects.toEqual({
       code: 'unauthenticated',
     });
     expect(await restarted.refresher.refresh()).toEqual({ kind: 'signed_out', reason: 'superseded' });
 
-    await restarted.flow.retrySignOut(); // third failure
-    expect(restarted.flow.getState().step.kind).toBe('signOutFailed');
-    await restarted.flow.retrySignOut();
+    await restarted.flow.retryCleanup(); // third failure
+    expect(restarted.flow.getState().step.kind).toBe('cleanup');
+    await restarted.flow.retryCleanup();
     expect(restarted.flow.getState()).toMatchObject({ step: { kind: 'start' }, notice: null, busy: false });
     expect(storage.entries.size).toBe(0);
     expect(api.count(ASSIGNMENTS)).toBe(0);
@@ -397,7 +399,11 @@ describe('ST-06: a local sign-out survives an app restart', () => {
     const { api, storage, app } = await signedIn({ online: false });
     storage.failClears = 1;
     await app.flow.signOut();
-    expect(app.flow.getState().step).toEqual({ kind: 'signOutFailed', notice: 'signedOutUnconfirmed' });
+    expect(app.flow.getState().step).toEqual({
+      kind: 'cleanup',
+      cause: 'signOut',
+      notice: 'signedOutUnconfirmed',
+    });
     api.online = true;
 
     const restarted = launch(api, storage);
@@ -519,7 +525,8 @@ describe('ST-06: a local sign-out survives an app restart', () => {
     flowCase.storage.failClears = 1;
     await flowCase.app.flow.signOut();
     expect(flowCase.app.flow.getState().step).toEqual({
-      kind: 'signOutFailed',
+      kind: 'cleanup',
+      cause: 'signOut',
       notice: 'signedOutUnconfirmed',
     });
     // After a restart nothing records the sign-out, so a session the server still accepts comes
@@ -626,7 +633,7 @@ describe('ST-06: a local sign-out survives an app restart', () => {
     expect(storage.value).toBeNull();
   });
 
-  it('12d. a refresh whose new tokens cannot be saved fails closed: orphaned, replayed, signed out', async () => {
+  it('12d. a refresh whose new tokens cannot be saved fails closed: replayed, signed out', async () => {
     const { api, storage, app } = await signedIn();
     api.latest.accessExpired = true;
     storage.failures.save = 1;
@@ -634,7 +641,7 @@ describe('ST-06: a local sign-out survives an app restart', () => {
     expect(api.requests.slice(-2)).toEqual([REFRESH, REFRESH]); // the rotation, then the replay
     expect(api.latest.revoked).toBe('refresh_reuse');
     expect(storage.value).toBeNull();
-    expect(app.flow.getState()).toMatchObject({ step: { kind: 'start' }, notice: 'signedOutUnconfirmed' });
+    expect(app.flow.getState()).toMatchObject({ step: { kind: 'start' }, notice: 'sessionNotSaved' });
   });
 
   it.each([
@@ -796,8 +803,8 @@ describe('ST-06: concurrency with durable termination', () => {
     storage.failClears = 1;
     await app.flow.signOut();
     const erase = storage.hold('clear');
-    const first = app.flow.retrySignOut();
-    const second = app.flow.retrySignOut(); // ignored while busy
+    const first = app.flow.retryCleanup();
+    const second = app.flow.retryCleanup(); // ignored while busy
     await erase.reached;
     erase.release();
     await Promise.all([first, second]);
@@ -863,7 +870,7 @@ describe('ST-06: concurrency with durable termination', () => {
     const restarted = launch(api, storage);
     await restarted.flow.start();
     const recovery = restarted.flow.getState();
-    expect(recovery.step.kind).toBe('signOutFailed');
+    expect(recovery.step.kind).toBe('cleanup');
     const requests = api.requests.length;
     const operations = storage.log.length;
     for (const locale of ['ar', 'en', 'ar'] as const) shown(restarted.flow.getState(), locale);
@@ -871,8 +878,9 @@ describe('ST-06: concurrency with durable termination', () => {
     expect(api.requests.length).toBe(requests);
     expect(storage.log.length).toBe(operations);
     expect(shown(recovery, 'ar')).toEqual([
-      CATALOGS.ar['signIn.signOut.failed'],
-      CATALOGS.ar['signIn.retry'],
+      CATALOGS.ar['signIn.cleanup.other.title'],
+      CATALOGS.ar['signIn.cleanup.other.message'],
+      CATALOGS.ar['signIn.cleanup.finish'],
     ]);
   });
 });

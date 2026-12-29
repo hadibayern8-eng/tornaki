@@ -37,4 +37,4 @@ export function createWelcome(setting: Setting) {
 
 /** Somebody is, or was, signed in on this phone: it needs no welcome, also after an update of the app. */
 export const hasMetSession = ({ step, notice }: SignInState): boolean =>
-  notice !== null || step.kind === 'done' || step.kind === 'signingOut' || step.kind === 'signOutFailed';
+  notice !== null || step.kind === 'done' || step.kind === 'signingOut' || step.kind === 'cleanup';

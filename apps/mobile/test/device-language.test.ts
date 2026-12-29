@@ -264,7 +264,7 @@ describe('the welcome page', () => {
     [{ step: { kind: 'storageUnreadable' }, notice: null }, false],
     [{ step: { kind: 'start' }, notice: 'signInAgain' }, true],
     [{ step: { kind: 'signingOut' }, notice: null }, true],
-    [{ step: { kind: 'signOutFailed', notice: null }, notice: null }, true],
+    [{ step: { kind: 'cleanup', cause: 'other', notice: null }, notice: null }, true],
     [{ step: { kind: 'done', session: {} as never }, notice: null }, true],
   ])('is not for a phone that has met a session: %j', (state, met) => {
     expect(hasMetSession(state as SignInState)).toBe(met);

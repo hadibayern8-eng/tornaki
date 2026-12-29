@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CATALOGS, type Locale } from '@tornaki/i18n';
 import { describeError } from '../src/error-info';
 import { createSessionRefresher } from '../src/refresh';
+import { CLEANUP_TEXT, NOTICE_TEXT } from '../src/sign-in/ending-text';
 import { createSignInFlow, type Persona, type SignInState } from '../src/sign-in-flow';
 import cashierTilesSource from '../src/CashierTiles.tsx?raw';
 import signInScreenSource from '../src/SignInScreen.tsx?raw';
@@ -45,15 +46,12 @@ function setup(options: { stored?: boolean; online?: boolean } = {}) {
 function shown(state: SignInState, locale: Locale): string[] {
   const lines: string[] = [];
   if (state.notice) {
-    lines.push(
-      CATALOGS[locale][
-        state.notice === 'signInAgain' ? 'signIn.signInAgain' : 'signIn.signedOut.unconfirmed'
-      ],
-    );
+    lines.push(CATALOGS[locale][NOTICE_TEXT[state.notice]]);
   }
   if (state.error) lines.push(describeError(locale, state.error));
-  if (state.step.kind === 'signOutFailed') {
-    lines.push(CATALOGS[locale]['signIn.signOut.failed'], CATALOGS[locale]['signIn.retry']);
+  if (state.step.kind === 'cleanup') {
+    const { title, message, action } = CLEANUP_TEXT[state.step.cause];
+    lines.push(CATALOGS[locale][title], CATALOGS[locale][message], CATALOGS[locale][action]);
   }
   if (state.step.kind === 'storageUnreadable') {
     lines.push(CATALOGS[locale]['signIn.storage.unreadable'], CATALOGS[locale]['signIn.retry']);
@@ -384,10 +382,10 @@ describe('sign-in flow: a code belongs to its challenge, and what was entered to
     await flow.verify();
     storage.failClears = 2;
     await flow.signOut();
-    expect(flow.getState()).toMatchObject({ step: { kind: 'signOutFailed' }, phone: '', code: '' });
-    await flow.retrySignOut();
-    expect(flow.getState().step.kind).toBe('signOutFailed');
-    await flow.retrySignOut();
+    expect(flow.getState()).toMatchObject({ step: { kind: 'cleanup' }, phone: '', code: '' });
+    await flow.retryCleanup();
+    expect(flow.getState().step.kind).toBe('cleanup');
+    await flow.retryCleanup();
     expect(flow.getState()).toMatchObject({ step: { kind: 'start' }, phone: '', code: '' });
     expect(storage.value).toBeNull();
   });
@@ -584,18 +582,22 @@ describe('sign-in flow: server sign-out and accurate notices (decision 31, ST-02
     await flow.start();
     storage.failClears = 2;
     await flow.signOut();
-    expect(flow.getState()).toMatchObject({ step: { kind: 'signOutFailed', notice: null }, busy: false });
+    expect(flow.getState()).toMatchObject({
+      step: { kind: 'cleanup', cause: 'signOut', notice: null },
+      busy: false,
+    });
     expect(shown(flow.getState(), 'en')).toEqual([
-      'Sign-out is not complete: Tornaki could not remove your sign-in from this device. Keep the app open and try again.',
+      'Sign-out is not complete',
+      'Tornaki could not remove your sign-in from this device. Keep the app open and try again.',
       'Try again',
     ]);
-    expect(shown(flow.getState(), 'ar')[0]).toBe(CATALOGS.ar['signIn.signOut.failed']);
+    expect(shown(flow.getState(), 'ar')[0]).toBe(CATALOGS.ar['signIn.cleanup.signOut.title']);
     await expect(flow.authed('GET', '/v1/me/assignments')).rejects.toEqual({ code: 'unauthenticated' });
     expect(api.latest.revoked).toBe('sign_out');
 
-    await flow.retrySignOut(); // fails again: still not signed out
-    expect(flow.getState().step.kind).toBe('signOutFailed');
-    await flow.retrySignOut();
+    await flow.retryCleanup(); // fails again: still not signed out
+    expect(flow.getState().step.kind).toBe('cleanup');
+    await flow.retryCleanup();
     expect(storage.value).toBeNull();
     expect(flow.getState()).toMatchObject({ step: { kind: 'start' }, notice: null, busy: false });
   });

@@ -268,7 +268,11 @@ describe('ST-06: a local sign-out survives an app restart, against the API (deci
     expect(offline.flow.getState().step.kind).toBe('done');
     storage.failClears = 1;
     await offline.flow.signOut();
-    expect(offline.flow.getState().step).toEqual({ kind: 'signOutFailed', notice: 'signedOutUnconfirmed' });
+    expect(offline.flow.getState().step).toEqual({
+      kind: 'cleanup',
+      cause: 'signOut',
+      notice: 'signedOutUnconfirmed',
+    });
     expect(storage.value?.sessionId).toBe(online.session.sessionId); // still on the device
     expect(storage.marker).toBe(JSON.stringify({ v: 1, sessionId: online.session.sessionId }));
 
@@ -291,7 +295,7 @@ describe('ST-06: a local sign-out survives an app restart, against the API (deci
     const phone = await signedInDevice(storage);
     storage.failClears = 1;
     await phone.flow.signOut();
-    expect(phone.flow.getState().step).toEqual({ kind: 'signOutFailed', notice: null });
+    expect(phone.flow.getState().step).toEqual({ kind: 'cleanup', cause: 'signOut', notice: null });
     expect(await row(phone.session.sessionId)).toMatchObject({ revoked: true, reason: 'sign_out' });
     const restarted = device(base, storage);
     await restarted.flow.start();
@@ -306,8 +310,8 @@ describe('ST-06: a local sign-out survives an app restart, against the API (deci
     await phone.flow.signOut();
     const restarted = device(base, storage);
     await restarted.flow.start();
-    expect(restarted.flow.getState().step).toEqual({ kind: 'signOutFailed', notice: null });
-    await restarted.flow.retrySignOut();
+    expect(restarted.flow.getState().step).toEqual({ kind: 'cleanup', cause: 'other', notice: null });
+    await restarted.flow.retryCleanup();
     expect(restarted.flow.getState().step).toEqual({ kind: 'start' });
     const next = await signIn(restarted.flow);
     expect(next.sessionId).not.toBe(phone.session.sessionId);

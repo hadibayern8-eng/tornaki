@@ -74,11 +74,11 @@ export type Step =
   /** Sign-out in progress: the signed-in screens are already closed. */
   | { kind: 'signingOut' }
   /**
-   * A sign-out on this device has not finished: secure storage refused to delete the tokens, now
-   * or before the app was last closed. Nothing signed-in is shown or allowed, and sign-in is not
-   * offered; the screen offers to try again. `notice` is what to say once the tokens are gone.
+   * Tokens nobody may use are still to be deleted: secure storage refused, now or before the app was
+   * last closed. Nothing signed-in is shown or allowed, and sign-in is not offered; the screen offers
+   * to finish the cleanup. `notice` is what to say once the tokens are gone.
    */
-  | { kind: 'signOutFailed'; notice: Notice | null }
+  | { kind: 'cleanup'; cause: CleanupCause; notice: Notice | null }
   /**
    * At start, secure storage could not be read, so an unfinished sign-out cannot be ruled out.
    * Nothing is restored and sign-in is not offered; the screen offers to try again.
@@ -86,13 +86,21 @@ export type Step =
   | { kind: 'storageUnreadable' };
 
 /**
+ * What left the tokens behind (owner decision 71B, C3-04): a new sign-in or a renewed session that this device
+ * could not save, or the customer's own sign-out. `other` is everything else, and above all a cleanup found at the
+ * start of the app: what is stored does not tell its cause, so none is named.
+ */
+export type CleanupCause = 'signIn' | 'refresh' | 'signOut' | 'other';
+
+/**
  * `signedOutUnconfirmed`: signed out on this device, and the server did not confirm that the
  * session ended there. `signInAgain`: the session can no longer be used on this device (the
  * server refused its refresh token), so the user signs in again; it says nothing about the
- * server's side, which a refusal does not establish (ST-05). Only a 204 from DELETE /v1/session
+ * server's side, which a refusal does not establish (ST-05). `sessionNotSaved`: this device could not
+ * keep the renewed session, which says nothing about the server's side either. Only a 204 from DELETE /v1/session
  * confirms a revocation, and that needs no notice (owner decisions 31 and 36).
  */
-export type Notice = 'signedOutUnconfirmed' | 'signInAgain';
+export type Notice = 'signedOutUnconfirmed' | 'signInAgain' | 'sessionNotSaved';
 
 /** What the screen says after a sign-out; a confirmed revocation needs no notice. */
 const SIGN_OUT_NOTICE: Record<ServerSignOut, Notice | null> = {
@@ -105,6 +113,7 @@ const SIGN_OUT_NOTICE: Record<ServerSignOut, Notice | null> = {
 const ENDED_NOTICE: Record<SignedOutReason, Notice> = {
   refused: 'signInAgain',
   orphaned: 'signedOutUnconfirmed',
+  unsaved: 'sessionNotSaved',
   superseded: 'signedOutUnconfirmed',
 };
 
@@ -193,11 +202,12 @@ export function createSignInFlow(deps: SignInDeps) {
     }
   }
 
-  /** Where a session that ended on this device leaves the screen. */
-  function endedStep(notice: Notice | null): { step: Step; notice: Notice | null } {
-    return deps.refresher.clearPending()
-      ? { step: { kind: 'signOutFailed', notice }, notice: null }
-      : { step: { kind: 'start' }, notice };
+  /** Where a session that a refresh ended on this device leaves the screen. */
+  function endedStep(reason: SignedOutReason): { step: Step; notice: Notice | null } {
+    const notice = ENDED_NOTICE[reason];
+    if (!deps.refresher.clearPending()) return { step: { kind: 'start' }, notice };
+    const cause: CleanupCause = reason === 'unsaved' ? 'refresh' : 'other';
+    return { step: { kind: 'cleanup', cause, notice }, notice: null };
   }
 
   /**
@@ -218,7 +228,7 @@ export function createSignInFlow(deps: SignInDeps) {
     );
     if (found.kind === 'none') return { step: { kind: 'start' }, notice: null };
     if (found.kind === 'cleanupPending')
-      return { step: { kind: 'signOutFailed', notice: null }, notice: null };
+      return { step: { kind: 'cleanup', cause: 'other', notice: null }, notice: null };
     if (found.kind === 'unreadable') return { step: { kind: 'storageUnreadable' }, notice: null };
     const stored = found.session;
     const done = (session: StoredSession) => ({ step: { kind: 'done', session } as Step, notice: null });
@@ -234,7 +244,7 @@ export function createSignInFlow(deps: SignInDeps) {
     if (!outcome) void refreshing.then(refreshedLate);
     if (outcome?.kind === 'ok') return done(outcome.session);
     if (!outcome || outcome.kind === 'unavailable') return done(stored);
-    return endedStep(ENDED_NOTICE[outcome.reason]);
+    return endedStep(outcome.reason);
   }
 
   /** The refresh the start no longer waited for has ended, while its session is still the one shown. */
@@ -289,7 +299,7 @@ export function createSignInFlow(deps: SignInDeps) {
       // Not kept, so nobody is signed in: what a restart would not find is never shown as a session.
       if (begunIn !== epoch) return;
       if (!deps.refresher.clearPending()) throw { code: 'sign_in_not_kept' } satisfies ApiError;
-      update({ ...NOTHING_ENTERED, step: { kind: 'signOutFailed', notice: null } });
+      update({ ...NOTHING_ENTERED, step: { kind: 'cleanup', cause: 'signIn', notice: null } });
       return;
     }
     update({ ...NOTHING_ENTERED, step: { kind: 'done', session } });
@@ -307,8 +317,8 @@ export function createSignInFlow(deps: SignInDeps) {
    */
   function endedOnDevice(outcome: Extract<RefreshOutcome, { kind: 'signed_out' }>) {
     epoch += 1;
-    const { step, notice } = endedStep(ENDED_NOTICE[outcome.reason]);
-    if (step.kind === 'signOutFailed') {
+    const { step, notice } = endedStep(outcome.reason);
+    if (step.kind === 'cleanup') {
       update({ ...NOTHING_ENTERED, step, busy: false, error: null, notice });
       return;
     }
@@ -463,16 +473,16 @@ export function createSignInFlow(deps: SignInDeps) {
       const result = await deps.refresher.signOut();
       const notice = SIGN_OUT_NOTICE[result.server];
       if (!result.localCleared) {
-        update({ step: { kind: 'signOutFailed', notice }, busy: false });
+        update({ step: { kind: 'cleanup', cause: 'signOut', notice }, busy: false });
         return;
       }
       leave(notice);
     },
 
-    /** After secure storage refused to delete the tokens: try once more. */
-    async retrySignOut() {
+    /** After secure storage refused to delete the tokens: try once more. It asks the server nothing. */
+    async retryCleanup() {
       const { step, busy } = state();
-      if (step.kind !== 'signOutFailed' || busy) return;
+      if (step.kind !== 'cleanup' || busy) return;
       update({ busy: true });
       if (await deps.refresher.retryClear()) leave(step.notice);
       else update({ busy: false });
