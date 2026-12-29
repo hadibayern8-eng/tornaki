@@ -20,7 +20,8 @@ name: Decision 52 paused reward and the current review (Arabic)
 - extendedWaitUntil:
     visible: My wallet
     timeout: 60000
-- tapOn: العربية
+- runFlow:
+    file: ../phase06/language-ar.yaml
 - extendedWaitUntil:
     visible: محفظتي
     timeout: 30000
@@ -39,10 +40,8 @@ name: Decision 52 paused reward and the current review (Arabic)
     notVisible: رجوع
     timeout: 30000
 - assertVisible: المحفظة
-- scrollUntilVisible:
-    element: English
-    direction: UP
-- tapOn: English
+- runFlow:
+    file: ../phase06/language-en.yaml
 - runFlow:
     file: signin.yaml
     env:
@@ -51,7 +50,8 @@ name: Decision 52 paused reward and the current review (Arabic)
 - extendedWaitUntil:
     visible: My wallet
     timeout: 60000
-- tapOn: العربية
+- runFlow:
+    file: ../phase06/language-ar.yaml
 - extendedWaitUntil:
     visible: محفظتي
     timeout: 30000
@@ -67,10 +67,7 @@ name: Decision 52 paused reward and the current review (Arabic)
     visible: .*تأكد الاستلام.*
     timeout: 30000
 - takeScreenshot: p52-collected-by-customer-ar
-- tapOn: رجوع
-- scrollUntilVisible:
-    element: English
-    direction: UP
-- tapOn: English
+- runFlow:
+    file: ../phase06/language-en.yaml
 - runFlow:
     file: signout.yaml

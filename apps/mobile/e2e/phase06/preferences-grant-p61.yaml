@@ -22,8 +22,8 @@ name: Decision 61 preferences, consent granted (English)
 - extendedWaitUntil:
     visible: My wallet
     timeout: 60000
-- tapOn: Account
-- tapOn: Preferences
+- tapOn: Profile
+- tapOn: Messages from shops
 - extendedWaitUntil:
     visible: Marketing preferences
     timeout: 30000

@@ -1,0 +1,168 @@
+# Decision 73 (Stage C4.1) in Arabic: Profile and every page opened from it, one level each with Android's Back, both
+# ways to the notices, the choice of Arabic kept over a restart, and the question before signing out.
+# Android only: iOS has no Back key. Needs Synthetic Customer 1 without a deletion request (local fakes only).
+# Run through scripts/mobile/run-maestro.mjs android apps/mobile/e2e/phase06/profile-p73-ar.yaml
+appId: ${APP_ID}
+name: Decision 73 Profile, language and sign-out (Arabic)
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: Development servers|Enter URL
+    timeout: 60000
+- openLink: ${APP_URL}
+- extendedWaitUntil:
+    visible: One wallet, many shops|Sign in|My wallet|Choose your shop for this shift|Programs at .*
+    timeout: 480000
+- runFlow:
+    file: ../phase05/signin.yaml
+    env:
+      PERSONA: Synthetic Customer 1
+      PROVIDER: Google
+- runFlow:
+    file: language-ar.yaml
+# The phone keeps the language, and the session.
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: Development servers|Enter URL
+    timeout: 60000
+- openLink: ${APP_URL}
+- extendedWaitUntil:
+    visible: محفظتي
+    timeout: 480000
+- tapOn: حسابي
+- extendedWaitUntil:
+    visible: حسابك
+    timeout: 30000
+- assertVisible: .*Synthetic Customer 1.* · حساب شخصي
+- assertVisible: الوصول إلى الحساب
+- assertVisible: اللغة
+- assertVisible: رسائل المتاجر
+- assertVisible: الخصوصية والأذونات
+- scrollUntilVisible:
+    element: تسجيل الخروج
+- assertVisible: بلاغاتك
+- assertVisible: الإشعارات
+- assertVisible: تسجيل الخروج
+- assertNotVisible: English
+- takeScreenshot: p73-profile-ar
+- scrollUntilVisible:
+    element: الوصول إلى الحساب
+    direction: UP
+# Each page is one level under Profile, and Android's Back returns there.
+- tapOn: الوصول إلى الحساب
+- extendedWaitUntil:
+    visible: Google
+    timeout: 30000
+- assertVisible: رُبطت في .*
+- takeScreenshot: p73-access-ar
+- back
+- extendedWaitUntil:
+    visible: حسابك
+    timeout: 30000
+- tapOn: رسائل المتاجر
+- extendedWaitUntil:
+    visible: تفضيلات التسويق
+    timeout: 30000
+- back
+- extendedWaitUntil:
+    visible: حسابك
+    timeout: 30000
+# Deletion is a level under Privacy. Entering it sends nothing.
+- tapOn: الخصوصية والأذونات
+- extendedWaitUntil:
+    visible: إذن الإشعارات
+    timeout: 30000
+- tapOn: حذف الحساب
+- extendedWaitUntil:
+    visible: حذف حسابي
+    timeout: 30000
+- back
+- extendedWaitUntil:
+    visible: إذن الإشعارات
+    timeout: 30000
+- back
+- extendedWaitUntil:
+    visible: حسابك
+    timeout: 30000
+- scrollUntilVisible:
+    element: بلاغاتك
+- tapOn: بلاغاتك
+- waitForAnimationToEnd
+- assertNotVisible: حسابك
+- back
+- extendedWaitUntil:
+    visible: حسابك
+    timeout: 30000
+# Notices from Profile return to Profile, those of the bar to the wallet. The row stands above the bar.
+- scrollUntilVisible:
+    element: الإشعارات
+- tapOn:
+    text: الإشعارات
+    index: 0
+- extendedWaitUntil:
+    visible: رجوع
+    timeout: 30000
+- assertNotVisible: حسابي
+- back
+- extendedWaitUntil:
+    visible: حسابك
+    timeout: 30000
+- tapOn:
+    text: الإشعارات
+    index: 1
+- extendedWaitUntil:
+    notVisible: حسابك
+    timeout: 15000
+- assertVisible: حسابي
+- back
+- extendedWaitUntil:
+    visible: محفظتي
+    timeout: 30000
+# Cancel and Back keep the session; the answer ends it.
+- tapOn: حسابي
+- extendedWaitUntil:
+    visible: حسابك
+    timeout: 30000
+- scrollUntilVisible:
+    element: تسجيل الخروج
+- tapOn: تسجيل الخروج
+- extendedWaitUntil:
+    visible: تسجيل الخروج؟
+    timeout: 30000
+- takeScreenshot: p73-sign-out-ar
+- tapOn: إلغاء
+- extendedWaitUntil:
+    visible: حسابك
+    timeout: 30000
+- scrollUntilVisible:
+    element: تسجيل الخروج
+- tapOn: تسجيل الخروج
+- extendedWaitUntil:
+    visible: تسجيل الخروج؟
+    timeout: 30000
+- back
+- extendedWaitUntil:
+    visible: حسابك
+    timeout: 30000
+- scrollUntilVisible:
+    element: تسجيل الخروج
+- tapOn: تسجيل الخروج
+- extendedWaitUntil:
+    visible: تسجيل الخروج؟
+    timeout: 30000
+- waitForAnimationToEnd
+- tapOn: تسجيل الخروج
+- extendedWaitUntil:
+    visible: المتابعة باستخدام Google
+    timeout: 60000
+# The next journeys expect English.
+- tapOn: English
+- extendedWaitUntil:
+    visible: Save
+    timeout: 30000
+- tapOn: Save
+- extendedWaitUntil:
+    visible: Continue with Google
+    timeout: 30000

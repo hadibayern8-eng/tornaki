@@ -38,14 +38,20 @@ name: Phase 05 customer area (wallet, reward, code, history, deletion request)
     visible: Show this code
     timeout: 30000
 - takeScreenshot: p05-customer-code-en
-# Arabic: the same screen, right to left; the code and its countdown stay left to right.
+# Arabic: the same screen, right to left; the code and its countdown stay left to right. The language is chosen
+# in Profile (decision 73), so the reward is opened again.
+- repeat:
+    times: 3
+    while:
+      visible: Back
+    commands:
+      - tapOn: Back
+      - waitForAnimationToEnd
+- runFlow:
+    file: ../phase06/language-ar.yaml
 - scrollUntilVisible:
-    element: العربية
-    direction: UP
-# The wallet stays mounted underneath (decision 66) and its own link comes first; this is the one in front.
-- tapOn:
-    text: العربية
-    index: 1
+    element: Free coffee
+- tapOn: Free coffee
 - extendedWaitUntil:
     visible: أظهر هذا الرمز|عرض رمز الاستلام
     timeout: 30000
@@ -64,7 +70,10 @@ name: Phase 05 customer area (wallet, reward, code, history, deletion request)
 - takeScreenshot: p05-customer-history-ar
 # The history opens from the wallet and has no bar of its own (decision 65).
 - tapOn: رجوع
-- tapOn: الحساب
+# The deletion request is a page of Privacy & permissions (decision 73).
+- tapOn: حسابي
+- tapOn: الخصوصية والأذونات
+- tapOn: حذف الحساب
 - scrollUntilVisible:
     element: فهمت. أرسل طلب الحذف
 - takeScreenshot: p05-customer-deletion-ar
@@ -74,16 +83,18 @@ name: Phase 05 customer area (wallet, reward, code, history, deletion request)
     timeout: 30000
 - takeScreenshot: p05-customer-deletion-received-ar
 # Still signed in: the wallet still opens after the request (nothing deleted, disabled or signed out).
-- scrollUntilVisible:
-    element: المحفظة
-    direction: UP
+- repeat:
+    times: 3
+    while:
+      visible: رجوع
+    commands:
+      - tapOn: رجوع
+      - waitForAnimationToEnd
 - tapOn: المحفظة
 - extendedWaitUntil:
     visible: محفظتي
     timeout: 30000
-- scrollUntilVisible:
-    element: English
-    direction: UP
-- tapOn: English
+- runFlow:
+    file: ../phase06/language-en.yaml
 - runFlow:
     file: signout.yaml

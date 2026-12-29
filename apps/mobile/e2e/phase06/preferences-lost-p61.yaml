@@ -14,8 +14,8 @@ name: Decision 61 lost withdrawal retried as the same withdrawal
 - extendedWaitUntil:
     visible: My wallet
     timeout: 480000
-- tapOn: Account
-- tapOn: Preferences
+- tapOn: Profile
+- tapOn: Messages from shops
 - scrollUntilVisible:
     element: .*Turn off marketing from.*Cedar Cup.*
 - tapOn: .*Turn off marketing from.*Cedar Cup.*

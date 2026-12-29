@@ -12,12 +12,10 @@ name: Decision 62 change held in Arabic
 - extendedWaitUntil:
     visible: My wallet
     timeout: 480000
-- tapOn: العربية
-- extendedWaitUntil:
-    visible: الحساب
-    timeout: 30000
-- tapOn: الحساب
-- tapOn: التفضيلات
+- runFlow:
+    file: language-ar.yaml
+- tapOn: حسابي
+- tapOn: رسائل المتاجر
 - scrollUntilVisible:
     element: تفعيل التسويق من .*Olive Crumb.*
 - tapOn: تفعيل التسويق من .*Olive Crumb.*

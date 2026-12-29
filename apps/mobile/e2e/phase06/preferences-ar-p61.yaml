@@ -12,12 +12,10 @@ name: Decision 61 preferences in Arabic
 - extendedWaitUntil:
     visible: My wallet
     timeout: 480000
-- tapOn: العربية
-- extendedWaitUntil:
-    visible: الحساب
-    timeout: 30000
-- tapOn: الحساب
-- tapOn: التفضيلات
+- runFlow:
+    file: language-ar.yaml
+- tapOn: حسابي
+- tapOn: رسائل المتاجر
 - extendedWaitUntil:
     visible: تفضيلات التسويق
     timeout: 30000
@@ -38,12 +36,10 @@ name: Decision 61 preferences in Arabic
     visible: .*تم الحفظ. التسويق من.*Olive Crumb.*مفعّل.*
     timeout: 30000
 - takeScreenshot: p61-preferences-granted-ar
-- scrollUntilVisible:
-    element: English
-    direction: UP
-- tapOn: English
-# The page stays scrolled where it was; its title is above.
-- scrollUntilVisible:
-    element: Marketing preferences
-    direction: UP
+- runFlow:
+    file: language-en.yaml
+- tapOn: Profile
+- tapOn: Messages from shops
+- extendedWaitUntil:
+    visible: Marketing preferences
     timeout: 30000

@@ -1,0 +1,165 @@
+# Decision 73 (Stage C4.1) in English: Profile and every page opened from it, one level each with Android's Back, both
+# ways to the notices, the language left unchanged without Save, and the question before signing out.
+# Android only: iOS has no Back key. Needs Synthetic Customer 1 without a deletion request (local fakes only).
+# Run through scripts/mobile/run-maestro.mjs android apps/mobile/e2e/phase06/profile-p73.yaml
+appId: ${APP_ID}
+name: Decision 73 Profile, language and sign-out (English)
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: Development servers|Enter URL
+    timeout: 60000
+- openLink: ${APP_URL}
+- extendedWaitUntil:
+    visible: One wallet, many shops|Sign in|My wallet|Choose your shop for this shift|Programs at .*
+    timeout: 480000
+- runFlow:
+    file: ../phase05/signin.yaml
+    env:
+      PERSONA: Synthetic Customer 1
+      PROVIDER: Google
+- tapOn: Profile
+- extendedWaitUntil:
+    visible: Your profile
+    timeout: 30000
+- assertVisible: Synthetic Customer 1 · Personal account
+- assertVisible: Account access
+- assertVisible: Language
+- assertVisible: Messages from shops
+- assertVisible: Privacy & permissions
+- scrollUntilVisible:
+    element: Sign out
+- assertVisible: Your reports
+- assertVisible: Notices
+- assertVisible: Sign out
+- assertNotVisible: العربية
+- takeScreenshot: p73-profile-en
+- scrollUntilVisible:
+    element: Account access
+    direction: UP
+# Each page is one level under Profile, and Android's Back returns there.
+- tapOn: Account access
+- extendedWaitUntil:
+    visible: Google
+    timeout: 30000
+- assertVisible: Linked on .*
+- takeScreenshot: p73-access-en
+- back
+- extendedWaitUntil:
+    visible: Your profile
+    timeout: 30000
+- tapOn: Messages from shops
+- extendedWaitUntil:
+    visible: Marketing preferences
+    timeout: 30000
+- back
+- extendedWaitUntil:
+    visible: Your profile
+    timeout: 30000
+# Deletion is a level under Privacy. Entering it sends nothing.
+- tapOn: Privacy & permissions
+- extendedWaitUntil:
+    visible: Notification access
+    timeout: 30000
+- tapOn: Delete account
+- extendedWaitUntil:
+    visible: Delete my account
+    timeout: 30000
+- back
+- extendedWaitUntil:
+    visible: Notification access
+    timeout: 30000
+- back
+- extendedWaitUntil:
+    visible: Your profile
+    timeout: 30000
+- scrollUntilVisible:
+    element: Your reports
+- tapOn: Your reports
+- waitForAnimationToEnd
+- assertNotVisible: Your profile
+- back
+- extendedWaitUntil:
+    visible: Your profile
+    timeout: 30000
+# Notices from Profile return to Profile, those of the bar to the wallet. The row stands above the bar.
+- scrollUntilVisible:
+    element: Notices
+- tapOn:
+    text: Notices
+    index: 0
+- extendedWaitUntil:
+    visible: Back
+    timeout: 30000
+- assertNotVisible: Profile
+- back
+- extendedWaitUntil:
+    visible: Your profile
+    timeout: 30000
+- tapOn:
+    text: Notices
+    index: 1
+- extendedWaitUntil:
+    notVisible: Your profile
+    timeout: 15000
+- assertVisible: Profile
+- back
+- extendedWaitUntil:
+    visible: My wallet
+    timeout: 30000
+# Marking a language changes nothing until Save.
+- tapOn: Profile
+- extendedWaitUntil:
+    visible: Your profile
+    timeout: 30000
+- tapOn: Language
+- extendedWaitUntil:
+    visible: Save
+    timeout: 30000
+- tapOn: العربية
+- extendedWaitUntil:
+    visible: حفظ
+    timeout: 30000
+- back
+- extendedWaitUntil:
+    visible: Your profile
+    timeout: 30000
+- tapOn: Wallet
+# Cancel and Back keep the session; the answer ends it.
+- tapOn: Profile
+- extendedWaitUntil:
+    visible: Your profile
+    timeout: 30000
+- scrollUntilVisible:
+    element: Sign out
+- tapOn: Sign out
+- extendedWaitUntil:
+    visible: Sign out\?
+    timeout: 30000
+- takeScreenshot: p73-sign-out-en
+- tapOn: Cancel
+- extendedWaitUntil:
+    visible: Your profile
+    timeout: 30000
+- scrollUntilVisible:
+    element: Sign out
+- tapOn: Sign out
+- extendedWaitUntil:
+    visible: Sign out\?
+    timeout: 30000
+- back
+- extendedWaitUntil:
+    visible: Your profile
+    timeout: 30000
+- scrollUntilVisible:
+    element: Sign out
+- tapOn: Sign out
+- extendedWaitUntil:
+    visible: Sign out\?
+    timeout: 30000
+- waitForAnimationToEnd
+- tapOn: Sign out
+- extendedWaitUntil:
+    visible: Continue with Google
+    timeout: 60000

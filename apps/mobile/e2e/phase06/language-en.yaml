@@ -1,0 +1,25 @@
+# Shared by the evidence flows: from any customer page in Arabic, English is chosen in Profile and the wallet
+# opened (decision 73: a customer's header has no language link any more).
+appId: ${APP_ID}
+---
+- repeat:
+    times: 4
+    while:
+      visible: رجوع
+    commands:
+      - tapOn: رجوع
+      - waitForAnimationToEnd
+- tapOn: حسابي
+- extendedWaitUntil:
+    visible: حسابك
+    timeout: 30000
+- tapOn: اللغة
+- extendedWaitUntil:
+    visible: حفظ
+    timeout: 30000
+- tapOn: English
+- tapOn: Save
+- extendedWaitUntil:
+    visible: Your profile
+    timeout: 30000
+- tapOn: Wallet

@@ -19,7 +19,7 @@ name: Decision 71A countries and a kept session (English)
       - tapOn: Sign in
 - runFlow:
     when:
-      visible: My wallet|Account|Choose your shop for this shift|Programs at .*
+      visible: My wallet|Profile|Choose your shop for this shift|Programs at .*
     file: ../phase05/signout.yaml
 - extendedWaitUntil:
     visible: Country · Lebanon.*

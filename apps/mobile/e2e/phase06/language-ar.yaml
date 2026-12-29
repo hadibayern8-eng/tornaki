@@ -1,0 +1,18 @@
+# Shared by the evidence flows: a signed-in customer chooses Arabic in Profile and returns to the wallet
+# (decision 73: a customer's header has no language link any more).
+appId: ${APP_ID}
+---
+- tapOn: Profile
+- extendedWaitUntil:
+    visible: Your profile
+    timeout: 30000
+- tapOn: Language
+- extendedWaitUntil:
+    visible: Save
+    timeout: 30000
+- tapOn: العربية
+- tapOn: حفظ
+- extendedWaitUntil:
+    visible: حسابك
+    timeout: 30000
+- tapOn: المحفظة

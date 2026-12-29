@@ -72,14 +72,15 @@ name: Decision 65 Back on every inner screen (English)
 - extendedWaitUntil:
     visible: My wallet
     timeout: 15000
-- tapOn: Account
-- tapOn: Preferences
+# Profile and what it opens are one level each (decision 73).
+- tapOn: Profile
+- tapOn: Messages from shops
 - extendedWaitUntil:
     visible: Marketing preferences
     timeout: 30000
 - back
 - extendedWaitUntil:
-    visible: Your reports
+    visible: Your profile
     timeout: 15000
 - back
 - extendedWaitUntil:

@@ -28,7 +28,8 @@ name: Decision 54 complaint answers and a late escalation (English)
     visible: My wallet
     timeout: 60000
 # P05-20 A: an incomplete successful answer is no answer; the screen renders and the operation is held.
-- tapOn: Account
+- tapOn: Profile
+- tapOn: Your reports
 - extendedWaitUntil:
     visible: Your reports
     timeout: 30000

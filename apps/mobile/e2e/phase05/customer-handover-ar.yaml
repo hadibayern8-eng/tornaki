@@ -17,7 +17,8 @@ name: Phase 05 customer handover answer and complaint (Arabic)
 - extendedWaitUntil:
     visible: My wallet
     timeout: 60000
-- tapOn: العربية
+- runFlow:
+    file: ../phase06/language-ar.yaml
 - extendedWaitUntil:
     visible: محفظتي
     timeout: 30000
@@ -53,12 +54,7 @@ name: Phase 05 customer handover answer and complaint (Arabic)
     visible: .*لدى المتجر. موعد الردّ الأول.*
     timeout: 30000
 - takeScreenshot: p05-customer-complaint-ar
-- scrollUntilVisible:
-    element: English
-    direction: UP
-# The screens underneath stay mounted (decision 66): the link in front is the one nearest the edge.
-- tapOn:
-    text: English
-    index: 0
+- runFlow:
+    file: ../phase06/language-en.yaml
 - runFlow:
     file: signout.yaml

@@ -26,7 +26,8 @@ name: Decision 53 held handover answer (Arabic)
 - extendedWaitUntil:
     visible: My wallet
     timeout: 60000
-- tapOn: العربية
+- runFlow:
+    file: ../phase06/language-ar.yaml
 - extendedWaitUntil:
     visible: محفظتي
     timeout: 30000
@@ -53,10 +54,7 @@ name: Decision 53 held handover answer (Arabic)
     visible: شكرًا لك. ما زالت مكافأتك متاحة.
     timeout: 30000
 - takeScreenshot: p53-handover-confirmed-ar
-- tapOn: رجوع
-- scrollUntilVisible:
-    element: English
-    direction: UP
-- tapOn: English
+- runFlow:
+    file: ../phase06/language-en.yaml
 - runFlow:
     file: signout.yaml

@@ -1,5 +1,6 @@
 # Shared by the evidence flows: sign out from wherever a signed-in person is (decision 65).
-# A customer signs out from Account, the last tab of the bar; staff find Sign out at the end of the screen.
+# A customer signs out from Profile, the last tab of the bar, and answers the question (decision 73); staff find
+# Sign out at the end of the screen and are not asked.
 # English only: a flow that ran in Arabic switches the language back first.
 appId: ${APP_ID}
 ---
@@ -13,14 +14,20 @@ appId: ${APP_ID}
       - waitForAnimationToEnd
 - runFlow:
     when:
-      visible: Account
+      visible: Profile
     commands:
-      - tapOn: Account
+      - tapOn: Profile
 - scrollUntilVisible:
     element: Sign out
     timeout: 60000
     speed: 60
 - tapOn: Sign out
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible: Sign out\?
+    commands:
+      - tapOn: Sign out
 - extendedWaitUntil:
     visible: Continue with Google
     timeout: 60000

@@ -21,8 +21,8 @@ name: Decision 61 account switch on one installation
 - extendedWaitUntil:
     visible: My wallet
     timeout: 60000
-- tapOn: Account
-- tapOn: Preferences
+- tapOn: Profile
+- tapOn: Messages from shops
 - extendedWaitUntil:
     visible: Marketing preferences
     timeout: 30000

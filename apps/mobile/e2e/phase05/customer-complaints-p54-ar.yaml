@@ -24,11 +24,13 @@ name: Decision 54 incomplete escalation answer (Arabic)
 - extendedWaitUntil:
     visible: My wallet
     timeout: 60000
-- tapOn: العربية
+- runFlow:
+    file: ../phase06/language-ar.yaml
 - extendedWaitUntil:
     visible: محفظتي
     timeout: 30000
-- tapOn: الحساب
+- tapOn: حسابي
+- tapOn: بلاغاتك
 - extendedWaitUntil:
     visible: بلاغاتك
     timeout: 30000
@@ -57,12 +59,13 @@ name: Decision 54 incomplete escalation answer (Arabic)
 - assertNotVisible: .*تعذّر تأكيد الإجابة.*
 - takeScreenshot: p54-escalation-confirmed-ar
 # The phone keeps its language (decision 70): leave it in English for the next flow.
+- runFlow:
+    file: ../phase06/language-en.yaml
+- tapOn: Profile
+- tapOn: Your reports
 - scrollUntilVisible:
-    element: English
-    direction: UP
-- tapOn:
-    text: English
-    index: 0
+    element: .*${REF_C}.*
+- tapOn: .*${REF_C}.*
 - extendedWaitUntil:
     visible: You escalated it to Tornaki support
     timeout: 30000

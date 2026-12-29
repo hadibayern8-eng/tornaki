@@ -13,8 +13,8 @@ name: Decision 62 change of consent held without an answer
 - extendedWaitUntil:
     visible: My wallet
     timeout: 480000
-- tapOn: Account
-- tapOn: Preferences
+- tapOn: Profile
+- tapOn: Messages from shops
 - scrollUntilVisible:
     element: .*Turn ${ACTION} marketing from.*Cedar Cup.*
 - tapOn: .*Turn ${ACTION} marketing from.*Cedar Cup.*

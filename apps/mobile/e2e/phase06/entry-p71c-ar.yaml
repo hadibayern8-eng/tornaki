@@ -18,7 +18,7 @@ name: Decision 71C chosen and inferred countries (Arabic)
       - tapOn: Sign in
 - runFlow:
     when:
-      visible: My wallet|Account|Choose your shop for this shift|Programs at .*
+      visible: My wallet|Profile|Choose your shop for this shift|Programs at .*
     file: ../phase05/signout.yaml
 # With nothing typed, the link opens the language page.
 - tapOn: العربية
