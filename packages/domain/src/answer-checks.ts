@@ -69,3 +69,11 @@ export const oneOf = (value: unknown, allowed: readonly unknown[]) => allowed.in
 /** Every entry of an array passes `check` (owner decision 54, P05-20: an entry is never assumed). */
 export const isListOf = (value: unknown, check: (entry: unknown) => boolean): value is unknown[] =>
   Array.isArray(value) && value.every(check);
+/**
+ * Whether a text is what `maskPhone` writes for a stored number, and nothing else (owner decision 73A): "+", three
+ * digits, one "•" for each digit left out and never fewer than three, the last two digits; or its *** when there was
+ * nothing to mask. For whoever shows a mask that came from elsewhere, so that no other text is shown for one.
+ */
+export function isMaskedPhone(value: unknown): value is string {
+  return typeof value === 'string' && /^(?:\+[1-9][0-9]{2}•{3,10}[0-9]{2}|\*{3})$/.test(value);
+}

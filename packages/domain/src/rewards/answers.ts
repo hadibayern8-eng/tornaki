@@ -364,27 +364,6 @@ export function isCaseResolution(value: unknown, caseId: string): boolean {
   );
 }
 
-// ---- Deletion intake (D15) -------------------------------------------------------------------------
-
-/**
- * POST /v1/me/deletion-request: the deletion status the screens show, with the request received (the
- * one just made, or the one already open from either channel) and what is still pending.
- */
-export function isDeletionAnswer(value: unknown): boolean {
-  if (!isObject(value) || !isObject(value.request) || !isObject(value.pending)) return false;
-  return (
-    isText(value.request.reference) &&
-    value.request.status === 'received' &&
-    oneOf(value.request.channel, ['app', 'web']) &&
-    isInstant(value.request.receivedAt) &&
-    isCount(value.pending.pendingRewards) &&
-    isCount(value.pending.openComplaints) &&
-    isCount(value.pending.pendingOutageClaims) &&
-    isText(value.processing) &&
-    typeof value.recentlyAuthenticated === 'boolean'
-  );
-}
-
 // ---- Returns and corrections (ADR 0021, section 2) -------------------------------------------------
 
 /** Each mechanic and the input its purchase credit is measured in (`creditField`). */

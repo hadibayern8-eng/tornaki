@@ -7,7 +7,6 @@ import {
   isCollectionPreview,
   isComplaintAnswer,
   isComplaintView,
-  isDeletionAnswer,
   isHandoverAnswer,
   isPurchaseChangeAnswer,
   isPurchaseDetail,
@@ -479,33 +478,6 @@ describe('cases and deletion', () => {
     expect(isCaseResolution({ ...resolved, kind: 'post_collection_return' }, REVIEW)).toBe(false);
     expect(isCaseResolution(without(resolved, 'kind'), REVIEW)).toBe(false);
     for (const value of UNREADABLE) expect(isCaseResolution(value, REVIEW)).toBe(false);
-  });
-
-  it('a deletion answer is the status the screens show, with the received request', () => {
-    const answer = {
-      request: {
-        reference: 'D7K2PX9Q',
-        status: 'received',
-        channel: 'app',
-        receivedAt: NOW,
-        acknowledgedAt: NOW,
-        pendingAtRequest: { pendingRewards: 1, openComplaints: 0, pendingOutageClaims: 0 },
-      },
-      pending: { pendingRewards: 1, openComplaints: 0, pendingOutageClaims: 0 },
-      processing: 'awaiting_retention_rules',
-      recentlyAuthenticated: true,
-    };
-    expect(isDeletionAnswer(answer)).toBe(true);
-    // The request already open from the other channel is the answer too.
-    expect(isDeletionAnswer({ ...answer, request: { ...answer.request, channel: 'web' } })).toBe(true);
-    expect(isDeletionAnswer({ ...answer, request: null })).toBe(false);
-    expect(isDeletionAnswer({ ...answer, request: { ...answer.request, status: 'deleted' } })).toBe(false);
-    expect(isDeletionAnswer({ ...answer, request: { ...answer.request, channel: 'fax' } })).toBe(false);
-    expect(isDeletionAnswer({ ...answer, pending: { ...answer.pending, openComplaints: -1 } })).toBe(false);
-    expect(isDeletionAnswer({ ...answer, request: { ...answer.request, receivedAt: 'now' } })).toBe(false);
-    expect(isDeletionAnswer(without(answer, 'processing'))).toBe(false);
-    expect(isDeletionAnswer(without(answer, 'recentlyAuthenticated'))).toBe(false);
-    for (const value of UNREADABLE) expect(isDeletionAnswer(value)).toBe(false);
   });
 });
 
