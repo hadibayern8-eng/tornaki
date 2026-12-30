@@ -147,7 +147,7 @@ export interface VerifiedPhonesTable {
 
 export interface PhoneChallengesTable {
   id: Generated<string>;
-  purpose: 'sign_in' | 'verify' | 'deletion_request';
+  purpose: 'sign_in' | 'verify' | 'deletion_request' | 'identity_change';
   e164: string;
   user_id: string | null;
   code_digest: string;
@@ -159,9 +159,13 @@ export interface PhoneChallengesTable {
   superseded_at: Timestamp | null;
   /** 0003: the key behind code_digest; null for challenges that can never be confirmed. */
   code_key_id: ColumnType<string | null, string | null | undefined, string | null>;
-  /** 0019: the session and the linked method a deletion code belongs to; null for every other purpose. */
+  /** 0019, 0020: the session and the linked method a code that proves who you are belongs to; null for the others. */
   session_id: OptNull<string>;
   identity_id: OptNull<string>;
+  /** 0020: the one change of the sign-in methods a code for `identity_change` was asked for. */
+  change_operation: OptNull<'add' | 'remove'>;
+  change_method: OptNull<Exclude<SignInMethod, 'phone'>>;
+  change_identity_id: OptNull<string>;
 }
 
 export type SessionRevokeReason =
@@ -191,6 +195,17 @@ export interface SessionsTable {
   deletion_proved_at: OptNull<Date>;
   deletion_proof_identity_id: OptNull<string>;
   deletion_proof_latest: OptNull<Date>;
+}
+
+/** 0020: the proof of identity for one change of the sign-in methods, one row for each session that gave one. */
+export interface IdentityChangeProofsTable {
+  session_id: string;
+  change_operation: OptNull<'add' | 'remove'>;
+  change_method: OptNull<Exclude<SignInMethod, 'phone'>>;
+  change_identity_id: OptNull<string>;
+  proved_at: OptNull<Date>;
+  proof_identity_id: OptNull<string>;
+  latest: Date;
 }
 
 export interface RoleAssignmentsTable {
@@ -1658,6 +1673,7 @@ export interface Database {
   linked_identities: LinkedIdentitiesTable;
   verified_phones: VerifiedPhonesTable;
   phone_challenges: PhoneChallengesTable;
+  identity_change_proofs: IdentityChangeProofsTable;
   sessions: SessionsTable;
   role_assignments: RoleAssignmentsTable;
   audit_events: AuditEventsTable;

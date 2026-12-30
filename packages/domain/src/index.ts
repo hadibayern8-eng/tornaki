@@ -1,4 +1,5 @@
 export * from './deletion-proof.js';
+export * from './identity-changes.js';
 export * from './list-cursor.js';
 export * from './permissions.js';
 export * from './phone.js';

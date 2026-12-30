@@ -2,13 +2,7 @@ import { copyFile, mkdtemp, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import {
-  migrate,
-  REQUIRED_SCHEMA_VERSION,
-  seed,
-  SYNTHETIC_PERSONAS,
-  SYNTHETIC_PHONES,
-} from '../src/index.js';
+import { migrate, seed, SYNTHETIC_PERSONAS, SYNTHETIC_PHONES } from '../src/index.js';
 import { dropSchema, MIGRATIONS_DIR, SEEDS_DIR, testPool } from '../../../tests/support/integration.js';
 
 /**
@@ -99,16 +93,17 @@ async function contents() {
 
 describe('0019 install, upgrade, rerun and rollback', () => {
   it('upgrades a populated 0018 database: every row as before, the new columns empty, rerun does nothing', async () => {
-    expect(REQUIRED_SCHEMA_VERSION).toBe(VERSION);
-    await at0018();
+    const dir = await at0018();
     await session(C1, 'a', await identityOf(C1));
     await oldCode('sign_in', null);
     await oldCode('verify', C1);
     const before = await contents();
     expect((before.sessions as unknown[]).length).toBe(1);
     expect((before.phone_challenges as unknown[]).length).toBe(2);
-    expect((await migrate(pool, MIGRATIONS_DIR)).applied).toEqual([VERSION]);
-    expect((await migrate(pool, MIGRATIONS_DIR)).applied).toEqual([]);
+    // Its own step alone; the migrations after it have their own tests.
+    await copyFile(join(MIGRATIONS_DIR, `${VERSION}.sql`), join(dir, `${VERSION}.sql`));
+    expect((await migrate(pool, dir)).applied).toEqual([VERSION]);
+    expect((await migrate(pool, dir)).applied).toEqual([]);
     expect(await contents()).toEqual(before);
     const filled = await q(
       `SELECT (SELECT count(*)::int FROM sessions WHERE num_nonnulls(deletion_proved_at, deletion_proof_identity_id,
