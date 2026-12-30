@@ -32,6 +32,9 @@ type ProofScope =
   | { purpose: 'deletion_request'; sessionId: string; identityId: string; change?: undefined }
   | { purpose: 'identity_change'; sessionId: string; identityId: string; change: IdentityChange };
 
+/** The ten minutes of a code ended while its confirmation waited: ends the transaction without a trace of it. */
+class CodeExpired extends Error {}
+
 /** The purposes that prove who you are inside a session. Each has its own codes and its own lock. */
 const PROOF_LOCK: Partial<Record<Purpose, string>> = {
   deletion_request: 'deletion-code',
@@ -206,6 +209,9 @@ export class PhoneVerificationService {
    * Check a code. A wrong code still counts as an attempt (the count is committed). For
    * "verify", a correct code records the number on the account in the same transaction,
    * unless another active account holds it: numbers are never reassigned automatically.
+   *
+   * The ten minutes are judged by a clock read after the code's lock, and again after the last lock that its use needs
+   * (owner decision 77B).
    */
   async confirm(input: {
     purpose: Purpose;
@@ -245,13 +251,16 @@ export class PhoneVerificationService {
 
     try {
       return await this.db.transaction().execute(async (trx): Promise<ConfirmOutcome> => {
-        const now = this.clock.now();
         const challenge = await trx
           .selectFrom('phone_challenges')
           .selectAll()
           .where('id', '=', input.challengeId)
           .forUpdate()
           .executeTakeFirstOrThrow();
+        const now = this.clock.now();
+        const stillCounts = () => {
+          if (challenge.expires_at <= this.clock.now()) throw new CodeExpired();
+        };
         if (challenge.consumed_at || challenge.superseded_at || challenge.expires_at <= now) {
           return { ok: false, code: 'challenge_expired' };
         }
@@ -281,9 +290,10 @@ export class PhoneVerificationService {
         const masked = maskPhone(challenge.e164);
         if (PROOF_LOCK[challenge.purpose]) {
           if (!input.prove || !challenge.identity_id) throw new Error('This code proves a linked method');
-          return (await input.prove(trx, challenge.identity_id, changeOf(challenge)))
-            ? { ok: true, e164: challenge.e164, maskedPhone: masked, verifiedAt: now }
-            : { ok: false, code: 'identity_not_linked' };
+          if (!(await input.prove(trx, challenge.identity_id, changeOf(challenge))))
+            return { ok: false, code: 'identity_not_linked' };
+          stillCounts();
+          return { ok: true, e164: challenge.e164, maskedPhone: masked, verifiedAt: now };
         }
         if (challenge.purpose === 'sign_in' || !challenge.user_id) {
           return { ok: true, e164: challenge.e164, maskedPhone: masked, verifiedAt: now };
@@ -296,6 +306,7 @@ export class PhoneVerificationService {
         // The session last: a sign-out or revoke-all racing this request wins or waits.
         if (!input.sessionId) throw new Error('verify confirmation needs the acting session');
         await this.identities.requireActiveSession(trx, input.sessionId);
+        stillCounts();
         const holder = await trx
           .selectFrom('verified_phones')
           .select('user_id')
@@ -343,6 +354,7 @@ export class PhoneVerificationService {
         return { ok: true, e164: challenge.e164, maskedPhone: masked, verifiedAt: now };
       });
     } catch (error) {
+      if (error instanceof CodeExpired) return { ok: false, code: 'challenge_expired' };
       if (isUniqueViolation(error, 'verified_phones_active_number_key'))
         return { ok: false, code: 'phone_in_use' };
       throw error;

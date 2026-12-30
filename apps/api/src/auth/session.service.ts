@@ -189,10 +189,12 @@ export class SessionService {
    * Concurrency: the current row is locked FOR UPDATE (its user FOR SHARE). Two refreshes with
    * one token serialize; the second re-reads the row after the first commits, no longer matches
    * the rotated digest, finds the token retired and revokes the session.
+   *
+   * The absolute and the idle end are judged, and the new times counted, by a clock read after those locks: a session
+   * that ended while its renewal waited is not renewed (owner decision 77B).
    */
   async refresh(refreshToken: string): Promise<RefreshedSession | null> {
     if (!isTokenShaped(refreshToken, 'refresh')) return null;
-    const now = this.clock.now();
     const oldDigest = digest(refreshToken);
     const accessToken = newToken(ACCESS_PREFIX);
     const nextRefresh = newToken(REFRESH_PREFIX);
@@ -205,6 +207,7 @@ export class SessionService {
           'sessions.id',
           'sessions.client_kind',
           'sessions.expires_at',
+          'sessions.idle_expires_at',
           'sessions.refresh_count',
           'users.id as user_id',
           'users.display_name',
@@ -212,8 +215,6 @@ export class SessionService {
         ])
         .where('sessions.refresh_token_digest', '=', oldDigest)
         .where('sessions.revoked_at', 'is', null)
-        .where('sessions.idle_expires_at', '>', now)
-        .where('sessions.expires_at', '>', now)
         // The user only FOR SHARE (it is read, not changed): a status change still waits, and a
         // shift start that already holds the user FOR KEY SHARE through its claim's foreign key
         // is not waited for while this holds the session, which would deadlock (owner decision 38).
@@ -222,9 +223,11 @@ export class SessionService {
         .executeTakeFirst();
 
       if (!current) {
-        await this.#revokeOnReuse(trx, oldDigest, now);
+        await this.#revokeOnReuse(trx, oldDigest);
         return null;
       }
+      const now = this.clock.now();
+      if (current.expires_at <= now || current.idle_expires_at <= now) return null;
       if (current.status !== 'active' || current.refresh_count >= SESSION_POLICY.maxRefreshes) return null;
 
       const csrfToken = current.client_kind === 'web' ? newToken(CSRF_PREFIX) : null;
@@ -272,7 +275,7 @@ export class SessionService {
   }
 
   /** A refresh token that is not current: if it was ever rotated away, revoke its session. */
-  async #revokeOnReuse(trx: Transaction<Database>, tokenDigest: string, now: Date): Promise<void> {
+  async #revokeOnReuse(trx: Transaction<Database>, tokenDigest: string): Promise<void> {
     const retired = await trx
       .selectFrom('retired_refresh_tokens')
       .select(['session_id', 'retired_at'])
@@ -289,25 +292,30 @@ export class SessionService {
           .executeTakeFirst()
       )?.id;
     if (!sessionId) return;
+    // In the mode of the update below, so that its time is read after the wait for another request.
     const replayed = await trx
-      .updateTable('sessions')
-      .set({ revoked_at: now, revoke_reason: 'refresh_reuse' })
+      .selectFrom('sessions')
+      .select(['id', 'user_id', 'expires_at'])
       .where('id', '=', sessionId)
       .where('revoked_at', 'is', null)
-      // An expired session can no longer be used; it is left as it ended.
-      .where('expires_at', '>', now)
-      .returning(['id', 'user_id'])
+      .forNoKeyUpdate()
       .executeTakeFirst();
-    if (replayed) {
-      await writeAudit(trx, this.clock, {
-        action: 'session.refresh_reuse',
-        subjectUserId: replayed.user_id,
-        details: {
-          sessionId: replayed.id,
-          retiredSeconds: retired ? Math.round((now.getTime() - retired.retired_at.getTime()) / 1000) : null,
-        },
-      });
-    }
+    const now = this.clock.now();
+    // An expired session can no longer be used; it is left as it ended.
+    if (!replayed || replayed.expires_at <= now) return;
+    await trx
+      .updateTable('sessions')
+      .set({ revoked_at: now, revoke_reason: 'refresh_reuse' })
+      .where('id', '=', replayed.id)
+      .execute();
+    await writeAudit(trx, this.clock, {
+      action: 'session.refresh_reuse',
+      subjectUserId: replayed.user_id,
+      details: {
+        sessionId: replayed.id,
+        retiredSeconds: retired ? Math.round((now.getTime() - retired.retired_at.getTime()) / 1000) : null,
+      },
+    });
   }
 
   /**
@@ -316,19 +324,22 @@ export class SessionService {
    * disable either commits first, and this returns false, or waits until the write commits.
    * Callers take this lock after any lock a session revoker also takes first (see staff and
    * identity services), so the two cannot deadlock.
+   *
+   * This is the moment at which the write is authorized. The absolute end is judged by a clock read after the lock,
+   * because PostgreSQL compares the time it was sent before it waited (owner decision 77B); what the write waits for
+   * afterwards, such as a sale, no longer counts. The end of the access token is judged when the request arrives.
    */
   async lockActive(trx: Transaction<Database>, sessionId: string): Promise<boolean> {
     const row = await trx
       .selectFrom('sessions')
       .innerJoin('users', 'users.id', 'sessions.user_id')
-      .select('sessions.id')
+      .select('sessions.expires_at')
       .where('sessions.id', '=', sessionId)
       .where('sessions.revoked_at', 'is', null)
-      .where('sessions.expires_at', '>', this.clock.now())
       .where('users.status', '=', 'active')
       .forShare()
       .executeTakeFirst();
-    return row !== undefined;
+    return row !== undefined && row.expires_at > this.clock.now();
   }
 
   /**

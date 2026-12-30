@@ -2,7 +2,7 @@
 
 What the server must be able to do before the app can offer *add* and *remove*. There is **no new page**: a customer still only reads the list.
 
-**State (December 30, 2026):** implemented, corrected under [decision 77A](#5-decision-77a-three-findings-checked-and-corrected), awaiting independent verification, **not accepted**. The pages (C4.3.2), C5 to C8, stages D, E and F and phase 06 checkpoint 4 are on hold. OD-06 is undecided. Nothing here releases a pilot or production.
+**State (December 30, 2026):** implemented, corrected under [decision 77A](#5-decision-77a-three-findings-checked-and-corrected) and [decision 77B](#6-decision-77b-equal-times-and-waits-checked-and-corrected), awaiting independent verification, **not accepted**. The pages (C4.3.2), C5 to C8, stages D, E and F and phase 06 checkpoint 4 are on hold. OD-06 is undecided. Nothing here releases a pilot or production.
 
 The rules themselves are in [0005, section 10](../../../decisions/0005-identity-sessions-and-phone-verification.md); addresses and errors in [data and API](../../../architecture/data-api.md#identity-and-session-api).
 
@@ -59,7 +59,6 @@ Nothing on any page, except: if a session was ended elsewhere, the app leads to 
 | A notice after every change of methods (D12) | Before a real pilot |
 | Asking before a new account is opened (D13) | A future owner decision |
 | How long used confirmations are kept (C42-R02) | Before production |
-| A phone number's release still judges the age of the sign-in before it waits | With the pages of the number |
 
 **C4.3.2 needs:** this stage accepted; the words in both languages approved (C4-F04, C43-F12); identifiers of methods in the app's memory (C43-F11); what the app says after the method in use was removed (C43-F13); what happens when an answer to a change is lost. The server's side of the last one is ready: adding the same method again succeeds and changes nothing, and a removed one answers `identity_not_found`.
 
@@ -86,4 +85,32 @@ An independent reading of the source named three possible faults. The owner aske
 | A method moved **and then removed** by the 0019 release | Sessions of its earlier row have no method left whose removal could end them. They end by signing out, *sign out everywhere*, or after 30 days at the latest. Nothing is deployed, so none exist outside tests. If the 0019 release ever serves customers, one reviewed clean-up would be needed, with the owner's approval |
 | A provider whose clock is ahead, by at most the 30 seconds that are allowed | An **unused** confirmation from just before a removal cannot be told from a new one. It needs the person's own credential. Binding the answer to session and purpose closes it (C42-R01, C42-R03), before a pilot |
 | Real providers | The signed times are synthetic. That a real one states the time of the authentication truthfully is not shown |
-| The same pattern in other places | Read from the code, neither reproduced nor changed, because it is outside this assignment: `lockActive` (used by other protected writes), the renewal of tokens, the ten minutes of a WhatsApp code, and a deletion proof that waits for a used confirmation judge a time from before their wait. The window is one lock wait. An owner decision, if wanted |
+| The same pattern in other places | Read from the code, neither reproduced nor changed, because it is outside this assignment: `lockActive` (used by other protected writes), the renewal of tokens, the ten minutes of a WhatsApp code, and a deletion proof that waits for a used confirmation judge a time from before their wait. The window is one lock wait. Decided and corrected: [part 6](#6-decision-77b-equal-times-and-waits-checked-and-corrected) |
+
+## 6. Decision 77B: equal times and waits, checked and corrected
+
+Two findings of the next independent review, and the four places that part 5 had left open, on `26493ff` (December 30, 2026). Each was reproduced on unchanged sources first. **All six were confirmed.** Two more waits of the same kind were found in the same code and corrected with them. No migration, address, error code, lifetime, business rule or package changed.
+
+| Finding | On `26493ff` | Cause | Now | Tests |
+|---|---|---|---|---|
+| **C43.1-04** a removal taken for a move to another user pool | **Confirmed.** A method linked and removed at one instant was its own "next row", so an unused confirmation from before the removal added it to another account. The same after a removal and a new link at one instant, with another row | A move was told by equal times only. No rule in the database keeps `linked_at` and `unlinked_at` apart | The next row must also be **of another issuer**, which every move has: signing in refuses a second identity of the same issuer. A row is never its own successor | `identity-confirmations`, 6 cases, 3 fail before |
+| **C43.1-05** a proof that stood, answered after a wait | **Confirmed.** While the same confirmation was being used in another session, the proof or the session ended, and the old proof was still answered as valid. Only the answer was wrong: the change itself judges again | Only a *new* proof was judged again after the wait | One clock read after the wait decides for both. The answer is the proof as it stood, never renewed | `identity-waits`, 2 of its cases fail before |
+| **4.1** protected writes (`lockActive`) | **Confirmed.** A purchase was created in a session that had reached its 30 days while it waited | The end was compared with a time sent to PostgreSQL before the wait | A clock read after the lock | `session-waits`: directly, and by a purchase |
+| **4.2** renewal of tokens | **Confirmed** for the idle and the absolute end. A session whose idle week had ended came back for another week; after the absolute end it got tokens that were already dead and a success. An expired session could also be marked and audited as `refresh_reuse` | As 4.1; new times also counted from before the wait | Judged and counted after the lock. Rotation, reuse detection and the absolute end are as before | `session-waits` |
+| **4.3** the ten minutes of a WhatsApp code | **Confirmed** for all four purposes, behind the code itself and behind what is locked after it (account, number, session) | The clock was read before the code's lock, and not again | Judged after the code's lock and after the last one. A code that ended meanwhile answers `challenge_expired`, and its transaction leaves nothing | `session-waits` |
+| **4.4** deletion proofs | **Confirmed**, for a proof that stood **and** for a new one, which 77A had corrected only for changes of methods: a proof was noted in an ended session, or from a confirmation that was too old by then | Nothing was judged after the wait for the confirmation | As C43.1-05 | `identity-waits` |
+| *Found with 4.4:* a deletion request behind one of another session that then fails | **Confirmed.** It was recorded although its proof or its session had ended | The insert can wait at the one open request per account | What allows it is asked again after the insert | `identity-waits` |
+| *Found with 4.1:* giving up a number | **Confirmed**; it was in part 4 as open | The age of the sign-in was judged before the waits | Judged again after them | `session-waits` |
+
+**Which protected writes were affected.** Every caller of `lockActive`: purchases and their settlement, claims, outage claims and their review, returns, rewards and complaints, staff and invitations, programs, retailer and shop settings, contact email, devices and preferences, platform administration, verifying and giving up a number. All ask one question, whether the session may still write, and the lock is the moment it is asked; so one correction serves them all. Starting a shift, changing methods, proofs and deletion requests use `lockActiveForChange`, correct since 77A. Only what rests on a *recent* authentication is asked again after later waits. An access token that runs out while a write waits stops nothing, as before.
+
+**Tests.** `session-waits` is new; `identity-waits` and `identity-confirmations` grew. 107 cases, 31 of them fail on the sources of `26493ff`. The waits are real locks on PostgreSQL and the clock is set, at the limit and a millisecond beside it.
+
+**Limits, still open:**
+
+| What | Meaning |
+|---|---|
+| A write that waits **after** its session lock, for a sale or a reward | It was authorized at that lock, and the session cannot be revoked until it ends. Its 30 days may run out in that wait |
+| Removed and linked again **in another pool within one millisecond**, by a provider whose clock is ahead | Cannot be told from a move. The rows hold only times; a stored link from one row to the next would need a migration. It takes two finished requests within that millisecond, and an unused confirmation of the person's own |
+| Other limits of time, read in the code and **not reproduced**: a retailer's contact-email code, and accepting an invitation | They read the clock before they wait for a row. Outside this assignment, not changed. An owner decision, if wanted |
+| Everything under *Limits* in part 5, except its last row | Unchanged |

@@ -255,6 +255,9 @@ export class IdentityService {
       if (!phone) return { ok: true, released: false };
       await lockPhone(trx, phone.e164);
       await this.requireActiveSession(trx, principal.sessionId);
+      // Again after the locks: the sign-in may have become too old while waiting (owner decision 77B).
+      if (!recentlyAuthenticated(principal.authenticatedAt, this.clock.now()))
+        return { ok: false, code: 'reauthentication_required' };
       if (await this.#hasPhoneIdentity(trx, principal.userId, phone.e164)) {
         return { ok: false, code: 'phone_is_sign_in_identity' };
       }
