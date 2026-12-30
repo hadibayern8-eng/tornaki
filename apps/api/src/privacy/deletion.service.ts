@@ -12,6 +12,9 @@ import { recentlyAuthenticated } from '../identity/recent-auth.js';
 import { LIMITS, type PostgresRateLimiter } from '../rate-limit.js';
 import { countCollectable } from '../rewards/reward-model.js';
 
+const reauthenticationRequired = () =>
+  new ApiError(HttpStatus.FORBIDDEN, 'reauthentication_required', 'Sign in again to confirm it is you');
+
 /**
  * Account deletion intake (owner decision 51, D15 and D16; docs/decisions/0021, section 9). The signed-in
  * customer sees what is still pending, confirms explicitly, and gets an acknowledgement and a status. A new
@@ -91,7 +94,8 @@ export class DeletionService {
         now: received,
       });
       // Locks the linked methods and the session, so a sign-out or a removal either came first or waits.
-      const { now, basis } = await this.proofs.lockBasis(trx, principal);
+      const judge = await this.proofs.lockBasis(trx, principal);
+      const { now, basis } = judge();
       const open = await trx
         .selectFrom('deletion_requests')
         .select('id')
@@ -100,13 +104,7 @@ export class DeletionService {
         .executeTakeFirst();
       // One already recorded is the answer, whoever asks and however old the sign-in: nothing new is allowed by it.
       if (open) return;
-      if (!basis) {
-        throw new ApiError(
-          HttpStatus.FORBIDDEN,
-          'reauthentication_required',
-          'Sign in again to confirm it is you',
-        );
-      }
+      if (!basis) throw reauthenticationRequired();
       let created: { id: string } | undefined;
       for (let attempt = 0; attempt < 8 && !created; attempt += 1) {
         // Any conflict does nothing: a concurrent request from another session already opened the one
@@ -138,6 +136,8 @@ export class DeletionService {
         }
       }
       if (!created) throw new Error('Could not allocate a deletion request reference');
+      // The insert may have waited for a request of another session that then failed.
+      if (!judge().basis) throw reauthenticationRequired();
       await this.proofs.consume(trx, principal.sessionId);
       await trx
         .insertInto('outbox')

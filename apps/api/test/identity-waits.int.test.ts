@@ -17,34 +17,17 @@ import {
  * Owner decision 77A, C43.1-02: a session whose absolute end passes while its request waits for a lock. The clock is
  * the test's, and the waits are real locks of PostgreSQL. What is told apart: the end of the session, the end of the
  * access token, the age of the sign-in, and the age of the proof.
+ *
+ * Owner decision 77B, C43.1-05: a proof that stood already, answered after a wait, and the same for deletion proofs.
  */
 const t = createIdentityHarness();
 const { h, db, r, s, now, reset, hold, blocked, credential, confirmed, session, late, linked } = t;
-const { methodsOf, audits, sendCode } = t;
+const { methodsOf, audits, sendCode, endsIn, state } = t;
 const CUSTOMER_2 = SYNTHETIC_PERSONAS['synthetic-customer-2'].userId;
 type Who = Awaited<ReturnType<typeof session>>;
 
 beforeEach(() => reset());
 afterAll(() => db.destroy());
-
-const endsIn = (who: Who, ms: number) =>
-  db
-    .updateTable('sessions')
-    .set({ expires_at: new Date(now() + ms), idle_expires_at: new Date(now() + ms) })
-    .where('id', '=', who.sessionId)
-    .execute();
-/** Everything a refused request must leave as it was. */
-async function state() {
-  const [identities, proofs, records, codes, sessions, events] = await Promise.all([
-    db.selectFrom('linked_identities').selectAll().orderBy('id').execute(),
-    db.selectFrom('identity_change_proofs').selectAll().orderBy('session_id').execute(),
-    db.selectFrom('idempotency_records').selectAll().orderBy('idempotency_key').execute(),
-    db.selectFrom('phone_challenges').selectAll().orderBy('id').execute(),
-    db.selectFrom('sessions').selectAll().orderBy('id').execute(),
-    db.selectFrom('audit_events').select(['id', 'action']).orderBy('id').execute(),
-  ]);
-  return { identities, proofs, records, codes, sessions, events };
-}
 
 /** Each protected request, made ready by an account whose sign-in is recent enough or whose proof stands. */
 const requests = {
@@ -229,5 +212,192 @@ describe('what is not the end of the session', () => {
     await release();
     expect(await answer).toEqual({ ok: false, code: 'reauthentication_required' });
     expect(await methodsOf(CUSTOMER_1)).toHaveLength(1);
+  });
+});
+
+/** The two kinds of proof, given by a provider that dates its confirmations. */
+const kinds = {
+  'a proof for a change': {
+    prove: (who: Who, credential: string) => s.dated.prove(who, { change: add('apple'), credential }),
+    until: async (who: Who) => (await t.standing(who))?.provedUntil ?? null,
+    given: 'identity.change_proof_given',
+  },
+  'a deletion proof': {
+    prove: (who: Who, credential: string) => s.datedDeletion.prove(who, credential),
+    until: async (who: Who) => (await r.deletion.status(who)).verification.provedUntil,
+    given: 'privacy.deletion_proof_given',
+  },
+} as const;
+const googleAt = (time: number) => `${GOOGLE}@${time}`;
+const ofSession = (all: Awaited<ReturnType<typeof state>>, { sessionId }: Who) => ({
+  session: all.sessions.find(({ id }) => id === sessionId),
+  proof: all.proofs.find(({ session_id }) => session_id === sessionId),
+});
+
+describe.each(Object.keys(kinds) as (keyof typeof kinds)[])(
+  '%s, while the same confirmation is being used in another session (C43.1-05)',
+  (kind) => {
+    const { prove, until, given } = kinds[kind];
+
+    /**
+     * The tablet uses a confirmation and is stopped before its end; this session presents the same one and waits for
+     * the record. `standingFor`: how long the proof that this session already has still counts then.
+     */
+    async function waiting(input: { standingFor?: number; endsIn?: number; fails?: boolean; age?: number }) {
+      const [tablet, me] = [await late(CUSTOMER_1), await late(CUSTOMER_1)];
+      let stood: string | null = null;
+      if (input.standingFor !== undefined) {
+        expect(await prove(me, googleAt(now() - 600_000 + input.standingFor))).toMatchObject({ ok: true });
+        stood = await until(me);
+      }
+      if (input.endsIn !== undefined) await endsIn(me, input.endsIn);
+      if (input.fails) {
+        await t.pool.query(`CREATE FUNCTION fail_0077b() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+          IF NEW.details->>'sessionId' = '${tablet.sessionId}' THEN RAISE EXCEPTION 'staged'; END IF; RETURN NEW; END $$`);
+        await t.pool.query(
+          'CREATE TRIGGER fail_0077b BEFORE INSERT ON audit_events FOR EACH ROW EXECUTE FUNCTION fail_0077b()',
+        );
+      }
+      const by = googleAt(now() - (input.age ?? 0));
+      const before = await state();
+      const release = await hold('LOCK TABLE audit_events IN SHARE MODE', []);
+      const first = prove(tablet, by).then(
+        ({ ok }) => ok,
+        () => 'failed' as const,
+      );
+      await blocked(1);
+      const answer = prove(me, by).catch((error: unknown) => code(Promise.reject(error)));
+      await blocked(2);
+      return {
+        me,
+        stood,
+        before,
+        async after(ms: number) {
+          h.clock.advance(ms);
+          await release();
+          expect(await first).toBe(input.fails ? 'failed' : true);
+          return answer;
+        },
+      };
+    }
+
+    it.each([999, 1_000])(
+      'the proof that stood is the answer, unchanged, after %i of its last 1000 ms',
+      async (ms) => {
+        const { me, stood, before, after } = await waiting({ standingFor: 1_000 });
+        expect(await after(ms)).toMatchObject({ ok: true, proof: { provedUntil: stood } });
+        expect(ofSession(await state(), me)).toEqual(ofSession(before, me));
+      },
+    );
+
+    it('a proof that ended meanwhile is no answer, and is neither renewed nor replaced', async () => {
+      const { me, before, after } = await waiting({ standingFor: 1_000 });
+      expect(await after(1_001)).toEqual({ ok: false, code: 'stale_credential' });
+      expect(await until(me)).toBeNull();
+      expect(ofSession(await state(), me)).toEqual(ofSession(before, me));
+    });
+
+    it('a session that ended meanwhile gets no answer from a proof that still stands', async () => {
+      const { me, before, after } = await waiting({ standingFor: 60_000, endsIn: 1_000 });
+      expect(await after(1_000)).toBe('unauthenticated');
+      expect(ofSession(await state(), me)).toEqual(ofSession(before, me));
+    });
+
+    it('a millisecond before the end of the session it does', async () => {
+      const { stood, after } = await waiting({ standingFor: 60_000, endsIn: 1_000 });
+      expect(await after(999)).toMatchObject({ ok: true, proof: { provedUntil: stood } });
+    });
+
+    it('if the other use fails, the confirmation gives a new proof, counted from its own time', async () => {
+      const { me, before, after } = await waiting({ standingFor: 1_000, fails: true });
+      const end = new Date(now() + 600_000).toISOString();
+      expect(await after(1_001)).toMatchObject({ ok: true, proof: { provedUntil: end } });
+      expect(await until(me)).toBe(end);
+      expect(await audits(given)).toHaveLength(
+        before.events.filter(({ action }) => action === given).length + 1,
+      );
+    });
+
+    it('if the other use fails after this session ended, nothing is left of either', async () => {
+      const { before, after } = await waiting({ endsIn: 1_000, fails: true });
+      expect(await after(1_000)).toBe('unauthenticated');
+      expect(await state()).toEqual(before);
+    });
+
+    it.each([
+      [1_000, true],
+      [1_001, false],
+    ])(
+      'if the other use fails after %i of the last 1000 ms of the confirmation, a proof is given: %s',
+      async (ms, ok) => {
+        const { me, after } = await waiting({ age: 599_000, fails: true });
+        expect(await after(ms)).toMatchObject(ok ? { ok } : { ok, code: 'stale_credential' });
+        expect((await until(me)) !== null).toBe(ok);
+        expect(await audits(given)).toHaveLength(ok ? 1 : 0);
+      },
+    );
+  },
+);
+
+it('a confirmation being used elsewhere moves no proof to another change, whether that stands or has ended', async () => {
+  for (const ms of [0, 1_001]) {
+    await reset();
+    const [tablet, me] = [await late(CUSTOMER_1), await late(CUSTOMER_1)];
+    await s.dated.prove(me, { change: add('apple'), credential: googleAt(now() - 599_000) });
+    const by = { change: add('facebook'), credential: googleAt(now()) };
+    const release = await hold('LOCK TABLE audit_events IN SHARE MODE', []);
+    const first = s.dated.prove(tablet, by);
+    await blocked(1);
+    const second = s.dated.prove(me, by);
+    await blocked(2);
+    h.clock.advance(ms);
+    await release();
+    expect(await first).toMatchObject({ ok: true });
+    expect(await second).toEqual({ ok: false, code: 'stale_credential' });
+    expect(await t.standing(me)).toEqual(ms === 0 ? expect.objectContaining({ change: add('apple') }) : null);
+  }
+});
+
+describe('a deletion request behind one of another session that then fails', () => {
+  async function waiting() {
+    const me = await late(CUSTOMER_1);
+    const other = await t.pool.connect();
+    await other.query('BEGIN');
+    await other.query(
+      `INSERT INTO deletion_requests (user_id, reference, channel, status, pending_summary, verified_at, confirmed_at,
+         acknowledged_at, operation_key)
+       VALUES ($1, 'ABCDEFGH', 'app', 'received', '{}', $2, $2, $2, $3)`,
+      [CUSTOMER_1, new Date(now()), key()],
+    );
+    return {
+      me,
+      async after(ms: number) {
+        const before = await state();
+        const answer = r.deletion.request(me, key(), { channel: 'app' }).then(
+          () => 'recorded',
+          (error: unknown) => code(Promise.reject(error)),
+        );
+        await blocked(1);
+        h.clock.advance(ms);
+        await other.query('ROLLBACK');
+        other.release();
+        return { answer: await answer, before };
+      },
+    };
+  }
+  it.each([
+    ['the proof', 1_000, 'recorded'],
+    ['the proof', 1_001, 'reauthentication_required'],
+    ['the session', 999, 'recorded'],
+    ['the session', 1_000, 'unauthenticated'],
+  ])('%s, after %i of its last 1000 ms: %s', async (what, ms, expected) => {
+    const { me, after } = await waiting();
+    const proved = now() - (what === 'the proof' ? 599_000 : 0);
+    expect(await s.datedDeletion.prove(me, googleAt(proved))).toMatchObject({ ok: true });
+    if (what === 'the session') await endsIn(me, 1_000);
+    const { answer, before } = await after(ms);
+    expect(answer).toBe(expected);
+    if (expected !== 'recorded') expect(await state()).toEqual(before);
+    else expect((await state()).requests).toHaveLength(1);
   });
 });

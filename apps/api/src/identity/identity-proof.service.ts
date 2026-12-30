@@ -157,7 +157,8 @@ export class IdentityProofService {
         return noted.ok;
       },
     });
-    return noted ?? (outcome as Extract<ConfirmOutcome, { ok: false }>);
+    // A proof that was noted counts only if the code still did at the end: otherwise it was taken back with it.
+    return noted && noted.ok === outcome.ok ? noted : (outcome as Extract<ConfirmOutcome, { ok: false }>);
   }
 
   async #note(
@@ -218,16 +219,17 @@ export class IdentityProofService {
           now,
           use: 'identity_change',
         })) === null);
+    // The record may have waited for the same confirmation in another session: what is answered counts now.
+    const settled = this.clock.now();
+    if (session.expiresAt <= settled) throw unauthenticated();
     if (!isNew) {
       // An earlier or repeated confirmation. The proof that stands answers it unchanged, but only for its own change:
       // presenting it again for another one never moves the proof there.
-      return standing && next !== 'refused' && sameChange(standing.change, change)
-        ? { ok: true, proof: answer(standing), isNew: false }
+      const stands = standingProof(row, linked, settled);
+      return stands && next !== 'refused' && sameChange(stands.change, change)
+        ? { ok: true, proof: answer(stands), isNew: false }
         : { ok: false, code: 'stale_credential' };
     }
-    // The record may have waited for the same confirmation in another session.
-    const settled = this.clock.now();
-    if (session.expiresAt <= settled) throw unauthenticated();
     if (!proofStands(next.provedAt, settled)) return { ok: false, code: 'stale_credential' };
     const proof = {
       ...changeColumns(change),

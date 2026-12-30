@@ -156,18 +156,23 @@ export class DeletionProofService {
   }
 
   /**
-   * Inside the transaction that records a request, after its operation key: lock what the decision rests on, and
-   * say what allows it. Null when neither the sign-in nor a proof is recent. Throws when the session has ended.
+   * Inside the transaction that records a request, after its operation key: lock what the decision rests on. The
+   * answer says what allows the request at the moment it is asked, so ask again after another wait. Null when neither
+   * the sign-in nor a proof is recent. Throws when the session has ended.
    */
   async lockBasis(
     trx: Transaction<Database>,
     principal: Principal,
-  ): Promise<{ now: Date; basis: DeletionBasis | null }> {
-    const { linked, session, now } = await this.#lock(trx, principal);
-    if (recentlyAuthenticated(session.authenticated_at, now))
-      return { now, basis: { kind: 'recent_sign_in', at: session.authenticated_at } };
-    const standing = this.#standing(linked, session, now);
-    return { now, basis: standing && { kind: standing.method, at: standing.at } };
+  ): Promise<() => { now: Date; basis: DeletionBasis | null }> {
+    const { linked, session, expiresAt } = await this.#lock(trx, principal);
+    return () => {
+      const now = this.clock.now();
+      if (expiresAt <= now) throw unauthenticated();
+      if (recentlyAuthenticated(session.authenticated_at, now))
+        return { now, basis: { kind: 'recent_sign_in', at: session.authenticated_at } };
+      const standing = this.#standing(linked, session, now);
+      return { now, basis: standing && { kind: standing.method, at: standing.at } };
+    };
   }
 
   /** The proof is used up with the request it allowed. What the session accepted last stays. */
@@ -188,7 +193,8 @@ export class DeletionProofService {
   ): Promise<
     { ok: true; proof: DeletionProof } | { ok: false; code: 'identity_not_linked' | 'stale_credential' }
   > {
-    const { linked, session, now } = await this.#lock(trx, principal);
+    const { linked, session, expiresAt } = await this.#lock(trx, principal);
+    const now = this.clock.now();
     const used = linked.find(matches);
     if (!used) return { ok: false, code: 'identity_not_linked' };
     const held = { provedAt: session.deletion_proved_at, latest: session.deletion_proof_latest };
@@ -202,12 +208,17 @@ export class DeletionProofService {
     const next = judgeProof({ ...held, provedAt: standing ? held.provedAt : null }, at, now);
     const changes =
       typeof next === 'object' && (by === 'code' || (await this.#isFirst(trx, principal, by, now)));
+    // The record may have waited for the same confirmation in another session: what is answered counts now.
+    const settled = this.clock.now();
+    if (expiresAt <= settled) throw unauthenticated();
     if (!changes) {
       // An earlier or repeated confirmation: the proof that stands stays as it is, and one that ended stays ended.
-      return standing && next !== 'refused'
-        ? { ok: true, proof: answer(standing.method, standing.at) }
+      const stands = this.#standing(linked, session, settled);
+      return stands && next !== 'refused'
+        ? { ok: true, proof: answer(stands.method, stands.at) }
         : { ok: false, code: 'stale_credential' };
     }
+    if (!proofStands(next.provedAt, settled)) return { ok: false, code: 'stale_credential' };
     await trx
       .updateTable('sessions')
       .set({
@@ -245,11 +256,16 @@ export class DeletionProofService {
     return refused === null;
   }
 
+  /** What a decision rests on, locked. The caller reads the clock afterwards: a wait for the locks counts. */
   async #lock(trx: Transaction<Database>, principal: Principal) {
     const linked = await linkedMethods(trx, principal.userId, 'share');
-    if (!(await this.sessions.lockActiveForChange(trx, principal.sessionId))) throw unauthenticated();
-    // Read after the locks: a wait for them counts.
-    return { linked, session: await this.#session(trx, principal.sessionId), now: this.clock.now() };
+    const active = await this.sessions.lockActiveForChange(trx, principal.sessionId);
+    if (!active) throw unauthenticated();
+    return {
+      linked,
+      session: await this.#session(trx, principal.sessionId),
+      expiresAt: active.expiresAt,
+    };
   }
 
   /** The proof of this session, while it counts and its method is still linked. */

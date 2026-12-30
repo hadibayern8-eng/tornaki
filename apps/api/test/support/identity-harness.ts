@@ -7,6 +7,7 @@ import {
   type VerifiedIdentity,
 } from '../../src/auth/identity-provider.js';
 import { SESSION_POLICY, type Principal } from '../../src/auth/session.service.js';
+import { DeletionProofService } from '../../src/identity/deletion-proof.service.js';
 import type { Usable } from '../../src/identity/identity-changes.js';
 import { IdentityProofService } from '../../src/identity/identity-proof.service.js';
 import { IdentityService } from '../../src/identity/identity.service.js';
@@ -35,7 +36,12 @@ export const remove = (identityId: string): IdentityChange => ({ operation: 'rem
 export function createIdentityHarness() {
   const t = createRewardsHarness();
   const { h, db, c } = t;
-  const s = {} as { identities: IdentityService; proofs: IdentityProofService; dated: IdentityProofService };
+  const s = {} as {
+    identities: IdentityService;
+    proofs: IdentityProofService;
+    dated: IdentityProofService;
+    datedDeletion: DeletionProofService;
+  };
   const now = () => h.clock.now().getTime();
 
   /** `persona@<epoch ms>`: a provider that says when it last authenticated the customer, as a real one must. */
@@ -68,6 +74,7 @@ export function createIdentityHarness() {
       );
     s.proofs = proofs(new FakeIdentityProvider('test', h.clock));
     s.dated = proofs(datedProvider);
+    s.datedDeletion = new DeletionProofService(db, h.clock, h.sessions, datedProvider, c.phones, c.limiter);
   }
 
   /** A new confirmation at the provider, unless its attempt is named. */
@@ -152,6 +159,27 @@ export function createIdentityHarness() {
     return { challengeId: sent.challengeId, code: c.sender.delivered.at(-1)?.code ?? '', ip: IP };
   }
   const standing = async (who: Principal) => (await s.proofs.describe(who)).proof;
+  /** Move the end of a session: its absolute one, and with it the idle one. */
+  const endsIn = (who: Principal, ms: number) =>
+    db
+      .updateTable('sessions')
+      .set({ expires_at: new Date(now() + ms), idle_expires_at: new Date(now() + ms) })
+      .where('id', '=', who.sessionId)
+      .execute();
+  /** Everything a refused request must leave as it was. */
+  async function state() {
+    const [identities, proofs, records, codes, sessions, events, phones, requests] = await Promise.all([
+      db.selectFrom('linked_identities').selectAll().orderBy('id').execute(),
+      db.selectFrom('identity_change_proofs').selectAll().orderBy('session_id').execute(),
+      db.selectFrom('idempotency_records').selectAll().orderBy('idempotency_key').execute(),
+      db.selectFrom('phone_challenges').selectAll().orderBy('id').execute(),
+      db.selectFrom('sessions').selectAll().orderBy('id').execute(),
+      db.selectFrom('audit_events').select(['id', 'action']).orderBy('id').execute(),
+      db.selectFrom('verified_phones').selectAll().orderBy('id').execute(),
+      db.selectFrom('deletion_requests').selectAll().orderBy('id').execute(),
+    ]);
+    return { identities, proofs, records, codes, sessions, events, phones, requests };
+  }
 
   return {
     ...t,
@@ -170,5 +198,7 @@ export function createIdentityHarness() {
     audits,
     sendCode,
     standing,
+    endsIn,
+    state,
   };
 }
