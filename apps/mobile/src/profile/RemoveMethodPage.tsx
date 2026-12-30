@@ -2,10 +2,9 @@ import { CustomerScreen } from '../AppScreen';
 import { PROVIDER_NAMES } from '../confirmation/ConfirmChoices';
 import { AppText, Banner, Button, DeliberateButton } from '../ui';
 import type { MethodsPageProps } from './AccountAccessPages';
-import { isUpToDate } from './account-access';
 import { Fact } from './Fact';
 import { linkedText } from './linked-text';
-import { ChangeProblem, OutdatedMethods, ProofProgress, providerName } from './MethodsMessages';
+import { ChangeProblem, CheckAgain, OutdatedMethods, ProofProgress, providerName } from './MethodsMessages';
 import type { MethodChange } from './methods-flow';
 
 type Removal = Extract<MethodChange, { operation: 'remove' }>;
@@ -33,10 +32,10 @@ export function RemoveMethodPage({ change, ...pages }: MethodsPageProps & { chan
         <>
           {(proved || sending) && (
             <DeliberateButton
-              key={operation === 'notMade' || error ? 'again' : 'first'}
+              key={operation === 'retry' || error ? 'again' : 'first'}
               variant="danger"
               label={ui.text('methods.question.submit', { provider })}
-              disabled={!sending && !(target && flow.allowed() && isUpToDate(access))}
+              disabled={!sending && !flow.mayRemove()}
               busy={sending}
               busyLabel={ui.text('signIn.loading')}
               onPress={() => void flow.remove()}
@@ -49,6 +48,7 @@ export function RemoveMethodPage({ change, ...pages }: MethodsPageProps & { chan
               onPress={flow.verify}
             />
           )}
+          <CheckAgain {...pages} />
           <Button
             variant="secondary"
             label={ui.text('common.cancel')}
@@ -60,7 +60,7 @@ export function RemoveMethodPage({ change, ...pages }: MethodsPageProps & { chan
     >
       <OutdatedMethods {...pages} />
       {!sending && (
-        <ChangeProblem {...pages} notMade={ui.text('methods.question.notRemoved', { provider })} />
+        <ChangeProblem {...pages} unconfirmed={ui.text('methods.question.unconfirmed', { provider })} />
       )}
       {target && (
         <Fact

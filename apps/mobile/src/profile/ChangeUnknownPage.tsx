@@ -7,7 +7,7 @@ import type { MethodChange } from './methods-flow';
 
 /**
  * A change was sent and nobody knows whether it was made. Neither is claimed, and it cannot be sent again from here:
- * the page only asks the server for the methods, which changes nothing and settles it.
+ * the page only asks the server for the methods, which changes nothing.
  */
 export function ChangeUnknownPage({
   ui,

@@ -259,7 +259,7 @@ describe('adding a method', () => {
     await toControl();
     api.answer(LINK, 201, body);
     await addApple();
-    expect(state()).toMatchObject({ page: 'control', operation: 'notMade', outcome: null });
+    expect(state()).toMatchObject({ page: 'control', operation: 'retry', outcome: null });
   });
 });
 
@@ -272,14 +272,14 @@ describe('an answer that never came, for an added method', () => {
   it('made: the list shows it, and nothing is sent twice', async () => {
     api.loseResponse(LINK);
     await addApple();
-    expect(state()).toMatchObject({ page: 'list', outcome: { kind: 'added', method: 'apple' } });
+    expect(state()).toMatchObject({ page: 'list', outcome: { kind: 'present', method: 'apple' } });
     expect(api.count(LINK)).toBe(1);
   });
 
-  it('not made: said so, and the next press presents the same confirmation', async () => {
+  it('not on the list: said to be unconfirmed, and the next press presents the same confirmation', async () => {
     api.dropRequest(LINK);
     await addApple();
-    expect(state()).toMatchObject({ page: 'control', operation: 'notMade' });
+    expect(state()).toMatchObject({ page: 'control', operation: 'retry' });
     await flow.sendAgain();
     const [first, second] = server.bodies(LINK);
     expect(second).toEqual(first);
@@ -299,7 +299,7 @@ describe('an answer that never came, for an added method', () => {
     expect(state()).toMatchObject({ operation: 'unknown' });
     expect(api.count(LINK)).toBe(1);
     await flow.refresh();
-    expect(state().outcome).toEqual({ kind: 'added', method: 'apple' });
+    expect(state().outcome).toEqual({ kind: 'present', method: 'apple' });
   });
 
   it('the doubt outlives the page, and is settled when it is opened again', async () => {
@@ -314,7 +314,7 @@ describe('an answer that never came, for an added method', () => {
     expect(state().operation).toBe('unknown');
     expect(flow.access.getState()).toEqual({ status: 'loading' });
     await flow.open();
-    expect(state()).toMatchObject({ operation: null, outcome: { kind: 'added', method: 'apple' } });
+    expect(state()).toMatchObject({ operation: null, outcome: { kind: 'present', method: 'apple' } });
     expect(api.count(LINK)).toBe(1);
   });
 
@@ -426,17 +426,17 @@ describe('removing another method', () => {
     await toQuestion(2);
     server.refuse(removalOf(2), 429, 'rate_limited', { retryAfterSeconds: 300 });
     await flow.remove();
-    expect(state()).toMatchObject({ page: 'remove', operation: 'notMade', error: { code: 'rate_limited' } });
+    expect(state()).toMatchObject({ page: 'remove', operation: 'retry', error: { code: 'rate_limited' } });
     await flow.sendAgain();
     expect(server.made).toEqual(['remove facebook']);
   });
 
-  it('a lost answer: removed, not removed, or not known', async () => {
+  it('a lost answer: gone, still linked, or not known', async () => {
     await toQuestion(2);
     api.dropRequest(removalOf(2));
     await flow.remove();
     await flush();
-    expect(state()).toMatchObject({ page: 'remove', operation: 'notMade' });
+    expect(state()).toMatchObject({ page: 'remove', operation: 'retry' });
     api.loseResponse(removalOf(2));
     api.dropRequest(ME);
     await flow.remove();
@@ -454,7 +454,7 @@ describe('removing another method', () => {
     api.answer(removalOf(2), 200, {});
     await flow.remove();
     await flush();
-    expect(state()).toMatchObject({ page: 'remove', operation: 'notMade', outcome: null });
+    expect(state()).toMatchObject({ page: 'remove', operation: 'retry', outcome: null });
   });
 });
 
@@ -481,11 +481,11 @@ describe('removing the method of this session', () => {
     expect(state()).toMatchObject({ operation: 'unknown', outcome: null });
   });
 
-  it('never sent, and the session lives: the question again, without a claim', async () => {
+  it('never arrived, and the session lives: the question again, without a claim', async () => {
     api.dropRequest(removalOf(1));
     await flow.remove();
     await flush();
-    expect(state()).toMatchObject({ page: 'remove', operation: 'notMade' });
+    expect(state()).toMatchObject({ page: 'remove', operation: 'retry' });
     expect(session.ended).not.toHaveBeenCalled();
   });
 });

@@ -4,7 +4,7 @@ import type { Provider } from '../confirmation/providers';
 import type { Ui } from '../customer-page';
 import { describeError } from '../error-info';
 import { failureText } from '../failure-text';
-import { Banner, Button, ErrorState, LoadingRows, ScreenMessage } from '../ui';
+import { AppText, Banner, Button, ErrorState, LoadingRows, ScreenMessage } from '../ui';
 import { space } from '../ui/theme';
 import type { MethodsPageProps } from './AccountAccessPages';
 
@@ -30,19 +30,32 @@ export function OutdatedMethods({ ui, flow, access }: MethodsPageProps) {
   );
 }
 
-/** What stands in the way of the change: its failure, or a confirmation that ended. `notMade` in its own words. */
-export function ChangeProblem({ ui, state, notMade }: MethodsPageProps & { notMade: string }) {
-  const { error, expired, operation } = state;
-  if (operation === 'notMade' && !error)
+/**
+ * What stands in the way of the change: that nobody knows whether it was made (`unconfirmed`, in its own words), its
+ * failure, or a confirmation that ended. A failure that judged nothing leaves the doubt beside it.
+ */
+export function ChangeProblem({
+  ui,
+  state,
+  access,
+  unconfirmed,
+}: MethodsPageProps & { unconfirmed: string }) {
+  const { error, expired, operation, doubt } = state;
+  const doubted = operation === 'retry' && doubt !== null;
+  if (doubted && !error)
     return (
-      <ScreenMessage>
-        <Banner alert tone="warning" message={notMade} />
+      // Said again after each check, also when the methods are the same.
+      <ScreenMessage about={access}>
+        <Banner alert tone="warning" message={unconfirmed} />
       </ScreenMessage>
     );
   if (error)
     return (
       <ScreenMessage about={error}>
-        <Banner tone="error" message={failureText(ui.locale, error)} />
+        <View style={styles.stack}>
+          <Banner tone="error" message={failureText(ui.locale, error)} />
+          {doubted && <AppText>{unconfirmed}</AppText>}
+        </View>
       </ScreenMessage>
     );
   if (!expired) return null;
@@ -50,6 +63,20 @@ export function ChangeProblem({ ui, state, notMade }: MethodsPageProps & { notMa
     <ScreenMessage>
       <Banner alert tone="warning" message={ui.text('methods.control.expired')} />
     </ScreenMessage>
+  );
+}
+
+/** Read the methods again while a change is in doubt. It only reads, however often it is pressed. */
+export function CheckAgain({ ui, flow, state, access }: MethodsPageProps) {
+  if (state.operation !== 'retry' || !state.doubt) return null;
+  return (
+    <Button
+      variant="secondary"
+      label={ui.text('methods.unknown.check')}
+      busy={access.status === 'ready' && access.reading === true}
+      busyLabel={ui.text('access.loading')}
+      onPress={() => void flow.refresh()}
+    />
   );
 }
 

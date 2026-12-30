@@ -77,8 +77,12 @@ async function phone(id: string, method: Provider) {
     if (lost.delete(key)) throw { code: 'network' };
     return answer;
   }) as CheckoutCall;
+  const limit: { ms?: number } = {};
   const flow = createMethodsFlow({
     call,
+    get deadlineMs() {
+      return limit.ms;
+    },
     session: { ended: (notice) => void signIn.endedByServer(notice), expect: signIn.expectEnd },
   });
   await flow.open();
@@ -90,6 +94,7 @@ async function phone(id: string, method: Provider) {
     sessionId,
     accessToken,
     sent,
+    limit,
     lose: (key: string) => void lost.add(key),
     count: (key: string) => sent.filter((one) => one.key === key).length,
     methods() {
@@ -190,9 +195,72 @@ describe('adding', () => {
     mine.lose(LINK);
     await add(mine, 'apple', 'synthetic-spare-apple');
     await waitFor(async () => mine.flow.getState().outcome ?? undefined, { what: 'the outcome' });
-    expect(mine.flow.getState().outcome).toEqual({ kind: 'added', method: 'apple' });
+    expect(mine.flow.getState().outcome).toEqual({ kind: 'present', method: 'apple' });
     expect(mine.count(LINK)).toBe(1);
     expect(await owners('synthetic-spare-apple')).toHaveLength(1);
+  });
+});
+
+/** Decision 78A, C43.2-03: the transaction waits for the account's lock, held by the test, until the app has given up. */
+describe('a change that the server makes after the app gave it up', () => {
+  /** `act` sends the change. Answers with what lets the server go on, once the app has read the methods without it. */
+  async function givenUp(mine: Phone, act: () => Promise<void>) {
+    const [owner] = await owners('synthetic-customer-1');
+    const blocker = await pool.connect();
+    await blocker.query('BEGIN');
+    await blocker.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [
+      `user-identities:${owner?.user_id}`,
+    ]);
+    const release = async () => {
+      await blocker.query('COMMIT');
+      blocker.release();
+    };
+    try {
+      mine.limit.ms = 500;
+      await act();
+      mine.limit.ms = undefined;
+      await waitFor(async () => (mine.flow.getState().operation === 'retry' ? true : undefined), {
+        what: 'the methods, read without the change',
+      });
+    } catch (failure) {
+      await release();
+      throw failure;
+    }
+    return release;
+  }
+
+  it('adding: in doubt, not failed; found later; sent once and linked once', async () => {
+    const mine = await phone('synthetic-customer-1', 'google');
+    await beginAdding(mine, 'apple');
+    await mine.flow.confirmNew();
+    const release = await givenUp(mine, () => pick(mine, 'synthetic-spare-apple'));
+    expect(mine.flow.getState()).toMatchObject({ outcome: null, doubt: { change: { method: 'apple' } } });
+    expect(await owners('synthetic-spare-apple')).toEqual([]);
+    await release();
+    await waitFor(async () => (await owners('synthetic-spare-apple'))[0], { what: 'the late change' });
+    await mine.flow.refresh();
+    expect(mine.flow.getState()).toMatchObject({
+      doubt: null,
+      outcome: { kind: 'present', method: 'apple' },
+    });
+    expect(mine.count(LINK)).toBe(1);
+  });
+
+  it('removing, tried again while the first is still waiting: removed once, and no other method', async () => {
+    const mine = await phone('synthetic-customer-1', 'google');
+    await add(mine, 'apple', 'synthetic-spare-apple');
+    await askToRemove(mine, 'apple');
+    const release = await givenUp(mine, () => mine.flow.remove());
+    await settled(mine.flow);
+    const again = mine.flow.sendAgain();
+    await release();
+    await again;
+    await waitFor(async () => mine.flow.getState().outcome ?? undefined, { what: 'the outcome' });
+    expect(mine.flow.getState()).toMatchObject({ doubt: null, outcome: { kind: 'gone', method: 'apple' } });
+    expect(mine.count(REMOVE)).toBe(2);
+    expect(mine.methods().map(({ method }) => method)).toEqual(['google']);
+    const audit = await pool.query("SELECT 1 FROM audit_events WHERE action = 'identity.unlinked'");
+    expect(audit.rowCount).toBe(1);
   });
 });
 

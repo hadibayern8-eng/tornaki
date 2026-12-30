@@ -62,14 +62,15 @@ export function AccountAccessScreen(pages: MethodsPageProps) {
 function OutcomeBanner({ ui, outcome }: { ui: Ui; outcome: Outcome }) {
   if (outcome.kind === 'refused')
     return <Banner tone="error" message={failureText(ui.locale, outcome.error)} />;
+  const open = outcome.kind === 'unconfirmed' || outcome.kind === 'kept';
   if (!('method' in outcome))
-    return <Banner alert tone="info" message={ui.text(`methods.${outcome.kind}`)} />;
+    return <Banner alert tone={open ? 'warning' : 'info'} message={ui.text(`methods.${outcome.kind}`)} />;
   const provider = providerName(ui, outcome.method);
   const done = outcome.kind === 'added' || outcome.kind === 'removed';
   return (
     <Banner
       alert
-      tone={done ? 'success' : 'info'}
+      tone={done ? 'success' : open ? 'warning' : 'info'}
       message={ui.text(`methods.${outcome.kind}`, { provider })}
     />
   );

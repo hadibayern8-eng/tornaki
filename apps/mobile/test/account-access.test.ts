@@ -1,7 +1,13 @@
 import { maskPhone } from '@tornaki/domain/phone';
 import { describe, expect, it } from 'vitest';
 import type { CheckoutCall } from '../src/checkout-flow';
-import { createAccountAccess, keptBecause, readAccountAccess } from '../src/profile/account-access';
+import {
+  agreesWith,
+  createAccountAccess,
+  keptBecause,
+  readAccountAccess,
+  type AccessMethod,
+} from '../src/profile/account-access';
 import { flush, gate } from './support/controls';
 
 /**
@@ -154,6 +160,36 @@ describe('the method in use, and what has to stay', () => {
     expect(
       kept({ ...identity('apple'), current: true }, { ...identity('apple', 2), current: false }),
     ).toEqual([null, null]);
+  });
+});
+
+/** Decision 78A, C43.2-01: an answer about a new method is taken only when it can belong to the account. */
+describe('a method said to be linked, beside the known ones', () => {
+  const linked = (method: AccessMethod, n: number, linkedAt = AT) => ({
+    ...identity(method, n),
+    method,
+    linkedAt,
+  });
+  const known = [
+    { ...linked('google', 1), current: true },
+    { ...linked('apple', 2), current: false },
+    { ...linked('apple', 3), current: false },
+  ];
+  it.each<[string, ReturnType<typeof linked>, boolean]>([
+    ['a new provider with a new identifier', linked('facebook', 4), true],
+    ['one that is known already', linked('apple', 3), true],
+    ['another provider with a known identifier', linked('facebook', 1), false],
+    ['a known one with another date', linked('apple', 2, '2026-12-14T09:31:00.000Z'), false],
+    ['a known provider with a new identifier', linked('google', 4), false],
+  ])('%s', (_, answer, agrees) => {
+    expect(agreesWith(known, answer)).toBe(agrees);
+  });
+
+  it('none is replaced, even when an answer that disagrees gets this far', async () => {
+    const { access } = reader({ body: me({ identities: [identity('google')] }) });
+    await access.read();
+    access.linked(linked('apple', 1));
+    expect(methods(access)).toEqual(['google']);
   });
 });
 

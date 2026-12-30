@@ -222,6 +222,78 @@ describe.each(LOCALES)('the pages (%s)', (l) => {
     expect(await screen.findByText(about('methods.gone', 'Apple'))).toBeTruthy();
     expect(api.count(removalOf(2))).toBe(1);
   });
+
+  it('an addition that is not on the list: in doubt, not failed; checking only reads; a press sends it again', async () => {
+    await open(l, 'google');
+    server.recent = true;
+    await press(text('methods.link'));
+    await press(about('methods.add.provider', 'Apple'));
+    await press(about('deletion.verify.provider', 'Apple'));
+    api.dropRequest(LINK);
+    await press('Synthetic Apple');
+    expect(await screen.findByText(about('methods.control.unconfirmed', 'Apple'))).toBeTruthy();
+    await screen.findByRole('button', { name: text('signIn.retry') });
+    expect(buttons().slice(1)).toEqual([
+      text('signIn.retry'),
+      text('methods.unknown.check'),
+      text('common.cancel'),
+    ]);
+    await press(text('methods.unknown.check'));
+    expect(await screen.findByText(about('methods.control.unconfirmed', 'Apple'))).toBeTruthy();
+    expect(api.count(LINK)).toBe(1);
+    await press(text('signIn.retry'));
+    expect(await screen.findByText(about('methods.added', 'Apple'))).toBeTruthy();
+    expect(api.count(LINK)).toBe(2);
+  });
+
+  it('a removal still on the list: in doubt; cancelled, that is said; made late, it is found', async () => {
+    await open(l, 'google', 'apple');
+    server.recent = true;
+    await press(removeButton('Apple'));
+    api.dropRequest(removalOf(2));
+    await press(about('methods.question.submit', 'Apple'));
+    expect(await screen.findByText(about('methods.question.unconfirmed', 'Apple'))).toBeTruthy();
+    await screen.findByRole('button', { name: about('methods.question.submit', 'Apple') });
+    expect(buttons().slice(1)).toEqual([
+      about('methods.question.submit', 'Apple'),
+      text('methods.unknown.check'),
+      text('common.cancel'),
+    ]);
+    await press(text('common.cancel'));
+    expect(await screen.findByText(text('methods.unconfirmed'))).toBeTruthy();
+    expect(screen.queryByText(text('methods.unchanged'))).toBeNull();
+    server.remove(idOf(2));
+    await returnToApp();
+    expect(await screen.findByText(about('methods.gone', 'Apple'))).toBeTruthy();
+    expect(api.count(removalOf(2))).toBe(1);
+  });
+
+  it('in doubt, and meanwhile the last method: no way to remove it, and why', async () => {
+    await open(l, 'google', 'apple');
+    server.recent = true;
+    await press(removeButton('Google'));
+    api.dropRequest(removalOf(1));
+    await press(about('methods.question.submit', 'Google'));
+    await screen.findByText(about('methods.question.unconfirmed', 'Google'));
+    server.remove(idOf(2));
+    await press(text('methods.unknown.check'));
+    expect(await screen.findByText(about('methods.kept', 'Google'))).toBeTruthy();
+    expect(screen.getByText(text('methods.only'), { exact: false })).toBeTruthy();
+    expect(buttons()).toEqual([text('signIn.cancel'), text('methods.link')]);
+    expect(api.count(removalOf(1))).toBe(1);
+  });
+
+  it('an addition whose answer was lost is found on the list, without a claim whose it was', async () => {
+    await open(l, 'google');
+    server.recent = true;
+    await press(text('methods.link'));
+    await press(about('methods.add.provider', 'Apple'));
+    await press(about('deletion.verify.provider', 'Apple'));
+    api.loseResponse(LINK);
+    await press('Synthetic Apple');
+    expect(await screen.findByText(about('methods.present', 'Apple'))).toBeTruthy();
+    expect(screen.queryByText(about('methods.added', 'Apple'))).toBeNull();
+  });
 });
 
 describe('what is shown of the methods', () => {

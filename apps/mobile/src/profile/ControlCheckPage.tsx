@@ -6,8 +6,9 @@ import { failureText } from '../failure-text';
 import { AppText, Banner, Button, DeliberateButton, ScreenMessage } from '../ui';
 import { space } from '../ui/theme';
 import type { MethodsPageProps } from './AccountAccessPages';
+import { isUpToDate } from './account-access';
 import { Fact } from './Fact';
-import { ChangeProblem, OutdatedMethods, ProofProgress, providerName } from './MethodsMessages';
+import { ChangeProblem, CheckAgain, OutdatedMethods, ProofProgress, providerName } from './MethodsMessages';
 import type { MethodChange } from './methods-flow';
 
 /**
@@ -16,7 +17,7 @@ import type { MethodChange } from './methods-flow';
  * its question.
  */
 export function ControlCheckPage({ change, ...pages }: MethodsPageProps & { change: MethodChange }) {
-  const { ui, flow, state, onBack } = pages;
+  const { ui, flow, state, access, onBack } = pages;
   const { view, code, people, busy, error, proof, operation } = state;
   const provider = providerName(ui, change.method);
 
@@ -67,17 +68,17 @@ export function ControlCheckPage({ change, ...pages }: MethodsPageProps & { chan
         <>
           {adding && (proved || sending) && (
             <DeliberateButton
-              // What was not added is asked for anew: a press meant for the last question does not answer this one.
-              key={operation === 'notMade' ? 'again' : 'first'}
+              // Sending it again is asked for anew: a press meant for the last question does not answer this one.
+              key={operation === 'retry' ? 'again' : 'first'}
               label={
-                operation === 'notMade'
+                operation === 'retry'
                   ? ui.text('signIn.retry')
                   : ui.text('deletion.verify.provider', { provider })
               }
-              disabled={!sending && !flow.allowed()}
+              disabled={!sending && !(flow.allowed() && isUpToDate(access))}
               busy={sending || busy !== null}
               busyLabel={ui.text('signIn.loading')}
-              onPress={() => void (operation === 'notMade' ? flow.sendAgain() : flow.confirmNew())}
+              onPress={() => void (operation === 'retry' ? flow.sendAgain() : flow.confirmNew())}
             />
           )}
           {!sending && (
@@ -88,6 +89,7 @@ export function ControlCheckPage({ change, ...pages }: MethodsPageProps & { chan
               onChoose={(...chosen) => flow.choose(...chosen)}
             />
           )}
+          <CheckAgain {...pages} />
           <Button
             variant="secondary"
             label={ui.text('common.cancel')}
@@ -101,7 +103,9 @@ export function ControlCheckPage({ change, ...pages }: MethodsPageProps & { chan
         {ui.text(adding ? 'methods.control.lead' : 'methods.control.leadRemove')}
       </AppText>
       <OutdatedMethods {...pages} />
-      {!sending && <ChangeProblem {...pages} notMade={ui.text('methods.control.notAdded', { provider })} />}
+      {!sending && (
+        <ChangeProblem {...pages} unconfirmed={ui.text('methods.control.unconfirmed', { provider })} />
+      )}
       {proof.status === 'ready' || sending ? (
         <View style={styles.rows}>
           <Fact

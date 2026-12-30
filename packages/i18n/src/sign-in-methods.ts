@@ -15,9 +15,14 @@ export const signInMethodsEn = {
   'methods.alike': 'We can’t tell these two apart here, so neither can be removed in the app.',
   'methods.added': '{provider} is now linked. You can use it to sign in to this account.',
   'methods.already': '{provider} is already linked to this account. Nothing was changed.',
+  'methods.present':
+    '{provider} is linked to this account. We couldn’t confirm whether your request added it.',
   'methods.removed': 'The {provider} sign-in was removed. Devices signed in with it are signed out.',
   'methods.gone': 'This {provider} sign-in is no longer linked to this account.',
   'methods.changed': 'Your sign-in methods have changed. Check them before you go on.',
+  'methods.kept':
+    'We couldn’t confirm the removal. This {provider} sign-in can’t be removed now. The list shows why.',
+  'methods.unconfirmed': 'We couldn’t confirm the change. Check your sign-in methods before trying again.',
   'methods.unchanged': 'Your sign-in methods were not changed.',
   // Link a sign-in method
   'methods.add.title': 'Link a sign-in method',
@@ -35,7 +40,8 @@ export const signInMethodsEn = {
   'methods.control.nothing': 'Nothing has been changed.',
   'methods.control.expired': 'Your confirmation has expired. Please confirm again. Nothing was changed.',
   'methods.control.none': 'Sign out and sign in again to make this change.',
-  'methods.control.notAdded': '{provider} was not added. You can try again.',
+  'methods.control.unconfirmed':
+    'We couldn’t confirm the change. {provider} is not linked right now. Check your sign-in methods before trying again.',
   // Remove a method
   'methods.question.title': 'Remove {provider}?',
   'methods.question.lead':
@@ -48,7 +54,8 @@ export const signInMethodsEn = {
   'methods.question.currentUnknown':
     'If you signed in on this phone with this method, this phone is signed out too.',
   'methods.question.submit': 'Remove {provider}',
-  'methods.question.notRemoved': '{provider} was not removed. You can try again.',
+  'methods.question.unconfirmed':
+    'We couldn’t confirm the change. This {provider} sign-in is still linked right now. Check your sign-in methods before trying again.',
   // The result is not known
   'methods.unknown.add': 'We don’t know yet whether {provider} was added. Checking does not change anything.',
   'methods.unknown.remove':
@@ -85,9 +92,13 @@ export const signInMethodsAr: Record<keyof typeof signInMethodsEn, string> = {
   'methods.alike': 'لا يمكننا التمييز بين هاتين الطريقتين هنا، لذلك لا يمكن إزالة أي منهما من التطبيق.',
   'methods.added': 'تم ربط {provider}. يمكنك استخدامه لتسجيل الدخول إلى هذا الحساب.',
   'methods.already': 'طريقة {provider} مرتبطة بهذا الحساب من قبل. لم يتغيّر شيء.',
+  'methods.present': 'طريقة {provider} مرتبطة بهذا الحساب. تعذّر تأكيد أن طلبك هو الذي أضافها.',
   'methods.removed': 'أُزيل تسجيل الدخول عبر {provider}. سُجّل خروج الأجهزة التي استخدمته.',
   'methods.gone': 'لم يعد تسجيل الدخول هذا عبر {provider} مرتبطًا بهذا الحساب.',
   'methods.changed': 'تغيّرت طرق تسجيل الدخول. راجعها قبل المتابعة.',
+  'methods.kept':
+    'تعذّر تأكيد الإزالة. لا يمكن الآن إزالة تسجيل الدخول هذا عبر {provider}. تجد السبب في القائمة.',
+  'methods.unconfirmed': 'تعذّر تأكيد التغيير. تحقّق من طرق تسجيل الدخول قبل المحاولة مجددًا.',
   'methods.unchanged': 'لم تتغيّر طرق تسجيل الدخول.',
   'methods.add.title': 'ربط طريقة دخول',
   'methods.add.lead': 'أضف طريقة أخرى لتسجيل الدخول إلى هذا الحساب. سنتأكد أولًا من هويتك.',
@@ -103,7 +114,8 @@ export const signInMethodsAr: Record<keyof typeof signInMethodsEn, string> = {
   'methods.control.nothing': 'لم يتغيّر شيء.',
   'methods.control.expired': 'انتهت صلاحية التأكيد. أكّد هويتك من جديد. لم يتغيّر شيء.',
   'methods.control.none': 'سجّل الخروج ثم سجّل الدخول من جديد لإجراء هذا التغيير.',
-  'methods.control.notAdded': 'لم تتم إضافة {provider}. يمكنك المحاولة من جديد.',
+  'methods.control.unconfirmed':
+    'تعذّر تأكيد التغيير. طريقة {provider} غير مرتبطة الآن. تحقّق من طرق تسجيل الدخول قبل المحاولة مجددًا.',
   'methods.question.title': 'إزالة {provider}؟',
   'methods.question.lead':
     'لن تتمكّن من الدخول إلى هذا الحساب عبر {provider}. سيُسجَّل خروج الأجهزة التي استخدمته.',
@@ -114,7 +126,8 @@ export const signInMethodsAr: Record<keyof typeof signInMethodsEn, string> = {
   'methods.question.current': 'أنت تستخدم {provider} الآن، لذلك سيُسجَّل خروج هذا الهاتف أيضًا.',
   'methods.question.currentUnknown': 'إذا سجّلت الدخول على هذا الهاتف بهذه الطريقة، فسيُسجَّل خروجه أيضًا.',
   'methods.question.submit': 'إزالة {provider}',
-  'methods.question.notRemoved': 'لم تتم إزالة {provider}. يمكنك المحاولة من جديد.',
+  'methods.question.unconfirmed':
+    'تعذّر تأكيد التغيير. ما زال تسجيل الدخول هذا عبر {provider} مرتبطًا الآن. تحقّق من طرق تسجيل الدخول قبل المحاولة مجددًا.',
   'methods.unknown.add': 'لا نعرف بعد إن تمت إضافة {provider}. التحقّق لا يغيّر أي شيء.',
   'methods.unknown.remove': 'لا نعرف بعد إن تمت إزالة {provider}. التحقّق لا يغيّر أي شيء.',
   'methods.unknown.check': 'تحقّق من طرق الدخول',

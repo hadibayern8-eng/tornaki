@@ -18,13 +18,14 @@ import {
   type ConfirmationState,
 } from '../confirmation/confirmation-flow';
 import { createProviders, type Person } from '../confirmation/providers';
-import { errorInfo, operationOutcome, UNUSABLE, type ErrorInfo } from '../error-info';
+import { errorInfo, operationEnds, operationOutcome, UNUSABLE, type ErrorInfo } from '../error-info';
 import { REQUEST_MS, withDeadline } from '../request-deadline';
 import { isLimited } from '../sign-in/challenge';
 import type { SessionEnding } from '../sign-in-flow';
 import { createStore } from '../store';
 import { NO_CONTENT } from '../transport';
 import {
+  agreesWith,
   createAccountAccess,
   isUpToDate,
   keptBecause,
@@ -41,9 +42,12 @@ import {
  *   confirmation has ended. What is read here only leads to the right page.
  * - A new method goes to `POST /v1/me/identities` and nowhere else. Signing in with it, which could open another
  *   account, is no request of this flow.
- * - A change is sent once for each deliberate press. While its outcome is unknown nothing is sent again: the methods
- *   are read, and they show whether it was made. Only when they show that it was not does the next press send the
+ * - A change is sent once for each deliberate press. Without an answer nothing is sent again until the methods were
+ *   read. A list that shows the change settles it. One that does not proves nothing: the server may still be working on
+ *   the request (owner decision 78A, C43.2-03). The change stays in doubt, and that is said; the next press may send the
  *   same operation, for the same method and with the same confirmation, so that it cannot count twice.
+ * - A list tells what is linked, not who linked it. Only the answer to the request itself says that it was made.
+ * - Whether a method may be removed is judged anew by every list, and again at the press (C43.2-02).
  * - The outcome belongs to the session and not to the page: left and opened again, *Account access* still asks for it.
  *   Nothing of it is kept on the phone, so after a restart the server's list alone counts.
  * - Removing the method of this session ends the session. The server's word for it leads to the sign-in page
@@ -54,10 +58,13 @@ export type MethodChange =
   | { operation: 'add'; method: AddableMethod }
   | { operation: 'remove'; identityId: string; method: AddableMethod };
 
-/** What *Account access* says about the last change. `gone`: found missing, whoever removed it. */
+/**
+ * What *Account access* says about the last change. `present` and `gone`: found so on the list, whoever did it. `kept`:
+ * in doubt, and it may not be removed any more. `unconfirmed`: in doubt, and given up here.
+ */
 export type Outcome =
-  | { kind: 'added' | 'already' | 'removed' | 'gone'; method: AddableMethod }
-  | { kind: 'changed' | 'unchanged' }
+  | { kind: 'added' | 'already' | 'present' | 'removed' | 'gone' | 'kept'; method: AddableMethod }
+  | { kind: 'changed' | 'unchanged' | 'unconfirmed' }
   | { kind: 'refused'; error: ErrorInfo };
 
 export type ShownProof =
@@ -65,14 +72,22 @@ export type ShownProof =
   | { status: 'ready'; value: ChangeProofStatus; reading?: true }
   | { status: 'failed'; error: ErrorInfo };
 
+export interface Doubt {
+  readonly change: MethodChange;
+  /** Whether it removes the method of this session; null when the server does not name that one. */
+  readonly ownSession: boolean | null;
+}
+
 export interface MethodsState extends ConfirmationState {
   page: 'list' | 'add' | 'control' | 'remove';
   change: MethodChange | null;
   /** Whether a provider can be asked here at all. */
   offer: 'loading' | 'open' | 'unavailable' | ErrorInfo;
   proof: ShownProof;
-  /** The change that was sent: on its way, without an answer, or found not to have been made. */
-  operation: 'sending' | 'unknown' | 'notMade' | null;
+  /** The change that was sent: on its way, without an answer, or one that the next press may send again. */
+  operation: 'sending' | 'unknown' | 'retry' | null;
+  /** A change that was sent without an answer, until something tells what became of it. */
+  doubt: Doubt | null;
   /** The server asked for a new confirmation when the change was sent. */
   expired: boolean;
   outcome: Outcome | null;
@@ -85,12 +100,12 @@ const PROOF = `${IDENTITIES}/proof`;
 interface Operation {
   readonly change: MethodChange;
   readonly credential?: string;
-  /** Removing the method of this session; null when the server does not name that one. */
+  /** As in `Doubt`. */
   readonly ownSession: boolean | null;
+  /** The methods known when it was begun: its answer has to agree with them. */
+  readonly known: readonly LinkedMethodView[];
   sentAt: number;
-  state: 'sending' | 'unknown' | 'notMade';
-  /** Its outcome was unknown at some time: an answer that it is made already may speak of itself. */
-  doubted: boolean;
+  state: 'sending' | 'unknown' | 'retry';
 }
 
 /** As the server knows it. */
@@ -119,7 +134,7 @@ export function createMethodsFlow(input: {
   const call = withDeadline(input.call, () => input.deadlineMs ?? REQUEST_MS);
   const providers = createProviders(call);
   const access = createAccountAccess(input.call);
-  const store = createStore<MethodsState>({ ...NOTHING_BEGUN, offer: 'loading', outcome: null });
+  const store = createStore<MethodsState>({ ...NOTHING_BEGUN, offer: 'loading', outcome: null, doubt: null });
   const state = store.get;
   const update = (patch: Partial<MethodsState>) => store.set({ ...state(), ...patch });
   /** The session ended or changed. */
@@ -189,61 +204,77 @@ export function createMethodsFlow(input: {
     },
   });
 
-  /** Back on *Account access*, with what is to be said there. Nothing of the change is kept. */
+  const inDoubt = (change: MethodChange) => {
+    const { doubt } = state();
+    return doubt !== null && sameChange(named(doubt.change), named(change));
+  };
+  /** What the end of the session would mean, should the server refuse it from now on. */
+  const expectEnd = () => {
+    const { doubt } = state();
+    input.session?.expect(doubt && doubt.ownSession !== false ? 'removalUnknown' : null);
+  };
+
+  /** Back on *Account access*, with what is to be said there. Of the change only a doubt that nothing settled is kept. */
   function finish(outcome: Outcome | null) {
     operation = null;
-    input.session?.expect(null);
     confirmation.leave();
     proofRead += 1;
+    const unsettled = outcome === null || outcome.kind === 'unconfirmed' || outcome.kind === 'kept';
     // A code already sent still serves the change it was asked for.
-    update({ ...NOTHING_BEGUN, code: state().code, outcome });
+    update({ ...NOTHING_BEGUN, code: state().code, outcome, doubt: unsettled ? state().doubt : null });
+    expectEnd();
   }
 
-  /** What a list, read after the change was sent, says about it. */
-  function settle(sent: Operation, { methods }: AccountAccessView) {
-    const { change } = sent;
-    const made =
-      change.operation === 'add'
-        ? methods.some(({ method }) => method === change.method)
-        : !methods.some(({ id }) => id === change.identityId);
-    if (made) return finish({ kind: change.operation === 'add' ? 'added' : 'gone', method: change.method });
-    if (sent.state !== 'unknown') return;
-    sent.state = 'notMade';
-    update({ operation: 'notMade', error: null });
-    void readProof();
-  }
-
-  /** The methods changed elsewhere while the customer was about to change them. */
-  function follow(view: AccountAccessView) {
-    const { change } = state();
-    if (!change) return;
-    if (change.operation === 'add') {
-      if (view.methods.some(({ method }) => method === change.method))
-        finish({ kind: 'already', method: change.method });
-      return;
+  /**
+   * What a list says about the change that is open, or else about one in doubt: whether that ends it here. It is there,
+   * it is gone, or its method may not be removed any more. That a change is not on the list ends nothing.
+   */
+  function judge(view: AccountAccessView): boolean {
+    const { change, doubt, page } = state();
+    const asked = change ?? (page === 'list' ? doubt?.change : null);
+    if (!asked) return false;
+    const { method } = asked;
+    if (asked.operation === 'add') {
+      if (!view.methods.some((entry) => entry.method === method)) return false;
+      finish({ kind: inDoubt(asked) ? 'present' : 'already', method });
+      return true;
     }
-    const target = view.methods.find(({ id }) => id === change.identityId);
-    if (!target) finish({ kind: 'gone', method: change.method });
-    else if (keptBecause(view, target)) finish({ kind: 'changed' });
+    const target = view.methods.find(({ id }) => id === asked.identityId);
+    if (!target) finish({ kind: 'gone', method });
+    else if (!change) return false;
+    else if (target.method !== method) finish({ kind: 'changed' });
+    else if (keptBecause(view, target))
+      finish(inDoubt(asked) ? { kind: 'kept', method } : { kind: 'changed' });
+    else return false;
+    return true;
   }
+  /** The same by the list on screen, which may have been read while the change was on its way. */
+  const judgeShown = () => {
+    const shown = access.getState();
+    return isUpToDate(shown) && judge(shown.value);
+  };
 
-  /** Read the methods. Reading is also the only way out of doubt. */
+  /** Read the methods. Sends no change. */
   async function read() {
     tick += 1;
     const asked = tick;
     const view = await access.read();
     if (closed || !open || !view) return;
-    if (!operation) {
-      // The session was not refused: what might have been said about its end is over.
-      input.session?.expect(null);
-      return follow(view);
+    const sent = operation;
+    if (!sent) {
+      // The session was not refused: what might have been said about its end is over, unless it can still come.
+      expectEnd();
+      return void judge(view);
     }
-    if (operation.state !== 'sending' && asked > operation.sentAt) settle(operation, view);
+    if (sent.state === 'sending' || asked < sent.sentAt || judge(view) || sent.state !== 'unknown') return;
+    // Not made as far as the list goes, which may be too early: the doubt stays, and the customer decides.
+    sent.state = 'retry';
+    update({ operation: 'retry', error: null });
+    void readProof();
   }
 
   async function send(sent: Operation) {
-    if (closed || (operation && operation !== sent) || (operation === sent && sent.state !== 'notMade'))
-      return;
+    if (closed || (operation && operation !== sent) || (operation === sent && sent.state !== 'retry')) return;
     const { change } = sent;
     operation = sent;
     sent.state = 'sending';
@@ -258,10 +289,12 @@ export function createMethodsFlow(input: {
         const { credential } = sent;
         const answer = await call<unknown>('POST', IDENTITIES, undefined, { credential });
         if (!isLinkAnswer(answer, change.method)) throw UNUSABLE;
+        const { identity, alreadyLinked } = answer;
+        if (![sent.known, shownMethods()].every((methods) => agreesWith(methods, identity))) throw UNUSABLE;
         if (closed) return;
-        access.linked(answer.identity);
-        const { method } = change;
-        finish({ kind: answer.alreadyLinked && !sent.doubted ? 'already' : 'added', method });
+        access.linked(identity);
+        // Linked before, after a doubt: that was this change, sent the first time.
+        finish({ kind: alreadyLinked && !inDoubt(change) ? 'already' : 'added', method: change.method });
       } else {
         const answer = await call<unknown>('DELETE', `${IDENTITIES}/${change.identityId}`);
         // Only a 204 says that it is removed.
@@ -284,28 +317,31 @@ export function createMethodsFlow(input: {
   }
 
   function failed(sent: Operation, failure: unknown) {
-    const { change } = sent;
+    const { change, ownSession } = sent;
     const error = errorInfo(failure);
-    if (operationOutcome(failure) === 'unknown') {
+    const result = operationOutcome(failure);
+    if (result === 'unknown') {
       sent.state = 'unknown';
-      sent.doubted = true;
-      update({ operation: 'unknown' });
+      update({ operation: 'unknown', doubt: { change, ownSession } });
       if (open) void read();
       return;
     }
+    // The server judged the same operation and refused it: that also answers for the first time it was sent.
+    if (inDoubt(change) && operationEnds(result, true)) update({ doubt: null });
     // A limit is met before the server looks at what was sent: the same operation serves the next press.
     if (isLimited(failure) && open) {
-      sent.state = 'notMade';
-      if (!sent.doubted) input.session?.expect(null);
-      return update({ operation: 'notMade', error });
+      sent.state = 'retry';
+      expectEnd();
+      update({ operation: 'retry', error });
+      return void judgeShown();
     }
     operation = null;
-    input.session?.expect(null);
-    // Nobody is waiting for it, and nothing was changed.
-    if (!open) return finish(null);
+    expectEnd();
+    // Nobody is waiting for it, and this time nothing was changed.
+    if (!open) return finish(state().doubt && { kind: 'unconfirmed' });
     if (error.code === 'reauthentication_required') {
       update({ operation: null, expired: true, proof: { status: 'loading' } });
-      return void readProof();
+      return judgeShown() ? undefined : void readProof();
     }
     if (!impossible(change, error)) update({ operation: null, error });
   }
@@ -322,7 +358,7 @@ export function createMethodsFlow(input: {
         finish({ kind: 'gone', method: change.method });
         break;
       case 'provider_already_linked':
-        finish({ kind: 'already', method: change.method });
+        finish({ kind: inDoubt(change) ? 'present' : 'already', method: change.method });
         break;
       case 'last_identity':
       case 'sign_in_method_not_removable':
@@ -342,12 +378,23 @@ export function createMethodsFlow(input: {
     if (!closed && open && change && error) impossible(change, error);
   }
 
+  const shownMethods = () => {
+    const shown = access.getState();
+    return shown.status === 'ready' ? shown.value.methods : [];
+  };
   /** The method a removal is about, as the server showed it last. */
   function target(): LinkedMethodView | null {
     const { change } = state();
+    if (change?.operation !== 'remove') return null;
+    return (
+      shownMethods().find(({ id, method }) => id === change.identityId && method === change.method) ?? null
+    );
+  }
+  /** Whether the open question may be answered with yes: confirmed, and by an up-to-date list still removable. */
+  function mayRemove(): boolean {
     const shown = access.getState();
-    if (change?.operation !== 'remove' || shown.status !== 'ready') return null;
-    return shown.value.methods.find(({ id }) => id === change.identityId) ?? null;
+    const wanted = target();
+    return wanted !== null && allowed() && isUpToDate(shown) && !keptBecause(shown.value, wanted);
   }
 
   /** Begin a change. It asks the server what is needed, and sends nothing. */
@@ -361,7 +408,7 @@ export function createMethodsFlow(input: {
     void readProof();
   }
 
-  const held = () => operation !== null && operation.state !== 'notMade';
+  const held = () => operation !== null && operation.state !== 'retry';
 
   async function readOffer() {
     const mine = (offerRead += 1);
@@ -392,7 +439,12 @@ export function createMethodsFlow(input: {
       if (held()) {
         confirmation.leave();
         update({ outcome: null });
-      } else finish(null);
+      } else if (state().doubt && state().page !== 'list') finish({ kind: 'unconfirmed' });
+      else {
+        // On the list a doubt was said, and the list read next speaks for itself.
+        update({ doubt: null });
+        finish(null);
+      }
     },
     /** The session ended or changed: nothing of it stays, and no answer counts any more. */
     dispose() {
@@ -409,6 +461,7 @@ export function createMethodsFlow(input: {
     },
     readProof,
     target,
+    mayRemove,
     proved,
     allowed,
 
@@ -422,9 +475,8 @@ export function createMethodsFlow(input: {
     readOffer,
     /** The providers this account has no sign-in with yet: only those can be added. */
     choices(): AddableMethod[] {
-      const shown = access.getState();
-      if (shown.status !== 'ready') return [];
-      const has = (wanted: ProofMethod) => shown.value.methods.some(({ method }) => method === wanted);
+      if (access.getState().status !== 'ready') return [];
+      const has = (wanted: ProofMethod) => shownMethods().some(({ method }) => method === wanted);
       return (['google', 'apple', 'facebook'] as const).filter((method) => !has(method));
     },
     add(method: AddableMethod) {
@@ -471,31 +523,25 @@ export function createMethodsFlow(input: {
         change,
         credential: providers.confirm(person),
         ownSession: false,
+        known: shownMethods(),
         sentAt: 0,
-        state: 'notMade',
-        doubted: false,
+        state: 'retry',
       });
     },
-    /** The same operation again, after the server's list showed that it was not made. */
+    /** The same operation again, by a press of the customer: only on methods that are up to date. */
     sendAgain(): Promise<void> {
-      if (operation?.state !== 'notMade') return Promise.resolve();
-      return operation.change.operation === 'remove' ? flow.remove() : send(operation);
+      if (operation?.state !== 'retry') return Promise.resolve();
+      if (operation.change.operation === 'remove') return flow.remove();
+      return isUpToDate(access.getState()) ? send(operation) : Promise.resolve();
     },
     /** The answer to the question, for exactly the method it names. */
     remove(): Promise<void> {
       const { change, page } = state();
       const wanted = target();
-      if (page !== 'remove' || change?.operation !== 'remove' || held() || !allowed() || !wanted)
+      if (page !== 'remove' || change?.operation !== 'remove' || held() || !wanted || !mayRemove())
         return Promise.resolve();
-      if (!isUpToDate(access.getState())) return Promise.resolve();
       return send(
-        operation ?? {
-          change,
-          ownSession: wanted.current,
-          sentAt: 0,
-          state: 'notMade',
-          doubted: false,
-        },
+        operation ?? { change, ownSession: wanted.current, known: shownMethods(), sentAt: 0, state: 'retry' },
       );
     },
 
@@ -515,9 +561,10 @@ export function createMethodsFlow(input: {
       }
       return true;
     },
-    /** To *Account access* again. Nothing was changed. */
+    /** To *Account access* again. Nothing was changed, unless a change is in doubt. */
     cancel() {
-      if (!held()) finish(state().change ? { kind: 'unchanged' } : null);
+      const { change, doubt } = state();
+      if (!held()) finish(doubt ? { kind: 'unconfirmed' } : change && { kind: 'unchanged' });
     },
   };
   return flow;

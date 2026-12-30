@@ -94,6 +94,21 @@ export function keptBecause(
   return alike ? 'alike' : null;
 }
 
+/**
+ * Whether a method the server says it linked can belong to an account with these methods (owner decision 78A,
+ * C43.2-01). An identifier that is known already names the same method, linked at the same time; and a provider the
+ * account already has was not linked under another one. Anything else is about something else, and says nothing.
+ */
+export function agreesWith(
+  methods: readonly LinkedMethodView[],
+  linked: Omit<LinkedMethodView, 'current'>,
+): boolean {
+  const known = methods.find(({ id }) => id === linked.id);
+  return known
+    ? known.method === linked.method && Date.parse(known.linkedAt) === Date.parse(linked.linkedAt)
+    : !methods.some(({ method }) => method === linked.method);
+}
+
 /** Whether what is shown is what the server said last, and may be acted on. */
 export const isUpToDate = (
   state: AccountAccessState,
@@ -143,12 +158,16 @@ export function createAccountAccess(send: CheckoutCall) {
     getState: store.get,
     subscribe: store.subscribe,
     read,
-    /** Confirmed as linked. The session was opened with another method. */
+    /** Confirmed as linked (`agreesWith`). The session was opened with another method. No method shown is replaced. */
     linked: (added: Omit<LinkedMethodView, 'current'>) =>
-      changed((methods) => [
-        ...methods.filter(({ id }) => id !== added.id),
-        { ...added, current: methods.some(({ current }) => current === null) ? null : false },
-      ]),
+      changed((methods) =>
+        methods.some(({ id }) => id === added.id)
+          ? methods
+          : [
+              ...methods,
+              { ...added, current: methods.some(({ current }) => current === null) ? null : false },
+            ],
+      ),
     /** Confirmed as no longer linked. */
     unlinked: (removed: string) => changed((methods) => methods.filter(({ id }) => id !== removed)),
     /** The page was left, or the session ended: what was read is forgotten, and no answer counts any more. */
