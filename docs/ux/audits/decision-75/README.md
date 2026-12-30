@@ -2,7 +2,7 @@
 
 A customer can now ask for the deletion of their account on four pages. If they signed in more than ten minutes ago, they confirm with a sign-in method they already use, without signing out. Only the last button sends the request.
 
-**State:** Stage C4.2 is **implemented, not accepted**. It waits for independent verification and the owner's decision. Nothing is deleted, anonymized, disabled or signed out by a request, and nobody processes one yet. C4.3, C5 to C8, stages D, E and F and phase 06 checkpoint 4 stay on hold; OD-06 is undecided.
+**State:** Stage C4.2 is **implemented, corrected by decision 75C ([section 8](#8-corrections-decision-75c)), not accepted**. It waits for independent verification and the owner's decision. Nothing is deleted, anonymized, disabled or signed out by a request, and nobody processes one yet. C4.3, C5 to C8, stages D, E and F and phase 06 checkpoint 4 stay on hold; OD-06 is undecided.
 
 Baseline: `1c19f6c`. Assessment behind it: [decision 74](../decision-74/README.md).
 
@@ -125,3 +125,50 @@ A first run beside the emulator and the browser tests had three failures, all of
 | Processing, anonymizing, retention, withdrawal | Not approved (D13) | Before production |
 | Website | It still asks for a recent sign-in and reads the status unchecked, as before | An owner decision |
 | Eight visual differences | Section 4 | With the acceptance |
+
+## 8. Corrections (decision 75C)
+
+December 30, 2026, on `8511a13`. No page, word, layout or migration changed, so the pictures above stay valid.
+
+### C4.2-01: a confirmation presented again
+
+**Cause.** The server told a new authentication from a repeated one only by its time, compared with the newest one *this session* had accepted.
+
+- The local fake gives the time of presentation, so the same credential was new every time.
+- A provider that signs its time was safe within one session, but the same answer gave another proof in every other session of the account.
+
+| The same confirmation again | On `8511a13`: fake | On `8511a13`: signed time | Now, both |
+|---|---|---|---|
+| While its proof stands | The end moved, another audit record | Nothing changed | Nothing changes, same answer |
+| After the end, or after the request used it | A new proof | Refused | Refused |
+| Twice at once | Two proofs noted, if time passed in between | One | One |
+| After a newer one | Replaced the newer one | Nothing changed | Nothing changes |
+| In another session of the account | A proof there too | **A proof there too** | Refused |
+| After its method was removed and linked again | A new proof | Refused | Refused |
+
+**Correction.** The provider adapter says which authentication a credential stands for, and the first that gives a proof is recorded for the account in the same transaction ([0005, section 9](../../../decisions/0005-identity-sessions-and-phone-verification.md)). The app names every confirmation at the local provider, and presents the same one again only while the server has not judged it. WhatsApp codes were single-use already and are unchanged.
+
+### C4.2-02: answers taken without a full check
+
+**Cause.** The checks asked for *a text* where the server has one exact form, and nobody compared an answer with what had been asked.
+
+| Taken on `8511a13` | Now |
+|---|---|
+| Any text as a reference: a receipt with `x` was shown as *Request received* | Eight characters of the server's alphabet, the rule of the database since the first request |
+| Any text as the state of processing, such as `deleted` | `awaiting_retention_rules`, the only state there has ever been |
+| `***` as the number a code goes to | The mask of a real number |
+| A code checked, answered with a proof by Google | A proof by WhatsApp only |
+| A provider's proof by a method the account does not have | The provider asked, or a method of the account whose proof already stood |
+| A code sent to another number than the one offered | Not used; the status is read again |
+| Local people without a name, with an impossible identifier, or twice | A failed list |
+
+An answer that fails is a failed read, or for a submission an unknown outcome: the status is read before anything can be sent again. An answer without `verification`, from an API before decision 75, is still accepted.
+
+**One expectation changed in an existing test:** the played API of `customer-operations.test.ts` answered `processing: 'x'`, which no server ever said; it now answers as the server does.
+
+### What stays open
+
+- Real providers: section 7. In addition an answer must be bound to the session that asked for it.
+- The local fake cannot show that a confirmation was made earlier and arrived late; a provider with a signed time can, and that is tested with a stand-in.
+- An app from before 75C names no confirmation, so against this server it can confirm once per person with the local fake. Real providers are not affected.
+- The website reads the status unchecked, as before (section 7).

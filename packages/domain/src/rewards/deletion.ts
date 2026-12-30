@@ -1,13 +1,5 @@
-import {
-  isCount,
-  isInstant,
-  isListOf,
-  isMaskedPhone,
-  isObject,
-  isText,
-  isUuid,
-  oneOf,
-} from '../answer-checks.js';
+import { isCount, isInstant, isListOf, isMaskedPhone, isObject, isUuid, oneOf } from '../answer-checks.js';
+import { SHORT_CODE_ALPHABET } from './collection.js';
 
 /**
  * The answers about a customer's deletion request and the proof of identity it needs (owner decisions 51, D15, and
@@ -19,6 +11,12 @@ import {
 export const PROOF_METHODS = ['google', 'apple', 'facebook', 'phone'] as const;
 export type ProofMethod = (typeof PROOF_METHODS)[number];
 
+/** The only state of processing there is: a request is recorded, and no rule for handling it is approved (D16). */
+export const DELETION_PROCESSING = 'awaiting_retention_rules';
+
+/** What the server gives out as a reference, since the first request (the check of `deletion_requests`, 0013). */
+const REFERENCE = new RegExp(`^[${SHORT_CODE_ALPHABET}]{8}$`);
+
 /** A sign-in method of the account that can confirm the request; only WhatsApp has a number, always masked. */
 export type EligibleMethod =
   { method: Exclude<ProofMethod, 'phone'> } | { method: 'phone'; maskedPhone: string };
@@ -26,7 +24,7 @@ export type EligibleMethod =
 export interface DeletionStatus {
   request: { reference: string; status: 'received'; channel: 'app' | 'web'; receivedAt: string } | null;
   pending: { pendingRewards: number; openComplaints: number; pendingOutageClaims: number };
-  processing: string;
+  processing: typeof DELETION_PROCESSING;
   recentlyAuthenticated: boolean;
   /** Absent from an API before owner decision 75. */
   verification?: {
@@ -57,9 +55,14 @@ const isPending = (value: unknown) =>
   isCount(value.openComplaints) &&
   isCount(value.pendingOutageClaims);
 
+const isReference = (value: unknown) => typeof value === 'string' && REFERENCE.test(value);
+
+/** The number a code goes to. `***`, the mask of nothing, cannot be one: every stored number has a mask of its own. */
+const isOwnPhone = (value: unknown): value is string => isMaskedPhone(value) && value !== '***';
+
 const isRequest = (value: unknown) =>
   isObject(value) &&
-  isText(value.reference) &&
+  isReference(value.reference) &&
   value.status === 'received' &&
   oneOf(value.channel, ['app', 'web']) &&
   isInstant(value.receivedAt);
@@ -67,7 +70,7 @@ const isRequest = (value: unknown) =>
 const isEligible = (value: unknown) =>
   isObject(value) &&
   oneOf(value.method, PROOF_METHODS) &&
-  (value.method === 'phone' ? isMaskedPhone(value.maskedPhone) : value.maskedPhone === undefined);
+  (value.method === 'phone' ? isOwnPhone(value.maskedPhone) : value.maskedPhone === undefined);
 
 function isVerification(value: unknown): boolean {
   if (!isObject(value) || !isListOf(value.methods, isEligible)) return false;
@@ -83,7 +86,7 @@ export function isDeletionStatus(value: unknown): value is DeletionStatus {
     isObject(value) &&
     (value.request === null || isRequest(value.request)) &&
     isPending(value.pending) &&
-    isText(value.processing) &&
+    value.processing === DELETION_PROCESSING &&
     typeof value.recentlyAuthenticated === 'boolean' &&
     (value.verification === undefined || isVerification(value.verification))
   );
@@ -99,10 +102,22 @@ export const isDeletionAnswer = (value: unknown): value is DeletionStatus =>
 export const isDeletionProof = (value: unknown): value is DeletionProof =>
   isObject(value) && oneOf(value.method, PROOF_METHODS) && isInstant(value.provedUntil);
 
+/**
+ * Whether a proof answers the confirmation asked for. A code always gives a proof by WhatsApp. A provider gives its
+ * own, or the answer names the proof that already stood, by any method of this account (`judgeProof`, `standing`).
+ */
+export const isProofFrom = (
+  value: unknown,
+  asked: ProofMethod,
+  eligible: readonly EligibleMethod[],
+): value is DeletionProof =>
+  isDeletionProof(value) &&
+  (value.method === asked || (asked !== 'phone' && eligible.some(({ method }) => method === value.method)));
+
 export const isDeletionChallenge = (value: unknown): value is DeletionChallenge =>
   isObject(value) &&
   isUuid(value.challengeId) &&
-  isMaskedPhone(value.maskedPhone) &&
+  isOwnPhone(value.maskedPhone) &&
   isInstant(value.expiresAt) &&
   isInstant(value.resendAvailableAt) &&
   Date.parse(value.resendAvailableAt) <= Date.parse(value.expiresAt) &&

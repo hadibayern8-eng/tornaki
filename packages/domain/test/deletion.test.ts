@@ -58,6 +58,14 @@ describe('the status of a deletion request (C4-F13)', () => {
       { request: {} },
       { request: without(request, 'reference') },
       { request: { ...request, reference: '' } },
+      // Not what the server gives out: eight of its characters, without I, O, 0 and 1 (C4.2-02).
+      { request: { ...request, reference: 'x' } },
+      { request: { ...request, reference: 'D7K2PX9' } },
+      { request: { ...request, reference: 'D7K2PX9QA' } },
+      { request: { ...request, reference: 'd7k2px9q' } },
+      { request: { ...request, reference: 'D7K2PX91' } },
+      { request: { ...request, reference: 'D7K2PX9Q\n' } },
+      { request: { ...request, reference: 12345678 } },
       { request: { ...request, status: 'deleted' } },
       { request: { ...request, channel: 'fax' } },
       { request: { ...request, receivedAt: 'now' } },
@@ -67,6 +75,8 @@ describe('the status of a deletion request (C4-F13)', () => {
       { pending: { ...status.pending, openComplaints: -1 } },
       { pending: { ...status.pending, pendingRewards: '2' } },
       { processing: 1 },
+      { processing: null },
+      { processing: 'deleted' },
       { recentlyAuthenticated: 'yes' },
     ])
       expect(isDeletionStatus({ ...status, ...change }), JSON.stringify(change)).toBe(false);
@@ -85,6 +95,8 @@ describe('the status of a deletion request (C4-F13)', () => {
       { methods: [{ method: 'phone' }], provedUntil: null },
       { methods: [{ method: 'phone', maskedPhone: '+12025550101' }], provedUntil: null },
       { methods: [{ method: 'google', maskedPhone: MASKED }], provedUntil: null },
+      // The mask of no number: a method without its number is not offered (C4.2-02).
+      { methods: [{ method: 'phone', maskedPhone: '***' }], provedUntil: null },
       { methods: [{ method: 'google' }], provedUntil: 'soon' },
       // Proved, with nothing it could have been proved with.
       { methods: [], provedUntil: NOW },
@@ -124,6 +136,8 @@ describe('the answers while proving', () => {
     for (const change of [
       { challengeId: 'c-1' },
       { maskedPhone: '+12025550101' },
+      { maskedPhone: '***' },
+      { expiresAt: '2026-12-30' },
       { delivery: 'lost' },
       { resendAvailableAt: '2026-12-30T09:40:00.001Z' },
     ])

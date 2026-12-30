@@ -1,6 +1,7 @@
 import { HttpStatus } from '@nestjs/common';
 import type { Kysely } from 'kysely';
 import { insertAuditEvent, type Database } from '@tornaki/db';
+import { DELETION_PROCESSING } from '@tornaki/domain';
 import type { Clock } from '@tornaki/platform';
 import type { Principal } from '../auth/session.service.js';
 import { claimOperation, completeOperation } from '../checkout/operations.js';
@@ -69,7 +70,7 @@ export class DeletionService {
         : null,
       pending: await this.#pending(principal.userId, now),
       // Shown with every answer: nothing is deleted until processing rules are approved.
-      processing: 'awaiting_retention_rules',
+      processing: DELETION_PROCESSING,
       recentlyAuthenticated: recentlyAuthenticated(principal.authenticatedAt, now),
       verification: await this.proofs.describe(principal),
     };

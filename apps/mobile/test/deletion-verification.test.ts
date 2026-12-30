@@ -265,6 +265,134 @@ describe('Google, Apple and Facebook', () => {
   });
 });
 
+/** C4.2-01 and C4.2-02 (owner decision 75C): what the app presents, and what it takes for an answer. */
+describe('one confirmation, presented as one', () => {
+  const sent = () => api.sent.filter(({ key }) => key === PROVE).map(({ body }) => body);
+
+  it('after a lost answer the same one is presented again, not a new one', async () => {
+    const person = await withPeople();
+    api.dropRequest(PROVE);
+    await proof.confirmAs(person);
+    server.refuse(PROVE, 503);
+    await proof.confirmAs(person);
+    expect(state()).toMatchObject({ page: 'verify', error: {} });
+    await proof.confirmAs(person);
+    expect(state().page).toBe('submit');
+    const [first, second, third] = sent();
+    expect(first).toEqual({ credential: expect.stringMatching(/^fake-cashier-a\.[\w-]{8,128}$/) });
+    expect(second).toEqual(first);
+    expect(third).toEqual(first);
+  });
+
+  it('found accepted in the status, it is over: after its proof has ended the customer confirms anew', async () => {
+    api.loseResponse(PROVE);
+    await proof.confirmAs(await withPeople());
+    expect(state().page).toBe('submit');
+    server.proved = false;
+    await customer.checkDeletion();
+    await choose('google');
+    const [person] = state().people;
+    if (!person) throw new Error('nobody to choose');
+    await proof.confirmAs(person);
+    const [first, second] = sent();
+    expect(second).not.toEqual(first);
+  });
+
+  it('too many attempts say nothing about it either', async () => {
+    const person = await withPeople();
+    server.refuse(PROVE, 429, 'rate_limited', { retryAfterSeconds: 60 });
+    await proof.confirmAs(person);
+    await proof.confirmAs(person);
+    const [first, second] = sent();
+    expect(second).toEqual(first);
+  });
+
+  it.each([
+    [403, 'stale_credential'],
+    [403, 'identity_not_linked'],
+    [401, 'invalid_credential'],
+  ])(
+    'after %i %s, also of one whose answer was lost before, the customer confirms anew',
+    async (status, code) => {
+      const person = await withPeople();
+      api.dropRequest(PROVE);
+      await proof.confirmAs(person);
+      server.refuse(PROVE, status, code);
+      await proof.confirmAs(person);
+      await proof.confirmAs(person);
+      const [first, second, third] = sent();
+      expect(second).toEqual(first);
+      expect(third).not.toEqual(first);
+      expect(state().page).toBe('submit');
+    },
+  );
+
+  it('confirming again later is a new one, and so is leaving and coming back', async () => {
+    await proof.confirmAs(await withPeople());
+    proof.cancel();
+    server.proved = false;
+    await customer.checkDeletion();
+    api.dropRequest(PROVE);
+    await proof.confirmAs(await withPeople());
+    proof.cancel();
+    await proof.confirmAs(await withPeople());
+    expect(new Set(sent().map((body) => JSON.stringify(body))).size).toBe(3);
+  });
+});
+
+describe('answers that belong to something else (C4.2-02)', () => {
+  const UNTIL = '2026-12-14T09:40:00.000Z';
+
+  it('a code checked gives a proof by WhatsApp, or none', async () => {
+    await withCode();
+    server.answer(CHECK_CODE, { method: 'google', provedUntil: UNTIL });
+    await proof.checkCode();
+    expect(state()).toMatchObject({ page: 'verify', view: 'code', error: { code: 'network' } });
+  });
+
+  it('a provider confirms itself, or names the proof that already stands; never a method nobody offered', async () => {
+    const person = await withPeople();
+    server.answer(PROVE, { method: 'apple', provedUntil: UNTIL });
+    await proof.confirmAs(person);
+    expect(state()).toMatchObject({ page: 'verify', error: { code: 'network' } });
+    server.proved = true;
+    server.answer(PROVE, { method: 'phone', provedUntil: UNTIL });
+    await proof.confirmAs(person);
+    expect(state()).toMatchObject({ page: 'submit', error: null });
+  });
+
+  it('a code for another number than the one offered is not asked for', async () => {
+    proof.begin();
+    const reads = api.count(READ);
+    server.answer(ASK_CODE, {
+      challengeId: '70000000-0000-4000-8000-000000000009',
+      maskedPhone: '+961•••••77',
+      expiresAt: UNTIL,
+      resendAvailableAt: '2026-12-14T09:31:00.000Z',
+      delivery: 'sent',
+    });
+    await choose('phone');
+    expect(state()).toMatchObject({ view: 'methods', code: null, error: { code: 'network' } });
+    // The number may have changed since: the server is asked which one it is.
+    expect(api.count(READ)).toBe(reads + 1);
+  });
+
+  it.each([
+    ['nobody by name', [{ id: 'cashier-a', displayName: '', method: 'google' }]],
+    ['an id that is none', [{ id: 'a b', displayName: 'Synthetic', method: 'google' }]],
+    ['a method nobody knows', [{ id: 'cashier-a', displayName: 'Synthetic', method: 'fax' }]],
+    [
+      'the same person twice',
+      [1, 2].map(() => ({ id: 'cashier-a', displayName: 'Synthetic', method: 'google' })),
+    ],
+  ])('people that cannot be shown: %s', async (_, personas) => {
+    proof.begin();
+    api.answer(PERSONAS, 200, { personas });
+    await choose('google');
+    expect(state()).toMatchObject({ view: 'methods', people: [], error: { code: 'network' } });
+  });
+});
+
 describe('answers that are lost or late', () => {
   it('a proof accepted without the app hearing of it is found in the status', async () => {
     await withCode();

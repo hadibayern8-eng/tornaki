@@ -1,4 +1,10 @@
-import { isDeletionChallenge, isDeletionProof, isProved, type ProofMethod } from '@tornaki/domain/rewards';
+import {
+  isDeletionChallenge,
+  isProofFrom,
+  isProved,
+  type EligibleMethod,
+  type ProofMethod,
+} from '@tornaki/domain/rewards';
 import { toAsciiDigits, type Locale } from '@tornaki/i18n';
 import type { CheckoutCall } from '../checkout-flow';
 import { isCurrent, type ShownDeletion } from '../customer-flow';
@@ -23,7 +29,8 @@ import { createProviders, type Person, type Provider } from './providers';
  * flow: nothing here can send one.
  *
  * - The server says which methods count, sends its code to the number it holds, and judges every proof. The app never
- *   names a number, and keeps no credential: a code is forgotten once it was used or its page was left.
+ *   names a number. A code is forgotten once it was used or its page was left, and so is what a provider answered:
+ *   until the server has judged it, trying again presents the same confirmation, never one more (C4.2-01).
  * - A proof whose answer is lost is not given again by itself. The status is read: when it shows a proof that counts,
  *   the way goes on; otherwise the customer tries again.
  * - An answer that comes after its page was left changes no page. The status is read all the same, because a proof
@@ -77,6 +84,15 @@ export function createVerificationFlow(input: {
   /** Incremented whenever a page is left: what was begun before changes nothing shown after. */
   let visit = 0;
 
+  /** What a provider answered for this person, until the server has judged it. In memory only. */
+  let unjudged: { person: string; credential: string } | null = null;
+
+  /** The methods the server named last. They only tell whether an answer fits; the server decides what counts. */
+  const eligible = (): readonly EligibleMethod[] => {
+    const shown = input.status.shown();
+    return (shown.status === 'ready' && shown.value.verification?.methods) || [];
+  };
+
   /** The server's own word, up to date, that the request may be sent. */
   const proved = () => {
     const shown = input.status.shown();
@@ -103,20 +119,28 @@ export function createVerificationFlow(input: {
 
   function leave(patch: Partial<VerificationState>) {
     visit += 1;
+    unjudged = null;
     const { code } = state();
     update({ people: [], busy: null, error: null, code: code && { ...code, digits: '' }, ...patch });
   }
 
   /** To the question itself. Without a proof that counts, its page asks to confirm again. */
-  const goOn = () => update({ page: 'submit', view: 'methods', code: null, people: [] });
+  const goOn = () => {
+    unjudged = null;
+    update({ page: 'submit', view: 'methods', code: null, people: [] });
+  };
 
   /** Give the server a proof. Success leads on to the question, and sends nothing. */
-  const prove = (busy: 'check' | ProofMethod, path: string, body: unknown) =>
+  const prove = (busy: 'check' | Provider, path: string, body: unknown, judged = () => {}) =>
     run(busy, async (here) => {
       try {
-        if (!isDeletionProof(await call<unknown>('POST', path, undefined, body))) throw UNUSABLE;
+        const answer = await call<unknown>('POST', path, undefined, body);
+        if (!isProofFrom(answer, busy === 'check' ? 'phone' : busy, eligible())) throw UNUSABLE;
+        judged();
       } catch (failure) {
         const { code } = errorInfo(failure);
+        // A limit is met before the server looks at what was presented.
+        if (operationOutcome(failure) !== 'unknown' && !isLimited(failure)) judged();
         const standing = standingAfterCheck(code);
         // Accepted without the app hearing of it, or the methods of the account changed: the server knows.
         if (
@@ -141,6 +165,11 @@ export function createVerificationFlow(input: {
     const sent = clocks();
     const answer = await call<unknown>('POST', `${PROOF}/phone`, undefined, { locale });
     if (!isDeletionChallenge(answer)) throw UNUSABLE;
+    if (!eligible().some((entry) => entry.method === 'phone' && entry.maskedPhone === answer.maskedPhone)) {
+      // Not the number the customer chose. It may have changed since: the status names the one that counts.
+      await input.status.read();
+      throw UNUSABLE;
+    }
     const challenge = readChallenge(answer, replaced);
     const wait = waitAfterCode(challenge.resendAvailableAt, sent, clocks());
     return { challenge, standing: 'open', wait, digits: '' };
@@ -176,7 +205,13 @@ export function createVerificationFlow(input: {
     },
     /** What the provider answered goes to the server's proof only, never to a sign-in. */
     confirmAs(person: Person) {
-      return prove(person.method, PROOF, { credential: providers.credential(person) });
+      if (state().busy) return Promise.resolve();
+      if (unjudged?.person !== person.id)
+        unjudged = { person: person.id, credential: providers.confirm(person) };
+      const presented = unjudged;
+      return prove(person.method, PROOF, { credential: presented.credential }, () => {
+        if (unjudged === presented) unjudged = null;
+      });
     },
     /** For the open code only, and not while a request is pending. */
     setDigits(value: string) {

@@ -1,7 +1,14 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createCustomerFlow, type CustomerFlow } from '../src/customer-flow';
 import { flush } from './support/controls';
-import { DeletionServer, READ, REFERENCE, SUBMIT, UNUSABLE_ANSWERS } from './support/deletion-server';
+import {
+  DeletionServer,
+  READ,
+  RECEIVED_AT,
+  REFERENCE,
+  SUBMIT,
+  UNUSABLE_ANSWERS,
+} from './support/deletion-server';
 import { FakeApi } from './support/fake-api';
 
 /**
@@ -133,6 +140,18 @@ const LOSSES: [string, () => void][] = [
   ['504', () => server.refuse(SUBMIT, 504)],
   ['an empty success', () => server.answer(SUBMIT, null)],
   ['a success cut off', () => server.answer(SUBMIT, { request: { reference: REFERENCE } })],
+  [
+    'a success with a receipt that is none',
+    () =>
+      server.answer(SUBMIT, {
+        ...server.status(),
+        request: { reference: 'x', status: 'received', channel: 'app', receivedAt: RECEIVED_AT },
+      }),
+  ],
+  [
+    'a success that says something else happened',
+    () => server.answer(SUBMIT, { ...server.status(), processing: 'deleted' }),
+  ],
   ['a success without a request', () => server.answer(SUBMIT, { ...server.status(), request: null })],
 ];
 

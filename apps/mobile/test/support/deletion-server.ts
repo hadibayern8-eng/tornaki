@@ -25,6 +25,16 @@ export const UNUSABLE_ANSWERS: [string, unknown][] = [
   ['counts that are no counts', { ...plain(), pending: { pendingRewards: '2', openComplaints: 1 } }],
   ['half a receipt', { ...plain(), request: { reference: REFERENCE } }],
   ['a receipt without a real date', { ...plain(), request: { ...receipt(), receivedAt: 'soon' } }],
+  // C4.2-02 (owner decision 75C): readable, but nothing this server ever says.
+  ['a reference of another kind', { ...plain(), request: { ...receipt(), reference: 'x' } }],
+  ['a processing state nobody knows', { ...plain(), processing: 'deleted' }],
+  [
+    'WhatsApp with the mask of no number',
+    {
+      ...plain(),
+      verification: { methods: [{ method: 'phone', maskedPhone: '***' }], provedUntil: null },
+    },
+  ],
   [
     'a number that is not masked',
     {

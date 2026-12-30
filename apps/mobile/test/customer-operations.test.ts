@@ -136,7 +136,7 @@ function fakeServer() {
         return {
           request: null,
           pending: { pendingRewards: 0, openComplaints: 0, pendingOutageClaims: 0 },
-          processing: 'x',
+          processing: 'awaiting_retention_rules',
           recentlyAuthenticated: true,
         } as T;
       return {} as T;

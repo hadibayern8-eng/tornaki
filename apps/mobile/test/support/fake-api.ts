@@ -32,7 +32,7 @@ export class FakeApi {
   /** Every request that left the app, as "METHOD path". */
   requests: string[] = [];
   /** Each call() with the access token and request headers it carried (an operation key, ST-04). */
-  sent: { key: string; token?: string; headers?: Record<string, string> }[] = [];
+  sent: { key: string; token?: string; headers?: Record<string, string>; body?: unknown }[] = [];
   /** Refresh tokens presented to the refresh endpoint, in order. */
   refreshTokens: string[] = [];
   sessions: ServerSession[] = [];
@@ -244,7 +244,7 @@ export class FakeApi {
     token?: string,
     headers?: Record<string, string>,
   ) => {
-    this.sent.push({ key: `${method} ${path}`, token, headers });
+    this.sent.push({ key: `${method} ${path}`, token, headers, body });
     let reply: Reply;
     try {
       reply = await this.exchange(method, path, body, token);
