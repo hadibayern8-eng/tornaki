@@ -5,6 +5,7 @@ import {
   changeRefusal,
   judgeProof,
   maskPhone,
+  proofStands,
   provedUntil,
   sameChange,
   type IdentityChangeRefusal,
@@ -189,7 +190,8 @@ export class IdentityProofService {
     { matches, by }: { matches: (entry: LinkedMethod) => boolean; by: VerifiedIdentity | 'code' },
   ): Promise<{ ok: true; proof: IdentityProofResponse; isNew: boolean } | Extract<Noted, { ok: false }>> {
     const linked = await linkedMethods(trx, principal.userId, 'share');
-    if (!(await this.sessions.lockActiveForChange(trx, principal.sessionId))) throw unauthenticated();
+    const session = await this.sessions.lockActiveForChange(trx, principal.sessionId);
+    if (!session) throw unauthenticated();
     // Read after the locks: a wait for them counts.
     const row = await readChangeProof(trx, principal.sessionId);
     const now = this.clock.now();
@@ -223,6 +225,10 @@ export class IdentityProofService {
         ? { ok: true, proof: answer(standing), isNew: false }
         : { ok: false, code: 'stale_credential' };
     }
+    // The record may have waited for the same confirmation in another session.
+    const settled = this.clock.now();
+    if (session.expiresAt <= settled) throw unauthenticated();
+    if (!proofStands(next.provedAt, settled)) return { ok: false, code: 'stale_credential' };
     const proof = {
       ...changeColumns(change),
       proved_at: next.provedAt,

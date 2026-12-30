@@ -338,20 +338,27 @@ export class SessionService {
    * lock, instead of both holding FOR SHARE and deadlocking when each upgrades to update. The
    * user stays FOR SHARE, so a status change still waits for the write, and nothing else is
    * locked more strongly than before. Same position in the lock order as lockActive.
+   *
+   * Null when the session is not usable. Its absolute end is judged by a clock read after the lock:
+   * PostgreSQL compares the time it was sent before it waited (owner decision 77A, C43.1-02). The end
+   * is returned for a caller that may wait again before it decides.
    */
-  async lockActiveForChange(trx: Transaction<Database>, sessionId: string): Promise<boolean> {
+  async lockActiveForChange(
+    trx: Transaction<Database>,
+    sessionId: string,
+  ): Promise<{ authenticatedAt: Date; expiresAt: Date } | null> {
     const row = await trx
       .selectFrom('sessions')
       .innerJoin('users', 'users.id', 'sessions.user_id')
-      .select('sessions.id')
+      .select(['sessions.authenticated_at', 'sessions.expires_at'])
       .where('sessions.id', '=', sessionId)
       .where('sessions.revoked_at', 'is', null)
-      .where('sessions.expires_at', '>', this.clock.now())
       .where('users.status', '=', 'active')
       .forNoKeyUpdate('sessions')
       .forShare('users')
       .executeTakeFirst();
-    return row !== undefined;
+    if (!row || row.expires_at <= this.clock.now()) return null;
+    return { authenticatedAt: row.authenticated_at, expiresAt: row.expires_at };
   }
 
   /**

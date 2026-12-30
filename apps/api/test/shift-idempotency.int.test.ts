@@ -636,7 +636,10 @@ describe('different shift operations on one session (ST-07, in process)', () => 
       this.#after = after;
       this.#beforeLock = beforeLock;
     }
-    override async lockActiveForChange(trx: Transaction<Database>, sessionId: string): Promise<boolean> {
+    override async lockActiveForChange(
+      trx: Transaction<Database>,
+      sessionId: string,
+    ): ReturnType<SessionService['lockActiveForChange']> {
       await this.#beforeLock(sessionId);
       return super.lockActiveForChange(trx, sessionId);
     }

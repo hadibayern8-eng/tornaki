@@ -56,6 +56,9 @@ const sameIdentity =
         : []),
     ]);
 
+/** The end of the session is absolute: renewing its tokens never moves it. */
+type ActingSession = { authenticatedAt: Date; expiresAt: Date };
+
 /** Ends the transaction without a trace of it; what was refused is recorded afterwards. */
 class Refusal<Code extends string> extends Error {
   constructor(
@@ -115,7 +118,7 @@ export class IdentityChanges {
     identity: VerifiedIdentity,
   ): Promise<LinkOutcome> {
     const linked = await lockLinkedMethods(trx, principal.userId);
-    const authenticatedAt = await this.#lockSession(trx, principal.sessionId);
+    const session = await this.#lockSession(trx, principal.sessionId);
     // Also when the account still has it under the subject of an earlier user pool: signing in with it moves that.
     const own = linked.find(
       (entry) =>
@@ -136,7 +139,7 @@ export class IdentityChanges {
     }
     if (!isAddable(identity.method)) throw new Refusal<LinkRefusal>('sign_in_method_not_addable');
     const change: IdentityChange = { operation: 'add', method: identity.method };
-    const allowed = await this.#allowed(trx, principal.sessionId, authenticatedAt, linked, change);
+    const allowed = await this.#allowed(trx, principal.sessionId, session, linked, change);
     const judge = () => {
       const now = this.clock.now();
       if (!allowed(now)) throw new Refusal<LinkRefusal>('reauthentication_required');
@@ -225,13 +228,13 @@ export class IdentityChanges {
     const rows = target ? await rowsOfMethod(trx, principal.userId, target) : [];
     // No sign-in with this method can open another meanwhile: it needs the row locked above.
     await this.sessions.lockForRevocation(trx, { id: principal.sessionId, identityIds: rows });
-    const authenticatedAt = await this.#lockSession(trx, principal.sessionId);
+    const session = await this.#lockSession(trx, principal.sessionId);
     // Before the question who is asking: after a lost answer the method is gone and its proof used up, and "no such
     // method" is then the truth.
     const refused = changeRefusal(this.#states(linked), change);
     if (refused || !target)
       throw new Refusal<UnlinkRefusal>((refused as UnlinkRefusal | null) ?? 'identity_not_found');
-    const allowed = await this.#allowed(trx, principal.sessionId, authenticatedAt, linked, change);
+    const allowed = await this.#allowed(trx, principal.sessionId, session, linked, change);
     const now = this.clock.now();
     if (!allowed(now)) throw new Refusal<UnlinkRefusal>('reauthentication_required');
 
@@ -263,27 +266,27 @@ export class IdentityChanges {
   }
 
   /** The acting session, locked and alive, and when it was signed in. */
-  async #lockSession(trx: Transaction<Database>, sessionId: string): Promise<Date> {
-    if (!(await this.sessions.lockActiveForChange(trx, sessionId))) throw unauthenticated();
-    const row = await trx
-      .selectFrom('sessions')
-      .select('authenticated_at')
-      .where('id', '=', sessionId)
-      .executeTakeFirstOrThrow();
-    return row.authenticated_at;
+  async #lockSession(trx: Transaction<Database>, sessionId: string): Promise<ActingSession> {
+    const session = await this.sessions.lockActiveForChange(trx, sessionId);
+    if (!session) throw unauthenticated();
+    return session;
   }
 
-  /** What allows this change, to be asked at a moment: a recent sign-in, or the proof given for exactly this one. */
+  /**
+   * What allows this change, to be asked at a moment: a recent sign-in, or the proof given for exactly this one.
+   * Neither counts in a session that has ended by then.
+   */
   async #allowed(
     trx: Transaction<Database>,
     sessionId: string,
-    authenticatedAt: Date,
+    session: ActingSession,
     linked: LinkedMethod[],
     change: IdentityChange,
   ): Promise<(now: Date) => boolean> {
     const row = await readChangeProof(trx, sessionId);
     return (now) => {
-      if (recentlyAuthenticated(authenticatedAt, now)) return true;
+      if (session.expiresAt <= now) throw unauthenticated();
+      if (recentlyAuthenticated(session.authenticatedAt, now)) return true;
       const standing = standingProof(row, linked, now);
       return standing !== null && sameChange(standing.change, change);
     };
