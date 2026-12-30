@@ -1,7 +1,7 @@
 import { randomInt } from 'node:crypto';
 import { sql, type Kysely, type Transaction } from 'kysely';
 import type { Database } from '@tornaki/db';
-import { maskPhone, normalizePhone, toAsciiDigits } from '@tornaki/domain';
+import { maskPhone, normalizePhone, toAsciiDigits, type IdentityChange } from '@tornaki/domain';
 import {
   BreakerOpenError,
   CircuitBreaker,
@@ -12,6 +12,7 @@ import {
 import { writeAudit } from '../audit.js';
 import { isUniqueViolation } from '../errors.js';
 import { CODE_ATTEMPTS_PER_CHALLENGE, LIMITS, type PostgresRateLimiter } from '../rate-limit.js';
+import { changeColumns, changeOf } from './change-proof.js';
 import type { VerificationCodeKeyring } from './code-keys.js';
 import { lockPhone, lockUserPhone, type IdentityService } from './identity.service.js';
 
@@ -23,12 +24,19 @@ export const CHALLENGE_POLICY = {
   unavailableRetrySeconds: 60,
 } as const;
 
-export type Purpose = 'sign_in' | 'verify' | 'deletion_request';
+export type Purpose = 'sign_in' | 'verify' | 'deletion_request' | 'identity_change';
 
-/** What a code for a deletion request belongs to, besides the account (owner decision 75). */
+/** What a code that proves who you are belongs to, besides the account (owner decisions 75 and 77). */
 type ProofScope =
-  | { purpose: 'sign_in' | 'verify'; sessionId?: undefined; identityId?: undefined }
-  | { purpose: 'deletion_request'; sessionId: string; identityId: string };
+  | { purpose: 'sign_in' | 'verify'; sessionId?: undefined; identityId?: undefined; change?: undefined }
+  | { purpose: 'deletion_request'; sessionId: string; identityId: string; change?: undefined }
+  | { purpose: 'identity_change'; sessionId: string; identityId: string; change: IdentityChange };
+
+/** The purposes that prove who you are inside a session. Each has its own codes and its own lock. */
+const PROOF_LOCK: Partial<Record<Purpose, string>> = {
+  deletion_request: 'deletion-code',
+  identity_change: 'identity-change-code',
+};
 
 export type StartOutcome =
   | {
@@ -52,7 +60,8 @@ export type ConfirmOutcome =
 
 /**
  * WhatsApp code challenges for phone sign-in (local fake provider only), for verifying a number on a
- * signed-in account, and for proving who you are for a deletion request (deletion-proof.service.ts). Network calls run outside database transactions.
+ * signed-in account, and for proving who you are for a deletion request (deletion-proof.service.ts) or for one change
+ * of the sign-in methods (identity-proof.service.ts). Network calls run outside database transactions.
  *
  * Codes are stored only as HMAC-SHA-256 digests under a server-side key (code-keys.ts), with
  * the key ID beside them. Without keys the service fails closed: it sends nothing and
@@ -117,8 +126,9 @@ export class PhoneVerificationService {
     const expiresAt = new Date(now.getTime() + CHALLENGE_POLICY.codeTtlMs);
     const challengeId = await this.db.transaction().execute(async (trx) => {
       // Two requests of one session at once: the later one ends the code of the earlier.
-      if (input.purpose === 'deletion_request')
-        await sql`SELECT pg_advisory_xact_lock(hashtextextended(${`deletion-code:${input.sessionId}`}, 0))`.execute(
+      const proofLock = PROOF_LOCK[input.purpose];
+      if (proofLock)
+        await sql`SELECT pg_advisory_xact_lock(hashtextextended(${`${proofLock}:${input.sessionId}`}, 0))`.execute(
           trx,
         );
       let open = trx
@@ -129,7 +139,7 @@ export class PhoneVerificationService {
         .where('consumed_at', 'is', null)
         .where('superseded_at', 'is', null);
       if (input.purpose === 'verify' && input.userId) open = open.where('user_id', '=', input.userId);
-      if (input.purpose === 'deletion_request') open = open.where('session_id', '=', input.sessionId);
+      if (input.sessionId) open = open.where('session_id', '=', input.sessionId);
       await open.execute();
       const row = await trx
         .insertInto('phone_challenges')
@@ -139,6 +149,7 @@ export class PhoneVerificationService {
           user_id: input.purpose === 'sign_in' ? null : input.userId,
           session_id: input.sessionId ?? null,
           identity_id: input.identityId ?? null,
+          ...(input.change && changeColumns(input.change)),
           code_digest: '0'.repeat(64),
           max_attempts: CODE_ATTEMPTS_PER_CHALLENGE,
           created_at: now,
@@ -205,10 +216,14 @@ export class PhoneVerificationService {
     sessionId: string | null;
     ip: string;
     /**
-     * For a deletion request: notes the proof in the transaction that uses the code up. False when the method
-     * the code was sent to is no longer linked.
+     * For a code that proves who you are: notes the proof in the transaction that uses the code up. False when the
+     * method the code was sent to is no longer linked. `change` is what the code was asked for.
      */
-    prove?: (trx: Transaction<Database>, identityId: string) => Promise<boolean>;
+    prove?: (
+      trx: Transaction<Database>,
+      identityId: string,
+      change: IdentityChange | null,
+    ) => Promise<boolean>;
   }): Promise<ConfirmOutcome> {
     const code = toAsciiDigits(input.code).replace(/\s/g, '');
     const peek = await this.db
@@ -220,7 +235,7 @@ export class PhoneVerificationService {
       !peek ||
       peek.purpose !== input.purpose ||
       (input.purpose !== 'sign_in' && peek.user_id !== input.userId) ||
-      (input.purpose === 'deletion_request' && peek.session_id !== input.sessionId)
+      (PROOF_LOCK[input.purpose] && peek.session_id !== input.sessionId)
     ) {
       return { ok: false, code: 'challenge_not_found' };
     }
@@ -264,10 +279,9 @@ export class PhoneVerificationService {
           .where('id', '=', challenge.id)
           .execute();
         const masked = maskPhone(challenge.e164);
-        if (challenge.purpose === 'deletion_request') {
-          if (!input.prove || !challenge.identity_id)
-            throw new Error('A deletion code proves a linked method');
-          return (await input.prove(trx, challenge.identity_id))
+        if (PROOF_LOCK[challenge.purpose]) {
+          if (!input.prove || !challenge.identity_id) throw new Error('This code proves a linked method');
+          return (await input.prove(trx, challenge.identity_id, changeOf(challenge)))
             ? { ok: true, e164: challenge.e164, maskedPhone: masked, verifiedAt: now }
             : { ok: false, code: 'identity_not_linked' };
         }

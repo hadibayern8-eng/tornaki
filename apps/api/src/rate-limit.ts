@@ -107,6 +107,18 @@ export const LIMITS = {
     { bucket: `deletion-proof:user:${userId}:1d`, limit: 30, windowSeconds: DAY },
   ],
   /**
+   * Owner decision 77 (ADR 0008): provider confirmations for a change of the sign-in methods, and the changes, each
+   * on its own, so that confirming never uses up the attempts of the change it is for.
+   */
+  identityProof: (userId: string): RateRule[] => [
+    { bucket: `identity-proof:user:${userId}:10m`, limit: 10, windowSeconds: 10 * MINUTE },
+    { bucket: `identity-proof:user:${userId}:1d`, limit: 30, windowSeconds: DAY },
+  ],
+  identityChange: (userId: string, operation: 'add' | 'remove'): RateRule[] => [
+    { bucket: `identity-${operation}:user:${userId}:10m`, limit: 10, windowSeconds: 10 * MINUTE },
+    { bucket: `identity-${operation}:user:${userId}:1d`, limit: 30, windowSeconds: DAY },
+  ],
+  /**
    * Phase 06 checkpoint 3 (docs/decisions/0022, section 13, routine): a customer's consent and mute commands,
    * and the app's device registrations, each 30 per 10 minutes per user. Separate from marketing caps.
    */

@@ -1,5 +1,5 @@
 import type { Kysely, Transaction } from 'kysely';
-import { FAKE_IDENTITY_ISSUER, type Database } from '@tornaki/db';
+import type { Database } from '@tornaki/db';
 import {
   PROOF_METHODS,
   judgeProof,
@@ -14,12 +14,12 @@ import type { Clock } from '@tornaki/platform';
 import { writeAudit } from '../audit.js';
 import type { IdentityProvider, SignInMethod, VerifiedIdentity } from '../auth/identity-provider.js';
 import type { Principal, SessionService } from '../auth/session.service.js';
-import { claimOperation } from '../checkout/operations.js';
-import { tokenDigest } from '../checkout/secrets.js';
 import { unauthenticated } from '../errors.js';
 import { LIMITS, type PostgresRateLimiter } from '../rate-limit.js';
-import { recentlyAuthenticated } from './identity.service.js';
+import { claimConfirmation } from './confirmations.js';
+import { linkedMethods, signInNumber, type LinkedMethod } from './linked-methods.js';
 import type { ConfirmOutcome, PhoneVerificationService, StartOutcome } from './phone.service.js';
+import { recentlyAuthenticated } from './recent-auth.js';
 
 type Db = Kysely<Database> | Transaction<Database>;
 
@@ -33,13 +33,6 @@ export type ProveOutcome =
 export interface DeletionBasis {
   kind: 'recent_sign_in' | SignInMethod;
   at: Date;
-}
-
-interface LinkedMethod {
-  id: string;
-  method: SignInMethod;
-  issuer: string;
-  subject: string;
 }
 
 /**
@@ -70,9 +63,9 @@ export class DeletionProofService {
 
   /** The methods that can confirm, that of this sign-in first, and until when the proof of this session counts. */
   async describe(principal: Principal): Promise<NonNullable<DeletionStatus['verification']>> {
-    const linked = await this.#linked(this.db, principal.userId);
+    const linked = await linkedMethods(this.db, principal.userId);
     const session = await this.#session(this.db, principal.sessionId);
-    const phone = await this.#phone(linked, principal.userId, session.identity_id);
+    const phone = await signInNumber(this.db, linked, principal.userId, session.identity_id);
     const used = linked.find(({ id }) => id === session.identity_id)?.method;
     const methods = PROOF_METHODS.filter((method) => linked.some((entry) => entry.method === method))
       .sort((a, b) => Number(b === used) - Number(a === used))
@@ -90,9 +83,9 @@ export class DeletionProofService {
     principal: Principal,
     input: { locale: 'en' | 'ar'; ip: string },
   ): Promise<StartOutcome | { ok: false; code: 'identity_not_linked' }> {
-    const linked = await this.#linked(this.db, principal.userId);
+    const linked = await linkedMethods(this.db, principal.userId);
     const session = await this.#session(this.db, principal.sessionId);
-    const phone = await this.#phone(linked, principal.userId, session.identity_id);
+    const phone = await signInNumber(this.db, linked, principal.userId, session.identity_id);
     if (!phone) return { ok: false, code: 'identity_not_linked' };
     return this.phones.start({
       purpose: 'deletion_request',
@@ -239,22 +232,19 @@ export class DeletionProofService {
   async #isFirst(
     trx: Transaction<Database>,
     principal: Principal,
-    { issuer, subject, authentication }: VerifiedIdentity,
+    identity: VerifiedIdentity,
     now: Date,
   ): Promise<boolean> {
-    const { kind } = await claimOperation(trx, {
-      actorUserId: principal.userId,
-      command: 'privacy.deletion_proof',
-      key: tokenDigest(JSON.stringify([issuer, subject, authentication])),
-      request: null,
-      record: { sessionId: principal.sessionId },
+    return claimConfirmation(trx, {
+      userId: principal.userId,
+      sessionId: principal.sessionId,
+      identity,
       now,
     });
-    return kind === 'new';
   }
 
   async #lock(trx: Transaction<Database>, principal: Principal) {
-    const linked = await this.#linked(trx, principal.userId, true);
+    const linked = await linkedMethods(trx, principal.userId, 'share');
     if (!(await this.sessions.lockActiveForChange(trx, principal.sessionId))) throw unauthenticated();
     // Read after the locks: a wait for them counts.
     return { linked, session: await this.#session(trx, principal.sessionId), now: this.clock.now() };
@@ -271,17 +261,6 @@ export class DeletionProofService {
     return used && proofStands(at, now) ? { method: used.method, at } : null;
   }
 
-  async #linked(db: Db, userId: string, lock = false): Promise<LinkedMethod[]> {
-    const query = db
-      .selectFrom('linked_identities')
-      .select(['id', 'method', 'issuer', 'subject'])
-      .where('user_id', '=', userId)
-      .where('unlinked_at', 'is', null)
-      .orderBy('linked_at')
-      .orderBy('id');
-    return (lock ? query.forShare() : query).execute();
-  }
-
   #session(db: Db, sessionId: string) {
     return db
       .selectFrom('sessions')
@@ -294,27 +273,6 @@ export class DeletionProofService {
       ])
       .where('id', '=', sessionId)
       .executeTakeFirstOrThrow();
-  }
-
-  /**
-   * The number the account signs in with, from the linked method itself. The local fake carries it in the subject;
-   * a provider's phone method is bound to the account's verified number (`IdentityService.hasPhoneIdentity`).
-   */
-  async #phone(linked: LinkedMethod[], userId: string, preferred: string | null) {
-    const own = linked.filter(({ method }) => method === 'phone');
-    const entry = own.find(({ id }) => id === preferred) ?? own[0];
-    if (!entry) return null;
-    if (entry.issuer === FAKE_IDENTITY_ISSUER) {
-      const e164 = /^phone:(\+[1-9][0-9]{6,14})$/.exec(entry.subject)?.[1];
-      return e164 ? { identityId: entry.id, e164 } : null;
-    }
-    const verified = await this.db
-      .selectFrom('verified_phones')
-      .select('e164')
-      .where('user_id', '=', userId)
-      .where('status', '=', 'active')
-      .executeTakeFirst();
-    return verified ? { identityId: entry.id, e164: verified.e164 } : null;
   }
 }
 

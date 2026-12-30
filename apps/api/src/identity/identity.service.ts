@@ -5,14 +5,12 @@ import type { MeResponse, StaffAssignment } from '@tornaki/contracts';
 import type { Clock } from '@tornaki/platform';
 import { writeAudit } from '../audit.js';
 import type { VerifiedIdentity } from '../auth/identity-provider.js';
-import {
-  SESSION_POLICY,
-  type ClientKind,
-  type IssuedSession,
-  type Principal,
-  type SessionService,
-} from '../auth/session.service.js';
+import type { ClientKind, IssuedSession, Principal, SessionService } from '../auth/session.service.js';
 import { isUniqueViolation, unauthenticated } from '../errors.js';
+import { IdentityChanges, type LinkOutcome, type UnlinkOutcome, type Usable } from './identity-changes.js';
+import { recentlyAuthenticated } from './recent-auth.js';
+
+export { recentlyAuthenticated } from './recent-auth.js';
 
 export type SignInOutcome =
   | {
@@ -24,25 +22,6 @@ export type SignInOutcome =
       session: IssuedSession;
     }
   | { ok: false; code: 'account_disabled' | 'phone_in_use' | 'identity_conflict' };
-
-export type LinkOutcome =
-  | {
-      ok: true;
-      identity: { id: string; method: VerifiedIdentity['method']; linkedAt: Date };
-      alreadyLinked: boolean;
-    }
-  | {
-      ok: false;
-      code:
-        | 'reauthentication_required'
-        | 'stale_credential'
-        | 'identity_linked_to_another_account'
-        | 'phone_in_use'
-        | 'phone_mismatch';
-    };
-
-export type UnlinkOutcome =
-  { ok: true } | { ok: false; code: 'reauthentication_required' | 'not_found' | 'last_identity' };
 
 export type ReleasePhoneOutcome =
   | { ok: true; released: boolean }
@@ -64,21 +43,23 @@ export async function lockUserPhone(trx: Transaction<Database>, userId: string):
   await sql`SELECT pg_advisory_xact_lock(hashtextextended(${`user-phone:${userId}`}, 0))`.execute(trx);
 }
 
-export function recentlyAuthenticated(at: Date, now: Date): boolean {
-  return now.getTime() - at.getTime() <= SESSION_POLICY.recentAuthMs;
-}
-
 /**
  * Canonical users and their provider identities. Accounts are matched only by
  * provider issuer and subject (or the upstream social identity during pool recovery),
  * never by email or display name.
  */
 export class IdentityService {
+  readonly #changes: IdentityChanges;
+
   constructor(
     private readonly db: Kysely<Database>,
     private readonly clock: Clock,
     private readonly sessions: SessionService,
-  ) {}
+    /** Which linked methods can open a session where this runs (`canSignInWith`). */
+    usable: Usable = () => true,
+  ) {
+    this.#changes = new IdentityChanges(db, clock, sessions, usable);
+  }
 
   async signIn(identity: VerifiedIdentity, clientKind: ClientKind): Promise<SignInOutcome> {
     // A concurrent first sign-in of the same identity loses the unique race; the retry
@@ -101,7 +82,9 @@ export class IdentityService {
     const now = this.clock.now();
     if (identity.verifiedPhone) await lockPhone(trx, identity.verifiedPhone);
 
-    let existing = await this.#activeIdentity(trx, identity.issuer, identity.subject);
+    // Held until the session exists: a removal of this method either came first, and this is no longer its
+    // account, or waits and then ends this session too (owner decision 77, C43-F03).
+    let existing = await this.#lockIdentity(trx, identity.issuer, identity.subject);
 
     if (!existing && identity.upstream) {
       const sameUpstream = await trx
@@ -128,7 +111,7 @@ export class IdentityService {
           .set({ unlinked_at: now })
           .where('id', '=', sameUpstream.id)
           .execute();
-        await trx
+        const moved = await trx
           .insertInto('linked_identities')
           .values({
             user_id: sameUpstream.user_id,
@@ -139,6 +122,15 @@ export class IdentityService {
             upstream_subject: identity.upstream.subject,
             linked_at: now,
           })
+          .returning('id')
+          .executeTakeFirstOrThrow();
+        // It is the same method: its open sessions follow, so that removing it later ends them too.
+        await this.sessions.lockForRevocation(trx, { identityId: sameUpstream.id });
+        await trx
+          .updateTable('sessions')
+          .set({ identity_id: moved.id })
+          .where('identity_id', '=', sameUpstream.id)
+          .where('revoked_at', 'is', null)
           .execute();
         await writeAudit(trx, this.clock, {
           action: 'identity.reconciled',
@@ -146,7 +138,7 @@ export class IdentityService {
           subjectUserId: sameUpstream.user_id,
           details: { method: identity.method },
         });
-        existing = await this.#activeIdentity(trx, identity.issuer, identity.subject);
+        existing = await this.#lockIdentity(trx, identity.issuer, identity.subject);
       }
     }
 
@@ -240,149 +232,13 @@ export class IdentityService {
     };
   }
 
-  /**
-   * Link another identity to the signed-in account. Proof of control of both identities:
-   * the current session must be recently authenticated, and the new identity is proved by a
-   * fresh credential. An identity that belongs to another account is never moved or merged.
-   */
-  async link(principal: Principal, identity: VerifiedIdentity): Promise<LinkOutcome> {
-    const now = this.clock.now();
-    if (!recentlyAuthenticated(principal.authenticatedAt, now))
-      return { ok: false, code: 'reauthentication_required' };
-    if (!recentlyAuthenticated(identity.authenticatedAt, now)) return { ok: false, code: 'stale_credential' };
-
-    try {
-      return await this.db.transaction().execute(async (trx): Promise<LinkOutcome> => {
-        if (identity.verifiedPhone) {
-          await lockUserPhone(trx, principal.userId);
-          await lockPhone(trx, identity.verifiedPhone);
-        }
-        // A sign-out, revoke-all, unlink of this session's identity or user disable that
-        // commits first stops the link; one that starts later waits for it.
-        await this.requireActiveSession(trx, principal.sessionId);
-        const existing = await this.#activeIdentity(trx, identity.issuer, identity.subject);
-        if (existing && existing.user_id === principal.userId) {
-          return {
-            ok: true,
-            identity: { id: existing.id, method: existing.method, linkedAt: existing.linked_at },
-            alreadyLinked: true,
-          };
-        }
-        const upstreamHolder = identity.upstream
-          ? await trx
-              .selectFrom('linked_identities')
-              .select('user_id')
-              .where('upstream_provider', '=', identity.upstream.provider)
-              .where('upstream_subject', '=', identity.upstream.subject)
-              .where('unlinked_at', 'is', null)
-              .executeTakeFirst()
-          : undefined;
-        if (existing || (upstreamHolder && upstreamHolder.user_id !== principal.userId)) {
-          await writeAudit(trx, this.clock, {
-            action: 'identity.link_refused',
-            actorUserId: principal.userId,
-            subjectUserId: existing?.user_id ?? upstreamHolder?.user_id ?? null,
-            details: { reason: 'identity_linked_to_another_account', method: identity.method },
-          });
-          return { ok: false, code: 'identity_linked_to_another_account' };
-        }
-
-        if (identity.verifiedPhone) {
-          const holder = await this.#activePhoneHolder(trx, identity.verifiedPhone);
-          if (holder && holder !== principal.userId) return { ok: false, code: 'phone_in_use' };
-          const own = await this.#activePhone(trx, principal.userId);
-          if (own && own.e164 !== identity.verifiedPhone) return { ok: false, code: 'phone_mismatch' };
-          if (!own) {
-            await trx
-              .insertInto('verified_phones')
-              .values({
-                user_id: principal.userId,
-                e164: identity.verifiedPhone,
-                verified_via: 'provider_claim',
-                verified_at: now,
-              })
-              .execute();
-          }
-        }
-
-        const linked = await trx
-          .insertInto('linked_identities')
-          .values({
-            user_id: principal.userId,
-            method: identity.method,
-            issuer: identity.issuer,
-            subject: identity.subject,
-            upstream_provider: identity.upstream?.provider ?? null,
-            upstream_subject: identity.upstream?.subject ?? null,
-            linked_at: now,
-          })
-          .returning(['id', 'method', 'linked_at'])
-          .executeTakeFirstOrThrow();
-        await writeAudit(trx, this.clock, {
-          action: 'identity.linked',
-          actorUserId: principal.userId,
-          subjectUserId: principal.userId,
-          details: { identityId: linked.id, method: linked.method },
-        });
-        return {
-          ok: true,
-          identity: { id: linked.id, method: linked.method, linkedAt: linked.linked_at },
-          alreadyLinked: false,
-        };
-      });
-    } catch (error) {
-      // A concurrent link of the same identity by another account won the race.
-      if (
-        isUniqueViolation(error, 'linked_identities_issuer_subject_key') ||
-        isUniqueViolation(error, 'linked_identities_upstream_key')
-      ) {
-        return { ok: false, code: 'identity_linked_to_another_account' };
-      }
-      if (isUniqueViolation(error, 'verified_phones_active_number_key'))
-        return { ok: false, code: 'phone_in_use' };
-      throw error;
-    }
+  /** Adding and removing sign-in methods: `identity-changes.ts`. */
+  link(principal: Principal, identity: VerifiedIdentity): Promise<LinkOutcome> {
+    return this.#changes.link(principal, identity);
   }
 
-  /** Remove one sign-in identity. The last one cannot be removed. Its sessions are revoked. */
-  async unlink(principal: Principal, identityId: string): Promise<UnlinkOutcome> {
-    if (!recentlyAuthenticated(principal.authenticatedAt, this.clock.now())) {
-      return { ok: false, code: 'reauthentication_required' };
-    }
-    return this.db.transaction().execute(async (trx): Promise<UnlinkOutcome> => {
-      const identities = await trx
-        .selectFrom('linked_identities')
-        .select(['id', 'method'])
-        .where('user_id', '=', principal.userId)
-        .where('unlinked_at', 'is', null)
-        .forUpdate()
-        .execute();
-      // After the identity rows: two concurrent unlinks serialize on them first, so neither
-      // holds its session lock while waiting for the other (no deadlock).
-      await this.requireActiveSession(trx, principal.sessionId);
-      const target = identities.find((row) => row.id === identityId);
-      if (!target) return { ok: false, code: 'not_found' };
-      if (identities.length < 2) return { ok: false, code: 'last_identity' };
-      const now = this.clock.now();
-      await trx
-        .updateTable('linked_identities')
-        .set({ unlinked_at: now })
-        .where('id', '=', identityId)
-        .execute();
-      await trx
-        .updateTable('sessions')
-        .set({ revoked_at: now, revoke_reason: 'identity_unlinked' })
-        .where('identity_id', '=', identityId)
-        .where('revoked_at', 'is', null)
-        .execute();
-      await writeAudit(trx, this.clock, {
-        action: 'identity.unlinked',
-        actorUserId: principal.userId,
-        subjectUserId: principal.userId,
-        details: { identityId, method: target.method },
-      });
-      return { ok: true };
-    });
+  unlink(principal: Principal, identityId: string): Promise<UnlinkOutcome> {
+    return this.#changes.unlink(principal, identityId);
   }
 
   /**
@@ -416,35 +272,54 @@ export class IdentityService {
     });
   }
 
-  async me(userId: string): Promise<MeResponse> {
-    const user = await this.db
-      .selectFrom('users')
-      .select(['id', 'display_name'])
-      .where('id', '=', userId)
-      .executeTakeFirstOrThrow();
-    const identities = await this.db
-      .selectFrom('linked_identities')
-      .select(['id', 'method', 'linked_at'])
-      .where('user_id', '=', userId)
-      .where('unlinked_at', 'is', null)
-      .orderBy('linked_at')
-      .orderBy('id')
-      .execute();
-    const phone = await this.#activePhone(this.db, userId);
-    return {
-      user: { id: user.id, displayName: user.display_name },
-      identities: identities.map((row) => ({
-        id: row.id,
-        method: row.method,
-        linkedAt: row.linked_at.toISOString(),
-      })),
-      phone: phone ? { masked: maskPhone(phone.e164), verifiedAt: phone.verified_at.toISOString() } : null,
-      assignments: await this.activeAssignments(userId),
-    };
+  /**
+   * The account of a session, read at one moment, so that a change made meanwhile is in all of it or in none.
+   * `current` is the method that opened this session, by its identifier. None is marked when the session names no
+   * method (docs/decisions/0005, section 10).
+   */
+  async me(principal: Pick<Principal, 'userId' | 'sessionId'>): Promise<MeResponse> {
+    const { userId, sessionId } = principal;
+    return this.db
+      .transaction()
+      .setIsolationLevel('repeatable read')
+      .setAccessMode('read only')
+      .execute(async (trx) => {
+        const session = await trx
+          .selectFrom('sessions')
+          .innerJoin('users', 'users.id', 'sessions.user_id')
+          .select(['sessions.identity_id', 'sessions.revoked_at', 'users.id', 'users.display_name'])
+          .where('sessions.id', '=', sessionId)
+          .where('sessions.user_id', '=', userId)
+          .executeTakeFirst();
+        // Ended since the request was let in, for example with the method that opened it.
+        if (!session || session.revoked_at) throw unauthenticated();
+        const identities = await trx
+          .selectFrom('linked_identities')
+          .select(['id', 'method', 'linked_at'])
+          .where('user_id', '=', userId)
+          .where('unlinked_at', 'is', null)
+          .orderBy('linked_at')
+          .orderBy('id')
+          .execute();
+        const phone = await this.#activePhone(trx, userId);
+        return {
+          user: { id: session.id, displayName: session.display_name },
+          identities: identities.map((row) => ({
+            id: row.id,
+            method: row.method,
+            linkedAt: row.linked_at.toISOString(),
+            current: row.id === session.identity_id,
+          })),
+          phone: phone
+            ? { masked: maskPhone(phone.e164), verifiedAt: phone.verified_at.toISOString() }
+            : null,
+          assignments: await this.activeAssignments(userId, trx),
+        };
+      });
   }
 
-  async activeAssignments(userId: string): Promise<StaffAssignment[]> {
-    const rows = await this.db
+  async activeAssignments(userId: string, db: Db = this.db): Promise<StaffAssignment[]> {
+    const rows = await db
       .selectFrom('role_assignments as a')
       .innerJoin('retailers as r', 'r.id', 'a.retailer_id')
       .leftJoin('shops as s', (join) =>
@@ -473,14 +348,17 @@ export class IdentityService {
     }));
   }
 
-  async #activeIdentity(trx: Db, issuer: string, subject: string) {
+  /** The linked identity, locked against its removal, and its account, against being disabled. */
+  async #lockIdentity(trx: Transaction<Database>, issuer: string, subject: string) {
     return trx
       .selectFrom('linked_identities as i')
       .innerJoin('users as u', 'u.id', 'i.user_id')
-      .select(['i.id', 'i.user_id', 'i.method', 'i.linked_at', 'u.status', 'u.display_name'])
+      .select(['i.id', 'i.user_id', 'u.status', 'u.display_name'])
       .where('i.issuer', '=', issuer)
       .where('i.subject', '=', subject)
       .where('i.unlinked_at', 'is', null)
+      .forNoKeyUpdate('i')
+      .forShare('u')
       .executeTakeFirst();
   }
 

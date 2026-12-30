@@ -784,18 +784,18 @@ describe('account linking', () => {
       '/v1/me/identities',
       {
         token: customer.accessToken,
-        body: { credential: credentialFor('synthetic-spare-apple') },
+        body: { credential: credentialFor('synthetic-spare-facebook') },
       },
     );
     expect(linked.status).toBe(201);
-    expect(linked.body).toMatchObject({ alreadyLinked: false, identity: { method: 'apple' } });
+    expect(linked.body).toMatchObject({ alreadyLinked: false, identity: { method: 'facebook' } });
     const again = await api(base, 'POST', '/v1/me/identities', {
       token: customer.accessToken,
-      body: { credential: credentialFor('synthetic-spare-apple') },
+      body: { credential: credentialFor('synthetic-spare-facebook') },
     });
     expect(again.body).toMatchObject({ alreadyLinked: true });
     // Signing in with the linked identity opens the same account.
-    const viaSpare = await signIn('synthetic-spare-apple');
+    const viaSpare = await signIn('synthetic-spare-facebook');
     expect(viaSpare.user.id).toBe(SYNTHETIC_PERSONAS['synthetic-customer-2'].userId);
 
     const conflict = await api(base, 'POST', '/v1/me/identities', {
@@ -810,9 +810,7 @@ describe('account linking', () => {
     const identities = await api<{ identities: { id: string; method: string }[] }>(base, 'GET', '/v1/me', {
       token: customer.accessToken,
     });
-    const spare = identities.body.identities.find(
-      (identity) => identity.method === 'apple' && identity.id !== '00000000-0000-4000-8000-0000000f0007',
-    );
+    const spare = identities.body.identities.find((identity) => identity.method === 'facebook');
     expect(
       (await api(base, 'DELETE', `/v1/me/identities/${spare?.id}`, { token: customer.accessToken })).status,
     ).toBe(204);

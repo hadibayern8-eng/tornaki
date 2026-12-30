@@ -59,7 +59,7 @@ import { RetailService } from './retail/retail.service.js';
 import { VerificationService } from './retail/verification.service.js';
 import { AuthController, SessionController } from './auth/auth.controller.js';
 import { SessionGuard } from './auth/guard.js';
-import { createIdentityProvider, type IdentityProvider } from './auth/identity-provider.js';
+import { canSignInWith, createIdentityProvider, type IdentityProvider } from './auth/identity-provider.js';
 import {
   DisabledAccountRecoveryAdapter,
   DisabledMfaAdapter,
@@ -78,6 +78,8 @@ import { ProgramsController } from './loyalty/programs.controller.js';
 import { ProgramsService } from './loyalty/programs.service.js';
 import { DeletionProofController } from './identity/deletion-proof.controller.js';
 import { DeletionProofService } from './identity/deletion-proof.service.js';
+import { IdentityProofController } from './identity/identity-proof.controller.js';
+import { IdentityProofService } from './identity/identity-proof.service.js';
 import { IdentityService } from './identity/identity.service.js';
 import { MeController } from './identity/me.controller.js';
 import { PhoneVerificationService } from './identity/phone.service.js';
@@ -104,6 +106,7 @@ import {
   EVIDENCE_STORE,
   IDENTITY_PROVIDER,
   IDENTITY_SERVICE,
+  IDENTITY_PROOF_SERVICE,
   INVITATION_SERVICE,
   MALWARE_SCANNER,
   MFA_ADAPTER,
@@ -181,6 +184,7 @@ export class AppModule {
         SessionController,
         MeController,
         DeletionProofController,
+        IdentityProofController,
         StaffController,
         InvitationController,
         CatalogController,
@@ -242,9 +246,9 @@ export class AppModule {
         },
         {
           provide: IDENTITY_SERVICE,
-          useFactory: (db: AnyDb, clock: Clock, sessions: SessionService) =>
-            new IdentityService(db, clock, sessions),
-          inject: [DB, CLOCK, SESSION_SERVICE],
+          useFactory: (db: AnyDb, clock: Clock, sessions: SessionService, provider: IdentityProvider) =>
+            new IdentityService(db, clock, sessions, canSignInWith(provider, config.WHATSAPP_MODE)),
+          inject: [DB, CLOCK, SESSION_SERVICE, IDENTITY_PROVIDER],
         },
         {
           provide: PHONE_SERVICE,
@@ -279,6 +283,27 @@ export class AppModule {
             phones: PhoneVerificationService,
             limiter: PostgresRateLimiter,
           ) => new DeletionProofService(db, clock, sessions, provider, phones, limiter),
+          inject: [DB, CLOCK, SESSION_SERVICE, IDENTITY_PROVIDER, PHONE_SERVICE, RATE_LIMITER],
+        },
+        {
+          provide: IDENTITY_PROOF_SERVICE,
+          useFactory: (
+            db: AnyDb,
+            clock: Clock,
+            sessions: SessionService,
+            provider: IdentityProvider,
+            phones: PhoneVerificationService,
+            limiter: PostgresRateLimiter,
+          ) =>
+            new IdentityProofService(
+              db,
+              clock,
+              sessions,
+              provider,
+              phones,
+              limiter,
+              canSignInWith(provider, config.WHATSAPP_MODE),
+            ),
           inject: [DB, CLOCK, SESSION_SERVICE, IDENTITY_PROVIDER, PHONE_SERVICE, RATE_LIMITER],
         },
         {

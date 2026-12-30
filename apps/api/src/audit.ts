@@ -16,6 +16,10 @@ export type AuditAction =
   | 'identity.linked'
   | 'identity.unlinked'
   | 'identity.link_refused'
+  // Owner decision 77: kinds of method, identifiers and reasons, never a credential, a code or a number
+  | 'identity.unlink_refused'
+  | 'identity.change_proof_given'
+  | 'identity.change_proof_refused'
   | 'identity.reconciled'
   | 'identity.sign_in_refused'
   | 'phone.verified'

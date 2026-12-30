@@ -217,6 +217,24 @@ export class DisabledIdentityProvider implements IdentityProvider {
   }
 }
 
+/**
+ * Whether somebody can sign in with a linked method in this configuration (owner decision 77, D9). It knows what this
+ * process accepts, not whether a provider is reachable or was switched off in the user pool: a requirement before a
+ * pilot (docs/decisions/0005, section 10).
+ */
+export const canSignInWith =
+  (provider: IdentityProvider, whatsAppMode: ApiConfig['WHATSAPP_MODE']) =>
+  (linked: { method: SignInMethod; issuer: string; upstream_provider: string | null }): boolean => {
+    if (provider.mode === 'disabled') return false;
+    if (provider.mode === 'fake')
+      return linked.issuer === FAKE_IDENTITY_ISSUER && (linked.method !== 'phone' || whatsAppMode === 'fake');
+    // A social account under an earlier pool is found again by its upstream identity at the next sign-in.
+    return (
+      linked.upstream_provider !== null ||
+      (provider instanceof CognitoIdentityProvider && linked.issuer === provider.issuer)
+    );
+  };
+
 export function createIdentityProvider(
   config: Pick<
     ApiConfig,

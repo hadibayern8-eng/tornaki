@@ -130,7 +130,10 @@ export type StaffAssignment = z.infer<typeof staffAssignment>;
 /** GET /v1/me: the signed-in user's account. Phone numbers are masked. */
 export const meResponse = z.object({
   user: sessionUser,
-  identities: z.array(z.object({ id: z.uuid(), method: signInMethod, linkedAt: z.iso.datetime() })),
+  /** `current` (owner decision 77): this session was opened with it. None is, when the session names no method. */
+  identities: z.array(
+    z.object({ id: z.uuid(), method: signInMethod, linkedAt: z.iso.datetime(), current: z.boolean() }),
+  ),
   phone: z.object({ masked: z.string(), verifiedAt: z.iso.datetime() }).nullable(),
   assignments: z.array(staffAssignment),
 });
@@ -145,6 +148,40 @@ export const linkIdentityResponse = z.object({
   alreadyLinked: z.boolean(),
 });
 export type LinkIdentityResponse = z.infer<typeof linkIdentityResponse>;
+
+/**
+ * Proving who you are for one change of the sign-in methods (owner decision 77; data-api.md). The change is named
+ * with the confirmation, and the proof counts for that one only. No request carries a number.
+ */
+export const identityChange = z.discriminatedUnion('operation', [
+  z.strictObject({ operation: z.literal('add'), method: z.enum(['google', 'apple', 'facebook']) }),
+  z.strictObject({ operation: z.literal('remove'), identityId: z.uuid().toLowerCase() }),
+]);
+export const identityProofRequest = z.strictObject({
+  change: identityChange,
+  credential: z.string().min(1).max(8192),
+});
+export const identityProofPhoneRequest = z.strictObject({
+  change: identityChange,
+  locale: locale.default('en'),
+});
+export const identityProofCodeAnswer = z.strictObject({
+  challengeId: z.uuid(),
+  code: z.string().min(1).max(20),
+});
+export const identityProofResponse = z.object({
+  method: signInMethod,
+  change: identityChange,
+  provedUntil: z.iso.datetime(),
+});
+export type IdentityProofResponse = z.infer<typeof identityProofResponse>;
+/** GET /v1/me/identities/proof: the methods that can confirm, and the proof of this session that stands. */
+export const identityProofStatusResponse = z.object({
+  methods: z.array(z.object({ method: signInMethod, maskedPhone: z.string().optional() })),
+  recentlyAuthenticated: z.boolean(),
+  proof: identityProofResponse.nullable(),
+});
+export type IdentityProofStatusResponse = z.infer<typeof identityProofStatusResponse>;
 
 /** POST /v1/auth/phone/challenges and POST /v1/me/phone/challenges. */
 export const phoneChallengeRequest = z.object({

@@ -8,7 +8,7 @@ import { claimOperation, completeOperation } from '../checkout/operations.js';
 import { newSaleReference } from '../checkout/secrets.js';
 import { ApiError, rateLimited } from '../errors.js';
 import type { DeletionProofService } from '../identity/deletion-proof.service.js';
-import { recentlyAuthenticated } from '../identity/identity.service.js';
+import { recentlyAuthenticated } from '../identity/recent-auth.js';
 import { LIMITS, type PostgresRateLimiter } from '../rate-limit.js';
 import { countCollectable } from '../rewards/reward-model.js';
 

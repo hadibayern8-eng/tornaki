@@ -403,6 +403,31 @@ export class SessionService {
     });
   }
 
+  /**
+   * Lock the open sessions that a transaction is about to end, one after another by their identifier. Two that end
+   * several of the same sessions then wait for each other instead of deadlocking (owner decision 77).
+   */
+  async lockForRevocation(
+    trx: Transaction<Database>,
+    which: { userId: string } | { id?: string; identityId: string | undefined },
+  ): Promise<void> {
+    await trx
+      .selectFrom('sessions')
+      .select('id')
+      .where('revoked_at', 'is', null)
+      .where((eb) =>
+        'userId' in which
+          ? eb('user_id', '=', which.userId)
+          : eb.or([
+              ...(which.id ? [eb('id', '=', which.id)] : []),
+              ...(which.identityId ? [eb('identity_id', '=', which.identityId)] : []),
+            ]),
+      )
+      .orderBy('id')
+      .forUpdate()
+      .execute();
+  }
+
   /** Revoke every open session of a user, on every device. Returns how many were revoked. */
   async revokeAllForUser(
     userId: string,
@@ -411,6 +436,7 @@ export class SessionService {
     trx?: Transaction<Database>,
   ): Promise<number> {
     const run = async (tx: Transaction<Database>) => {
+      await this.lockForRevocation(tx, { userId });
       const rows = await tx
         .updateTable('sessions')
         .set({ revoked_at: this.clock.now(), revoke_reason: reason })
