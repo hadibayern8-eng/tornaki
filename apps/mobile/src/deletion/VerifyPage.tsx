@@ -1,14 +1,11 @@
-import type { DeletionStatus, EligibleMethod } from '@tornaki/domain/rewards';
-import { isolateLtr } from '@tornaki/i18n';
+import type { DeletionStatus } from '@tornaki/domain/rewards';
+import { CodePage } from '../confirmation/CodePage';
+import { ConfirmButtons, LocalPeople } from '../confirmation/ConfirmChoices';
 import { Page } from '../customer-page';
-import { AppText, Banner, Button, DeliberateButton, ListRow, ScreenMessage } from '../ui';
+import { failureText } from '../failure-text';
+import { AppText, Banner, Button, ScreenMessage } from '../ui';
 import type { DeletionViewProps } from './DeletionPages';
-import { failureText } from './deletion-text';
 import { OutdatedStatus } from './DeletionMessages';
-import type { Provider } from './providers';
-import { VerifyCodePage } from './VerifyCodePage';
-
-const NAMES: Record<Provider, string> = { google: 'Google', apple: 'Apple', facebook: 'Facebook' };
 
 interface VerifyPageProps extends DeletionViewProps {
   status: DeletionStatus;
@@ -24,16 +21,23 @@ export function VerifyPage({ status, expired = false, ...pages }: VerifyPageProp
   const { verification, progress, ...view } = pages;
   const { flow, ui } = view;
   const { busy, error, cancelled } = progress;
-  if (progress.view === 'code' && progress.code) return <VerifyCodePage {...pages} code={progress.code} />;
+  if (progress.view === 'code' && progress.code)
+    return (
+      <CodePage
+        ui={ui}
+        code={progress.code}
+        progress={progress}
+        confirmation={verification}
+        note={ui.text('deletion.verify.nothingSent')}
+        onBack={() => void verification.back()}
+        onCancel={verification.cancel}
+      />
+    );
   const back = () => {
     if (!verification.back()) flow.back();
   };
   const choosing = progress.view === 'methods';
   const methods = status.verification?.methods ?? [];
-  const label = (entry: EligibleMethod) =>
-    entry.method === 'phone'
-      ? ui.text('deletion.verify.phone', { number: isolateLtr(entry.maskedPhone) })
-      : ui.text('deletion.verify.provider', { provider: ui.name(NAMES[entry.method]) });
   return (
     <Page
       {...view}
@@ -42,19 +46,9 @@ export function VerifyPage({ status, expired = false, ...pages }: VerifyPageProp
       onBack={back}
       actions={
         <>
-          {choosing &&
-            methods.map((entry, index) => (
-              // It may stand where *Verify identity* was pressed, and a code costs a message.
-              <DeliberateButton
-                key={entry.method}
-                variant={index === 0 ? 'primary' : 'secondary'}
-                label={label(entry)}
-                busy={busy === entry.method}
-                busyLabel={ui.text('signIn.loading')}
-                disabled={busy !== null && busy !== entry.method}
-                onPress={() => void verification.choose(entry.method, ui.locale)}
-              />
-            ))}
+          {choosing && (
+            <ConfirmButtons ui={ui} methods={methods} busy={busy} onChoose={verification.choose} />
+          )}
           <Button
             variant="secondary"
             label={ui.text('common.cancel')}
@@ -82,18 +76,12 @@ export function VerifyPage({ status, expired = false, ...pages }: VerifyPageProp
       )}
       {choosing && methods.length === 0 && <Banner tone="warning" message={ui.text('deletion.reauth')} />}
       {!choosing && (
-        <>
-          <Banner tone="info" message={ui.text('signIn.local.note')} />
-          {progress.people.map((person) => (
-            <ListRow
-              key={person.id}
-              icon="profile"
-              title={person.displayName}
-              disabled={busy !== null}
-              onPress={() => void verification.confirmAs(person)}
-            />
-          ))}
-        </>
+        <LocalPeople
+          ui={ui}
+          people={progress.people}
+          busy={busy !== null}
+          onPick={(person) => void verification.confirmAs(person)}
+        />
       )}
     </Page>
   );

@@ -1,9 +1,9 @@
 import { isCurrent } from '../customer-flow';
 import { Page } from '../customer-page';
+import { failureText } from '../failure-text';
 import { AppText, Banner, Button, DeliberateButton, ScreenMessage } from '../ui';
 import type { DeletionViewProps } from './DeletionPages';
 import { OutdatedStatus } from './DeletionMessages';
-import { failureText } from './deletion-text';
 
 /**
  * CUS-05-078, *Submit deletion request?*: the only page that sends. It may appear where the button before it was

@@ -1,25 +1,30 @@
 import { StyleSheet, View } from 'react-native';
-import { Page } from '../customer-page';
+import { CustomerScreen } from '../AppScreen';
+import type { Ui } from '../customer-page';
+import { failureText } from '../failure-text';
 import { CODE_PAGES, CodeSentence, waitingText } from '../sign-in/code-text';
 import { CODE_LENGTH, CodeField } from '../sign-in/CodeField';
 import { useWaitLeft } from '../sign-in/use-wait';
 import { AppText, Banner, Button, ScreenMessage } from '../ui';
 import { touchTarget } from '../ui/theme';
-import { failureText } from './deletion-text';
-import type { DeletionViewProps } from './DeletionPages';
-import type { OpenCode } from './verification-flow';
+import type { Confirmation, ConfirmationState, OpenCode } from './confirmation-flow';
+
+interface CodePageProps {
+  ui: Ui;
+  code: OpenCode;
+  progress: Pick<ConfirmationState, 'busy' | 'error'>;
+  confirmation: Pick<Confirmation, 'setDigits' | 'checkCode' | 'resend'>;
+  /** What has not happened yet, so that nobody takes the code for the act itself. */
+  note: string;
+  onBack: () => void;
+  onCancel: () => void;
+}
 
 /**
- * CUS-05-077 with the WhatsApp code, in the six boxes of revision 02. A code that cannot be used any more is not
+ * *Verify it's you* with the WhatsApp code, in the six boxes of revision 02. A code that cannot be used any more is not
  * asked for: sending another is then the main action, as on the sign-in page (owner decision 70, D7).
  */
-export function VerifyCodePage({
-  code,
-  verification,
-  progress,
-  ...view
-}: DeletionViewProps & { code: OpenCode }) {
-  const { ui } = view;
+export function CodePage({ ui, code, progress, confirmation, note, onBack, onCancel }: CodePageProps) {
   const { locale } = ui;
   const { busy, error } = progress;
   const { standing, challenge } = code;
@@ -34,16 +39,15 @@ export function VerifyCodePage({
       disabledReason={waiting}
       busy={busy === 'resend'}
       busyLabel={ui.text('signIn.loading')}
-      onPress={() => void verification.resend(locale)}
+      onPress={() => void confirmation.resend(locale)}
     />
   );
   const countdown = waiting && <AppText variant="supporting">{waiting}</AppText>;
   return (
-    <Page
-      {...view}
+    <CustomerScreen
+      locale={locale}
       title={ui.text(open ? 'deletion.verify.title' : CODE_PAGES[standing].title)}
-      notice={null}
-      onBack={() => void verification.back()}
+      back={{ onPress: onBack }}
       actions={
         <>
           {open ? (
@@ -52,7 +56,7 @@ export function VerifyCodePage({
               disabled={code.digits.length !== CODE_LENGTH || busy === 'resend'}
               busy={busy === 'check'}
               busyLabel={ui.text('signIn.loading')}
-              onPress={() => void verification.checkCode()}
+              onPress={() => void confirmation.checkCode()}
             />
           ) : (
             <>
@@ -60,13 +64,12 @@ export function VerifyCodePage({
               {resend}
             </>
           )}
-          <Button variant="secondary" label={ui.text('common.cancel')} onPress={verification.cancel} />
+          <Button variant="secondary" label={ui.text('common.cancel')} onPress={onCancel} />
         </>
       }
     >
       <AppText tone="muted">
-        <CodeSentence locale={locale} standing={standing} phone={challenge.maskedPhone} />{' '}
-        {ui.text('deletion.verify.nothingSent')}
+        <CodeSentence locale={locale} standing={standing} phone={challenge.maskedPhone} /> {note}
       </AppText>
       {open && challenge.delivery === 'uncertain' && (
         <ScreenMessage>
@@ -86,7 +89,7 @@ export function VerifyCodePage({
             value={code.digits}
             invalid={error?.code === 'invalid_code'}
             disabled={busy !== null}
-            onChange={verification.setDigits}
+            onChange={confirmation.setDigits}
           />
           <View style={styles.resend}>{countdown ?? resend}</View>
           <AppText variant="supporting" tone="muted">
@@ -94,7 +97,7 @@ export function VerifyCodePage({
           </AppText>
         </>
       )}
-    </Page>
+    </CustomerScreen>
   );
 }
 

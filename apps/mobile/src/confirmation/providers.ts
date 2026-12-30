@@ -4,9 +4,10 @@ import { UNUSABLE } from '../error-info';
 import { newOperationId } from '../operation-id';
 
 /**
- * Where a proof with Google, Apple or Facebook comes from. Today only the synthetic provider of local development
- * answers; elsewhere the method is said to be unavailable. A real provider must first show that its answer comes from
- * a sign-in made just now, which is a condition of the pilot (owner decision 75, D12; docs/decisions/0005, section 9).
+ * Where a confirmation by Google, Apple or Facebook comes from: a proof, or a method to add. Today only the synthetic
+ * provider of local development answers; elsewhere the method is said to be unavailable. A real provider must first show
+ * that its answer comes from a sign-in made just now, which is a condition of the pilot (owner decision 75, D12;
+ * docs/decisions/0005, section 9).
  */
 export type Provider = Exclude<ProofMethod, 'phone'>;
 
@@ -33,12 +34,17 @@ const isPerson = (value: unknown): value is { id: string; displayName: string; m
 const arePeople = (value: unknown): value is { id: string; displayName: string; method: ProofMethod }[] =>
   Array.isArray(value) && value.every(isPerson) && new Set(value.map(({ id }) => id)).size === value.length;
 
+export type Providers = ReturnType<typeof createProviders>;
+
 export function createProviders(call: CheckoutCall) {
+  /** Whether the synthetic provider answers here. No real one is connected to the app yet. */
+  const connected = async () =>
+    (await call<{ authMode?: unknown } | null>('GET', '/v1/auth/config'))?.authMode === 'fake';
   return {
+    connected,
     /** The synthetic people of one provider, to choose who signs in there. */
     async people(method: Provider): Promise<Person[]> {
-      const config = await call<{ authMode?: unknown } | null>('GET', '/v1/auth/config');
-      if (config?.authMode !== 'fake') throw { code: 'identity_provider_unavailable', status: 503 };
+      if (!(await connected())) throw { code: 'identity_provider_unavailable', status: 503 };
       const answer = await call<{ personas?: unknown } | null>('GET', '/v1/auth/fake/personas');
       if (!arePeople(answer?.personas)) throw UNUSABLE;
       return answer.personas
