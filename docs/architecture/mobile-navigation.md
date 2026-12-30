@@ -15,7 +15,8 @@ App.tsx
          │   ├─ CardScreens     wallet, past programs, a program, its shops, or the notices list
          │   │   └─ rewards/     a reward, its code, its shops, its handover question
          │   ├─ PreferencesScreen
-         │   └─ ProfilePages     profile/ · Profile, access, language, privacy, deletion, reports, sign-out question
+         │   └─ ProfilePages     profile/ · Profile, access, language, privacy, reports, sign-out question
+         │       └─ DeletionPages  deletion/ · the four pages of a deletion request (decision 75)
          └─ CashierTiles        cashier-flow.ts · StaffScreen (grey, never the customer's bar)
              ├─ CheckoutScreen    checkout-flow.ts
              └─ CollectionScreen  collection-flow.ts
@@ -79,12 +80,17 @@ The shared parts import no feature. A feature gives them an action to run, never
 | Profile (decision 73; earlier Account) | Tab | Wallet |
 | Account access, Language, Privacy & permissions, Your reports (decision 73) | — | Profile. Language changes nothing without *Save*; *Save* returns there too |
 | Preferences, opened as *Messages from shops* | Tab | Profile |
-| Deletion request (decision 73: a page, earlier a part of Account) | — | Privacy & permissions. Opening it sends nothing. Its four pages for Stage C4.2 are [proposed](../ux/audits/decision-74/journeys.md), not authorized |
+| Delete account (decision 73: a page, earlier a part of Account) | — | Privacy & permissions, like *Cancel*. Opening it sends nothing |
+| Verify it's you (decision 75) | — | *Delete account*, like *Cancel*. From the code or the provider: the choice of methods |
+| Submit deletion request? (decision 75) | — | *Delete account*, like *Cancel*. While the request is on its way, or nobody knows whether it was recorded: Privacy & permissions; the page is there again on return |
+| Request received (decision 75) | — | Privacy & permissions. *Back to Profile* leads to Profile |
 | Sign out? (decision 73) | — | Profile, like *Cancel*. Nothing is sent |
 | Reward, with its code | *Back* link | Where it was opened: the wallet, *Past programs*, the program or a notice (decision 68) |
 | Pickup locations; published terms opened from a reward (decision 68) | — | The reward, with the same code while it is valid |
 | Report form | *Back* link, to the wallet | The reward, asking first when something was typed. A report already sent stays held and is shown again |
 | Report status | *Back* link, to the tab | The reward it was sent from, or Your reports |
+
+**Which deletion page is shown (decision 75).** What the server knows decides before what was open: a recorded request always shows its receipt, whichever device sent it, and a request in doubt its own page. How far the customer went towards a new request is kept only while these pages are open ([`verification-flow.ts`](../../apps/mobile/src/deletion/verification-flow.ts)); leaving them forgets a typed code and ends a confirmation on its way. Only *Submit request* sends the request.
 
 **Lists keep their place (decision 66).** The wallet, *Past programs* and an open program stay mounted under the screen in front, out of reach of touch and screen readers. Back therefore shows the same loaded pages at the same position, without a request. Only a read that really changed something behind them (a collected reward, a return from the background) refreshes them.
 

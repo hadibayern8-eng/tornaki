@@ -24,6 +24,8 @@ Fixed-window counters in `rate_limit_counters`, incremented with one atomic upse
 |  | Per number, across challenges | 15 per hour |
 |  | Per client address | 30 per 10 minutes |
 | MFA and backup-code check (`POST /v1/auth/mfa/verify` and `/v1/auth/mfa/recovery`, one shared budget) | Per user | 5 per 15 minutes, and 20 per day (daily cap added December 11, 2026) |
+| Proof for a deletion request with a provider: `POST /v1/me/deletion-request/proof` (decision 75) | Per user | 10 per 10 minutes, 30 per day |
+| Proof for a deletion request by WhatsApp code: `…/proof/phone`, `…/proof/phone/verify` (decision 75) | As for verification sends and code checks above | The same counters: the proof opens no second budget |
 | Retailer registration `POST /v1/retailers` (phase 02) | Per user | 5 per day |
 | Evidence upload `POST /v1/retailers/{id}/cases/{caseId}/evidence` (phase 02) | Per user | 60 per hour |
 | First scan and pending-claim read: `POST /v1/claims/scan`, `/v1/claims/pending` (phase 04) | Per client address | 60 per 10 minutes |

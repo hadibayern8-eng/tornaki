@@ -208,6 +208,19 @@ These lifetimes are technical defaults, not business rules. Change them by super
 - Verification and recovery share one per-user budget ([0008](0008-abuse-rate-limits.md)).
 - Which real factor backs owner MFA is not decided; it is part of the Cognito proof of concept and administrative MFA pricing.
 
+**9. Proof of identity for a deletion request** (owner decision 75; migration `0019_deletion_identity_proof`). A deletion request needs a sign-in, or a proof, of the last ten minutes. The proof replaces "sign out and in again".
+- **Rules.** `packages/domain/src/deletion-proof.ts` holds them, without a clock or database of its own:
+  - It counts for **ten minutes from the authentication**, by the server's clock, not from when it was presented. A provider's clock may be 30 seconds ahead.
+  - It belongs to **one session, one account and one linked method**, and only the deletion request reads it. It never changes `authenticated_at`, so linking, unlinking and every other sensitive change stay closed.
+  - It is **used up** in the transaction that records the request. `deletion_proof_latest` keeps the newest authentication the session accepted, so neither the same credential nor an older one can bring a proof back.
+  - Presenting the same credential again while the proof stands changes nothing and extends nothing.
+  - It ends with the session and when its method is removed.
+- **Eligible methods.** Every method linked to the account: WhatsApp, Google, Apple, Facebook. A provider's credential is matched by issuer and subject, never by email address or name. A WhatsApp code goes to the number the account **signs in with**, which the server finds itself; the caller names no number. **A number kept only as a contact never confirms anything.**
+- **Codes.** Purpose `deletion_request` in `phone_challenges`, bound to the account, the session and the linked method. Such a code cannot sign in or verify a number, and theirs cannot give this proof. Lifetime, attempts, digests and send limits are those of section 7.
+- **What it stores.** Times and the linked method. No credential, token, code or number. Audit: `privacy.deletion_proof_given` and `privacy.deletion_proof_refused` with method and reason; a refusal does not say whose method was used, in the answer or in the record.
+- **Locks.** Giving a proof: the code (if one is checked), the linked methods (shared), the session (for change). Recording a request: the operation key, the linked methods (shared), the session, the request. Removing a method takes the methods before the session as well, so they wait for each other and cannot deadlock. The clock is read after the locks.
+- **Not proved yet.** Only the local fakes were used. **Before a pilot** each real provider must show that it returns a new authentication and its real time (`auth_time`, not the time a token was issued or refreshed), that a silent sign-in with a remembered account is recognized, and that the native flow returns to the running session. A provider that cannot is not offered here ([release readiness](../delivery/release-readiness.md)).
+
 ## Alternatives considered
 
 - **Use Cognito access tokens directly as API credentials.** They cannot be revoked server-side before they expire, and a Cognito outage would end every session. The business flow asks for server-revocable sessions.

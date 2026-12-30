@@ -1,0 +1,8 @@
+Journey	Shown	Requests of the deletion pages	Database afterwards
+Recent sign-in; five quick presses on Submit request	Receipt, still open	POST deletion-request × 1	1 request; every account active
+App ended and started again; page opened	Receipt	GET deletion-request × 1	1 request; every account active
+Older sign-in; confirmed with Google; Back and Cancel at every page	Delete account again, nothing recorded	GET deletion-request × 2, POST deletion-request/proof × 1	0 requests; every account active
+Answer lost after recording; checked when the sign-in and the proof were over	Receipt, sent once	GET deletion-request × 2, POST deletion-request × 1	1 request; every account active
+A request from another device while the question was open; the app returned to	Receipt instead of the question	GET deletion-request × 1	1 request; every account active
+Sent, then signed out before the answer; another customer signed in	The second customer has no request on screen; the first one's is in the database	GET deletion-request × 1, POST deletion-request × 1	1 request; every account active
+An account whose phone number is a contact only	Offers Apple; no WhatsApp code	GET deletion-request × 1	0 requests; every account active

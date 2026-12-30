@@ -95,7 +95,7 @@ The capability is granted through the platform role map and checked by name on t
 
 ## Customers (phase 05)
 
-A signed-in customer reads only their own wallet, rewards, history, notices and complaints; shows their own reward's short code; confirms a collection only for their own reward (another account gets the same answer as an unknown code, and the cashier who handed it over cannot confirm it); answers the handover report shown to them, naming that review (owner decision 52, P05-07); is the only person who can confirm receipt of their reward (D4); files, follows and escalates their own complaints; and requests account deletion when recently authenticated. Every rule is enforced by the API ([0021](../decisions/0021-returns-rewards-complaints.md)).
+A signed-in customer reads only their own wallet, rewards, history, notices and complaints; shows their own reward's short code; confirms a collection only for their own reward (another account gets the same answer as an unknown code, and the cashier who handed it over cannot confirm it); answers the handover report shown to them, naming that review (owner decision 52, P05-07); is the only person who can confirm receipt of their reward (D4); files, follows and escalates their own complaints; and requests account deletion when recently authenticated or after confirming with a linked sign-in method ([0005, section 9](../decisions/0005-identity-sessions-and-phone-verification.md)). That confirmation permits nothing else. Every rule is enforced by the API ([0021](../decisions/0021-returns-rewards-complaints.md)).
 
 ### Shop opening hours (decision 59)
 

@@ -2,6 +2,8 @@
 
 Profile and account access are accepted for development. The next step, proving who you are and asking for the deletion of an account, is examined here and **not** built.
 
+> **Accepted (December 29, 2026):** [decision 75](../decision-75/README.md) accepts this record and authorizes Stage C4.2, which is implemented there. The text below is the state before that.
+
 **State:** Stage C4.1 is **accepted and closed for development** at `d81361d`. Stage C4.2 is assessed: documents and pictures only. **Everything written here about C4.2 is PROPOSED AND NOT AUTHORIZED.** C4.3, C5 to C8, stages D, E and F and phase 06 checkpoint 4 are on hold. OD-06 is undecided. Production readiness is not granted.
 
 | Document | Answers |
