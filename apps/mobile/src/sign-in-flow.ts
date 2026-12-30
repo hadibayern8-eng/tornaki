@@ -170,6 +170,10 @@ const NOTHING_ENTERED = {
 
 const CHALLENGES = '/v1/auth/phone/challenges';
 
+/** The server did not take the access token, so it did nothing. Any other refusal is an operation's own. */
+const accessRefused = ({ code }: ApiError): boolean =>
+  code === 'session_expired' || code === 'unauthenticated';
+
 export type SignInFlow = ReturnType<typeof createSignInFlow>;
 
 export function createSignInFlow(deps: SignInDeps) {
@@ -503,9 +507,17 @@ export function createSignInFlow(deps: SignInDeps) {
 
     /**
      * Authenticated calls for the signed-in screens, with the current tokens: one coordinated
-     * refresh on an expired access token, then one retry with the same headers (so the same
-     * operation's Idempotency-Key). A stable function, so the screens that use it never restart
-     * when the tokens rotate.
+     * refresh on an access token the server no longer takes, then one retry with the same headers (so
+     * the same operation's Idempotency-Key). A stable function, so the screens that use it never
+     * restart when the tokens rotate.
+     *
+     * The server says `session_expired` when only the access token ran out, and `unauthenticated` when it
+     * does not know the token at all: the session was ended elsewhere or reached its longest life, or
+     * the token was renewed meanwhile (owner decision 77, C43-F02). The answer alone does not tell which,
+     * so it never signs anybody out. The refresh does: only when the server refuses that too has the
+     * session ended here. Both answers mean that nothing was done, so the one retry repeats no change. Every
+     * other refusal, also with status 401 (a provider's credential, a sign-in that must be recent),
+     * belongs to its operation and changes nothing here.
      */
     async authed<T>(
       method: string,
@@ -517,10 +529,18 @@ export function createSignInFlow(deps: SignInDeps) {
       const begunIn = epoch;
       const { step } = state();
       if (step.kind !== 'done') throw { code: 'unauthenticated' } satisfies ApiError;
+      const used = step.session.accessToken;
       try {
-        return await deps.call<T>(method, path, body, step.session.accessToken, headers, signal);
+        return await deps.call<T>(method, path, body, used, headers, signal);
       } catch (failure) {
-        if ((failure as ApiError).code !== 'session_expired' || begunIn !== epoch) throw failure;
+        if (!accessRefused(failure as ApiError) || begunIn !== epoch) throw failure;
+        const now = state().step;
+        // Renewed while this request was on its way: the newer token answers, without another refresh.
+        if ((failure as ApiError).code === 'unauthenticated' && now.kind === 'done') {
+          const { accessToken } = now.session;
+          if (accessToken !== used && !signal?.aborted)
+            return deps.call<T>(method, path, body, accessToken, headers, signal);
+        }
         const outcome = await deps.refresher.refresh();
         if (begunIn !== epoch) throw { code: 'unauthenticated' } satisfies ApiError;
         if (outcome.kind === 'signed_out') {

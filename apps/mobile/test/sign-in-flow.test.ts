@@ -731,6 +731,153 @@ describe('sign-in flow: session lifecycle and late answers', () => {
   });
 });
 
+describe('sign-in flow: a session that ended elsewhere (decision 77, C43-F02)', () => {
+  const READ = 'GET /v1/me/assignments';
+  const read = (flow: ReturnType<typeof setup>['flow']) =>
+    flow.authed('GET', '/v1/me/assignments').then(
+      () => 'read',
+      (failure: { code?: string }) => failure.code,
+    );
+  const signedIn = async () => {
+    const it = setup({ stored: true });
+    await it.flow.start();
+    return it;
+  };
+
+  it('leads to the sign-in page, says why, and leaves no tokens', async () => {
+    const { api, flow, stored } = await signedIn();
+    api.latest.revoked = 'sign_out'; // on another device
+    expect(await read(flow)).toBe('unauthenticated');
+    expect(stored()).toBeNull();
+    expect(flow.getState()).toMatchObject({ step: { kind: 'start' }, notice: 'signInAgain', busy: false });
+    expect(shown(flow.getState(), 'en')).toEqual([CATALOGS.en['signIn.signInAgain']]);
+    // One question to the server, no second attempt of the request itself.
+    expect([api.count(READ), api.count(REFRESH)]).toEqual([1, 1]);
+    await flow.choose('google');
+    await flow.signInAs(CASHIER_A);
+    expect(await read(flow)).toBe('read');
+  });
+
+  it('several requests at once end it once', async () => {
+    const { api, flow } = await signedIn();
+    api.latest.revoked = 'sign_out';
+    expect(await Promise.all([read(flow), read(flow), read(flow)])).toEqual(Array(3).fill('unauthenticated'));
+    expect(api.count(REFRESH)).toBe(1);
+    expect(flow.getState()).toMatchObject({ step: { kind: 'start' }, notice: 'signInAgain' });
+  });
+
+  it('a refusal that belongs to an operation signs nobody out and asks nothing more', async () => {
+    const { api, flow, stored } = await signedIn();
+    const before = [flow.getState(), stored()];
+    for (const [status, code] of [
+      [401, 'reauthentication_required'],
+      [401, 'stale_credential'],
+      [401, 'invalid_credential'],
+      [403, 'forbidden'],
+      [503, 'identity_provider_unavailable'],
+    ] as const) {
+      api.answer(READ, status, { code });
+      expect(await read(flow)).toBe(code);
+    }
+    expect(api.count(REFRESH)).toBe(0);
+    expect([flow.getState(), stored()]).toEqual(before);
+  });
+
+  it('an unknown access token of a session that lives is renewed, and the request sent once more', async () => {
+    const { api, flow } = await signedIn();
+    const key = { 'idempotency-key': 'm-operation-0077' };
+    api.answer('POST /v1/shops/s1/shift', 401, { code: 'unauthenticated' });
+    await flow.authed('POST', '/v1/shops/s1/shift', key);
+    expect(api.sent.filter((request) => request.key === 'POST /v1/shops/s1/shift')).toEqual([
+      { key: 'POST /v1/shops/s1/shift', token: 'tka_1_0', headers: key },
+      { key: 'POST /v1/shops/s1/shift', token: 'tka_1_1', headers: key },
+    ]);
+    expect(flow.getState().step).toMatchObject({ kind: 'done', session: { accessToken: 'tka_1_1' } });
+  });
+
+  it('still refused after a renewal: the failure is told, and nobody is signed out', async () => {
+    const { api, flow } = await signedIn();
+    api.answer(READ, 401, { code: 'unauthenticated' });
+    api.answer(READ, 401, { code: 'unauthenticated' });
+    expect(await read(flow)).toBe('unauthenticated');
+    expect([api.count(READ), api.count(REFRESH)]).toEqual([2, 1]);
+    expect(flow.getState().step.kind).toBe('done');
+  });
+
+  it('a request overtaken by a renewal uses the newer token, without a second renewal', async () => {
+    const { api, flow } = await signedIn();
+    const held = api.hold(READ);
+    const slow = read(flow);
+    await held.reached;
+    api.latest.accessExpired = true;
+    expect(await read(flow)).toBe('read');
+    held.release(); // its token was replaced meanwhile: `unauthenticated`
+    expect(await slow).toBe('read');
+    expect(api.count(REFRESH)).toBe(1);
+    expect(api.latest.revoked).toBeNull();
+  });
+
+  it('without a connection nothing is decided: the session is kept', async () => {
+    const { api, flow, stored } = await signedIn();
+    api.answer(READ, 401, { code: 'unauthenticated' });
+    api.dropRequest(REFRESH);
+    api.dropRequest('GET /v1/session');
+    expect(await read(flow)).toBe('unauthenticated');
+    expect(flow.getState()).toMatchObject({ step: { kind: 'done' }, notice: null });
+    expect(stored()).not.toBeNull();
+    // The next request settles it.
+    expect(await read(flow)).toBe('read');
+  });
+
+  it('a late answer of an earlier session never ends the one that followed', async () => {
+    const { api, flow, stored } = await signedIn();
+    const held = api.hold(READ, 'after');
+    api.answer(READ, 401, { code: 'unauthenticated' });
+    const late = read(flow);
+    await held.reached;
+    await flow.signOut();
+    await flow.choose('google');
+    await flow.signInAs(CASHIER_A);
+    const before = [flow.getState(), stored()];
+    held.release();
+    expect(await late).toBe('unauthenticated');
+    await flush();
+    expect([flow.getState(), stored()]).toEqual(before);
+    expect(api.latest.revoked).toBeNull();
+    expect([api.count(READ), api.count(REFRESH)]).toEqual([1, 0]);
+  });
+
+  it('a renewal under way when the customer leaves does not end the next session either', async () => {
+    const { api, flow, stored, deadline } = await signedIn();
+    api.latest.revoked = 'sign_out';
+    const held = api.hold(REFRESH, 'after');
+    const late = read(flow);
+    await held.reached;
+    const leaving = flow.signOut();
+    deadline.expire();
+    await leaving;
+    await flow.choose('google');
+    await flow.signInAs(CASHIER_A);
+    const before = [flow.getState(), stored()];
+    held.release();
+    expect(await late).toBe('unauthenticated');
+    await flush();
+    expect([flow.getState(), stored()]).toEqual(before);
+    expect(await read(flow)).toBe('read');
+  });
+
+  it('storage that keeps the ended tokens: the cleanup page, never the signed-in pages', async () => {
+    const { api, flow, storage } = await signedIn();
+    api.latest.revoked = 'sign_out';
+    storage.failClears = 1;
+    expect(await read(flow)).toBe('unauthenticated');
+    expect(flow.getState().step).toMatchObject({ kind: 'cleanup', notice: 'signInAgain' });
+    await flow.retryCleanup();
+    expect(flow.getState()).toMatchObject({ step: { kind: 'start' }, notice: 'signInAgain' });
+    expect(storage.value).toBeNull();
+  });
+});
+
 describe('sign-in screen wiring (structural guard for findings F1 and F2)', () => {
   // Without a React Native renderer (phase 04), this guards the cause found on December 15: hooks
   // whose dependencies included the language re-ran sign-in and cashier start-up on a switch.

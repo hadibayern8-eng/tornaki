@@ -100,10 +100,17 @@ describe('what the server tells about the account', () => {
     expect((await shown(customer)).methods).toEqual(['apple']);
     const linked = await api(base, 'POST', '/v1/me/identities', {
       token: customer.accessToken,
-      body: { credential: credentialFor('synthetic-spare-apple') },
+      body: { credential: credentialFor('synthetic-spare-facebook') },
     });
     expect(linked.status).toBe(201);
-    expect((await shown(customer)).methods).toEqual(['apple', 'apple']);
+    expect((await shown(customer)).methods).toEqual(['apple', 'facebook']);
+    // Two of one provider: an account that has them since before decision 77 shows both.
+    await pool.query(
+      `INSERT INTO linked_identities (user_id, method, issuer, subject)
+       SELECT user_id, method, issuer, 'synthetic-second-apple' FROM linked_identities WHERE subject = $1`,
+      ['synthetic-customer-2'],
+    );
+    expect((await shown(customer)).methods).toEqual(['apple', 'apple', 'facebook']);
     expect(JSON.stringify(await visit(customer))).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-/);
   });
 
@@ -127,13 +134,13 @@ describe('what the server tells about the account', () => {
     const customer = await verifyNumber<Session>('/v1/auth/phone/challenges', '+12025550163');
     const linked = await api(base, 'POST', '/v1/me/identities', {
       token: customer.accessToken,
-      body: { credential: credentialFor('synthetic-spare-facebook') },
+      body: { credential: credentialFor('synthetic-newcomer-1') },
     });
     expect(linked.status).toBe(201);
     const released = await api(base, 'DELETE', '/v1/me/phone', { token: customer.accessToken });
     expect(released).toMatchObject({ status: 409, body: { code: 'phone_is_sign_in_identity' } });
     const view = await shown(customer);
-    expect(view.methods).toEqual(['facebook', 'phone']);
+    expect(view.methods).toEqual(['google', 'phone']);
     expect(view.phone).toMatchObject({ masked: '+120••••••63', signsIn: true });
   });
 
