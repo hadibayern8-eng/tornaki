@@ -2,6 +2,8 @@
 
 What the server must be able to do before the app can offer *add* and *remove*. There is **no new page**: a customer still only reads the list.
 
+**Accepted (December 30, 2026):** [decision 78](../decision-78/README.md#2-stage-c431-closed) accepts this record with both corrections, closes Stage C4.3.1 for development at `dcc888e` and authorizes the pages. What follows is the state before that.
+
 **State (December 30, 2026):** implemented, corrected under [decision 77A](#5-decision-77a-three-findings-checked-and-corrected) and [decision 77B](#6-decision-77b-equal-times-and-waits-checked-and-corrected), awaiting independent verification, **not accepted**. The pages (C4.3.2), C5 to C8, stages D, E and F and phase 06 checkpoint 4 are on hold. OD-06 is undecided. Nothing here releases a pilot or production.
 
 The rules themselves are in [0005, section 10](../../../decisions/0005-identity-sessions-and-phone-verification.md); addresses and errors in [data and API](../../../architecture/data-api.md#identity-and-session-api).

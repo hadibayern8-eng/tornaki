@@ -249,6 +249,11 @@ These lifetimes are technical defaults, not business rules. Change them by super
   - **There is no database rule for one identity per provider**, because existing accounts may have several. The API enforces it, so an instance of the 0019 release does not ([deployment order](../delivery/release-readiness.md)).
 - **Codes.** Purpose `identity_change`, bound to account, session, linked method and change. The rest is as for `deletion_request`.
 - **Stored and recorded.** Times, the change and the linked method; no credential, token, code or number. Audit: `identity.change_proof_given`, `identity.change_proof_refused`, `identity.linked`, `identity.link_refused`, `identity.unlinked` with the number of ended sessions, `identity.unlink_refused`.
+- **In the app** (owner decision 78; `apps/mobile/src/profile/methods-flow.ts`, `packages/domain/src/identity-answers.ts`).
+  - Every answer is judged whole before it is used. A removal counts as made only on a `204`; a method as added only when the answer names one of the provider that was asked for.
+  - A change is sent once for each press. When its outcome is unknown, `GET /v1/me` is read, and only a list asked for after the change was sent settles it. If the change was not made, the next press sends the same operation, for adding with the same credential. Nothing is repeated by itself.
+  - Identifiers, credentials and codes stay in memory and end with their page or session. After a restart the server's list alone counts.
+  - Removing the method of this session ends it on the phone by the way of every ending (section 5), without another request.
 - **Before a pilot.** All of section 9, *Not proved yet*, holds here too, and weighs more: a confirmation taken from another session could add a method. Freshness **and** binding to the session and purpose must be shown at every real provider. The customer must also be told of a change (decision 77, D12). Signing in with a removed method opens a new account, as before; asking first is a separate future decision (D13).
 
 ## Alternatives considered
@@ -271,7 +276,7 @@ These lifetimes are technical defaults, not business rules. Change them by super
   - `packages/domain/test/phone.test.ts`: normalization.
 - Integration on PostgreSQL:
   - `apps/api/test/identity.int.test.ts`
-  - `apps/api/test/identity-proof.int.test.ts`, `identity-changes.int.test.ts`, `identity-changes-api.int.test.ts`, `apps/mobile/test/session-ended.int.test.ts`, `packages/db/test/identity-change-schema.int.test.ts` (decision 77); `identity-history.int.test.ts`, `identity-waits.int.test.ts`, `identity-confirmations.int.test.ts` (decisions 77A and 77B); `session-waits.int.test.ts` (decision 77B).
+  - `apps/api/test/identity-proof.int.test.ts`, `identity-changes.int.test.ts`, `identity-changes-api.int.test.ts`, `apps/mobile/test/session-ended.int.test.ts`, `packages/db/test/identity-change-schema.int.test.ts` (decision 77); `identity-history.int.test.ts`, `identity-waits.int.test.ts`, `identity-confirmations.int.test.ts` (decisions 77A and 77B); `session-waits.int.test.ts` (decision 77B); `apps/mobile/test/methods-flow.test.ts` and `methods-flow.int.test.ts` (decision 78).
   - `apps/api/test/services.int.test.ts`
   - `apps/api/test/review-corrections.int.test.ts`: replay, rotation, backup codes, revocation races.
   - `apps/api/test/api.int.test.ts`

@@ -29,6 +29,8 @@ App.tsx
 | [ui/Screen.tsx](../../apps/mobile/src/ui/Screen.tsx) | Header, one scroll view or one list, actions, bar, keyboard, system bars | Accounts, purchases, network |
 | [AppScreen.tsx](../../apps/mobile/src/AppScreen.tsx) | The customer's and the staff's frame, session context, sign-out of staff | Business states |
 | [profile/](../../apps/mobile/src/profile/) (decision 73) | How Profile and its pages look; what *Account access* reads, for one visit ([`account-access.ts`](../../apps/mobile/src/profile/account-access.ts)) | Which of them is shown and where Back leads (`customer-flow.ts`); the sign-out itself (`sign-in-flow.ts`) |
+| [profile/methods-flow.ts](../../apps/mobile/src/profile/methods-flow.ts) (decision 78) | The pages behind *Account access*, their Back, and the one change of sign-in methods on its way or in doubt, for one session | The rules (the server); the end of the session (`sign-in-flow.ts`, told through `SessionEnding`) |
+| [confirmation/](../../apps/mobile/src/confirmation/) (decisions 75 and 78) | Confirming who you are: methods, code, local people. Used by the deletion request and by changes of sign-in methods | What is confirmed, at which address, and what counts as confirmed: each purpose brings its own |
 
 The shared parts import no feature. A feature gives them an action to run, never the reverse.
 
@@ -64,6 +66,8 @@ The shared parts import no feature. A feature gives them an action to run, never
 
 **When a session was ended elsewhere (decision 77).** At the next request the app tries one renewal; if the server refuses it, the signed-in pages close and sign-in opens with *Sign in again* ([0005, section 5](../decisions/0005-identity-sessions-and-phone-verification.md)). Nothing was sent twice.
 
+**When the customer removed the method of this session (decision 78).** The server's `204` ends the session on this phone at once: signed-in pages close, the tokens are deleted as at every ending, and sign-in says why. The server is not asked again. If that answer was lost and the session is then refused, sign-in says that nobody knows whether the method was removed, and names no cause.
+
 **What the app opens with (decision 70).** [`SignInScreen.tsx`](../../apps/mobile/src/SignInScreen.tsx) shows the logo until the language is read and the stored session is settled. Then: the session's screens; or sign-in with one notice, if a session ended; or the welcome page, if this phone never passed it and storage says so for certain; or sign-in. The configuration and the session are asked for together and neither waits for the other. Limits: 1.5 seconds for a stored setting, 15 seconds for each answer of the server or of the session's storage. Past them the app goes on: with the phone's language, without the welcome page, with the stored session, or with **Try again** when storage itself is silent. None of them counts as signed out.
 
 **The language link.** On welcome, and on sign-in while no number is typed, it opens the language page. With a number typed, on the country and code pages and on the staff's screens it switches at once, so nobody leaves a step that has begun. **A customer's screens have no language link (decision 73):** the language is a page of Profile. The one exception is the page before the app knows whether a customer or staff signed in, loading or failed: Profile cannot be reached from there, so the link stays.
@@ -81,6 +85,10 @@ The shared parts import no feature. A feature gives them an action to run, never
 | Notices, from Profile (decision 73) | — | Profile. The page has the arrow and no bar; a reward opened from it, and that reward's history, return to it and then to Profile |
 | Profile (decision 73; earlier Account) | Tab | Wallet |
 | Account access, Language, Privacy & permissions, Your reports (decision 73) | — | Profile. Language changes nothing without *Save*; *Save* returns there too |
+| Link a sign-in method (decision 78) | — | Account access |
+| Control check (decision 78) | — | Adding: *Link a sign-in method*. Removing: the question. From the code or the local people: the check itself |
+| Remove a sign-in method? (decision 78) | — | Account access, which says that nothing was changed; like *Cancel* |
+| A change on its way or without an answer (decision 78) | — | Profile. Leaving cancels nothing; *Account access* asks the server when it is opened again |
 | Preferences, opened as *Messages from shops* | Tab | Profile |
 | Delete account (decision 73: a page, earlier a part of Account) | — | Privacy & permissions, like *Cancel*. Opening it sends nothing |
 | Verify it's you (decision 75) | — | *Delete account*, like *Cancel*. From the code or the provider: the choice of methods |

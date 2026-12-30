@@ -6,14 +6,14 @@ Approved by the owner with decision 73 (D2), December 29, 2026. They answer the 
 
 | ID | Policy | Stands |
 |---|---|---|
-| C4-D01 | **Proof of identity inside the session.** Only with a method already authorized for this customer. It makes no new account, opens no unrelated session, links nothing by itself, is not the ordinary sign-in and never sends the deletion request by itself. A proof for one purpose is preferred. A verified contact number does not qualify by itself. [What must be reviewed first](#before-c4-d01-is-built) | **Implemented** for the deletion request and accepted (C4.2). For sign-in methods: C4.3, assessed, not authorized |
-| C4-D02 | **Sign-in methods in two steps.** C4.1 shows the methods and the masked number. Adding and removing follow in C4.3, after their own authorization and security review | Reading **implemented** (C4.1). C4.3 [assessed](../decision-76/README.md), not authorized |
+| C4-D01 | **Proof of identity inside the session.** Only with a method already authorized for this customer. It makes no new account, opens no unrelated session, links nothing by itself, is not the ordinary sign-in and never sends the deletion request by itself. A proof for one purpose is preferred. A verified contact number does not qualify by itself. [What must be reviewed first](#before-c4-d01-is-built) | **Implemented** for the deletion request and accepted (C4.2). For sign-in methods: **implemented** by decisions [77](../decision-77/README.md) (server, accepted) and [78](../decision-78/README.md) (pages, not accepted yet) |
+| C4-D02 | **Sign-in methods in two steps.** C4.1 shows the methods and the masked number. Adding and removing follow in C4.3, after their own authorization and security review | Reading **implemented** (C4.1). Adding and removing **implemented** by [decision 78](../decision-78/README.md), not accepted yet |
 | C4-D03 | **Only rows that work.** *Your reports* and *Notices* are kept. No disabled or empty rows | **Implemented** (C4.1) |
 | C4-D04 | **Tornaki's approved words in Astra's deletion layout.** They say that a request is recorded, never that data was erased at once or that processing has begun | **Implemented** and accepted (C4.2) |
 | C4-D05 | **The ten-minute rule stays.** A deletion request needs a sign-in of the last ten minutes, and the server decides | In force. Since C4.2 a confirmation for this one purpose satisfies it too (revision R33) |
 | C4-D06 | **Customers are asked before they sign out.** Cashiers and other staff are not, until Stage D | **Implemented** (C4.1) |
-| C4-D07 | **A method of another account is refused.** Accounts are never joined by themselves | C4.3, not authorized; the server refuses today |
-| C4-D08 | **A warning before a method is removed,** and at least one usable method stays | C4.3, not authorized; the server refuses the last method today |
+| C4-D07 | **A method of another account is refused.** Accounts are never joined by themselves | **Implemented**: refused by the server, explained by the app ([decision 78](../decision-78/README.md)) |
+| C4-D08 | **A warning before a method is removed,** and at least one usable method stays | **Implemented** by [decision 78](../decision-78/README.md), not accepted yet |
 | C4-D09 | **WhatsApp as an additional method waits** until account recovery is designed. Signing in with WhatsApp is unchanged | Deferred |
 | C4-D10 | ***Sign out on all devices* waits** for its own assignment on account security | Deferred |
 | C4-D11 | **Help and support wait** until they lead somewhere approved | Deferred |
