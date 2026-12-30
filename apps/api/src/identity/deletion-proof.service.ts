@@ -227,7 +227,7 @@ export class DeletionProofService {
   }
 
   /**
-   * Record this confirmation for the account; false when it already gave a proof, in this session or another. A
+   * Record this confirmation for the account; false when it counts no more, in this session or another. A
    * concurrent one waits here until the first has ended. Only a digest is kept, never a credential.
    */
   async #isFirst(
@@ -236,12 +236,13 @@ export class DeletionProofService {
     identity: VerifiedIdentity,
     now: Date,
   ): Promise<boolean> {
-    return claimConfirmation(trx, {
+    const refused = await claimConfirmation(trx, {
       userId: principal.userId,
       sessionId: principal.sessionId,
       identity,
       now,
     });
+    return refused === null;
   }
 
   async #lock(trx: Transaction<Database>, principal: Principal) {

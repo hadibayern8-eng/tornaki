@@ -1,4 +1,4 @@
-import type { ExpressionBuilder, Kysely, Transaction } from 'kysely';
+import type { Kysely, Transaction } from 'kysely';
 import type { Database } from '@tornaki/db';
 import {
   changeRefusal,
@@ -13,8 +13,8 @@ import type { VerifiedIdentity } from '../auth/identity-provider.js';
 import type { Principal, SessionService } from '../auth/session.service.js';
 import { isUniqueViolation, unauthenticated } from '../errors.js';
 import { consumeChangeProof, readChangeProof, standingProof } from './change-proof.js';
-import { claimConfirmation, confirmationUsed } from './confirmations.js';
-import { lockLinkedMethods, rowsOfMethod, type LinkedMethod } from './linked-methods.js';
+import { claimConfirmation, confirmationRefusal, type ConfirmationRefusal } from './confirmations.js';
+import { lockLinkedMethods, rowsOfMethod, sameIdentity, type LinkedMethod } from './linked-methods.js';
 import { recentlyAuthenticated } from './recent-auth.js';
 
 /** Whether somebody can sign in with a linked method where this runs. */
@@ -40,24 +40,13 @@ export type UnlinkRefusal =
   'reauthentication_required' | Exclude<IdentityChangeRefusal, 'provider_already_linked'>;
 export type UnlinkOutcome = { ok: true } | { ok: false; code: UnlinkRefusal };
 
-/** By issuer and subject, or by the social account behind them; never by an email address or a name. */
-const sameIdentity =
-  ({ issuer, subject, upstream }: VerifiedIdentity) =>
-  (eb: ExpressionBuilder<Database, 'linked_identities'>) =>
-    eb.or([
-      eb.and([eb('issuer', '=', issuer), eb('subject', '=', subject)]),
-      ...(upstream
-        ? [
-            eb.and([
-              eb('upstream_provider', '=', upstream.provider),
-              eb('upstream_subject', '=', upstream.subject),
-            ]),
-          ]
-        : []),
-    ]);
-
 /** The end of the session is absolute: renewing its tokens never moves it. */
 type ActingSession = { authenticatedAt: Date; expiresAt: Date };
+
+const CONFIRMATION = {
+  used: 'confirmation_already_used',
+  before_removal: 'stale_credential',
+} as const satisfies Record<ConfirmationRefusal, LinkRefusal>;
 
 /** Ends the transaction without a trace of it; what was refused is recorded afterwards. */
 class Refusal<Code extends string> extends Error {
@@ -149,9 +138,8 @@ export class IdentityChanges {
     };
     const now = judge();
 
-    if (await confirmationUsed(trx, principal.userId, identity))
-      throw new Refusal<LinkRefusal>('confirmation_already_used');
-    if (await this.#removedSince(trx, identity)) throw new Refusal<LinkRefusal>('stale_credential');
+    const refused = await confirmationRefusal(trx, principal.userId, identity);
+    if (refused) throw new Refusal<LinkRefusal>(CONFIRMATION[refused]);
     const holder = await this.#holder(trx, identity);
     if (holder) throw new Refusal<LinkRefusal>('identity_linked_to_another_account', holder);
     if (changeRefusal(this.#states(linked), change))
@@ -170,18 +158,17 @@ export class IdentityChanges {
       })
       .returning(['id', 'method', 'linked_at'])
       .executeTakeFirstOrThrow();
-    // The unique index may have waited for another account that then gave the identity up.
+    // The unique index may have waited for another account that then gave the identity up: its past is read again
+    // here, and the time after everything that can wait.
+    const spent = await claimConfirmation(trx, {
+      userId: principal.userId,
+      sessionId: principal.sessionId,
+      identity,
+      now,
+      use: 'identity_added',
+    });
+    if (spent) throw new Refusal<LinkRefusal>(CONFIRMATION[spent]);
     judge();
-    if (
-      !(await claimConfirmation(trx, {
-        userId: principal.userId,
-        sessionId: principal.sessionId,
-        identity,
-        now,
-        use: 'identity_added',
-      }))
-    )
-      throw new Refusal<LinkRefusal>('confirmation_already_used');
     await consumeChangeProof(trx, principal.sessionId, change);
     await writeAudit(trx, this.clock, {
       action: 'identity.linked',
@@ -305,16 +292,5 @@ export class IdentityChanges {
       .where(sameIdentity(identity))
       .executeTakeFirst();
     return row?.user_id ?? null;
-  }
-
-  /** A removal is later than this confirmation: only a new one may bring the method back. */
-  async #removedSince(trx: Transaction<Database>, identity: VerifiedIdentity): Promise<boolean> {
-    const row = await trx
-      .selectFrom('linked_identities')
-      .select('id')
-      .where('unlinked_at', '>', identity.authenticatedAt)
-      .where(sameIdentity(identity))
-      .executeTakeFirst();
-    return row !== undefined;
   }
 }

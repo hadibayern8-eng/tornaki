@@ -825,10 +825,11 @@ describe('account linking', () => {
   it('lets exactly one of two concurrent link attempts for the same identity succeed', async () => {
     const [first, second] = await Promise.all([signIn('synthetic-manager-a'), signIn('synthetic-cashier-b')]);
     const results = await Promise.all(
-      [first, second].map((session) =>
+      [first, second].map((session, n) =>
         api(base, 'POST', '/v1/me/identities', {
           token: session.accessToken,
-          body: { credential: credentialFor('synthetic-spare-facebook') },
+          // A new confirmation each: the one used in the test above stays used in every account (decision 77A).
+          body: { credential: `${credentialFor('synthetic-spare-facebook')}.concurrent-${n}` },
         }),
       ),
     );

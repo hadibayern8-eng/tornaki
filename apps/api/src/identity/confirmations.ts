@@ -3,6 +3,7 @@ import type { Database } from '@tornaki/db';
 import type { VerifiedIdentity } from '../auth/identity-provider.js';
 import { claimOperation } from '../checkout/operations.js';
 import { tokenDigest } from '../checkout/secrets.js';
+import { sameIdentity } from './linked-methods.js';
 
 /**
  * One record for every use of a provider's confirmation, whatever it is for: a deletion request (decision 75C), a
@@ -15,9 +16,61 @@ const RECORD = 'privacy.deletion_proof';
 const keyOf = ({ issuer, subject, authentication }: VerifiedIdentity) =>
   tokenDigest(JSON.stringify([issuer, subject, authentication]));
 
+/** Why a confirmation counts no more: it was used already, or its identity was removed from an account since. */
+export type ConfirmationRefusal = 'used' | 'before_removal';
+
 /**
- * Record that this confirmation is used by the account; false when it already was, in this session or another. A
- * concurrent use waits here until the first has ended, and a transaction that fails records nothing.
+ * What an identity's past says about a confirmation of it (owner decision 77A, C43.1-03). An identity can go from one
+ * account to another, and its confirmations must not go with it: so a use by an account that had it before counts as
+ * much as one by this account, and nothing from before a removal counts anywhere. One dated exactly at the removal
+ * cannot be told from an earlier one. A method that only moved to another user pool was not removed.
+ *
+ * The caller holds the lock of the account's methods, or has just taken the identity for it.
+ */
+export async function confirmationRefusal(
+  trx: Transaction<Database>,
+  userId: string,
+  identity: VerifiedIdentity,
+): Promise<ConfirmationRefusal | null> {
+  const removed = await trx
+    .selectFrom('linked_identities')
+    .select((eb) => [
+      'user_id',
+      'unlinked_at',
+      eb
+        .exists(
+          eb
+            .selectFrom('linked_identities as next')
+            .select('next.id')
+            .whereRef('next.user_id', '=', 'linked_identities.user_id')
+            .whereRef('next.linked_at', '=', 'linked_identities.unlinked_at')
+            .whereRef('next.upstream_provider', '=', 'linked_identities.upstream_provider')
+            .whereRef('next.upstream_subject', '=', 'linked_identities.upstream_subject'),
+        )
+        .as('moved'),
+    ])
+    .where('unlinked_at', 'is not', null)
+    .where(sameIdentity(identity))
+    .execute();
+  const used = await trx
+    .selectFrom('idempotency_records')
+    .select('command')
+    .where('actor_user_id', 'in', [...new Set([userId, ...removed.map((row) => row.user_id)])])
+    .where('command', '=', RECORD)
+    .where('idempotency_key', '=', keyOf(identity))
+    .executeTakeFirst();
+  if (used) return 'used';
+  return removed.some(
+    ({ moved, unlinked_at: at }) =>
+      !moved && at !== null && at.getTime() >= identity.authenticatedAt.getTime(),
+  )
+    ? 'before_removal'
+    : null;
+}
+
+/**
+ * Record that this confirmation is used by the account; or say why it counts no more. A concurrent use waits here
+ * until the first has ended, and a transaction that fails records nothing.
  */
 export async function claimConfirmation(
   trx: Transaction<Database>,
@@ -29,7 +82,9 @@ export async function claimConfirmation(
     /** Absent for a deletion request. */
     use?: 'identity_change' | 'identity_added';
   },
-): Promise<boolean> {
+): Promise<ConfirmationRefusal | null> {
+  const refused = await confirmationRefusal(trx, input.userId, input.identity);
+  if (refused) return refused;
   const { kind } = await claimOperation(trx, {
     actorUserId: input.userId,
     command: RECORD,
@@ -38,21 +93,5 @@ export async function claimConfirmation(
     record: { sessionId: input.sessionId, ...(input.use && { use: input.use }) },
     now: input.now,
   });
-  return kind === 'new';
-}
-
-/** Whether the account already used this confirmation. For a caller that holds the lock of its methods. */
-export async function confirmationUsed(
-  trx: Transaction<Database>,
-  userId: string,
-  identity: VerifiedIdentity,
-): Promise<boolean> {
-  const row = await trx
-    .selectFrom('idempotency_records')
-    .select('command')
-    .where('actor_user_id', '=', userId)
-    .where('command', '=', RECORD)
-    .where('idempotency_key', '=', keyOf(identity))
-    .executeTakeFirst();
-  return row !== undefined;
+  return kind === 'new' ? null : 'used';
 }

@@ -217,7 +217,7 @@ export class IdentityProofService {
           identity: by,
           now,
           use: 'identity_change',
-        })));
+        })) === null);
     if (!isNew) {
       // An earlier or repeated confirmation. The proof that stands answers it unchanged, but only for its own change:
       // presenting it again for another one never moves the proof there.

@@ -1,6 +1,6 @@
-import { sql, type Kysely, type Transaction } from 'kysely';
+import { sql, type ExpressionBuilder, type Kysely, type Transaction } from 'kysely';
 import { FAKE_IDENTITY_ISSUER, type Database } from '@tornaki/db';
-import type { SignInMethod } from '../auth/identity-provider.js';
+import type { SignInMethod, VerifiedIdentity } from '../auth/identity-provider.js';
 
 type Db = Kysely<Database> | Transaction<Database>;
 
@@ -45,6 +45,22 @@ export async function lockLinkedMethods(trx: Transaction<Database>, userId: stri
   await linkedMethods(trx, userId, 'update');
   return linkedMethods(trx, userId);
 }
+
+/** By issuer and subject, or by the social account behind them; never by an email address or a name. */
+export const sameIdentity =
+  ({ issuer, subject, upstream }: VerifiedIdentity) =>
+  (eb: ExpressionBuilder<Database, 'linked_identities'>) =>
+    eb.or([
+      eb.and([eb('issuer', '=', issuer), eb('subject', '=', subject)]),
+      ...(upstream
+        ? [
+            eb.and([
+              eb('upstream_provider', '=', upstream.provider),
+              eb('upstream_subject', '=', upstream.subject),
+            ]),
+          ]
+        : []),
+    ]);
 
 /**
  * Every row a linked method has had in this account: its own, and those it had under earlier user pools. The 0019
