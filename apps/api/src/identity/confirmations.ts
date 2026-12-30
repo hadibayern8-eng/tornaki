@@ -23,7 +23,11 @@ export type ConfirmationRefusal = 'used' | 'before_removal';
  * What an identity's past says about a confirmation of it (owner decision 77A, C43.1-03). An identity can go from one
  * account to another, and its confirmations must not go with it: so a use by an account that had it before counts as
  * much as one by this account, and nothing from before a removal counts anywhere. One dated exactly at the removal
- * cannot be told from an earlier one. A method that only moved to another user pool was not removed.
+ * cannot be told from an earlier one.
+ *
+ * A method that only moved to another user pool was not removed. `IdentityService.signIn` ends its row and begins the
+ * next at one time, always under another issuer. Equal times alone do not show that: a method can be linked and
+ * removed, or removed and linked again, at one instant (owner decision 77B, C43.1-04).
  *
  * The caller holds the lock of the account's methods, or has just taken the identity for it.
  */
@@ -44,6 +48,7 @@ export async function confirmationRefusal(
             .select('next.id')
             .whereRef('next.user_id', '=', 'linked_identities.user_id')
             .whereRef('next.linked_at', '=', 'linked_identities.unlinked_at')
+            .whereRef('next.issuer', '<>', 'linked_identities.issuer')
             .whereRef('next.upstream_provider', '=', 'linked_identities.upstream_provider')
             .whereRef('next.upstream_subject', '=', 'linked_identities.upstream_subject'),
         )

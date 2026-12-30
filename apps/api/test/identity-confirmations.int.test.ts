@@ -51,8 +51,12 @@ const proofsBy = (identity: VerifiedIdentity) => {
     deletion: new DeletionProofService(db, h.clock, h.sessions, provider, c.phones, c.limiter),
   };
 };
+/** For adding a provider that the account does not have. */
 const forChange = (who: Who, identity: VerifiedIdentity) =>
-  proofsBy(identity).change.prove(who, { change: add('google'), credential: 'x' });
+  proofsBy(identity).change.prove(who, {
+    change: add(who.userId === CUSTOMER_1 ? 'apple' : 'google'),
+    credential: 'x',
+  });
 const forDeletion = (who: Who, identity: VerifiedIdentity) => proofsBy(identity).deletion.prove(who, 'x');
 
 /**
@@ -240,6 +244,107 @@ describe('proving with it in its new account', () => {
     expect(await s.identities.signIn(inPool(2, now()), 'mobile')).toMatchObject({ userId: opened.userId });
     const me = await late(opened.userId);
     expect(await forChange(me, waiting)).toMatchObject({ ok: true });
+  });
+});
+
+/**
+ * Owner decision 77B, C43.1-04: what tells a move to another user pool from a removal, when times are equal. Nothing in
+ * the database keeps a method from being linked and removed at one instant.
+ */
+describe('a removal, or a move to another user pool (C43.1-04)', () => {
+  /** The same Facebook account as a user pool names it. */
+  const inPool = (pool: number, time = now()): VerifiedIdentity => ({
+    ...at(time),
+    issuer: `https://pool-${pool}`,
+    subject: `subject-${pool}`,
+    upstream: { provider: 'Facebook', subject: 'upstream-1' },
+  });
+  const move = async (pool: number) =>
+    expect(await s.identities.signIn(inPool(pool), 'mobile')).toMatchObject({ ok: true, userId: CUSTOMER_1 });
+  const facebookOf = async (userId: string) =>
+    (await methodsOf(userId)).find(({ method }) => method === 'facebook')?.id ?? '';
+  const removeFrom = async (who: Who) =>
+    expect(await s.identities.unlink(who, await facebookOf(who.userId))).toEqual({ ok: true });
+  /** An unused confirmation proves nothing in this account, for a change or for a deletion. */
+  async function provesNothing(userId: string, old: VerifiedIdentity) {
+    const who = await late(userId);
+    expect(await forChange(who, old)).toEqual(STALE);
+    expect(await forDeletion(who, old)).toEqual(STALE);
+  }
+
+  it.each([
+    ['with', (time?: number) => inPool(1, time)],
+    ['without', (time?: number) => at(time ?? now())],
+  ])('linked and removed at one instant, %s a social account behind it: a removal', async (_, identity) => {
+    const [first, second] = [await session(CUSTOMER_1), await session(CUSTOMER_2)];
+    await linkOf(first, identity());
+    const unused = identity();
+    await removeFrom(first);
+    const row = await db
+      .selectFrom('linked_identities')
+      .select(['linked_at', 'unlinked_at'])
+      .where('unlinked_at', 'is not', null)
+      .executeTakeFirstOrThrow();
+    expect(row.unlinked_at).toEqual(row.linked_at);
+    for (const who of [first, second]) expect(await s.identities.link(who, unused)).toEqual(STALE);
+    h.clock.advance(1);
+    await linkOf(second, identity());
+    await provesNothing(CUSTOMER_2, unused);
+    h.clock.advance(1);
+    expect(await forChange(await late(CUSTOMER_2), identity())).toMatchObject({ ok: true });
+  });
+
+  it('removed and linked again at one instant, with a provider a little ahead: a removal', async () => {
+    const first = await session(CUSTOMER_1);
+    await linkOf(first, inPool(1));
+    h.clock.advance(1_000);
+    const unused = inPool(1);
+    await removeFrom(first);
+    await linkOf(first, inPool(1, now() + 1));
+    await provesNothing(CUSTOMER_1, unused);
+    h.clock.advance(1_000);
+    expect(await forChange(await late(CUSTOMER_1), inPool(1))).toMatchObject({ ok: true });
+  });
+
+  it('removed here and linked by another customer at one instant, in another pool: a removal', async () => {
+    const [first, second] = [await session(CUSTOMER_1), await session(CUSTOMER_2)];
+    await linkOf(first, inPool(1));
+    h.clock.advance(1_000);
+    await removeFrom(first);
+    await linkOf(second, inPool(2, now() + 1));
+    await provesNothing(CUSTOMER_2, inPool(2));
+  });
+
+  it('several moves, also at one instant and back to an earlier pool: none is a removal', async () => {
+    const first = await session(CUSTOMER_1);
+    await linkOf(first, inPool(1));
+    h.clock.advance(1_000);
+    const before = [inPool(3), inPool(1)];
+    await move(2);
+    await move(3);
+    expect(await forChange(await late(CUSTOMER_1), before[0] as VerifiedIdentity)).toMatchObject({
+      ok: true,
+    });
+    h.clock.advance(1_000);
+    await move(1);
+    expect(await forDeletion(await late(CUSTOMER_1), before[1] as VerifiedIdentity)).toMatchObject({
+      ok: true,
+    });
+  });
+
+  it('moved and removed at one instant, among several earlier rows: a removal; a new confirmation counts', async () => {
+    const [first, second] = [await session(CUSTOMER_1), await session(CUSTOMER_2)];
+    await linkOf(first, inPool(1));
+    h.clock.advance(1_000);
+    await move(2);
+    h.clock.advance(1_000);
+    const unused = inPool(3);
+    await move(3);
+    await removeFrom(first);
+    for (const who of [first, second]) expect(await s.identities.link(who, unused)).toEqual(STALE);
+    h.clock.advance(1);
+    await linkOf(second, inPool(3));
+    await provesNothing(CUSTOMER_2, unused);
   });
 });
 
