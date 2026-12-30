@@ -117,6 +117,25 @@ describe('adding a method', () => {
     expect(api.count(PROVE)).toBe(0);
   });
 
+  it.each(['google', 'apple', 'facebook'] as const)(
+    '%s is added to an account without it',
+    async (method) => {
+      await start('phone');
+      server.recent = true;
+      flow.link();
+      await flush();
+      expect(flow.choices()).toEqual(['google', 'apple', 'facebook']);
+      flow.add(method);
+      await flush();
+      await flow.confirmNew();
+      expect(state().people.every((person) => person.method === method)).toBe(true);
+      await pick(`mine-${method}`);
+      expect(state().outcome).toEqual({ kind: 'added', method });
+      expect(shown()).toEqual(['phone', method]);
+      expect(server.made).toEqual([`add ${method}`]);
+    },
+  );
+
   it('with a WhatsApp code: the app names the change and the language, never a number', async () => {
     await start('google', 'phone');
     await toControl();

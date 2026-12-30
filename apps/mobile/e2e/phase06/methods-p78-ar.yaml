@@ -1,0 +1,135 @@
+# Decision 78 (Stage C4.3.2) in Arabic: Apple is added to the account of Synthetic Customer 1 and removed again; then it
+# is added once more and Google, the method in use, is removed. That signs this phone out and says why, and Apple opens
+# the same account. Going back and cancelling change nothing.
+# Android only: iOS has no Back key. Needs a freshly reset local database (local fakes only).
+# Run through scripts/mobile/run-maestro.mjs android apps/mobile/e2e/phase06/methods-p78-ar.yaml
+appId: ${APP_ID}
+name: Decision 78 Sign-in methods (Arabic)
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: Development servers|Enter URL
+    timeout: 60000
+- openLink: ${APP_URL}
+- extendedWaitUntil:
+    visible: One wallet, many shops|Sign in|My wallet|محفظتي|Choose your shop for this shift|Programs at .*
+    timeout: 480000
+- runFlow:
+    file: ../phase05/signin.yaml
+    env:
+      PERSONA: Synthetic Customer 1
+      PROVIDER: Google
+- runFlow:
+    file: language-ar.yaml
+- tapOn: حسابي
+- extendedWaitUntil:
+    visible: حسابك
+    timeout: 30000
+- tapOn: الوصول إلى الحساب
+- extendedWaitUntil:
+    visible: Google, رُبطت في .*, مستخدَمة الآن, هذه طريقتك الوحيدة لتسجيل الدخول.*
+    timeout: 30000
+- assertNotVisible: إزالة
+- takeScreenshot: p78-only-ar
+# Add Apple. Back from the check leads to the choice.
+- tapOn: ربط طريقة
+- extendedWaitUntil:
+    visible: إضافة .*Apple.*
+    timeout: 30000
+- waitForAnimationToEnd
+- tapOn: إضافة .*Apple.*
+- extendedWaitUntil:
+    visible: لم يُؤكَّد .*Apple.* بعد
+    timeout: 30000
+- back
+- extendedWaitUntil:
+    visible: إضافة .*Apple.*
+    timeout: 30000
+- waitForAnimationToEnd
+- tapOn: إضافة .*Apple.*
+- extendedWaitUntil:
+    visible: تم توثيق الحساب الحالي
+    timeout: 30000
+- takeScreenshot: p78-control-ar
+- waitForAnimationToEnd
+- tapOn: أكّد عبر .*Apple.*
+- extendedWaitUntil:
+    visible: Synthetic Spare Apple
+    timeout: 30000
+- tapOn: Synthetic Spare Apple
+- extendedWaitUntil:
+    visible: تم ربط .*Apple.*يمكنك استخدامه.*
+    timeout: 30000
+- assertVisible: Apple, رُبطت في .*
+# Remove it: Cancel changes nothing, two quick presses remove it once.
+- tapOn: إزالة .*Apple.*، رُبطت في .*
+- extendedWaitUntil:
+    visible: إزالة .*Apple.*؟
+    timeout: 30000
+- assertNotVisible: أنت تستخدم .*Apple.*
+- tapOn: إلغاء
+- extendedWaitUntil:
+    visible: لم تتغيّر طرق تسجيل الدخول\.
+    timeout: 30000
+- tapOn: إزالة .*Apple.*، رُبطت في .*
+- extendedWaitUntil:
+    visible: إزالة [^؟]{0,2}Apple[^؟]{0,2}
+    timeout: 30000
+- waitForAnimationToEnd
+- doubleTapOn: إزالة [^؟]{0,2}Apple[^؟]{0,2}
+- extendedWaitUntil:
+    visible: أُزيل تسجيل الدخول عبر .*Apple.*
+    timeout: 30000
+- assertNotVisible: Apple, رُبطت في .*
+# Add it again, then remove the method in use.
+- tapOn: ربط طريقة
+- extendedWaitUntil:
+    visible: إضافة .*Apple.*
+    timeout: 30000
+- waitForAnimationToEnd
+- tapOn: إضافة .*Apple.*
+- extendedWaitUntil:
+    visible: أكّد عبر .*Apple.*
+    timeout: 30000
+- waitForAnimationToEnd
+- tapOn: أكّد عبر .*Apple.*
+- extendedWaitUntil:
+    visible: Synthetic Spare Apple
+    timeout: 30000
+- tapOn: Synthetic Spare Apple
+- extendedWaitUntil:
+    visible: تم ربط .*Apple.*يمكنك استخدامه.*
+    timeout: 30000
+- tapOn: إزالة .*Google.*، رُبطت في .*
+- extendedWaitUntil:
+    visible: أنت تستخدم .*Google.* الآن.*
+    timeout: 30000
+- takeScreenshot: p78-question-ar
+- waitForAnimationToEnd
+- tapOn: إزالة [^؟]{0,2}Google[^؟]{0,2}
+- extendedWaitUntil:
+    visible: أُزيلت طريقة الدخول، وتم تسجيل خروجك على هذا الهاتف\..*
+    timeout: 30000
+- takeScreenshot: p78-signed-out-ar
+# The method that stayed opens the same account.
+- tapOn: المتابعة باستخدام Apple
+- extendedWaitUntil:
+    visible: Synthetic Spare Apple
+    timeout: 30000
+- tapOn: Synthetic Spare Apple
+- extendedWaitUntil:
+    visible: محفظتي
+    timeout: 60000
+- tapOn: حسابي
+- extendedWaitUntil:
+    visible: .*Synthetic Customer 1.* · حساب شخصي
+    timeout: 30000
+- tapOn: الوصول إلى الحساب
+- extendedWaitUntil:
+    visible: Apple, رُبطت في .*, مستخدَمة الآن, هذه طريقتك الوحيدة لتسجيل الدخول.*
+    timeout: 30000
+- assertNotVisible: Google, رُبطت في .*
+# The next journeys expect English.
+- runFlow:
+    file: language-en.yaml

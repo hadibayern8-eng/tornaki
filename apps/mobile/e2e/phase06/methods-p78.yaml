@@ -1,0 +1,130 @@
+# Decision 78 (Stage C4.3.2) in English: Apple is added to the account of Synthetic Customer 1 and removed again; then it
+# is added once more and Google, the method in use, is removed. That signs this phone out and says why, and Apple opens
+# the same account. Going back and cancelling change nothing.
+# Android only: iOS has no Back key. Needs a freshly reset local database (local fakes only).
+# Run through scripts/mobile/run-maestro.mjs android apps/mobile/e2e/phase06/methods-p78.yaml
+appId: ${APP_ID}
+name: Decision 78 Sign-in methods (English)
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: Development servers|Enter URL
+    timeout: 60000
+- openLink: ${APP_URL}
+- extendedWaitUntil:
+    visible: One wallet, many shops|Sign in|My wallet|Choose your shop for this shift|Programs at .*
+    timeout: 480000
+- runFlow:
+    file: ../phase05/signin.yaml
+    env:
+      PERSONA: Synthetic Customer 1
+      PROVIDER: Google
+- tapOn: Profile
+- extendedWaitUntil:
+    visible: Your profile
+    timeout: 30000
+- tapOn: Account access
+- extendedWaitUntil:
+    visible: Google, Linked on .*, In use now, This is your only way to sign in.*
+    timeout: 30000
+- assertNotVisible: Remove
+- takeScreenshot: p78-only-en
+# Add Apple. Back from the check leads to the choice.
+- tapOn: Link a method
+- extendedWaitUntil:
+    visible: Add Apple
+    timeout: 30000
+- waitForAnimationToEnd
+- tapOn: Add Apple
+- extendedWaitUntil:
+    visible: Apple not confirmed yet
+    timeout: 30000
+- back
+- extendedWaitUntil:
+    visible: Add Apple
+    timeout: 30000
+- waitForAnimationToEnd
+- tapOn: Add Apple
+- extendedWaitUntil:
+    visible: Current account verified
+    timeout: 30000
+- takeScreenshot: p78-control-en
+- waitForAnimationToEnd
+- tapOn: Confirm with Apple
+- extendedWaitUntil:
+    visible: Synthetic Spare Apple
+    timeout: 30000
+- tapOn: Synthetic Spare Apple
+- extendedWaitUntil:
+    visible: Apple is now linked\..*
+    timeout: 30000
+- assertVisible: Apple, Linked on .*
+# Remove it: Cancel changes nothing, two quick presses remove it once.
+- tapOn: Remove Apple, linked on .*
+- extendedWaitUntil:
+    visible: Remove Apple\?
+    timeout: 30000
+- assertNotVisible: You are using Apple now.*
+- tapOn: Cancel
+- extendedWaitUntil:
+    visible: Your sign-in methods were not changed\.
+    timeout: 30000
+- tapOn: Remove Apple, linked on .*
+- extendedWaitUntil:
+    visible: Remove Apple
+    timeout: 30000
+- waitForAnimationToEnd
+- doubleTapOn: Remove Apple
+- extendedWaitUntil:
+    visible: The Apple sign-in was removed\..*
+    timeout: 30000
+- assertNotVisible: Apple, Linked on .*
+# Add it again, then remove the method in use.
+- tapOn: Link a method
+- extendedWaitUntil:
+    visible: Add Apple
+    timeout: 30000
+- waitForAnimationToEnd
+- tapOn: Add Apple
+- extendedWaitUntil:
+    visible: Confirm with Apple
+    timeout: 30000
+- waitForAnimationToEnd
+- tapOn: Confirm with Apple
+- extendedWaitUntil:
+    visible: Synthetic Spare Apple
+    timeout: 30000
+- tapOn: Synthetic Spare Apple
+- extendedWaitUntil:
+    visible: Apple is now linked\..*
+    timeout: 30000
+- tapOn: Remove Google, linked on .*
+- extendedWaitUntil:
+    visible: You are using Google now, so this phone is signed out too\.
+    timeout: 30000
+- takeScreenshot: p78-question-en
+- waitForAnimationToEnd
+- tapOn: Remove Google
+- extendedWaitUntil:
+    visible: The sign-in method was removed, and you are signed out on this phone\..*
+    timeout: 30000
+- takeScreenshot: p78-signed-out-en
+# The method that stayed opens the same account.
+- tapOn: Continue with Apple
+- extendedWaitUntil:
+    visible: Synthetic Spare Apple
+    timeout: 30000
+- tapOn: Synthetic Spare Apple
+- extendedWaitUntil:
+    visible: My wallet
+    timeout: 60000
+- tapOn: Profile
+- extendedWaitUntil:
+    visible: Synthetic Customer 1 · Personal account
+    timeout: 30000
+- tapOn: Account access
+- extendedWaitUntil:
+    visible: Apple, Linked on .*, In use now, This is your only way to sign in.*
+    timeout: 30000
+- assertNotVisible: Google, Linked on .*
