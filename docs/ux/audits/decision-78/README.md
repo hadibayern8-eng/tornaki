@@ -2,7 +2,7 @@
 
 A signed-in customer can now add Google, Apple or Facebook to their account, and remove one of them again, on the pages Astra drew for it. The server part was ready since [decision 77](../decision-77/README.md) and did not change.
 
-**State (December 30, 2026):** Stage C4.3.1 is **accepted and closed for development** at `dcc888e`. Stage C4.3.2 is **implemented and corrected ([decision 78A](#8-decision-78a-three-findings-checked-and-corrected)), awaiting independent verification, not accepted**. It works with the local stand-ins for providers and messages only. C5 to C8, stages D, E and F, phase 06 checkpoint 4 and OPS-DB-01 are on hold. OD-06 is undecided. Nothing here releases a pilot or production.
+**State (December 31, 2026):** Stage C4.3.1 is **accepted and closed for development** at `dcc888e`. Stage C4.3.2 is **implemented and corrected ([decision 78A](#8-decision-78a-three-findings-checked-and-corrected)), and by [decision 78B](#9-decision-78b-confirming-again-while-a-change-is-in-doubt), awaiting independent verification, not accepted**. It works with the local stand-ins for providers and messages only. C5 to C8, stages D, E and F, phase 06 checkpoint 4 and OPS-DB-01 are on hold. OD-06 is undecided. Nothing here releases a pilot or production.
 
 | Document | Answers |
 |---|---|
@@ -130,7 +130,7 @@ One picture was not planned: repeating the code page reached the server's real l
 
 | | What | When |
 |---|---|---|
-| Words | All of [words](words.md) that are not marked approved there; the Arabic by a reader | Before acceptance |
+| Words | Those of [words](words.md) that are not marked approved there; the Arabic by a reader | The owner decides whether before acceptance or before a pilot |
 | Nine differences | Section 4 | Decided by 78A; no. 2 and 9 temporarily |
 | Real providers | An answer bound to session and purpose; the real time; coming back into the running session; cancelling at the provider; the wrong account chosen there | Before a pilot |
 | Telling the customer about a change (decision 77, D12) | Not built | Before a pilot |
@@ -181,3 +181,31 @@ One read cannot tell a request that failed from one that is still on its way, an
 **Found by GitHub Actions and corrected:** the first full run failed in the integration tests. One of the two new cases ended while the app was still reading the methods in the background, and emptying the database for the next test met that read in a deadlock. A fault of the test, not of the app: each case now waits until its phones have no request on its way.
 
 No complete local suite. No Maestro journey was repeated; the pattern of the Arabic one follows the new sentence. The four pictures `not-removed-*` and the boards that hold them show the earlier message; every other picture and board stays valid, except for the approved Arabic sentence.
+
+## 9. Decision 78B: confirming again while a change is in doubt
+
+**Decided by the owner:** the corrections of 78A are accepted (D1). The revised Arabic sentence, the five messages of 78A (D4) and the button *Check sign-in methods* (D5) are approved. The way [coverage](coverage.md) counts is accepted (D6). C4.3.2 and C4 stay open.
+
+**C43.2-R04 was confirmed** on `5e8b613`, for adding and for removing, in both languages. Only the app changed.
+
+| | On the baseline | Cause | Now |
+|---|---|---|---|
+| The check and the question | A request without an answer, a deliberate retry, and the server asks for a new confirmation: *Your confirmation has expired … Nothing was changed*, although nobody knew | The flow kept the doubt, but the page looked for it only while the same request could be sent again | The doubt decides, for exactly the change that is open: *… We couldn't verify the result of your previous request* |
+| The WhatsApp code | *Nothing has been changed* | The sentence did not depend on anything | *We couldn't verify the result of your previous request* while in doubt |
+| After the new confirmation | Nothing was said about the doubt | As the first | Said until the server answers or a list shows the change |
+| **Found beside it:** another sign-in of the provider is chosen after the new confirmation, and refused | The refusal ended the doubt about the first request. *Cancel* then said *not changed*; and when the first request had been made meanwhile, *already linked. Nothing was changed* | Any refusal of the same change counted as the answer to every earlier request for it. After a new confirmation the credential is another one | A refusal answers only for the credential it was sent with. For a removal it still ends the doubt: the request is the same |
+
+- **Ends the doubt:** the server's answer that it is added or removed, a refusal of the same request, or a list that shows the change.
+- **Another method** inherits neither the warning nor *Check sign-in methods*. Without a doubt every sentence is as before.
+- **Unchanged:** what is sent and when, every protection of decisions 77 to 78A, *Cancel* and Back.
+- **Limit:** when another sign-in is refused while in doubt, the refusal keeps its own sentence (*… Nothing was added or changed*), which is about that attempt. The doubt about the earlier request stands below it.
+
+| Check | Result |
+|---|---|
+| New cases, first on the baseline: 7 of the flow, 6 of the pages (three in each language) | 2 and 4 failed there, as described above; the others hold what already was right |
+| `methods-recovery`, `methods-flow`, `account-access`, texts: 252 · component tests of the pages: 40 | Passed |
+| Types, lint, format, links, evidence index | Passed |
+| Maestro, `methods-p78-ar`, with the pattern changed by 78A | Passed at the first run, 3 min 3 s |
+| Pictures: `expired-doubt-360x15-en` and `-ar`, 360 × 640 with text size 1.5 | Approved words, wrapped, nothing cut off; Arabic right to left |
+
+No complete local suite, no integration test and no other journey ran on this computer. The full regression is that of GitHub Actions.

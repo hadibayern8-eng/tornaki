@@ -2,6 +2,8 @@
 
 The four parts of Stage C4 together (C4.1, C4.2, C4.3.1, C4.3.2), after decision 78A, December 30, 2026. The rows are those of the [matrix of decision 73](../decision-73/traceability-matrix.csv), which stays as it was. Back to the [record](README.md).
 
+**Accepted by decision 78B (D6):** this way of counting, with direct compliance, approved differences, temporary differences and states without a drawing kept apart. 78B changed no figure.
+
 **Works** means with the local stand-ins for providers and messages, on the Android emulator or in tests. No state was seen with a real provider, on an iPhone or on a physical phone.
 
 ## The figures
@@ -57,7 +59,7 @@ They overlap: seven of the 28 (rows 2, 14, 15, 17 to 20 below) are looked at mor
 | 16 | CUS-01-069 | Your profile | customer without a name | C4.1 | Full | Not drawn |  |
 | 17 | CUS-01-070 | Account access | loading | C4.1 | Full | Not drawn |  |
 | 18 | CUS-01-070 | Account access | could not be read | C4.1 | Full | Not drawn |  |
-| 19 | CUS-01-070 | Account access | remove a method | C4.3.2 | Full | Not drawn | With the corrections of 78A |
+| 19 | CUS-01-070 | Account access | remove a method | C4.3.2 | Full | Not drawn | With the corrections of 78A and 78B |
 | 20 | CUS-01-011 | Link a sign-in method | belongs to another account | C4.3.2 | Full | Not drawn |  |
 | 21 | CUS-01-075 | Sign out? | server did not confirm | C3, kept | Full | Not drawn |  |
 | 22 | CUS-01-075 | Sign out? | not complete on this phone | C3, kept | Full | Not drawn |  |
