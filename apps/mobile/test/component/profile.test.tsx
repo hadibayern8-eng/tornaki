@@ -11,8 +11,8 @@ import { usedPhone } from '../support/controls';
 import { FakeApi } from '../support/fake-api';
 
 /**
- * Owner decision 73, Stage C4.1, as rendered in the whole app: Profile and its pages, the linked methods for
- * reading only, the language inside Profile, and the question before a customer signs out. Where Back leads is in
+ * Owner decision 73, Stage C4.1, as rendered in the whole app: Profile and its pages, the linked methods
+ * (their changes: methods.test.tsx), the language inside Profile, and the question before a customer signs out. Where Back leads is in
  * navigation.test.ts, which answer counts in account-access.test.ts. Synthetic data only.
  */
 const mockDevice = { api: new FakeApi(), storage: usedPhone() };
@@ -159,7 +159,7 @@ describe.each(LOCALES)('Profile (%s)', (l) => {
     await title(text('profile.title'));
   });
 
-  it('shows the methods and the masked number, for reading only', async () => {
+  it('shows the methods and the masked number, with what can be changed', async () => {
     api.data.set(ME, () => me(['google', 'apple', 'facebook', 'phone'], PHONE));
     await openProfile(l);
     await press(text('profile.access'));
@@ -167,7 +167,13 @@ describe.each(LOCALES)('Profile (%s)', (l) => {
       expect(await screen.findByText(name)).toBeTruthy();
     expect(screen.getByText(l === 'ar' ? isolateLtr(PHONE.masked) : PHONE.masked)).toBeTruthy();
     expect(screen.getByText(text('access.phone.signIn'))).toBeTruthy();
-    expect(buttons()).toEqual([text('signIn.cancel')]);
+    // WhatsApp stays, and says so (decision 78).
+    expect(screen.getByText(text('methods.whatsappStays'))).toBeTruthy();
+    expect(buttons()).toEqual([
+      text('signIn.cancel'),
+      ...['Google', 'Apple', 'Facebook'].map((name) => expect.stringContaining(name)),
+      text('methods.link'),
+    ]);
     expect(everything()).not.toMatch(/0000-4000|\+961\d/);
   });
 

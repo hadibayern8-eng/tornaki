@@ -1,0 +1,288 @@
+import { mkdtemp } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  freePort,
+  latestCode,
+  resetTestDatabase,
+  startNode,
+  TEST_CODE_KEYS,
+  testDatabaseUrl,
+  testPool,
+  waitFor,
+  type RunningProcess,
+} from '../../../tests/support/integration.js';
+import type { CheckoutCall } from '../src/checkout-flow';
+import type { Provider } from '../src/confirmation/providers';
+import { createMethodsFlow } from '../src/profile/methods-flow';
+import { createSessionRefresher } from '../src/refresh';
+import { createSignInFlow, type Persona } from '../src/sign-in-flow';
+import { createTransport } from '../src/transport';
+import { ControlledStorage } from './support/controls';
+
+/**
+ * Adding and removing sign-in methods by the app's own transport, credential owner and flows, against the built API on
+ * real PostgreSQL (owner decision 78, Stage C4.3.2). The server's rules are in apps/api/test/identity-*.int.test.ts,
+ * every refused or late answer in methods-flow.test.ts. Synthetic people and numbers only.
+ */
+const pool = testPool();
+let running: RunningProcess;
+let base: string;
+let sinkDir: string;
+
+beforeAll(async () => {
+  sinkDir = await mkdtemp(join(tmpdir(), 'tornaki-sink-'));
+  const port = await freePort();
+  base = `http://127.0.0.1:${port}`;
+  await resetTestDatabase(pool);
+  running = startNode('apps/api/dist/main.js', {
+    PORT: String(port),
+    APP_ENV: 'test',
+    AUTH_MODE: 'fake',
+    WHATSAPP_MODE: 'fake',
+    MFA_MODE: 'fake',
+    LOCAL_CODE_SINK_DIR: sinkDir,
+    VERIFICATION_CODE_KEYS: TEST_CODE_KEYS,
+    TRUST_PROXY_HOPS: '1',
+    DATABASE_URL: testDatabaseUrl(),
+  });
+  await waitFor(async () => ((await fetch(`${base}/v1/health/ready`)).ok ? true : undefined), {
+    what: `API ready. Output:\n${running.output()}`,
+  });
+});
+beforeEach(() => resetTestDatabase(pool));
+afterAll(async () => {
+  await running?.stop();
+  await pool.end();
+});
+
+/** A phone with somebody signed in, on *Account access*. `lose` drops the next answer to a request of this kind. */
+async function phone(id: string, method: Provider) {
+  const storage = new ControlledStorage();
+  const transport = createTransport(base);
+  const refresher = createSessionRefresher({ http: transport.http, storage });
+  const signIn = createSignInFlow({ call: transport.call, refresher });
+  await signIn.start();
+  await signIn.choose(method);
+  await signIn.signInAs({ id, method, displayName: '', hasAccount: true } satisfies Persona);
+  const { step } = signIn.getState();
+  if (step.kind !== 'done') throw new Error(JSON.stringify(signIn.getState().error));
+  const lost = new Set<string>();
+  const sent: { key: string; body?: unknown }[] = [];
+  const call = (async (verb, path, headers, body, signal) => {
+    const key = `${verb} ${path.replace(/[0-9a-f-]{36}/, ':id')}`;
+    sent.push({ key, body });
+    const answer = await signIn.authed(verb, path, headers, body, signal);
+    if (lost.delete(key)) throw { code: 'network' };
+    return answer;
+  }) as CheckoutCall;
+  const flow = createMethodsFlow({
+    call,
+    session: { ended: (notice) => void signIn.endedByServer(notice), expect: signIn.expectEnd },
+  });
+  await flow.open();
+  const { sessionId, accessToken } = step.session;
+  return {
+    signIn,
+    storage,
+    flow,
+    sessionId,
+    accessToken,
+    sent,
+    lose: (key: string) => void lost.add(key),
+    count: (key: string) => sent.filter((one) => one.key === key).length,
+    methods() {
+      const access = flow.access.getState();
+      if (access.status !== 'ready') throw new Error(JSON.stringify(access));
+      return access.value.methods;
+    },
+  };
+}
+type Phone = Awaited<ReturnType<typeof phone>>;
+const LINK = 'POST /v1/me/identities';
+const REMOVE = 'DELETE /v1/me/identities/:id';
+
+/** The sign-in was long ago, so a change needs its own confirmation. */
+const longAgo = ({ sessionId }: Phone) =>
+  pool.query("UPDATE sessions SET authenticated_at = now() - interval '1 hour' WHERE id = $1", [sessionId]);
+/** The flow has read what it needs. */
+const settled = (flow: Phone['flow']) =>
+  waitFor(
+    async () => {
+      const { proof, offer, page } = flow.getState();
+      if (page === 'add') return offer === 'open' || undefined;
+      return (proof.status === 'ready' && !proof.reading) || undefined;
+    },
+    { what: 'the page' },
+  );
+async function pick({ flow }: Phone, id: string) {
+  const person = flow.getState().people.find((one) => one.id === id);
+  if (!person) throw new Error(JSON.stringify(flow.getState()));
+  await flow.pick(person);
+}
+async function beginAdding(device: Phone, method: Provider) {
+  device.flow.link();
+  await settled(device.flow);
+  device.flow.add(method);
+  await settled(device.flow);
+}
+async function add(device: Phone, method: Provider, person: string) {
+  await beginAdding(device, method);
+  await device.flow.confirmNew();
+  await pick(device, person);
+}
+async function askToRemove(device: Phone, method: string) {
+  const wanted = device.methods().find((entry) => entry.method === method);
+  if (!wanted) throw new Error(`no ${method}`);
+  device.flow.askToRemove(wanted.id);
+  await settled(device.flow);
+}
+const users = async () => (await pool.query('SELECT 1 FROM users')).rowCount;
+const owners = async (subject: string) =>
+  (
+    await pool.query<{ user_id: string }>(
+      'SELECT user_id FROM linked_identities WHERE subject = $1 AND unlinked_at IS NULL',
+      [subject],
+    )
+  ).rows;
+
+describe('adding', () => {
+  it('confirmed with the account, then with the provider: one account, and both sign in to it', async () => {
+    const mine = await phone('synthetic-customer-1', 'google');
+    const before = await users();
+    await longAgo(mine);
+    await beginAdding(mine, 'apple');
+    expect(mine.flow.allowed()).toBe(false);
+    await mine.flow.choose('google', 'en');
+    await pick(mine, 'synthetic-customer-1');
+    expect(mine.flow.allowed()).toBe(true);
+    await mine.flow.confirmNew();
+    await pick(mine, 'synthetic-spare-apple');
+    expect(mine.flow.getState().outcome).toEqual({ kind: 'added', method: 'apple' });
+    expect(mine.methods().map(({ method, current }) => [method, current])).toEqual([
+      ['google', true],
+      ['apple', false],
+    ]);
+    expect(await users()).toBe(before);
+    const other = await phone('synthetic-spare-apple', 'apple');
+    expect(other.methods().map(({ id }) => id)).toEqual(mine.methods().map(({ id }) => id));
+    expect(await users()).toBe(before);
+    // The confirmation was used up by this change.
+    await beginAdding(mine, 'facebook');
+    expect(mine.flow.allowed()).toBe(false);
+  });
+
+  it("somebody else's sign-in stays theirs", async () => {
+    const mine = await phone('synthetic-customer-1', 'google');
+    const theirs = await owners('synthetic-customer-2');
+    await add(mine, 'apple', 'synthetic-customer-2');
+    expect(mine.flow.getState()).toMatchObject({
+      page: 'control',
+      error: { code: 'identity_linked_to_another_account' },
+    });
+    expect(await owners('synthetic-customer-2')).toEqual(theirs);
+    expect(mine.signIn.getState().step.kind).toBe('done');
+  });
+
+  it('its answer lost: found in the list, and linked once', async () => {
+    const mine = await phone('synthetic-customer-1', 'google');
+    mine.lose(LINK);
+    await add(mine, 'apple', 'synthetic-spare-apple');
+    await waitFor(async () => mine.flow.getState().outcome ?? undefined, { what: 'the outcome' });
+    expect(mine.flow.getState().outcome).toEqual({ kind: 'added', method: 'apple' });
+    expect(mine.count(LINK)).toBe(1);
+    expect(await owners('synthetic-spare-apple')).toHaveLength(1);
+  });
+});
+
+describe('removing', () => {
+  it('another method, confirmed by a WhatsApp code: its phone notices, this one goes on', async () => {
+    const mine = await phone('synthetic-customer-1', 'google');
+    await add(mine, 'apple', 'synthetic-spare-apple');
+    const e164 = '+12025550171';
+    await pool.query(
+      `INSERT INTO verified_phones (user_id, e164, verified_via, verified_at)
+       SELECT user_id, $1, 'whatsapp_code', now() FROM linked_identities WHERE subject = 'synthetic-customer-1'`,
+      [e164],
+    );
+    // A number for contact confirms nobody.
+    await longAgo(mine);
+    await askToRemove(mine, 'apple');
+    const { proof } = mine.flow.getState();
+    expect(proof.status === 'ready' && proof.value.methods.map(({ method }) => method).sort()).toEqual([
+      'apple',
+      'google',
+    ]);
+    await pool.query(
+      `INSERT INTO linked_identities (user_id, method, issuer, subject)
+       SELECT user_id, 'phone', 'tornaki-phone', e164 FROM verified_phones WHERE e164 = $1`,
+      [e164],
+    );
+    await mine.flow.refresh();
+    await settled(mine.flow);
+    const theirs = await phone('synthetic-spare-apple', 'apple');
+    mine.flow.verify();
+    await mine.flow.choose('phone', 'ar');
+    expect(mine.flow.getState()).toMatchObject({ view: 'code', error: null });
+    mine.flow.setDigits(await latestCode(sinkDir, e164));
+    await mine.flow.checkCode();
+    expect(mine.flow.getState()).toMatchObject({ page: 'remove', error: null });
+    await mine.flow.remove();
+    expect(mine.flow.getState().outcome).toEqual({ kind: 'removed', method: 'apple' });
+    expect(mine.methods().map(({ method }) => method)).toEqual(['google', 'phone']);
+    await theirs.flow.refresh();
+    expect(theirs.signIn.getState()).toMatchObject({ step: { kind: 'start' }, notice: 'signInAgain' });
+    expect(theirs.storage.value).toBeNull();
+    expect(mine.signIn.getState().step.kind).toBe('done');
+  });
+
+  it('the method of this session: signed out with the reason; the removed one opens a new account', async () => {
+    const mine = await phone('synthetic-customer-1', 'google');
+    await add(mine, 'apple', 'synthetic-spare-apple');
+    const [account] = await owners('synthetic-customer-1');
+    await askToRemove(mine, 'google');
+    await mine.flow.remove();
+    await waitFor(async () => (mine.signIn.getState().step.kind === 'start' ? true : undefined), {
+      what: 'the sign-in page',
+    });
+    expect(mine.signIn.getState().notice).toBe('methodRemoved');
+    expect([mine.storage.value, mine.storage.marker]).toEqual([null, null]);
+    expect(mine.count(REMOVE)).toBe(1);
+    expect(await owners('synthetic-spare-apple')).toEqual([account]);
+    const before = await users();
+    await phone('synthetic-spare-apple', 'apple');
+    expect(await users()).toBe(before);
+    await phone('synthetic-customer-1', 'google');
+    const opened = await owners('synthetic-customer-1');
+    expect(opened).toHaveLength(1);
+    expect(opened).not.toEqual([account]);
+    expect(await users()).toBe((before ?? 0) + 1);
+  });
+
+  it('the same, its answer lost: signed out, and only that nobody knows', async () => {
+    const mine = await phone('synthetic-customer-1', 'google');
+    await add(mine, 'apple', 'synthetic-spare-apple');
+    await askToRemove(mine, 'google');
+    mine.lose(REMOVE);
+    await mine.flow.remove();
+    await waitFor(async () => (mine.signIn.getState().step.kind === 'start' ? true : undefined), {
+      what: 'the sign-in page',
+    });
+    expect(mine.signIn.getState().notice).toBe('removalUnknown');
+    expect(mine.storage.value).toBeNull();
+    expect(mine.count(REMOVE)).toBe(1);
+  });
+
+  it('two phones, each removing the method of the other: one way to sign in stays', async () => {
+    const google = await phone('synthetic-customer-1', 'google');
+    await add(google, 'apple', 'synthetic-spare-apple');
+    const apple = await phone('synthetic-spare-apple', 'apple');
+    await Promise.all([askToRemove(google, 'apple'), askToRemove(apple, 'google')]);
+    await Promise.all([google.flow.remove(), apple.flow.remove()]);
+    const signedIn = [google, apple].filter(({ signIn }) => signIn.getState().step.kind === 'done');
+    expect(signedIn).toHaveLength(1);
+    expect(signedIn[0]?.flow.getState().outcome).toMatchObject({ kind: 'removed' });
+    expect(signedIn[0]?.methods().map(({ current }) => current)).toEqual([true]);
+  });
+});

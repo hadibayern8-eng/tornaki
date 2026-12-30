@@ -1,6 +1,9 @@
 import type { Http } from './refresh';
 import type { ApiCall, ApiError } from './sign-in-flow';
 
+/** What `call` answers for a 204, and for nothing else: another empty answer confirms nothing (owner decision 78). */
+export const NO_CONTENT = Object.freeze({});
+
 /**
  * The app's two views of one HTTP API, free of React Native so the API integration test drives
  * exactly what the app sends: `http` (status and body, for the refresher) and `call` (the body,
@@ -29,7 +32,7 @@ export function createTransport(base: string): { http: Http; call: ApiCall } {
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   const read = (response: Response): Promise<unknown> =>
-    response.status === 204 ? Promise.resolve({}) : response.json().catch(() => ({}));
+    response.status === 204 ? Promise.resolve(NO_CONTENT) : response.json().catch(() => ({}));
 
   const http: Http = async (method, path, { body, token }) => {
     const response = await send(method, path, body, token);

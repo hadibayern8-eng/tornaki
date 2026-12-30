@@ -6,6 +6,8 @@ export const NOTICE_TEXT: Record<Notice, MessageKey> = {
   signInAgain: 'signIn.signInAgain',
   signedOutUnconfirmed: 'signIn.signedOut.unconfirmed',
   sessionNotSaved: 'signIn.sessionNotSaved',
+  methodRemoved: 'signIn.methodRemoved',
+  removalUnknown: 'signIn.removalUnknown',
 };
 
 /**

@@ -1,5 +1,6 @@
 import type { Http, StoredSession } from '../../src/refresh';
 import type { ApiCall } from '../../src/sign-in-flow';
+import { NO_CONTENT } from '../../src/transport';
 import { gate, type Gate } from './controls';
 
 /**
@@ -15,7 +16,7 @@ export interface ServerSession {
   refresh: string;
   rotations: number;
   retired: Set<string>;
-  revoked: null | 'sign_out' | 'refresh_reuse';
+  revoked: null | 'sign_out' | 'refresh_reuse' | 'method_removed';
   accessExpired: boolean;
   /**
    * The session reached `SESSION_POLICY.maxRefreshes`: the API refuses its refresh token with 401
@@ -25,6 +26,13 @@ export interface ServerSession {
 }
 
 type Reply = { status: number; body: unknown };
+/** For `FakeApi.data`: an answer with a status of its own. Without one, what is known is answered with 200. */
+export class Answer {
+  constructor(
+    readonly status: number,
+    readonly body: object = {},
+  ) {}
+}
 type HoldPoint = 'before' | 'after';
 
 export class FakeApi {
@@ -42,8 +50,10 @@ export class FakeApi {
   challenges: { phone: string; country?: string; locale: string }[] = [];
   /** What the next challenges say about the wait and the delivery. */
   challenge = { resendAvailableAt: '2026-12-15T10:01:00Z', delivery: 'sent' };
+  /** The synthetic people of the local providers. */
+  personas = [{ id: 'cashier-a', displayName: 'Synthetic Cashier A', method: 'google', hasAccount: true }];
   /** What the server knows, read after the session is checked: by "METHOD path", for whoever is signed in. */
-  data = new Map<string, (session: ServerSession) => unknown>();
+  data = new Map<string, (session: ServerSession, body?: unknown) => unknown>();
   private holds = new Map<string, { point: HoldPoint; gate: ReturnType<typeof gate> }[]>();
   private lost = new Map<string, number>();
   private dropped = new Map<string, number>();
@@ -190,9 +200,7 @@ export class FakeApi {
       return {
         status: 200,
         body: {
-          personas: [
-            { id: 'cashier-a', displayName: 'Synthetic Cashier A', method: 'google', hasAccount: true },
-          ],
+          personas: this.personas,
         },
       };
     }
@@ -225,7 +233,10 @@ export class FakeApi {
     const auth = this.authorize(token);
     if ('denied' in auth) return auth.denied;
     const known = this.data.get(key);
-    if (known) return { status: 200, body: known(auth.session) };
+    if (known) {
+      const answer = known(auth.session, body);
+      return answer instanceof Answer ? answer : { status: 200, body: answer };
+    }
     if (key === 'GET /v1/session') return { status: 200, body: { sessionId: auth.session.id } };
     if (key === 'DELETE /v1/session') {
       auth.session.revoked = 'sign_out';
@@ -252,7 +263,7 @@ export class FakeApi {
       throw { code: 'network' };
     }
     if (reply.status >= 400) throw reply.body;
-    return reply.body as T;
+    return (reply.status === 204 ? NO_CONTENT : reply.body) as T;
   };
 
   /** The refresher's transport. */

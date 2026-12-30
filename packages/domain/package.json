@@ -24,6 +24,10 @@
       "types": "./dist/rewards/index.d.ts",
       "default": "./dist/rewards/index.js"
     },
+    "./identity": {
+      "types": "./dist/identity.d.ts",
+      "default": "./dist/identity.js"
+    },
     "./coordinates": {
       "types": "./dist/coordinate-input.d.ts",
       "default": "./dist/coordinate-input.js"

@@ -19,9 +19,9 @@ import { createAccountAccess, type AccountAccessState } from '../src/profile/acc
 import { createTransport } from '../src/transport';
 
 /**
- * *Account access* against the built API on real PostgreSQL (owner decision 73, C4.1): the app's own transport and
- * reader show the methods and the masked number the server keeps for whoever is signed in, and change nothing.
- * Methods are linked here through the API; the app has no way to do it. Synthetic personas and numbers only.
+ * *Account access* against the built API on real PostgreSQL (owner decisions 73, C4.1, and 78): the app's own transport
+ * and reader show the methods and the masked number the server keeps for whoever is signed in, and change nothing.
+ * Methods are linked here through the API; the app's own way is in methods-flow.int.test.ts. Synthetic people only.
  */
 const pool = testPool();
 let apiProcess: RunningProcess;
@@ -95,7 +95,7 @@ async function shown(session: Session) {
 }
 
 describe('what the server tells about the account', () => {
-  it('shows each linked method, also one linked later, without any identifier', async () => {
+  it('shows each linked method, also one linked later, and the one in use', async () => {
     const customer = await signIn('synthetic-customer-2');
     expect((await shown(customer)).methods).toEqual(['apple']);
     const linked = await api(base, 'POST', '/v1/me/identities', {
@@ -111,7 +111,12 @@ describe('what the server tells about the account', () => {
       ['synthetic-customer-2'],
     );
     expect((await shown(customer)).methods).toEqual(['apple', 'apple', 'facebook']);
-    expect(JSON.stringify(await visit(customer))).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-/);
+    const state = await visit(customer);
+    const read = state.status === 'ready' ? state.value.methods : [];
+    // The server names the method of this session, and each by an identifier of its own (decision 78).
+    expect(read.filter(({ current }) => current).map(({ method }) => method)).toEqual(['apple']);
+    expect(new Set(read.map(({ id }) => id)).size).toBe(3);
+    expect(JSON.stringify(state)).not.toContain(customer.user.id);
   });
 
   it('a number verified for contact is masked and is no way to sign in', async () => {

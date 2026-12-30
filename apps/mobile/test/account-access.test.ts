@@ -1,11 +1,11 @@
 import { maskPhone } from '@tornaki/domain/phone';
 import { describe, expect, it } from 'vitest';
 import type { CheckoutCall } from '../src/checkout-flow';
-import { createAccountAccess, readAccountAccess } from '../src/profile/account-access';
+import { createAccountAccess, keptBecause, readAccountAccess } from '../src/profile/account-access';
 import { flush, gate } from './support/controls';
 
 /**
- * Owner decision 73, C4.1-02: what *Account access* takes from `GET /v1/me`, and which answer counts. The same
+ * Owner decisions 73, C4.1-02, and 78: what *Account access* takes from `GET /v1/me`, and which answer counts. The same
  * reader against the real API: account-access.int.test.ts. Synthetic data only.
  */
 const AT = '2026-12-14T09:30:00.000Z';
@@ -61,7 +61,7 @@ const MALFORMED: [string, unknown][] = [
 ];
 
 describe('what is read of an answer', () => {
-  it('each linked method, in the order of the server, and no identifier', () => {
+  it('each linked method, in the order of the server, and nothing of the person', () => {
     const view = readAccountAccess(
       me({
         identities: ['facebook', 'google', 'apple', 'phone'].map((method, n) => identity(method, n)),
@@ -69,9 +69,12 @@ describe('what is read of an answer', () => {
       }),
     );
     expect(view?.methods).toEqual(
-      ['facebook', 'google', 'apple', 'phone'].map((method) => ({ method, linkedAt: AT })),
+      ['facebook', 'google', 'apple', 'phone'].map((method, n) => ({
+        ...identity(method, n),
+        current: null,
+      })),
     );
-    expect(JSON.stringify(view)).not.toMatch(/0000-4000|Synthetic/);
+    expect(JSON.stringify(view)).not.toMatch(/60000000|Synthetic/);
   });
 
   it('a verified number signs in only when the phone is a linked method', () => {
@@ -81,7 +84,10 @@ describe('what is read of an answer', () => {
   });
 
   it('no number, and an account whose methods are empty, are whole answers', () => {
-    expect(readAccountAccess(me())).toEqual({ methods: [{ method: 'google', linkedAt: AT }], phone: null });
+    expect(readAccountAccess(me())).toEqual({
+      methods: [{ ...identity('google'), current: null }],
+      phone: null,
+    });
     expect(readAccountAccess(me({ identities: [] }))).toEqual({ methods: [], phone: null });
   });
 
@@ -94,6 +100,20 @@ describe('what is read of an answer', () => {
     ['an unknown method', me({ identities: [identity('email')] })],
     ['a method without its date', me({ identities: [{ ...identity('google'), linkedAt: 'soon' }] })],
     ['a null method', me({ identities: [null] })],
+    ['a method without an identifier', me({ identities: [{ ...identity('google'), id: undefined }] })],
+    ['an identifier that is none', me({ identities: [{ ...identity('google'), id: '../sessions' }] })],
+    ['two with one identifier', me({ identities: [identity('google'), identity('apple')] })],
+    ['a method in use that is no yes or no', me({ identities: [{ ...identity('google'), current: 'yes' }] })],
+    [
+      'two in use at once',
+      me({
+        identities: [identity('google'), identity('apple', 2)].map((one) => ({ ...one, current: true })),
+      }),
+    ],
+    [
+      'one that does not say whether it is in use',
+      me({ identities: [{ ...identity('google'), current: true }, identity('apple', 2)] }),
+    ],
     ['nothing said about the number', me({ phone: undefined })],
     ['a number without its date', me({ phone: { masked: PHONE.masked } })],
     ['a number that is text', me({ phone: PHONE.masked })],
@@ -101,6 +121,39 @@ describe('what is read of an answer', () => {
     ['a mask that is a number', me({ phone: { ...PHONE, masked: 12345 } })],
   ])('%s cannot be used', (_, answer) => {
     expect(readAccountAccess(answer)).toBeNull();
+  });
+});
+
+/** Decision 78: the server names the method in use, and which methods can be offered for removal follows from the list. */
+describe('the method in use, and what has to stay', () => {
+  const view = (...entries: object[]) => {
+    const read = readAccountAccess(me({ identities: entries, phone: PHONE }));
+    if (!read) throw new Error('not readable');
+    return read;
+  };
+  const kept = (...entries: object[]) => {
+    const read = view(...entries);
+    return read.methods.map((entry) => keptBecause(read, entry));
+  };
+
+  it('is marked only when the server says so', () => {
+    const marked = view(
+      { ...identity('google'), current: false },
+      { ...identity('apple', 2), current: true },
+    );
+    expect(marked.methods.map(({ current }) => current)).toEqual([false, true]);
+    expect(view(identity('google')).methods[0]?.current).toBeNull();
+  });
+
+  it('the only method and WhatsApp stay; two that read alike stay, two that do not may go', () => {
+    expect(kept(identity('google'))).toEqual(['only']);
+    expect(kept(identity('google'), identity('phone', 2))).toEqual([null, 'whatsapp']);
+    expect(kept(identity('apple'), identity('apple', 2))).toEqual(['alike', 'alike']);
+    const later = { ...identity('apple', 2), linkedAt: '2026-12-14T09:31:00.000Z' };
+    expect(kept(identity('apple'), later)).toEqual([null, null]);
+    expect(
+      kept({ ...identity('apple'), current: true }, { ...identity('apple', 2), current: false }),
+    ).toEqual([null, null]);
   });
 });
 

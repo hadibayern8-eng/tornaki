@@ -13,7 +13,7 @@ import { RetryStep } from './sign-in/RetryStep';
 import { SignInFrame } from './sign-in/SignInFrame';
 import { WelcomeStep } from './sign-in/WelcomeStep';
 import { SignedInFrame } from './SignedInFrame';
-import { createSignInFlow } from './sign-in-flow';
+import { createSignInFlow, type EndingNotice } from './sign-in-flow';
 import { createTransport } from './transport';
 import { Banner, LoadingRows, LoadingState } from './ui';
 import { useLanguage, useWelcome } from './use-device-settings';
@@ -40,6 +40,10 @@ const refresher = createSessionRefresher({ http, storage: secureStorage });
 export function SignInScreen() {
   const [choosingLanguage, setChoosingLanguage] = useState(false);
   const [flow] = useState(() => createSignInFlow({ call, refresher }));
+  const [ending] = useState(() => ({
+    ended: (notice: EndingNotice) => void flow.endedByServer(notice),
+    expect: flow.expectEnd,
+  }));
   const state = useSyncExternalStore(flow.subscribe, flow.getState);
   const { config, configLoading, configError, step, error, notice, busy } = state;
   const { language, locale, ready } = useLanguage();
@@ -87,6 +91,7 @@ export function SignInScreen() {
           busy={busy}
           onLanguage={language.select}
           onSignOut={() => void flow.signOut()}
+          ending={ending}
         />
       );
 

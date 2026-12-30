@@ -1,6 +1,7 @@
 import { createContext, useContext, type ReactNode } from 'react';
 import { t, type Locale } from '@tornaki/i18n';
 import { AppText, Button, LocaleArea, Screen, ScreenHeader, type ScreenRows } from './ui';
+import type { SessionEnding } from './sign-in-flow';
 import { useKeyboardOpen } from './ui/use-keyboard-open';
 
 /** What every signed-in screen offers, whatever it shows. */
@@ -12,6 +13,8 @@ export interface Session {
   /** The language of the app, chosen on this phone. */
   onLanguage: (chosen: Locale) => void;
   onSignOut: () => void;
+  /** For the pages about the sign-in methods, which may end the session. */
+  ending?: SessionEnding;
 }
 
 const SessionContext = createContext<Session | null>(null);

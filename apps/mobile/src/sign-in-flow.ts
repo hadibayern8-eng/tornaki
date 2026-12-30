@@ -104,9 +104,20 @@ export type CleanupCause = 'signIn' | 'refresh' | 'signOut' | 'other';
  * server refused its refresh token), so the user signs in again; it says nothing about the
  * server's side, which a refusal does not establish (ST-05). `sessionNotSaved`: this device could not
  * keep the renewed session, which says nothing about the server's side either. Only a 204 from DELETE /v1/session
- * confirms a revocation, and that needs no notice (owner decisions 31 and 36).
+ * confirms a revocation, and that needs no notice (owner decisions 31 and 36). `methodRemoved`: the server confirmed
+ * that the sign-in method of this session was removed, which ends the session. `removalUnknown`: the session ended
+ * while nobody knew whether a removal had been made; it names no cause (owner decision 78).
  */
-export type Notice = 'signedOutUnconfirmed' | 'signInAgain' | 'sessionNotSaved';
+export type Notice =
+  'signedOutUnconfirmed' | 'signInAgain' | 'sessionNotSaved' | 'methodRemoved' | 'removalUnknown';
+/** What the signed-in pages may know about the end of their session. */
+export type EndingNotice = Extract<Notice, 'methodRemoved' | 'removalUnknown'>;
+export interface SessionEnding {
+  /** The server confirmed that it ended this session. */
+  ended: (notice: EndingNotice) => void;
+  /** What to say if it turns out to have ended. */
+  expect: (notice: EndingNotice | null) => void;
+}
 
 /** What the screen says after a sign-out; a confirmed revocation needs no notice. */
 const SIGN_OUT_NOTICE: Record<ServerSignOut, Notice | null> = {
@@ -197,6 +208,8 @@ export function createSignInFlow(deps: SignInDeps) {
    * refused). Work begun under an earlier value never changes the screen afterwards.
    */
   let epoch = 0;
+  /** What to say if the server refuses this session from now on. It ends with the session. */
+  let expected: EndingNotice | null = null;
 
   /** Every request before the signed-in area has a deadline: past it, its answer counts as lost. */
   const ask = <T>(method: string, path: string, body?: unknown, token?: string): Promise<T> =>
@@ -217,7 +230,7 @@ export function createSignInFlow(deps: SignInDeps) {
 
   /** Where a session that a refresh ended on this device leaves the screen. */
   function endedStep(reason: SignedOutReason): { step: Step; notice: Notice | null } {
-    const notice = ENDED_NOTICE[reason];
+    const notice = (reason === 'refused' && expected) || ENDED_NOTICE[reason];
     if (!deps.refresher.clearPending()) return { step: { kind: 'start' }, notice };
     const cause: CleanupCause = reason === 'unsaved' ? 'refresh' : 'other';
     return { step: { kind: 'cleanup', cause, notice }, notice: null };
@@ -320,6 +333,7 @@ export function createSignInFlow(deps: SignInDeps) {
 
   /** Back to the start step after the session ended on this device. */
   function leave(notice: Notice | null) {
+    expected = null;
     update({ ...NOTHING_ENTERED, step: { kind: 'start' }, busy: false, error: null, notice });
     if (!state().config && !state().configLoading) void loadConfig();
   }
@@ -332,6 +346,7 @@ export function createSignInFlow(deps: SignInDeps) {
     epoch += 1;
     const { step, notice } = endedStep(outcome.reason);
     if (step.kind === 'cleanup') {
+      expected = null;
       update({ ...NOTHING_ENTERED, step, busy: false, error: null, notice });
       return;
     }
@@ -488,12 +503,32 @@ export function createSignInFlow(deps: SignInDeps) {
       epoch += 1;
       update({ ...NOTHING_ENTERED, step: { kind: 'signingOut' }, busy: true, error: null, notice: null });
       const result = await deps.refresher.signOut();
-      const notice = SIGN_OUT_NOTICE[result.server];
+      const notice = (result.server === 'refused' && expected) || SIGN_OUT_NOTICE[result.server];
       if (!result.localCleared) {
+        expected = null;
         update({ step: { kind: 'cleanup', cause: 'signOut', notice }, busy: false });
         return;
       }
       leave(notice);
+    },
+
+    /** What to say if the server refuses this session from now on; null when there is nothing special to say. */
+    expectEnd(notice: EndingNotice | null) {
+      if (state().step.kind === 'done') expected = notice;
+    },
+
+    /**
+     * The server confirmed that this session is over, because its sign-in method was removed (owner decision 78). The
+     * signed-in screens close at once, and the tokens are deleted as at every ending. Nothing is asked of the server:
+     * it would refuse, and that refusal would read as a sign-out that could not be confirmed (C43-F13).
+     */
+    async endedByServer(notice: EndingNotice) {
+      if (state().step.kind !== 'done') return;
+      epoch += 1;
+      expected = null;
+      update({ ...NOTHING_ENTERED, step: { kind: 'signingOut' }, busy: true, error: null, notice: null });
+      if (await deps.refresher.endedByServer()) leave(notice);
+      else update({ step: { kind: 'cleanup', cause: 'other', notice }, busy: false });
     },
 
     /** After secure storage refused to delete the tokens: try once more. It asks the server nothing. */

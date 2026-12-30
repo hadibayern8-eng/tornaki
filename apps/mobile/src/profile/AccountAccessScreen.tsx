@@ -1,94 +1,126 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
-import { AppState, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { CustomerScreen } from '../AppScreen';
-import type { CheckoutCall } from '../checkout-flow';
+import { PROVIDER_NAMES } from '../confirmation/ConfirmChoices';
 import type { Ui } from '../customer-page';
 import { describeError } from '../error-info';
-import { AppText, Banner, Button, ErrorState, Icon, LoadingRows, ScreenMessage } from '../ui';
-import type { IconName } from '../ui/icon-paths';
-import { color, radius, size, space } from '../ui/theme';
-import { createAccountAccess, type AccessMethod, type AccountAccessView } from './account-access';
+import { failureText } from '../failure-text';
+import { AppText, Banner, Button, ErrorState, LoadingRows, ScreenMessage } from '../ui';
+import { space } from '../ui/theme';
+import type { MethodsPageProps } from './AccountAccessPages';
+import { isUpToDate, keptBecause, type AccountAccessView, type LinkedMethodView } from './account-access';
+import { Fact } from './Fact';
+import { linkedDate, linkedText } from './linked-text';
+import { OutdatedMethods, providerName } from './MethodsMessages';
+import type { Outcome } from './methods-flow';
 
-/** Names, the same in both languages. WhatsApp follows the spelling of the sign-in pages. */
-const NAMES: Record<Exclude<AccessMethod, 'phone'>, string> = {
-  google: 'Google',
-  apple: 'Apple',
-  facebook: 'Facebook',
-};
-
-interface AccountAccessScreenProps {
-  ui: Ui;
-  call: CheckoutCall;
-  onBack: () => void;
-}
+const KEPT = { whatsapp: 'methods.whatsappStays', only: 'methods.only', alike: 'methods.alike' } as const;
 
 /**
- * CUS-01-070, *Account access*, for reading only (owner decision 73, C4-D02): the linked sign-in methods and the
- * masked number. Astra's *Link a method* and *Recover access* are left out, since neither can be done here yet.
- * Read each time it is opened and after a return from the background, where a method may have been changed.
+ * CUS-01-070, *Account access* (owner decisions 73, C4-D02, and 78): the linked sign-in methods, which of them this
+ * session uses, and the masked number. *Link a method* leads to the pages that add one, *Remove* to the question. A
+ * method that has to stay says why. Astra's *Recover access* is left out: nothing can be recovered here yet.
  */
-export function AccountAccessScreen({ ui, call, onBack }: AccountAccessScreenProps) {
-  const [access] = useState(() => createAccountAccess(call));
-  const state = useSyncExternalStore(access.subscribe, access.getState);
-  useEffect(() => {
-    void access.read();
-    const subscription = AppState.addEventListener('change', (status) => {
-      if (status === 'active') void access.read();
-    });
-    return () => {
-      subscription.remove();
-      access.close();
-    };
-  }, [access]);
-  const retry = () => void access.read();
-
+export function AccountAccessScreen(pages: MethodsPageProps) {
+  const { ui, flow, state, access, onBack } = pages;
+  const { outcome } = state;
   return (
-    <CustomerScreen locale={ui.locale} title={ui.text('profile.access')} back={{ onPress: onBack }}>
+    <CustomerScreen
+      locale={ui.locale}
+      title={ui.text('profile.access')}
+      back={{ onPress: onBack }}
+      actions={
+        access.status === 'ready' && (
+          <Button label={ui.text('methods.link')} disabled={!isUpToDate(access)} onPress={flow.link} />
+        )
+      }
+    >
+      {outcome && (
+        <ScreenMessage about={outcome}>
+          <OutcomeBanner ui={ui} outcome={outcome} />
+        </ScreenMessage>
+      )}
       <AppText tone="muted">{ui.text('access.lead')}</AppText>
-      {state.status === 'loading' && <LoadingRows label={ui.text('access.loading')} rows={2} />}
-      {state.status === 'failed' && (
+      {access.status === 'loading' && <LoadingRows label={ui.text('access.loading')} rows={2} />}
+      {access.status === 'failed' && (
         <ErrorState
-          message={describeError(ui.locale, state.error)}
+          message={describeError(ui.locale, access.error)}
           retryLabel={ui.text('signIn.retry')}
-          onRetry={retry}
+          onRetry={() => void flow.refresh()}
         />
       )}
-      {state.status === 'ready' && (
+      {access.status === 'ready' && (
         <>
-          {state.stale && (
-            <ScreenMessage about={state.stale}>
-              <View style={styles.stale}>
-                <Banner
-                  alert
-                  tone="warning"
-                  message={ui.text('access.stale', { reason: describeError(ui.locale, state.stale) })}
-                />
-                <Button variant="secondary" label={ui.text('signIn.retry')} onPress={retry} />
-              </View>
-            </ScreenMessage>
-          )}
-          <Methods methods={state.value.methods} ui={ui} />
-          <Number phone={state.value.phone} ui={ui} />
+          <OutdatedMethods {...pages} />
+          <Methods {...pages} value={access.value} />
+          <Number phone={access.value.phone} ui={ui} />
         </>
       )}
     </CustomerScreen>
   );
 }
 
-function Methods({ methods, ui }: { methods: AccountAccessView['methods']; ui: Ui }) {
+function OutcomeBanner({ ui, outcome }: { ui: Ui; outcome: Outcome }) {
+  if (outcome.kind === 'refused')
+    return <Banner tone="error" message={failureText(ui.locale, outcome.error)} />;
+  if (!('method' in outcome))
+    return <Banner alert tone="info" message={ui.text(`methods.${outcome.kind}`)} />;
+  const provider = providerName(ui, outcome.method);
+  const done = outcome.kind === 'added' || outcome.kind === 'removed';
+  return (
+    <Banner
+      alert
+      tone={done ? 'success' : 'info'}
+      message={ui.text(`methods.${outcome.kind}`, { provider })}
+    />
+  );
+}
+
+function Methods({ ui, flow, access, value }: MethodsPageProps & { value: AccountAccessView }) {
+  const { methods } = value;
   if (methods.length === 0) return <AppText>{ui.text('access.empty')}</AppText>;
   return (
     <View style={styles.facts}>
-      {methods.map(({ method, linkedAt }, index) => (
-        <Fact
-          // Two of the same kind are possible, and nothing else in the answer tells them apart on screen.
-          key={`${method}-${index}`}
-          icon="profile"
-          title={method === 'phone' ? ui.text('access.method.whatsapp') : NAMES[method]}
-          details={[ui.text('access.linked', { date: ui.day(linkedAt) })]}
-        />
+      {methods.map((entry) => (
+        <Method key={entry.id} ui={ui} entry={entry} value={value}>
+          {(provider) => (
+            <Button
+              variant="link"
+              label={ui.text('methods.remove')}
+              name={ui.text('methods.remove.name', { provider, date: linkedDate(ui, entry, methods) })}
+              disabled={!isUpToDate(access)}
+              onPress={() => flow.askToRemove(entry.id)}
+            />
+          )}
+        </Method>
       ))}
+      {methods.every(({ current }) => !current) && (
+        <AppText variant="supporting" tone="muted">
+          {ui.text('methods.currentUnknown')}
+        </AppText>
+      )}
     </View>
+  );
+}
+
+/** One linked method: with its removal, or with the reason why there is none. */
+function Method({
+  ui,
+  entry,
+  value,
+  children,
+}: {
+  ui: Ui;
+  entry: LinkedMethodView;
+  value: AccountAccessView;
+  children: (provider: string) => React.ReactNode;
+}) {
+  const kept = keptBecause(value, entry);
+  const title = entry.method === 'phone' ? ui.text('access.method.whatsapp') : PROVIDER_NAMES[entry.method];
+  const details = linkedText(ui, entry, value.methods);
+  return (
+    <Fact icon="profile" title={title} details={kept ? [...details, ui.text(KEPT[kept])] : details}>
+      {!kept && children(ui.name(title))}
+    </Fact>
   );
 }
 
@@ -114,39 +146,4 @@ function Number({ phone, ui }: { phone: AccountAccessView['phone']; ui: Ui }) {
   );
 }
 
-/** A row of the design that only informs: no arrow, and nothing happens on a tap. */
-function Fact({ icon, title, details }: { icon: IconName; title: string; details: string[] }) {
-  return (
-    <View accessible accessibilityLabel={[title, ...details].join(', ')} style={styles.fact}>
-      <Icon name={icon} />
-      <View style={styles.words}>
-        <AppText variant="row">{title}</AppText>
-        {details.map((detail) => (
-          <AppText key={detail} variant="supporting" tone="muted">
-            {detail}
-          </AppText>
-        ))}
-      </View>
-    </View>
-  );
-}
-
-const styles = StyleSheet.create({
-  stale: { gap: space[2] },
-  facts: { gap: space[2] },
-  fact: {
-    minHeight: size.row,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space[4],
-    // As ListRow: the icon 30 from the row's edge, the words 56.
-    paddingStart: space[4] + size.border + 1,
-    paddingEnd: space[3] + size.border + 1,
-    paddingVertical: space[2],
-    borderRadius: radius.medium,
-    borderWidth: size.border,
-    borderColor: color['border.decorative'],
-    backgroundColor: color['surface.card'],
-  },
-  words: { flex: 1 },
-});
+const styles = StyleSheet.create({ facts: { gap: space[2] } });

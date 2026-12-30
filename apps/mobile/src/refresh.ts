@@ -159,6 +159,11 @@ export interface SessionRefresher {
   refresh(): Promise<RefreshOutcome>;
   /** Sign this device out (see the module comment). A second call joins the first. */
   signOut(): Promise<SignOutResult>;
+  /**
+   * The server confirmed that it ended this session, with the method that opened it (owner decision 78): end it on
+   * this device as every other ending, marker first, without asking the server anything. True once the tokens are gone.
+   */
+  endedByServer(): Promise<boolean>;
   /** Delete the tokens again after secure storage refused to. True once they are gone. */
   retryClear(): Promise<boolean>;
   /** True while tokens of an ended session may still be in secure storage. */
@@ -599,6 +604,8 @@ export function createSessionRefresher(deps: RefresherDeps): SessionRefresher {
       signingOut = outcome;
       return outcome;
     },
+
+    endedByServer: () => end(generation),
 
     retryClear() {
       // Only while an ended session's tokens may remain: never after a newer sign-in.

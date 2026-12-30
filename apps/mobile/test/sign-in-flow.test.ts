@@ -878,6 +878,83 @@ describe('sign-in flow: a session that ended elsewhere (decision 77, C43-F02)', 
   });
 });
 
+describe('sign-in flow: the sign-in method of this session was removed (decision 78)', () => {
+  const signedIn = async () => {
+    const it = setup({ stored: true });
+    await it.flow.start();
+    return it;
+  };
+  const read = (flow: ReturnType<typeof setup>['flow']) =>
+    flow.authed('GET', '/v1/me/assignments').catch(() => undefined);
+
+  it('confirmed: the pages close at once, no token stays, and the server is asked nothing', async () => {
+    const { api, flow, storage } = await signedIn();
+    const sent = api.requests.length;
+    const ending = flow.endedByServer('methodRemoved');
+    expect(flow.getState().step.kind).toBe('signingOut');
+    await ending;
+    expect(flow.getState()).toMatchObject({ step: { kind: 'start' }, notice: 'methodRemoved', busy: false });
+    expect([storage.value, storage.marker]).toEqual([null, null]);
+    expect(api.requests.slice(sent).filter((key) => key !== 'GET /v1/auth/config')).toEqual([]);
+    expect(shown(flow.getState(), 'ar')).toEqual([CATALOGS.ar['signIn.methodRemoved']]);
+    // Another method of the account signs in, and what was said is over.
+    await flow.choose('google');
+    await flow.signInAs(CASHIER_A);
+    expect(flow.getState()).toMatchObject({ step: { kind: 'done' }, notice: null });
+    await flow.signOut();
+    expect(flow.getState().notice).toBeNull();
+  });
+
+  it('storage that keeps the tokens: the cleanup page, and the same words after it', async () => {
+    const { flow, storage } = await signedIn();
+    storage.failClears = 1;
+    await flow.endedByServer('methodRemoved');
+    expect(flow.getState().step).toMatchObject({ kind: 'cleanup', notice: 'methodRemoved' });
+    await flow.retryCleanup();
+    expect(flow.getState()).toMatchObject({ step: { kind: 'start' }, notice: 'methodRemoved' });
+    expect(storage.value).toBeNull();
+  });
+
+  it('expected, and the server refuses the session: that nobody knows, and no cause', async () => {
+    const { api, flow, storage } = await signedIn();
+    flow.expectEnd('removalUnknown');
+    api.latest.revoked = 'method_removed';
+    await read(flow);
+    expect(flow.getState()).toMatchObject({ step: { kind: 'start' }, notice: 'removalUnknown' });
+    expect(storage.value).toBeNull();
+    // It was about that session only.
+    await flow.choose('google');
+    await flow.signInAs(CASHIER_A);
+    api.latest.revoked = 'sign_out';
+    await read(flow);
+    expect(flow.getState().notice).toBe('signInAgain');
+  });
+
+  it('expected, and signed out by hand meanwhile: a refusal names no cause, a confirmation says nothing', async () => {
+    const refused = await signedIn();
+    refused.flow.expectEnd('removalUnknown');
+    refused.api.latest.revoked = 'method_removed';
+    await refused.flow.signOut();
+    expect(refused.flow.getState().notice).toBe('removalUnknown');
+    const confirmed = await signedIn();
+    confirmed.flow.expectEnd('removalUnknown');
+    await confirmed.flow.signOut();
+    expect(confirmed.flow.getState().notice).toBeNull();
+  });
+
+  it('taken back, or told after the sign-out, it says nothing', async () => {
+    const { api, flow } = await signedIn();
+    flow.expectEnd('removalUnknown');
+    flow.expectEnd(null);
+    api.latest.revoked = 'sign_out';
+    await read(flow);
+    expect(flow.getState().notice).toBe('signInAgain');
+    flow.expectEnd('removalUnknown');
+    await flow.endedByServer('methodRemoved');
+    expect(flow.getState().notice).toBe('signInAgain');
+  });
+});
+
 describe('sign-in screen wiring (structural guard for findings F1 and F2)', () => {
   // Without a React Native renderer (phase 04), this guards the cause found on December 15: hooks
   // whose dependencies included the language re-ran sign-in and cashier start-up on a switch.

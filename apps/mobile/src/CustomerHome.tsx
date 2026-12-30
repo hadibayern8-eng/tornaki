@@ -2,6 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { AppState, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { Locale } from '@tornaki/i18n';
 import { roles } from '@tornaki/tokens';
+import { useSession } from './AppScreen';
 import type { CheckoutCall } from './checkout-flow';
 import { cardScreens, createCustomerFlow, reportChanged } from './customer-flow';
 import { Failed, ListFooter, Loading, Page, customerUi, type ViewProps } from './customer-page';
@@ -9,6 +10,7 @@ import { appNotifications } from './device-setup';
 import { useLeaveGuard } from './leave-guard';
 import { createPreferencesFlow } from './preferences-flow';
 import { PreferencesScreen } from './PreferencesScreen';
+import { createMethodsFlow } from './profile/methods-flow';
 import { ProfilePages } from './profile/ProfilePages';
 import { complaintStatus } from './profile/ReportsScreen';
 import { PickupScreen } from './rewards/PickupScreen';
@@ -28,6 +30,10 @@ export function CustomerHome({ locale, call }: { locale: Locale; call: CheckoutC
   // Phase 06 checkpoint 3 (owner decision 61): the session's preferences, kept across tabs.
   const [preferences] = useState(() => createPreferencesFlow({ call }));
   useEffect(() => () => preferences.dispose(), [preferences]);
+  // A change of the sign-in methods whose answer is still out outlives its page, and never this session.
+  const ending = useSession()?.ending;
+  const [methods] = useState(() => createMethodsFlow({ call, session: ending }));
+  useEffect(() => () => methods.dispose(), [methods]);
   useEffect(() => {
     void flow.start();
     // Back from the background: read again what is on screen (nothing local is taken as truth).
@@ -73,7 +79,7 @@ export function CustomerHome({ locale, call }: { locale: Locale; call: CheckoutC
         onBack={flow.back}
       />
     );
-  return <ProfilePages {...view} page={tab} call={call} notifications={appNotifications} />;
+  return <ProfilePages {...view} page={tab} call={call} methods={methods} notifications={appNotifications} />;
 }
 
 function ComplaintForm({ flow, state, ui }: ViewProps) {
