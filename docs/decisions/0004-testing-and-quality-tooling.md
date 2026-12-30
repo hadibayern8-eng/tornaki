@@ -32,8 +32,10 @@
 Integration tests fail, rather than skip, when `TEST_DATABASE_URL` is missing, so a green run always means PostgreSQL was exercised.
 
 **Phase 01 changes (December 10, 2026).**
-- Playwright was adopted for the web sign-in journeys. It runs in the CI integration job after the PostgreSQL tests, and its report and screenshots are kept as a build artifact.
+- Playwright was adopted for the web sign-in journeys. It ran in the CI integration job after the PostgreSQL tests until decision 75B, and its report and screenshots are kept as a build artifact.
 - React Native Testing Library moved to phase 04. Running React Native component tests needs a second runner (Jest with the Expo preset) beside Vitest. Phase 01 keeps the mobile sign-in logic thin and shares its texts and digit handling with the web through `packages/i18n`, which Vitest tests. The web journey covers the same API behavior in a real browser. Phase 04 adds the runner together with Maestro, when the cashier screens need both. Until then the mobile screen is checked by type checking and the JavaScript bundle build only, and device checks stay pending.
+
+**CI by change (owner decision 75B, December 30, 2026).** The browser journeys left the integration job for one of their own, the integration tests run in two shards of Vitest, and the changed files decide which jobs run. No tool or package was added. The rules: [continuous integration](../testing/test-strategy.md#continuous-integration).
 
 **Phase 04 additions (owner decision 41, D2).** All pinned in `apps/mobile/package.json`, all MIT, all for Expo SDK 58 and React Native 0.88.
 

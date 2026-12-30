@@ -77,7 +77,7 @@ Start every task here. Then read the [current status](delivery/status.md), the [
 
 | Topic | Authoritative file | What belongs there |
 |---|---|---|
-| Test strategy and acceptance | [testing/test-strategy.md](testing/test-strategy.md) | Test levels, named acceptance scenarios (AUTH-01, QR-01 and others), CI layers and load targets. |
+| Test strategy and acceptance | [testing/test-strategy.md](testing/test-strategy.md) | Local testing policy, proportional evidence, test levels, named acceptance scenarios (AUTH-01, QR-01 and others), what CI runs for which change, and load targets. |
 
 ## Operations
 

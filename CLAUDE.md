@@ -32,12 +32,24 @@ Tornaki is an international retail loyalty platform launching first in Lebanon. 
 - Stop and delete only what this task started. Before starting or stopping any process, container or other resource, follow [Processes and cleanup](docs/operations/local-development.md#processes-and-cleanup).
 - Never put credentials, tokens, signing keys, claim tokens, raw identity documents or production customer data in documentation or Git.
 
+## Testing and evidence
+
+Owner decision 75B. The rules in full: [local testing policy](docs/testing/test-strategy.md#local-testing-policy), [visual evidence in proportion](docs/testing/test-strategy.md#visual-evidence-in-proportion), [continuous integration](docs/testing/test-strategy.md#continuous-integration).
+
+- **Targeted by default.** Name what changed, its direct consumers and the credible regressions; run the local tests and static checks that cover those, and no others. GitHub Actions runs the broader regression.
+- **No complete local suite by routine:** not all unit, component, PostgreSQL, browser or Maestro tests, nor unrelated builds or Docker boots. Go broader only for a reason in the policy (sessions, authorization, tenants, money, migrations, shared code, architecture, shown cross-module risk, an owner's requirement), only as far as needed, and record the reason.
+- **Do not repeat a passed test** while its code, dependencies, configuration and environment are unchanged. After a correction, rerun the affected tests. Do not run several heavy suites at once.
+- **Visual evidence:** a significant mobile screen change is shown in English and Arabic at 411 × 914 with normal text and at 360 × 640 with text size 1.5, in the affected states. A small correction needs a before and an after. Do not capture unchanged screens again.
+- **CI:** the change decides which jobs run; every doubt means the full regression. `CI result` must be green. Accepting a stage or phase needs a successful **full** run on the exact implementation commit; a reduced run does not replace it. Do not commit documentation only to report a CI result.
+
 ## Reporting
 
 At the end of each implementation task, report:
 
 - what changed
 - what was tested, and the result
+- which broader local suites ran and why, which checks were left to CI, and which tests were repeated and why
 - which docs were updated, or a brief note that none were affected
+- the time spent, where it applies: implementation; local unit, component and integration tests; emulator and Maestro; screenshots and evidence; documentation; GitHub Actions elapsed; waiting for CI; total. Use measured durations, write "not measured" instead of an estimate, and say which activities overlapped.
 
 Don't rewrite unrelated files.

@@ -207,6 +207,38 @@ Phase ownership of the scenarios added by the technical pattern review: QR-04 an
 | DB-01 | Run the hot-path checkout queries against seeded volume; race duplicate claims, redemptions and receipts | Each query uses its intended index (plan recorded as evidence); unique constraints reject every duplicate under concurrency |
 | UX-01 | Run shopper, cashier and retailer scenarios in Arabic and English | Correct direction, locale, error recovery and unchanged transaction meaning |
 
+## Local testing policy
+
+Owner decision 75B, for every assignment.
+
+1. Identify the changed functionality, the modules and consumers it directly affects, and the credible regressions.
+2. Select the tests that cover those risks, and run only them, with the type checks, lint, formatting and builds that fit the changed files.
+3. Leave the broader regression to [GitHub Actions](#continuous-integration).
+
+A routine change does not start the whole unit suite, all component tests, all PostgreSQL tests, all browser tests, all Maestro journeys, unrelated builds or an unrelated Docker boot. How to run a part of a suite: [everyday commands](../operations/local-development.md#everyday-commands).
+
+**Broader local tests** need one of these reasons, and then the smallest sufficient scope:
+
+- authentication or sessions; authorization or tenant isolation
+- financial operations and ledger integrity; database migrations
+- shared infrastructure or widely used components; significant architectural changes
+- a demonstrated regression risk across modules; an explicit requirement of the owner
+
+The report names the reason whenever a complete local suite ran.
+
+**Repetition.** A passed test is not repeated while its code, dependencies, configuration and environment are unchanged. After a correction, the affected tests and relevant regressions run again. One unrelated failure is no reason to repeat a full suite without a concrete one. A defect is reproduced on an earlier commit with the smallest regression test. Heavy local suites do not run at the same time where they could disturb each other's results.
+
+Every quality rule in this file stays: this policy decides where and how often tests run, not which must pass.
+
+## Visual evidence in proportion
+
+Owner decision 75B. It sets how much evidence a change needs; the [visual acceptance](#visual-acceptance-owner-decision-63-d19) rules say how a picture is judged.
+
+- **A significant change of a mobile screen:** English and Arabic, at 411 × 914 with normal text and at 360 × 640 with text size 1.5, in each materially affected state, including its loading, failure, recovery and confirmation states.
+- **Further combinations** when layout risk, language, keyboard, accessibility or an explicit acceptance criterion justifies them.
+- **A small visual correction:** the affected place before and after.
+- Unchanged screens are not audited again, and no duplicate pictures, boards or journeys are made. Approved evidence and mandatory acceptance requirements stay.
+
 ## Visual acceptance (owner decision 63, D19)
 
 Visual design compliance is a mandatory acceptance criterion for every interface change. Passing functional tests does not show it. The [visual acceptance standard](../ux/audits/decision-63/visual-acceptance-standard.md) sets the evidence required. No screenshot-comparison tool is adopted; the standard proposes a pilot.
@@ -427,12 +459,54 @@ The reconciler and the worker heartbeat are observed. An `uncertain` count above
 | Class | What it can show | Phase 06 items |
 |---|---|---|
 | A. Local, zero cost | Everything above with fakes, PostgreSQL 17 and the fake clock | All rows |
-| B. Mandatory GitHub CI | The same suites in the five existing jobs, with no workflow change | All rows |
+| B. Mandatory GitHub CI | The same suites, as a [full regression](#continuous-integration) | All rows |
 | C. Android emulator | Discover with injected coordinates (`adb emu geo fix`, Maestro `setLocation`), consent and preferences, Arabic, local notification rendering only | Checkpoints 3, 4 and 5 screens |
 | D. Native development build | Real token registration, background task wiring (deferred: P06-D16) | None in phase 06 unless authorized |
 | E. Physical devices | Push display, background geofencing, battery, missed, late and wrong-shop rates (deferred: P06-D17) | None in phase 06 |
 | F. Real providers and production | FCM and APNs code mapping, acceptance rates, the 10,000-recipient campaign with 10 QR per second, the production time-zone database | Release readiness |
 
-Build CI in layers: lint/typecheck/unit → ephemeral PostgreSQL + migrations/integration → API contract and web journey → build artifacts. Include real-device release checks for scanner, background limits, permissions, deep links and push. Record device/OS, build ID and screenshots or redacted event evidence. Seed a synthetic account explicitly excluded from business reports.
+## Continuous integration
+
+Owner decision 75B. The workflow is `.github/workflows/ci.yml`; the rules it applies are `scripts/ci/ci-policy.mjs`, tested in `tests/ci`. It runs on every push to `main`, on every pull request, and by hand, on standard GitHub-hosted runners.
+
+### Which jobs run
+
+| Job | Documentation and evidence | Mobile presentation | Web presentation | Everything else, and by hand |
+|---|---|---|---|---|
+| Classify the change | Yes | Yes | Yes | Yes |
+| Documentation links, format, lint, types, unit (with the evidence indexes) and component tests | Yes | Yes | Yes | Yes |
+| Dependency audit and secret scan of the full history | Yes | Yes | Yes | Yes |
+| PostgreSQL integration, both shards | — | Yes | — | Yes |
+| Browser journeys | — | — | Yes | Yes |
+| Build all entry points | — | Yes | Yes | Yes |
+| Docker Compose boot | — | — | — | Yes |
+| `CI result` | Yes | Yes | Yes | Yes |
+
+### How a change is classified
+
+- **Named files only.** Documentation is `CLAUDE.md`, `README.md` and texts, tables and pictures under `docs/`. Presentation is a short list of files that only draw, style sheets, pictures and web fonts. Not every file of `apps/mobile` or `apps/web` counts: one that is not listed, a new source file, and a deleted presentation file need the full regression. A test checks that listed files import nothing that acts.
+- **One category or the full regression.** Documentation together with code, or two kinds of presentation, is a full regression.
+- **Compared with the last success.** The changes are those since the newest ancestor for which this workflow succeeded on `main` (a push or a manual run of this repository). A failed or cancelled push therefore still counts in the next one, and a pull request also carries what `main` has not yet passed. A renamed file counts under both names.
+- **Every doubt is a full regression:** a first run, missing history, a force push without a successful ancestor, an unanswered API, an empty comparison, an unknown file. A job is left out only when the classification says so explicitly.
+
+To add a presentation file, name it in the policy; its test must pass. That change is itself a full regression.
+
+### Integration shards and browser job
+
+Vitest's own `--shard` divides the integration test files between two runners, each with its own PostgreSQL 17 and `tornaki_test`. Files still run one at a time inside a shard, and each shard checks that migrations apply once and then not again. Each reports the files it ran. `CI result` compares both reports with the `*.int.test.ts` files in Git and fails if one is missing, in both, or unknown.
+
+The browser journeys have a third runner and database, and their own builds. Isolation, order, one worker and no retries are unchanged.
+
+### When a run has passed
+
+`CI result` always runs and fails unless the change has a known category, every job of that category succeeded, no other job failed or was cancelled, and the shards are complete. A manual run must be a full regression. If GitHub reruns only failed jobs and a shard report is missing afterwards, rerun all jobs.
+
+- **By hand:** `gh workflow run ci.yml --ref main`. It has its own concurrency group: it cancels no push or pull request, and none cancels it. A newer push still cancels the older one on the same branch.
+- **Acceptance:** a stage or phase needs a successful full regression on the exact implementation commit. A reduced run never replaces it. If that commit's run was reduced or cancelled, start one by hand.
+- **Recommendation, not set:** require `CI result` in branch protection, and review changes to `.github/` and `scripts/ci/` with care: a pull request runs its own version of both.
+
+## Release checks and load
+
+Include real-device release checks for scanner, background limits, permissions, deep links and push. Record device/OS, build ID and screenshots or redacted event evidence. Seed a synthetic account explicitly excluded from business reports.
 
 Baseline load exercise: 10 QR issues/second for 15 minutes and a 10,000-recipient campaign; include actual status polls, login spikes, backoff, task/DB pressure and p95 scan confirmation. Test twice forecast busy-hour peak and two-second target with no lost/duplicate confirmed purchases. From Growth remove one serving instance. Record observed figures; passing a toy local test does not establish production capacity.

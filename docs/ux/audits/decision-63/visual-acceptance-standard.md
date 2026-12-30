@@ -1,6 +1,6 @@
 # Visual acceptance standard
 
-**In force by decision 63 (D19):** visual design compliance is a mandatory acceptance criterion for every future interface change. Functional tests do not replace it.
+**In force by decision 63 (D19):** visual design compliance is a mandatory acceptance criterion for every future interface change. Functional tests do not replace it. How many states and sizes a change needs is set by [visual evidence in proportion](../../../testing/test-strategy.md#visual-evidence-in-proportion) (decision 75B).
 
 ## The check
 

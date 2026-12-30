@@ -1,21 +1,55 @@
-﻿# Continuous integration in the layers named in docs/testing/test-strategy.md:
+# Continuous integration in the layers named in docs/testing/test-strategy.md:
 # lint/typecheck/unit -> ephemeral PostgreSQL + migrations/integration -> build artifacts,
-# plus a clean one-command boot of the local stack and dependency/secret scanning.
+# plus a clean one-command boot of the local stack and dependency/secret scanning. What changed since the
+# last successful run on main decides which of them run (owner decision 75B; scripts/ci/ci-policy.mjs).
+# There are no path filters, so "CI result" always reports.
 name: CI
 
 on:
   push:
     branches: [main]
   pull_request:
+  # By hand: always the full regression.
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # A run started by hand has a group of its own: it cancels no push or pull request, and none cancels it.
+  group: ci-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
   cancel-in-progress: true
 
 jobs:
+  classify:
+    name: Classify the change
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # Reads which earlier runs of this workflow succeeded.
+      actions: read
+    outputs:
+      category: ${{ steps.classify.outputs.category }}
+      integration: ${{ steps.classify.outputs.integration }}
+      browser: ${{ steps.classify.outputs.browser }}
+      build: ${{ steps.classify.outputs.build }}
+      local-stack: ${{ steps.classify.outputs.local-stack }}
+    steps:
+      # All commits, but only the files of this step: names of changed files need no contents.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          sparse-checkout: scripts/ci
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - id: classify
+        run: node scripts/ci/classify-changes.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+  # The jobs below that a category may leave out run unless the answer is exactly "false".
   checks:
     name: Format, lint, typecheck, unit tests
     runs-on: ubuntu-latest
@@ -26,6 +60,8 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: pnpm
+      - name: Documentation links
+        run: node scripts/ci/check-doc-links.mjs
       - run: pnpm install --frozen-lockfile
       - run: pnpm format:check
       - run: pnpm lint
@@ -35,8 +71,18 @@ jobs:
       - run: pnpm test:components
 
   integration:
-    name: PostgreSQL integration
+    name: PostgreSQL integration (${{ matrix.shard }} of 2)
+    needs: classify
+    if: ${{ !cancelled() && needs.classify.outputs.integration != 'false' }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    # Each shard fills its own; "CI result" compares both with the integration test files in Git.
+    outputs:
+      shard_1: ${{ steps.report.outputs.shard_1 }}
+      shard_2: ${{ steps.report.outputs.shard_2 }}
     services:
       postgres:
         image: postgres:17-alpine
@@ -69,7 +115,47 @@ jobs:
           pnpm db:migrate | tee first.log
           pnpm db:migrate | tee second.log
           node scripts/ci/check-migration-runs.mjs db/migrations first.log second.log
-      - run: pnpm test:integration
+      - run: >-
+          pnpm run test:integration --shard=${{ matrix.shard }}/2
+          --reporter=default --reporter=github-actions --reporter=json --outputFile.json=shard.json
+      - id: report
+        run: node scripts/ci/report-shard.mjs ${{ matrix.shard }} shard.json
+
+  browser:
+    name: Browser journeys (Playwright)
+    needs: classify
+    if: ${{ !cancelled() && needs.classify.outputs.browser != 'false' }}
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: tornaki
+          POSTGRES_PASSWORD: tornaki_ci_only
+          POSTGRES_DB: tornaki_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U tornaki -d tornaki_test"
+          --health-interval 2s --health-timeout 3s --health-retries 30
+    env:
+      APP_ENV: test
+      DATABASE_URL: postgres://tornaki:tornaki_ci_only@127.0.0.1:5432/tornaki_test
+      TEST_DATABASE_URL: postgres://tornaki:tornaki_ci_only@127.0.0.1:5432/tornaki_test
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build:server
+      - name: Migrate a clean database twice (all shipped migrations once, then none)
+        run: |
+          set -o pipefail
+          pnpm db:migrate | tee first.log
+          pnpm db:migrate | tee second.log
+          node scripts/ci/check-migration-runs.mjs db/migrations first.log second.log
       - name: Build the web export for the browser journeys (API on port 4100)
         run: pnpm --filter "@tornaki/web..." run build
         env:
@@ -93,6 +179,8 @@ jobs:
 
   build:
     name: Build all entry points
+    needs: classify
+    if: ${{ !cancelled() && needs.classify.outputs.build != 'false' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -111,6 +199,8 @@ jobs:
 
   local-stack:
     name: One-command local boot (Docker Compose)
+    needs: classify
+    if: ${{ !cancelled() && needs.classify.outputs.local-stack != 'false' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -149,7 +239,27 @@ jobs:
           node-version-file: .nvmrc
       - name: Production dependency audit (fails on high or critical)
         run: pnpm audit --prod --audit-level high
+      # Also after a failed audit; the job still fails for it.
       - name: Secret scan of the full Git history
+        if: ${{ !cancelled() }}
         run: >-
           docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo" -w /repo ghcr.io/gitleaks/gitleaks:v8.30.1
           git . --config .gitleaks.toml --redact --no-banner
+
+  result:
+    name: CI result
+    needs: [classify, checks, security, integration, browser, build, local-stack]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          filter: blob:none
+          sparse-checkout: scripts/ci
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Every job this change needs succeeded
+        run: node scripts/ci/check-ci-result.mjs
+        env:
+          NEEDS: ${{ toJSON(needs) }}

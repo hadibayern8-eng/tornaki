@@ -29,7 +29,7 @@ Everything here is local and synthetic. No command contacts a cloud account, pay
 
 ## Everyday commands
 
-Run from the repository root.
+Run from the repository root. Which tests a change needs: [local testing policy](../testing/test-strategy.md#local-testing-policy).
 
 | Task | Command |
 |---|---|
@@ -45,6 +45,9 @@ Run from the repository root.
 | Integration tests (needs PostgreSQL and a build) | `pnpm build:server`, then `pnpm test:integration` with `TEST_DATABASE_URL` set |
 | Browser journeys for the sign-in screens (needs PostgreSQL) | `pnpm build:server`; then `NEXT_PUBLIC_API_BASE_URL=http://localhost:4100 pnpm --filter "@tornaki/web..." run build`; once, `pnpm exec playwright install chromium`; then `pnpm test:e2e` with `TEST_DATABASE_URL` set. It resets `tornaki_test`, starts the API on port 4100 and the static export on port 4173. |
 | React Native component tests | `pnpm test:components` |
+| Part of a suite | Name files: `pnpm exec vitest run --project unit apps/mobile/test/refresh.test.ts` (or `--project integration`), `pnpm test:components deletion`, `pnpm test:e2e sign-in.spec.ts` |
+| Documentation links | `node scripts/ci/check-doc-links.mjs` |
+| Full regression on GitHub, by hand | `gh workflow run ci.yml --ref main` ([what it runs](../testing/test-strategy.md#continuous-integration)) |
 | Build every entry point | `pnpm build` |
 
 `pnpm local:up` runs `docker compose up --build --wait`. It returns when PostgreSQL is healthy, migrations and seeds have completed, the API reports ready and the worker has recorded a heartbeat. The API listens on `http://127.0.0.1:3000`.
