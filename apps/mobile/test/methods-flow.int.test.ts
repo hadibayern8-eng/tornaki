@@ -1,7 +1,7 @@
 import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   freePort,
   latestCode,
@@ -52,6 +52,14 @@ beforeAll(async () => {
   });
 });
 beforeEach(() => resetTestDatabase(pool));
+/**
+ * The requests of all phones still on their way. The app reads the methods again after some answers without making
+ * anybody wait; such a read must be over before the next test empties the database, or the two can deadlock.
+ */
+let onTheirWay = 0;
+afterEach(async () => {
+  await waitFor(async () => (onTheirWay === 0 ? true : undefined), { what: 'the last requests' });
+});
 afterAll(async () => {
   await running?.stop();
   await pool.end();
@@ -73,7 +81,8 @@ async function phone(id: string, method: Provider) {
   const call = (async (verb, path, headers, body, signal) => {
     const key = `${verb} ${path.replace(/[0-9a-f-]{36}/, ':id')}`;
     sent.push({ key, body });
-    const answer = await signIn.authed(verb, path, headers, body, signal);
+    onTheirWay += 1;
+    const answer = await signIn.authed(verb, path, headers, body, signal).finally(() => (onTheirWay -= 1));
     if (lost.delete(key)) throw { code: 'network' };
     return answer;
   }) as CheckoutCall;

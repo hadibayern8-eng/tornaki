@@ -178,4 +178,6 @@ One read cannot tell a request that failed from one that is still on its way, an
 | Texts, evidence index, types, lint, format, links | Passed |
 | Pictures: 8 new, 360 × 640 with text size 1.5. The Arabic sentence with Google, Apple and Facebook; both pages in doubt; the removal that is no longer possible | Right to left, wrapped, nothing cut off |
 
+**Found by GitHub Actions and corrected:** the first full run failed in the integration tests. One of the two new cases ended while the app was still reading the methods in the background, and emptying the database for the next test met that read in a deadlock. A fault of the test, not of the app: each case now waits until its phones have no request on its way.
+
 No complete local suite. No Maestro journey was repeated; the pattern of the Arabic one follows the new sentence. The four pictures `not-removed-*` and the boards that hold them show the earlier message; every other picture and board stays valid, except for the approved Arabic sentence.
