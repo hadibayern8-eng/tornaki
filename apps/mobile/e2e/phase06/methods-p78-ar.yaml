@@ -40,7 +40,7 @@ name: Decision 78 Sign-in methods (Arabic)
 - waitForAnimationToEnd
 - tapOn: إضافة .*Apple.*
 - extendedWaitUntil:
-    visible: لم يُؤكَّد .*Apple.* بعد
+    visible: لم يتم تأكيد تسجيل الدخول عبر .*Apple.* بعد
     timeout: 30000
 - back
 - extendedWaitUntil:
