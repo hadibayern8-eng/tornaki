@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { FAKE_IDENTITY_ISSUER, SYNTHETIC_PERSONAS, SYNTHETIC_PHONES } from '@tornaki/db';
 import { isDeletionStatus, maskPhone } from '@tornaki/domain';
@@ -28,7 +29,10 @@ const dated: IdentityProvider = {
     const [persona = '', at = ''] = credential.split('@');
     const known = await new FakeIdentityProvider('test', h.clock).verify(`fake-${persona}`);
     return known.ok
-      ? { ok: true, identity: { ...known.identity, authenticatedAt: new Date(Number(at)) } }
+      ? {
+          ok: true,
+          identity: { ...known.identity, authenticatedAt: new Date(Number(at)), authentication: at },
+        }
       : known;
   },
 };
@@ -314,6 +318,142 @@ describe('repeated and late confirmations (C4.2-R01)', () => {
     expect(await proofs.confirmPhone(me, first)).toMatchObject({ code: 'challenge_expired' });
     expect((await proofs.confirmPhone(me, second)).ok).toBe(true);
     expect((await proofs.confirmPhone(other, elsewhere)).ok).toBe(true);
+  });
+});
+
+/**
+ * C4.2-01 (owner decision 75C): one confirmation at a provider is one authentication, however often it is presented.
+ * Here with the local fake, whose credential carries no time: the server decides when it was given. `dated` stands
+ * for a provider whose signed answer names its time.
+ */
+describe('one confirmation is one authentication (C4.2-01)', () => {
+  const ONCE = 'fake-synthetic-customer-1';
+  /** The next time the customer confirms there. */
+  const anew = () => `${ONCE}.${randomUUID()}`;
+  const given = async () =>
+    (
+      await db
+        .selectFrom('audit_events')
+        .select('id')
+        .where('action', '=', 'privacy.deletion_proof_given')
+        .execute()
+    ).length;
+  const STALE = { ok: false, code: 'stale_credential' };
+
+  it('presented again before its end it extends nothing', async () => {
+    const me = await late(CUSTOMER_1);
+    const first = await r.proofs.prove(me, ONCE);
+    expect(first).toMatchObject({ ok: true });
+    h.clock.advance(300_000);
+    expect(await r.proofs.prove(me, ONCE)).toEqual(first);
+    expect(await given()).toBe(1);
+    h.clock.advance(300_001);
+    expect(await provedUntil(me)).toBeNull();
+    // What is kept of it: a digest, which names neither the person nor the credential.
+    const kept = await db
+      .selectFrom('idempotency_records')
+      .select(['idempotency_key', 'response_body'])
+      .where('command', '=', 'privacy.deletion_proof')
+      .execute();
+    expect(kept).toEqual([
+      {
+        idempotency_key: expect.stringMatching(/^[0-9a-f]{64}$/),
+        response_body: { sessionId: me.sessionId },
+      },
+    ]);
+  });
+
+  it('in a session that has ended it proves nothing, and is not used up', async () => {
+    const [ended, me] = [await late(CUSTOMER_1), await late(CUSTOMER_1)];
+    await h.sessions.revoke(ended.sessionId, ended.userId, 'sign_out');
+    expect(await code(r.proofs.prove(ended, ONCE))).toBe('unauthenticated');
+    expect(await given()).toBe(0);
+    expect(await r.proofs.prove(me, ONCE)).toMatchObject({ ok: true });
+  });
+
+  it('presented again after its end it brings nothing back; confirming anew does', async () => {
+    const me = await late(CUSTOMER_1);
+    await r.proofs.prove(me, ONCE);
+    h.clock.advance(600_001);
+    expect(await r.proofs.prove(me, ONCE)).toEqual(STALE);
+    expect(await code(deletion.request(me, key(), APP))).toBe('reauthentication_required');
+    const again = anew();
+    expect(await r.proofs.prove(me, again)).toMatchObject({
+      proof: { provedUntil: new Date(now() + 600_000).toISOString() },
+    });
+    expect(await given()).toBe(2);
+    expect((await deletion.request(me, key(), APP)).request).not.toBeNull();
+    expect(await r.proofs.prove(me, again)).toEqual(STALE);
+  });
+
+  it('presented again after its proof was used it allows nothing', async () => {
+    const me = await late(CUSTOMER_1);
+    await r.proofs.prove(me, ONCE);
+    await deletion.request(me, key(), APP);
+    h.clock.advance(1_000);
+    expect(await r.proofs.prove(me, ONCE)).toEqual(STALE);
+    expect(await provedUntil(me)).toBeNull();
+    expect(await given()).toBe(1);
+    expect(await effects()).toEqual(ONE);
+  });
+
+  it('twice at once, with time passing in between: one proof, one record, one answer', async () => {
+    const me = await late(CUSTOMER_1);
+    const release = await hold('SELECT 1 FROM sessions WHERE id = $1 FOR UPDATE', [me.sessionId]);
+    const first = r.proofs.prove(me, ONCE);
+    await blocked(1);
+    h.clock.advance(2_000);
+    const second = r.proofs.prove(me, ONCE);
+    await blocked(2);
+    await release();
+    expect(await second).toEqual(await first);
+    expect(await given()).toBe(1);
+  });
+
+  it('late, after a newer one, it leaves the newer one as it is', async () => {
+    const me = await late(CUSTOMER_1);
+    await r.proofs.prove(me, ONCE);
+    h.clock.advance(60_000);
+    const newer = await r.proofs.prove(me, anew());
+    h.clock.advance(60_000);
+    expect(await r.proofs.prove(me, ONCE)).toEqual(newer);
+    expect(await given()).toBe(2);
+  });
+
+  it.each([
+    ['the local fake', () => ONCE, () => r.proofs],
+    ['a provider that names its time', () => google(), () => proofs],
+  ])(
+    'in another session of the account it proves nothing (%s), also at the same moment',
+    async (_, of, by) => {
+      const [phone, tablet, third] = [await late(CUSTOMER_1), await late(CUSTOMER_1), await late(CUSTOMER_1)];
+      const credential = of();
+      const release = await hold('SELECT 1 FROM sessions WHERE user_id = $1 FOR UPDATE', [CUSTOMER_1]);
+      const both = Promise.all([phone, tablet].map((who) => by().prove(who, credential)));
+      await blocked(2);
+      await release();
+      const answers = await both;
+      expect(answers.filter(({ ok }) => ok)).toHaveLength(1);
+      expect(answers).toContainEqual(STALE);
+      expect(await by().prove(third, credential)).toEqual(STALE);
+      expect(await provedUntil(third)).toBeNull();
+      expect(await given()).toBe(1);
+    },
+  );
+
+  it('after its method was removed and linked again it proves nothing', async () => {
+    const apple = await link(CUSTOMER_1, 'synthetic-spare-apple');
+    const me = await late(CUSTOMER_1);
+    const recent = await sessionFor(CUSTOMER_1);
+    expect(await r.proofs.prove(me, 'fake-synthetic-spare-apple')).toMatchObject({ ok: true });
+    expect((await identities.unlink(recent, apple)).ok).toBe(true);
+    expect(await r.proofs.prove(me, 'fake-synthetic-spare-apple')).toMatchObject({
+      code: 'identity_not_linked',
+    });
+    await link(CUSTOMER_1, 'synthetic-spare-apple');
+    h.clock.advance(1_000);
+    expect(await r.proofs.prove(me, 'fake-synthetic-spare-apple')).toEqual(STALE);
+    expect(await provedUntil(me)).toBeNull();
   });
 });
 

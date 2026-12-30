@@ -768,7 +768,8 @@ export const deletionRequestBody = z.strictObject({
 
 /**
  * Proving who you are for a deletion request (owner decision 75, D8). No request carries a number: the server
- * sends the code to the account's own sign-in number.
+ * sends the code to the account's own sign-in number. A credential is one confirmation: presented again it gives no
+ * other proof (owner decision 75C). With AUTH_MODE=fake it names the confirmation, "fake-<persona>.<attempt>".
  */
 export const deletionProofRequest = z.strictObject({ credential: z.string().min(1).max(8192) });
 export const deletionProofPhoneRequest = z.strictObject({ locale: locale.default('en') });

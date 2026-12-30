@@ -123,10 +123,24 @@ describe('fake identity provider', () => {
           displayName: persona.displayName,
           verifiedPhone: null,
           authenticatedAt: clock.now(),
+          authentication: '',
         },
       });
     }
     expect(FAKE_PERSONAS.size).toBe(Object.keys(SYNTHETIC_PERSONAS).length);
+  });
+
+  it('names one confirmation the same however often it is presented, and another one differently (C4.2-01)', async () => {
+    const provider = new FakeIdentityProvider('test', clock);
+    const of = async (credential: string) => {
+      const answer = await provider.verify(credential);
+      return answer.ok ? [answer.identity.subject, answer.identity.authentication] : answer.reason;
+    };
+    expect(await of('fake-synthetic-owner-a.attempt-1')).toEqual(['synthetic-owner-a', 'attempt-1']);
+    expect(await of('fake-synthetic-owner-a.attempt-2')).toEqual(['synthetic-owner-a', 'attempt-2']);
+    for (const attempt of ['', 'short', 'a.attempt-1', 'attempt 1', 'attempt-1\n', 'a'.repeat(129)])
+      expect(await of(`fake-synthetic-owner-a.${attempt}`), attempt).toBe('invalid_credential');
+    expect(await of('fake-synthetic-owner-z.attempt-1')).toBe('invalid_credential');
   });
 
   it.each([

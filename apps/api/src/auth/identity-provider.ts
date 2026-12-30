@@ -24,6 +24,12 @@ export interface VerifiedIdentity {
   verifiedPhone: string | null;
   /** When the user last authenticated with the provider. */
   authenticatedAt: Date;
+  /**
+   * Which authentication of this subject it is: the same text however often, and in whatever token, the same one is
+   * presented, and another for a new one (owner decision 75C, C4.2-01). Not a secret, and no part of a credential
+   * that could be used.
+   */
+  authentication: string;
 }
 
 export type VerifyResult =
@@ -46,12 +52,19 @@ export const FAKE_PERSONAS: ReadonlyMap<string, (typeof SYNTHETIC_PERSONAS)[Pers
   Object.entries(SYNTHETIC_PERSONAS) as [PersonaId, (typeof SYNTHETIC_PERSONAS)[PersonaId]][],
 );
 
-/** The whole credential must be exactly "fake-<persona>" with a lower-case persona ID. */
-const FAKE_CREDENTIAL = /^fake-([a-z0-9]+(?:-[a-z0-9]+)*)$/;
+/**
+ * The whole credential must be exactly "fake-<persona>" with a lower-case persona ID, or "fake-<persona>.<attempt>",
+ * where the attempt names one confirmation at the provider, as an operation key names one operation.
+ */
+const FAKE_CREDENTIAL = /^fake-([a-z0-9]+(?:-[a-z0-9]+)*)(?:\.([A-Za-z0-9_-]{8,128}))?$/;
 
 /**
- * Local fake provider. Accepts only "fake-<persona>" for a registered persona. Refuses to
- * construct outside local and test, as a second guard behind configuration validation.
+ * Local fake provider. Accepts only "fake-<persona>", with or without an attempt, for a registered persona. Refuses
+ * to construct outside local and test, as a second guard behind configuration validation.
+ *
+ * Unlike a real provider it signs no time: `authenticatedAt` is when the credential is presented, also when it is
+ * presented again. So whoever must tell a new authentication from a repeated one asks `authentication`: the attempt,
+ * or one and the same for every credential without an attempt.
  */
 export class FakeIdentityProvider implements IdentityProvider {
   readonly mode = 'fake' as const;
@@ -67,7 +80,7 @@ export class FakeIdentityProvider implements IdentityProvider {
 
   async verify(credential: string): Promise<VerifyResult> {
     if (typeof credential !== 'string') return { ok: false, reason: 'invalid_credential' };
-    const subject = FAKE_CREDENTIAL.exec(credential)?.[1];
+    const [, subject, attempt = ''] = FAKE_CREDENTIAL.exec(credential) ?? [];
     if (subject === undefined || !FAKE_PERSONAS.has(subject))
       return { ok: false, reason: 'invalid_credential' };
     const persona = FAKE_PERSONAS.get(subject);
@@ -82,12 +95,14 @@ export class FakeIdentityProvider implements IdentityProvider {
         displayName: persona.displayName,
         verifiedPhone: null,
         authenticatedAt: this.clock.now(),
+        authentication: attempt,
       },
     };
   }
 
   /** The identity a successful local phone challenge proves. */
   phoneIdentity(e164: string): VerifiedIdentity {
+    const now = this.clock.now();
     return {
       issuer: FAKE_IDENTITY_ISSUER,
       subject: `phone:${e164}`,
@@ -95,7 +110,9 @@ export class FakeIdentityProvider implements IdentityProvider {
       upstream: null,
       displayName: null,
       verifiedPhone: e164,
-      authenticatedAt: this.clock.now(),
+      authenticatedAt: now,
+      // Its code is used up by being checked, so each is another authentication.
+      authentication: now.toISOString(),
     };
   }
 }
@@ -183,6 +200,9 @@ export class CognitoIdentityProvider implements IdentityProvider {
         displayName: name.length > 0 ? name : null,
         verifiedPhone,
         authenticatedAt: new Date(claims.auth_time * 1000),
+        // Signed, and kept by every token refreshed from the same authentication. Two of one person in the same
+        // second count as one: the second is then confirmed again.
+        authentication: String(claims.auth_time),
       },
     };
   }

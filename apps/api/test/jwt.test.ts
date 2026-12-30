@@ -89,8 +89,20 @@ describe('Cognito ID tokens', () => {
         displayName: 'Synthetic Person',
         verifiedPhone: null,
         authenticatedAt: new Date('2026-12-10T09:59:50Z'),
+        authentication: String(Date.parse('2026-12-10T09:59:50Z') / 1000),
       },
     });
+  });
+
+  it('a token refreshed from one authentication names the same one; a new authentication another (C4.2-01)', async () => {
+    const now = Math.floor(clock.now().getTime() / 1000);
+    const of = async (overrides: Record<string, unknown>) => {
+      const result = await provider().verify(sign(claims(overrides)));
+      return result.ok ? result.identity.authentication : result.reason;
+    };
+    const first = await of({ auth_time: now - 300 });
+    expect(await of({ auth_time: now - 300, iat: now, exp: now + 7200 })).toBe(first);
+    expect(await of({ auth_time: now })).not.toBe(first);
   });
 
   it.each([

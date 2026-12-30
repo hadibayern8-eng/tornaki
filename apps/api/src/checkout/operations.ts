@@ -55,6 +55,8 @@ export type CheckoutCommand =
   | 'complaints.support_note'
   | 'complaints.support_decide'
   | 'privacy.deletion_request'
+  // Decision 75C (C4.2-01): one confirmation at a provider, named by its digest instead of a client's key.
+  | 'privacy.deletion_proof'
   // Phase 06 checkpoint 2 (owner decision 59): the same claim-first records.
   | 'platform.flag_change'
   | 'retail.opening_hours_replace'

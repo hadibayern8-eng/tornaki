@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -173,6 +174,8 @@ describe('the deletion request over HTTP', () => {
     });
     const proof = await prove('synthetic-customer-1');
     expect(proof).toMatchObject({ status: 200, body: { method: 'google' } });
+    // The same confirmation again gets the same answer: its end does not move (C4.2-01).
+    expect(await prove('synthetic-customer-1')).toMatchObject({ status: 200, body: proof.body });
     // The proof is for this only.
     for (const [method, path, body] of [
       ['POST', '/v1/me/identities', { credential: credential('synthetic-spare-apple') }],
@@ -183,6 +186,11 @@ describe('the deletion request over HTTP', () => {
         body: { code: 'reauthentication_required' },
       });
     expect(isDeletionAnswer((await send(token)).body)).toBe(true);
+    expect(await prove('synthetic-customer-1')).toMatchObject({
+      status: 403,
+      body: { code: 'stale_credential' },
+    });
+    expect(await prove(`synthetic-customer-1.${randomUUID()}`)).toMatchObject({ status: 200 });
   });
 
   it('on the web: the proof needs the CSRF token like every change', async () => {

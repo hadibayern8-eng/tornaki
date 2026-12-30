@@ -12,8 +12,10 @@ import {
 } from '@tornaki/domain';
 import type { Clock } from '@tornaki/platform';
 import { writeAudit } from '../audit.js';
-import type { IdentityProvider, SignInMethod } from '../auth/identity-provider.js';
+import type { IdentityProvider, SignInMethod, VerifiedIdentity } from '../auth/identity-provider.js';
 import type { Principal, SessionService } from '../auth/session.service.js';
+import { claimOperation } from '../checkout/operations.js';
+import { tokenDigest } from '../checkout/secrets.js';
 import { unauthenticated } from '../errors.js';
 import { LIMITS, type PostgresRateLimiter } from '../rate-limit.js';
 import { recentlyAuthenticated } from './identity.service.js';
@@ -47,8 +49,14 @@ interface LinkedMethod {
  * with the session or when its method is removed. It never touches the session's sign-in time, so every other
  * sensitive change stays closed, and nothing here opens a session, creates an account or links a method.
  *
- * Lock order: a code (when one is checked), the linked methods (shared), the session (for change). Removing a
- * method takes its methods before the session as well, so the two wait for each other and cannot deadlock.
+ * One confirmation at a provider is one authentication, however often it is presented and in whichever session (owner
+ * decision 75C, C4.2-01). Its time alone cannot say so: the local fake gives another at every presentation, and a
+ * session knows only what it accepted itself. So the confirmation that gives a proof is recorded for the account, by
+ * a digest, in the transaction that notes the proof, and gives no other.
+ *
+ * Lock order: a code (when one is checked), the linked methods (shared), the session (for change), the record of the
+ * confirmation. Removing a method takes its methods before the session as well, so the two wait for each other and
+ * cannot deadlock; whoever waits for a record holds nothing that its writer still needs.
  */
 export class DeletionProofService {
   constructor(
@@ -132,14 +140,14 @@ export class DeletionProofService {
         ? { ok: false, code: 'identity_provider_unavailable' }
         : { ok: false, code: 'invalid_credential' };
     }
-    const { issuer, subject, method, authenticatedAt } = verified.identity;
+    const { issuer, subject, method } = verified.identity;
     return this.db.transaction().execute(async (trx): Promise<ProveOutcome> => {
       // By issuer and subject, never by an email address or a name.
       const noted = await this.#note(
         trx,
         principal,
         (entry) => entry.issuer === issuer && entry.subject === subject,
-        authenticatedAt,
+        verified.identity,
       );
       if (noted.ok) return noted;
       // Says nothing about whose method it is, in the answer or in the record.
@@ -177,12 +185,12 @@ export class DeletionProofService {
       .execute();
   }
 
-  /** Note the proof of an authentication `at`, or of a code just used up, with the linked method it matches. */
+  /** Note the proof of a provider's authentication, or of a code just used up, with the linked method it matches. */
   async #note(
     trx: Transaction<Database>,
     principal: Principal,
     matches: (entry: LinkedMethod) => boolean,
-    at: Date | 'code',
+    by: VerifiedIdentity | 'code',
   ): Promise<
     { ok: true; proof: DeletionProof } | { ok: false; code: 'identity_not_linked' | 'stale_credential' }
   > {
@@ -192,16 +200,19 @@ export class DeletionProofService {
     const held = { provedAt: session.deletion_proved_at, latest: session.deletion_proof_latest };
     // A code can be used once, so it is always a new authentication, also right after one whose provider's
     // clock ran a little ahead.
-    const given = at === 'code' ? new Date(Math.max(now.getTime(), (held.latest?.getTime() ?? 0) + 1)) : at;
-    const next = judgeProof(
-      { ...held, provedAt: this.#standing(linked, session, now) ? held.provedAt : null },
-      given,
-      now,
-    );
-    if (next === 'refused') return { ok: false, code: 'stale_credential' };
-    if (next === 'standing') {
-      const standing = this.#standing(linked, session, now) as DeletionBasis & { method: SignInMethod };
-      return { ok: true, proof: answer(standing.method, standing.at) };
+    const at =
+      by === 'code'
+        ? new Date(Math.max(now.getTime(), (held.latest?.getTime() ?? 0) + 1))
+        : by.authenticatedAt;
+    const standing = this.#standing(linked, session, now);
+    const next = judgeProof({ ...held, provedAt: standing ? held.provedAt : null }, at, now);
+    const changes =
+      typeof next === 'object' && (by === 'code' || (await this.#isFirst(trx, principal, by, now)));
+    if (!changes) {
+      // An earlier or repeated confirmation: the proof that stands stays as it is, and one that ended stays ended.
+      return standing && next !== 'refused'
+        ? { ok: true, proof: answer(standing.method, standing.at) }
+        : { ok: false, code: 'stale_credential' };
     }
     await trx
       .updateTable('sessions')
@@ -219,6 +230,27 @@ export class DeletionProofService {
       details: { sessionId: principal.sessionId, method: used.method },
     });
     return { ok: true, proof: answer(used.method, next.provedAt) };
+  }
+
+  /**
+   * Record this confirmation for the account; false when it already gave a proof, in this session or another. A
+   * concurrent one waits here until the first has ended. Only a digest is kept, never a credential.
+   */
+  async #isFirst(
+    trx: Transaction<Database>,
+    principal: Principal,
+    { issuer, subject, authentication }: VerifiedIdentity,
+    now: Date,
+  ): Promise<boolean> {
+    const { kind } = await claimOperation(trx, {
+      actorUserId: principal.userId,
+      command: 'privacy.deletion_proof',
+      key: tokenDigest(JSON.stringify([issuer, subject, authentication])),
+      request: null,
+      record: { sessionId: principal.sessionId },
+      now,
+    });
+    return kind === 'new';
   }
 
   async #lock(trx: Transaction<Database>, principal: Principal) {
