@@ -1,6 +1,6 @@
 # Words of Stage C4.3.2
 
-Every new text, in both languages, for the owner to approve. They are taken from the catalog (`packages/i18n/src/sign-in-methods.ts`), which is what the app shows. Back to the [record](README.md).
+Every new text, in both languages, for the owner to approve. Origin *78A* marks what decision 78A changed or added. They are taken from the catalog (`packages/i18n/src/sign-in-methods.ts`), which is what the app shows. Back to the [record](README.md).
 
 **The Arabic needs a reader before approval,** as every text does. `{provider}` is Google, Apple or Facebook and is not translated; `{date}` is a date. *Origin* says where a text comes from: the [proposal of decision 76](../decision-76/readiness.md#proposed-words), a drawing of Astra, or new.
 
@@ -20,9 +20,12 @@ Texts of earlier stages are used again without a change: *Verify it's you*, *Ver
 | `methods.alike` | We can’t tell these two apart here, so neither can be removed in the app. | لا يمكننا التمييز بين هاتين الطريقتين هنا، لذلك لا يمكن إزالة أي منهما من التطبيق. | New |
 | `methods.added` | {provider} is now linked. You can use it to sign in to this account. | تم ربط {provider}. يمكنك استخدامه لتسجيل الدخول إلى هذا الحساب. | New |
 | `methods.already` | {provider} is already linked to this account. Nothing was changed. | طريقة {provider} مرتبطة بهذا الحساب من قبل. لم يتغيّر شيء. | New |
+| `methods.present` | {provider} is linked to this account. We couldn’t confirm whether your request added it. | طريقة {provider} مرتبطة بهذا الحساب. تعذّر تأكيد أن طلبك هو الذي أضافها. | 78A, new |
 | `methods.removed` | The {provider} sign-in was removed. Devices signed in with it are signed out. | أُزيل تسجيل الدخول عبر {provider}. سُجّل خروج الأجهزة التي استخدمته. | New |
 | `methods.gone` | This {provider} sign-in is no longer linked to this account. | لم يعد تسجيل الدخول هذا عبر {provider} مرتبطًا بهذا الحساب. | New |
 | `methods.changed` | Your sign-in methods have changed. Check them before you go on. | تغيّرت طرق تسجيل الدخول. راجعها قبل المتابعة. | New |
+| `methods.kept` | We couldn’t confirm the removal. This {provider} sign-in can’t be removed now. The list shows why. | تعذّر تأكيد الإزالة. لا يمكن الآن إزالة تسجيل الدخول هذا عبر {provider}. تجد السبب في القائمة. | 78A, new |
+| `methods.unconfirmed` | We couldn’t confirm the change. Check your sign-in methods before trying again. | تعذّر تأكيد التغيير. تحقّق من طرق تسجيل الدخول قبل المحاولة مجددًا. | 78A, the owner's words |
 | `methods.unchanged` | Your sign-in methods were not changed. | لم تتغيّر طرق تسجيل الدخول. | New |
 
 ## Link a sign-in method
@@ -44,11 +47,11 @@ Texts of earlier stages are used again without a change: *Verify it's you*, *Ver
 | `methods.control.leadRemove` | Confirm that it’s you with a sign-in method of this account. | أكّد هويتك بإحدى طرق الدخول المرتبطة بهذا الحساب. | New |
 | `methods.control.account` | Current account verified | تم توثيق الحساب الحالي | Astra 012 |
 | `methods.control.accountPending` | Current account not verified yet | لم يُوثَّق الحساب الحالي بعد | New |
-| `methods.control.pending` | {provider} not confirmed yet | لم يُؤكَّد {provider} بعد | New |
+| `methods.control.pending` | {provider} not confirmed yet | لم يتم تأكيد تسجيل الدخول عبر {provider} بعد | New; the Arabic **approved by 78A** |
 | `methods.control.nothing` | Nothing has been changed. | لم يتغيّر شيء. | New |
 | `methods.control.expired` | Your confirmation has expired. Please confirm again. Nothing was changed. | انتهت صلاحية التأكيد. أكّد هويتك من جديد. لم يتغيّر شيء. | New |
 | `methods.control.none` | Sign out and sign in again to make this change. | سجّل الخروج ثم سجّل الدخول من جديد لإجراء هذا التغيير. | New |
-| `methods.control.notAdded` | {provider} was not added. You can try again. | لم تتم إضافة {provider}. يمكنك المحاولة من جديد. | New |
+| `methods.control.unconfirmed` | We couldn’t confirm the change. {provider} is not linked right now. Check your sign-in methods before trying again. | تعذّر تأكيد التغيير. طريقة {provider} غير مرتبطة الآن. تحقّق من طرق تسجيل الدخول قبل المحاولة مجددًا. | 78A, the owner's words with what is seen; replaces `methods.control.notAdded` |
 
 ## The question before a removal
 
@@ -62,7 +65,7 @@ Texts of earlier stages are used again without a change: *Verify it's you*, *Ver
 | `methods.question.current` | You are using {provider} now, so this phone is signed out too. | أنت تستخدم {provider} الآن، لذلك سيُسجَّل خروج هذا الهاتف أيضًا. | Baseline of 76 |
 | `methods.question.currentUnknown` | If you signed in on this phone with this method, this phone is signed out too. | إذا سجّلت الدخول على هذا الهاتف بهذه الطريقة، فسيُسجَّل خروجه أيضًا. | New |
 | `methods.question.submit` | Remove {provider} | إزالة {provider} | New |
-| `methods.question.notRemoved` | {provider} was not removed. You can try again. | لم تتم إزالة {provider}. يمكنك المحاولة من جديد. | New |
+| `methods.question.unconfirmed` | We couldn’t confirm the change. This {provider} sign-in is still linked right now. Check your sign-in methods before trying again. | تعذّر تأكيد التغيير. ما زال تسجيل الدخول هذا عبر {provider} مرتبطًا الآن. تحقّق من طرق تسجيل الدخول قبل المحاولة مجددًا. | 78A, the owner's words with what is seen; replaces `methods.question.notRemoved` |
 
 ## The result is not known
 
@@ -92,4 +95,4 @@ Texts of earlier stages are used again without a change: *Verify it's you*, *Ver
 | `error.last_identity` | This is your only way to sign in, so it was not removed. Add another one before you remove it. | هذه طريقتك الوحيدة لتسجيل الدخول، لذلك لم تُزل. أضف طريقة أخرى قبل إزالتها. | New |
 | `error.phone_is_sign_in_identity` | You sign in with this number, so it can’t be changed. Nothing was changed. | أنت تسجّل الدخول بهذا الرقم، لذلك لا يمكن تغييره. لم يتغيّر شيء. | New |
 
-51 texts. **Two of the proposal were changed on purpose:** *a new, empty account opens* became *can open*, because it does so only for somebody who signs in with a removed method that no other account has; and the unknown result names the change, because the two are settled differently.
+54 texts. **Two of the proposal were changed on purpose:** *a new, empty account opens* became *can open*, because it does so only for somebody who signs in with a removed method that no other account has; and the unknown result names the change, because the two are settled differently.

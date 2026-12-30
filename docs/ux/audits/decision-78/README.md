@@ -2,13 +2,14 @@
 
 A signed-in customer can now add Google, Apple or Facebook to their account, and remove one of them again, on the pages Astra drew for it. The server part was ready since [decision 77](../decision-77/README.md) and did not change.
 
-**State (December 30, 2026):** Stage C4.3.1 is **accepted and closed for development** at `dcc888e`. Stage C4.3.2 is **implemented, awaiting independent verification, not accepted**. It works with the local stand-ins for providers and messages only. C5 to C8, stages D, E and F, phase 06 checkpoint 4 and OPS-DB-01 are on hold. OD-06 is undecided. Nothing here releases a pilot or production.
+**State (December 30, 2026):** Stage C4.3.1 is **accepted and closed for development** at `dcc888e`. Stage C4.3.2 is **implemented and corrected ([decision 78A](#8-decision-78a-three-findings-checked-and-corrected)), awaiting independent verification, not accepted**. It works with the local stand-ins for providers and messages only. C5 to C8, stages D, E and F, phase 06 checkpoint 4 and OPS-DB-01 are on hold. OD-06 is undecided. Nothing here releases a pilot or production.
 
 | Document | Answers |
 |---|---|
 | This page | What was decided and built, what differs from Astra, what is open |
 | [Matrix](matrix.md) | The 37 journeys and 31 screens and states, one row each |
 | [Words](words.md) | Every new text in both languages, for approval |
+| [Coverage of C4](coverage.md) | All four parts of Stage C4 together: what works, what follows Astra, what is missing |
 | [Index of pictures](evidence/index.csv) | Every picture with its state, data and what of it is simulated |
 | [0005, section 10](../../../decisions/0005-identity-sessions-and-phone-verification.md) | The rules, and what the app does with the answers |
 
@@ -59,7 +60,7 @@ Details: [decision 77, part 6](../decision-77/README.md#6-decision-77b-equal-tim
 4. **Remove …?** names the method, says which devices are signed out, that cards and rewards stay, and that signing in with a removed method can open a new, empty account. If it is the method in use, a warning says that this phone is signed out too.
 5. After removing the method in use, the **sign-in page** says why the customer is there and to use another method of the account.
 
-**When an answer is lost,** the app claims nothing and sends nothing again. *Check sign-in methods* only reads. The list then shows whether the change was made. If it was not, the next press sends the same operation with the same confirmation.
+**When an answer is lost,** the app claims nothing and sends nothing again. *Check sign-in methods* only reads. A list that shows the change settles it. A list without it does not, because the server may still be working on the request: the page says that the change could not be confirmed, and the customer may check again, cancel, or press once more, which sends the same operation with the same confirmation (corrected by [decision 78A](#8-decision-78a-three-findings-checked-and-corrected)).
 
 ### How it is built
 
@@ -79,19 +80,19 @@ Details: [decision 77, part 6](../decision-77/README.md#6-decision-77b-equal-tim
 
 Boards, normal size: [English](evidence/comparisons/astra-411-en.png), [Arabic](evidence/comparisons/astra-411-ar.png). The other boards are in [comparisons](evidence/comparisons/).
 
-Header, titles, muted lead, the two rows of *Control check* with their icons, and the place and color of the buttons follow Astra. **These differences need the owner's approval:**
+Header, titles, muted lead, the two rows of *Control check* with their icons, and the place and color of the buttons follow Astra. **The owner decided on these differences with decision 78A:**
 
-| # | Page | Astra | The app | Why |
-|---|---|---|---|---|
-| 1 | 070 | No rows | A row for each method, with date, *In use now*, and *Remove* or the reason why not | Rows with dates were approved in 73A; the rest is new. Color alone never says it |
-| 2 | 070 | *Recover access* | Left out | Recovery does not exist |
-| 3 | 011 | One button, *Verify both accounts* | A button for each provider not linked yet, and *Cancel* | There is one account, and a provider has to be chosen |
-| 4 | 011 | "Verify both identities. Previous offer redemptions must be reconciled before linking." In Arabic: prove that both accounts are yours | "Add another way to sign in to this account. First we check that it's you." | Accounts are never joined, and nothing is reconciled |
-| 5 | 012 | *Second method pending* | "Apple not confirmed yet" | Names the method that was chosen |
-| 6 | 012 | The account is always verified | Before that: a clock and "Current account not verified yet" | The row must be true |
-| 7 | 012 | *Review account* | The button that confirms, and *Cancel* | There is nothing to review |
-| 8 | 012 | "No accounts have been merged." | "Accounts are never joined." | The proposal of decision 76 |
-| 9 | All | No provider marks | One shared icon, no logo | Official artwork stays a release blocker |
+| # | Page | Astra | The app | Why | Decision 78A |
+|---|---|---|---|---|---|
+| 1 | 070 | No rows | A row for each method, with date, *In use now*, and *Remove* or the reason why not | Rows with dates were approved in 73A; the rest is new. Color alone never says it | **Approved** |
+| 2 | 070 | *Recover access* | Left out | Recovery does not exist | **Approved temporarily**, until account recovery is implemented |
+| 3 | 011 | One button, *Verify both accounts* | A button for each provider not linked yet, and *Cancel* | There is one account, and a provider has to be chosen | **Approved** |
+| 4 | 011 | "Verify both identities. Previous offer redemptions must be reconciled before linking." In Arabic: prove that both accounts are yours | "Add another way to sign in to this account. First we check that it's you." | Accounts are never joined, and nothing is reconciled | **Approved** |
+| 5 | 012 | *Second method pending* | "Apple not confirmed yet" | Names the method that was chosen | **Approved** |
+| 6 | 012 | The account is always verified | Before that: a clock and "Current account not verified yet" | The row must be true | **Approved** |
+| 7 | 012 | *Review account* | The button that confirms, and *Cancel* | There is nothing to review | **Approved** |
+| 8 | 012 | "No accounts have been merged." | "Accounts are never joined." | The proposal of decision 76 | **Approved** |
+| 9 | All | No provider marks | One shared icon, no logo | Official artwork stays a release blocker | **Approved temporarily**, until official artwork is available and approved |
 
 **28 of the 31 states are not drawn,** among them everything about removing. They use approved parts of the app: the question follows *Sign out?*, the doubt follows *Check request*, the code page is that of revision 02. They are not called compliant with Astra. If one more drawing is wanted, the question before a removal gains most.
 
@@ -129,10 +130,52 @@ One picture was not planned: repeating the code page reached the server's real l
 
 | | What | When |
 |---|---|---|
-| Words | All of [words](words.md); the Arabic by a reader | Before acceptance |
-| Nine differences | Section 4 | Owner decision |
+| Words | All of [words](words.md) that are not marked approved there; the Arabic by a reader | Before acceptance |
+| Nine differences | Section 4 | Decided by 78A; no. 2 and 9 temporarily |
 | Real providers | An answer bound to session and purpose; the real time; coming back into the running session; cancelling at the provider; the wrong account chosen there | Before a pilot |
 | Telling the customer about a change (decision 77, D12) | Not built | Before a pilot |
 | Asking before a new account is opened (decision 77, D13) | The app warns twice; the server still opens it | A separate owner decision |
-| Two methods of one provider, linked in the same minute | Neither can be removed in the app, because nobody could tell which one it is. Only accounts from before decision 77 can have two | Known limit |
+| Two methods of one provider that read alike | Neither can be removed in the app: same provider, linked in the same minute, **and** the same answer to whether it is in use. If the server names one of the two as the method in use, they can be told apart and either can be removed. The app shows no internal identifier. Only accounts from before decision 77 can have two | Known limit |
 | A restart while a change is in doubt | The doubt is not remembered, on purpose. *Account access* shows the server's list | Known limit |
+| What became of a request without an answer | Section 8, *What stays open* | Known limit; a server change, not authorized |
+
+## 8. Decision 78A: three findings, checked and corrected
+
+The findings came from an independent reading of the source. Each was first run against `c40ecb0`, unchanged. **All three were confirmed.** No server code, address, contract, migration, package, native setting or workflow changed.
+
+| Finding | On the baseline | Cause | Now |
+|---|---|---|---|
+| **C43.2-01**, a linking answer that contradicts the account | An Apple answer with the identifier of the Google method, and a failed read after it: Google disappeared from the page, Apple stood in its place, and *Apple is now linked* was said | The answer was judged by itself only, and the reader replaced whatever had its identifier | It must also agree with the methods known when it was sent and with the list on screen (`agreesWith`). Otherwise it counts as no answer, the account is read as before, and nothing is claimed. The reader never replaces a method. No request more than before |
+| **C43.2-02**, a removal in doubt after the list changed | Apple had become the last method: *Remove Apple* was still offered and was sent; the server refused. Two methods had become alike: the removal was sent **and made** | Reading after a doubt asked only whether the method was still there | Every list judges the open removal by the rules of the page (`keptBecause`), and the press judges again. A removal that is no longer possible leads back to the list, which says why |
+| **C43.2-03**, a change made after the app gave it up | *Apple was not added*, and after *Cancel* *Your sign-in methods were not changed*; then the server added it. The same for a removal | A list without the change was taken as proof that it had failed | The change stays **in doubt** until a list shows it or the server answers the same operation |
+
+### What the app says, by what it knows
+
+| Known | Said |
+|---|---|
+| The server's answer to this request | Linked, removed, or refused with its reason |
+| A list that shows it after a doubt | Adding: the provider *is linked*, and that the app could not confirm whether this request did it. Removing: this sign-in *is no longer linked* |
+| A list that does not show it | The change could not be confirmed, what is linked *right now*, and to check before trying again |
+| Cancelled or left while in doubt | The change could not be confirmed. Never *not changed*. Said once more when the page is opened again, then the list speaks for itself |
+| Not even a list | Nobody knows yet, as before |
+
+- **Nothing is sent without a press, and nothing asks by itself.** A check is one read. *Try again* and *Remove* need an up-to-date list; a repeated addition carries the same confirmation, so the server cannot count it twice. *Cancel* and Back always work once a list was read; before that, Back leaves for Profile.
+- **The method in use.** While its removal is in doubt, also after *Cancel*, an ended session is explained as *not known whether it was removed*.
+- **Another customer** sees nothing of it, as before.
+
+### What stays open
+
+One read cannot tell a request that failed from one that is still on its way, and no number of reads can. The app therefore says *could not be confirmed*. A certain answer needs the server. **Smallest solution, proposed and not authorized:** the app names each change with a random key; the server records the key in the transaction of the change; a question for that key answers *made*, *refused* or *not seen*, and *not seen* closes the key, so a late request with it is refused. That needs one address and a few rows, no credential on the phone. Nothing in the present behavior is unsafe without it: the server decides every change on locked rows.
+
+### Checks
+
+| Check | Result |
+|---|---|
+| `methods-recovery.test.ts`, new: 35 cases with gates and a clock of the test. First run on the baseline, with 34 cases | 29 of 34 failed there. Some only because they name new states; what the baseline really did was printed by a separate probe, and is the table above |
+| `methods-flow.test.ts`, `account-access.test.ts` | Passed. Three expectations changed on purpose: found on a list is no longer called *added* |
+| Component tests: methods, 34 (8 new, in both languages); profile, 49 | Passed |
+| Integration, `methods-flow.int.test.ts` on a disposable PostgreSQL 16: 9, two of them new: the transaction waits for the account's lock until the app has given up, then commits | Passed |
+| Texts, evidence index, types, lint, format, links | Passed |
+| Pictures: 8 new, 360 × 640 with text size 1.5. The Arabic sentence with Google, Apple and Facebook; both pages in doubt; the removal that is no longer possible | Right to left, wrapped, nothing cut off |
+
+No complete local suite. No Maestro journey was repeated; the pattern of the Arabic one follows the new sentence. The four pictures `not-removed-*` and the boards that hold them show the earlier message; every other picture and board stays valid, except for the approved Arabic sentence.
