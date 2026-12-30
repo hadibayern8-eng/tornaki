@@ -39,6 +39,10 @@ export const signInMethodsEn = {
   'methods.control.pending': '{provider} not confirmed yet',
   'methods.control.nothing': 'Nothing has been changed.',
   'methods.control.expired': 'Your confirmation has expired. Please confirm again. Nothing was changed.',
+  // While an earlier request for the same change is in doubt (decision 78B)
+  'methods.control.expiredInDoubt':
+    'Your confirmation has expired. Please confirm again. We couldn’t verify the result of your previous request.',
+  'methods.control.doubt': 'We couldn’t verify the result of your previous request.',
   'methods.control.none': 'Sign out and sign in again to make this change.',
   'methods.control.unconfirmed':
     'We couldn’t confirm the change. {provider} is not linked right now. Check your sign-in methods before trying again.',
@@ -113,6 +117,9 @@ export const signInMethodsAr: Record<keyof typeof signInMethodsEn, string> = {
   'methods.control.pending': 'لم يتم تأكيد تسجيل الدخول عبر {provider} بعد',
   'methods.control.nothing': 'لم يتغيّر شيء.',
   'methods.control.expired': 'انتهت صلاحية التأكيد. أكّد هويتك من جديد. لم يتغيّر شيء.',
+  'methods.control.expiredInDoubt':
+    'انتهت صلاحية التأكيد. يرجى تأكيد هويتك مجددًا. تعذّر علينا التحقق من نتيجة طلبك السابق.',
+  'methods.control.doubt': 'تعذّر علينا التحقق من نتيجة طلبك السابق.',
   'methods.control.none': 'سجّل الخروج ثم سجّل الدخول من جديد لإجراء هذا التغيير.',
   'methods.control.unconfirmed':
     'تعذّر تأكيد التغيير. طريقة {provider} غير مرتبطة الآن. تحقّق من طرق تسجيل الدخول قبل المحاولة مجددًا.',

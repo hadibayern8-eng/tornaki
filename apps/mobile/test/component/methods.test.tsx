@@ -296,6 +296,102 @@ describe.each(LOCALES)('the pages (%s)', (l) => {
   });
 });
 
+describe.each(LOCALES)(
+  'a new confirmation is wanted while a change is in doubt (78B, C43.2-R04; %s)',
+  (l) => {
+    const text = (key: MessageKey, params?: Record<string, string | number>) => t(l, key, params);
+    const about = (key: MessageKey, name: string) => text(key, { provider: isolateName(l, name) });
+    const date = l === 'en' ? '14 Dec 2026' : '14 كانون الأول 2026';
+    const removeButton = (name: string) =>
+      text('methods.remove.name', { provider: isolateName(l, name), date });
+    const byCode = () => press(text('deletion.verify.phone', { number: isolateLtr(MASKED) }));
+    // The words the owner approved, as they are.
+    const VERIFY =
+      l === 'en'
+        ? 'We couldn’t verify the result of your previous request.'
+        : 'تعذّر علينا التحقق من نتيجة طلبك السابق.';
+    const EXPIRED =
+      l === 'en'
+        ? `Your confirmation has expired. Please confirm again. ${VERIFY}`
+        : `انتهت صلاحية التأكيد. يرجى تأكيد هويتك مجددًا. ${VERIFY}`;
+    const UNCHANGED = l === 'en' ? /Nothing (was|has been)/ : /لم يتغيّر شيء/;
+
+    it('adding: said on the check, with the code and after it, until the server answers', async () => {
+      await open(l, 'google', 'phone');
+      server.recent = true;
+      await press(text('methods.link'));
+      await press(about('methods.add.provider', 'Apple'));
+      await press(about('deletion.verify.provider', 'Apple'));
+      api.dropRequest(LINK);
+      await press('Synthetic Apple');
+      await screen.findByText(about('methods.control.unconfirmed', 'Apple'));
+      server.recent = false;
+      await press(text('signIn.retry'));
+
+      expect(await screen.findByText(EXPIRED)).toBeTruthy();
+      expect(everything()).not.toMatch(UNCHANGED);
+      await byCode();
+      await title(text('deletion.verify.title'));
+      expect(everything()).toContain(VERIFY);
+      expect(everything()).not.toMatch(UNCHANGED);
+      await typeCode(l);
+      await press(text('deletion.verify.submit'));
+      expect(await screen.findByLabelText(text('methods.control.account'))).toBeTruthy();
+      expect(screen.getByText(VERIFY)).toBeTruthy();
+
+      await press(about('deletion.verify.provider', 'Apple'));
+      await press('Synthetic Apple');
+      expect(await screen.findByText(about('methods.added', 'Apple'))).toBeTruthy();
+      expect(everything()).not.toContain(VERIFY);
+    });
+
+    it('removing: said on the question, with the code and after it; another method inherits nothing', async () => {
+      await open(l, 'google', 'apple', 'phone', 'facebook');
+      server.recent = true;
+      await press(removeButton('Apple'));
+      api.dropRequest(removalOf(2));
+      await press(about('methods.question.submit', 'Apple'));
+      await screen.findByText(about('methods.question.unconfirmed', 'Apple'));
+      server.recent = false;
+      await press(about('methods.question.submit', 'Apple'));
+
+      expect(await screen.findByText(EXPIRED)).toBeTruthy();
+      expect(everything()).not.toMatch(UNCHANGED);
+      await press(text('deletion.verifyIdentity'));
+      await byCode();
+      await title(text('deletion.verify.title'));
+      expect(everything()).toContain(VERIFY);
+      expect(everything()).not.toMatch(UNCHANGED);
+      await typeCode(l);
+      await press(text('deletion.verify.submit'));
+      await title(about('methods.question.title', 'Apple'));
+      expect(screen.getByText(VERIFY)).toBeTruthy();
+
+      await press(text('common.cancel'));
+      expect(await screen.findByText(text('methods.unconfirmed'))).toBeTruthy();
+      await press(removeButton('Facebook'));
+      await press(text('deletion.verifyIdentity'));
+      await title(text('methods.control.title'));
+      expect(everything()).not.toContain(VERIFY);
+      await byCode();
+      await title(text('deletion.verify.title'));
+      expect(everything()).toContain(text('methods.control.nothing'));
+      expect(everything()).not.toContain(VERIFY);
+    });
+
+    it('without an earlier doubt the ordinary words stay', async () => {
+      await open(l, 'google', 'apple');
+      server.recent = true;
+      await press(removeButton('Apple'));
+      await screen.findByRole('button', { name: about('methods.question.submit', 'Apple') });
+      server.recent = false;
+      await press(about('methods.question.submit', 'Apple'));
+      expect(await screen.findByText(text('methods.control.expired'))).toBeTruthy();
+      expect(everything()).not.toContain(VERIFY);
+    });
+  },
+);
+
 describe('what is shown of the methods', () => {
   it('the only one stays, and says why', async () => {
     await open('en', 'google');

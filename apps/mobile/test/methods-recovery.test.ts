@@ -502,3 +502,105 @@ describe('C43.2-03: the server makes the change after the app gave it up', () =>
     });
   });
 });
+
+describe('C43.2-R04: a new confirmation is wanted while a change is in doubt (decision 78B)', () => {
+  /** The request is lost and the confirmation ends; the deliberate retry is told to confirm again. */
+  const expireOnRetry = async () => {
+    server.recent = false;
+    await flow.sendAgain();
+    await flush();
+    expect(state()).toMatchObject({ operation: null, expired: true, doubt: {} });
+  };
+  const confirmByCode = async () => {
+    await flow.choose('phone', 'en');
+    expect(state().view).toBe('code');
+    flow.setDigits('123456');
+    await flow.checkCode();
+    await flush();
+  };
+  const pickApple = async (person: string) => {
+    await flow.confirmNew();
+    const chosen = state().people.find(({ id }) => id === person);
+    if (!chosen) throw new Error(`nobody called ${person}: ${JSON.stringify(state())}`);
+    await flow.pick(chosen);
+    await flush();
+  };
+
+  describe('adding', () => {
+    beforeEach(async () => {
+      await start('google', 'phone');
+      api.dropRequest(LINK);
+      await addApple();
+      await expireOnRetry();
+    });
+
+    it('the doubt outlives the code; the answer to the new request ends it; nothing is sent by itself', async () => {
+      await confirmByCode();
+      expect(state()).toMatchObject({
+        view: 'methods',
+        expired: false,
+        doubt: { change: { method: 'apple' } },
+      });
+      expect(api.count(LINK)).toBe(2);
+      await pickApple('mine-apple');
+      expect(state()).toMatchObject({ doubt: null, outcome: { kind: 'added', method: 'apple' } });
+      expect(api.count(LINK)).toBe(3);
+      expect(server.codes).toBe(1);
+    });
+
+    it('made late, and found while confirming again: linked, and the doubt is over', async () => {
+      server.has('apple');
+      await flow.refresh();
+      expect(state()).toMatchObject({ page: 'list', doubt: null, outcome: { kind: 'present' } });
+    });
+
+    it('cancelled, or left and opened again: not called unchanged', async () => {
+      await flow.choose('phone', 'en');
+      flow.leave();
+      await flow.open();
+      expect(state()).toMatchObject({ page: 'list', doubt: {}, outcome: { kind: 'unconfirmed' } });
+    });
+
+    it('the refusal of another sign-in is no word about the first request', async () => {
+      await confirmByCode();
+      await pickApple('other-apple');
+      expect(state()).toMatchObject({ doubt: {}, error: { code: 'identity_linked_to_another_account' } });
+      flow.cancel();
+      expect(state().outcome).toEqual({ kind: 'unconfirmed' });
+    });
+
+    it('the first request was made meanwhile, and another Apple is refused: linked, not unchanged', async () => {
+      await confirmByCode();
+      server.has('apple');
+      server.refuse(LINK, 409, 'provider_already_linked');
+      await pickApple('other-apple');
+      expect(state()).toMatchObject({ doubt: null, outcome: { kind: 'present', method: 'apple' } });
+    });
+  });
+
+  describe('removing', () => {
+    beforeEach(async () => {
+      await start('google', 'apple', 'phone', 'facebook');
+      api.dropRequest(removalOf(2));
+      await remove(2);
+      await expireOnRetry();
+    });
+
+    it('the doubt outlives the code, and the answer to the next press ends it', async () => {
+      flow.verify();
+      await confirmByCode();
+      expect(state()).toMatchObject({ page: 'remove', doubt: { change: { method: 'apple' } } });
+      expect(api.count(removalOf(2))).toBe(2);
+      await flow.remove();
+      expect(state()).toMatchObject({ doubt: null, outcome: { kind: 'removed', method: 'apple' } });
+    });
+
+    it('Back from the check, then Cancel: not called unchanged', async () => {
+      flow.verify();
+      expect(flow.back()).toBe(true);
+      expect(state()).toMatchObject({ page: 'remove', doubt: {} });
+      flow.cancel();
+      expect(state().outcome).toEqual({ kind: 'unconfirmed' });
+    });
+  });
+});

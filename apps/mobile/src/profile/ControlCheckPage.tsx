@@ -28,7 +28,7 @@ export function ControlCheckPage({ change, ...pages }: MethodsPageProps & { chan
         code={code}
         progress={state}
         confirmation={flow}
-        note={ui.text('methods.control.nothing')}
+        note={ui.text(flow.doubted() ? 'methods.control.doubt' : 'methods.control.nothing')}
         onBack={onBack}
         onCancel={flow.cancel}
       />

@@ -31,18 +31,21 @@ export function OutdatedMethods({ ui, flow, access }: MethodsPageProps) {
 }
 
 /**
- * What stands in the way of the change: that nobody knows whether it was made (`unconfirmed`, in its own words), its
- * failure, or a confirmation that ended. A failure that judged nothing leaves the doubt beside it.
+ * What stands in the way of the change: that nobody knows whether it was made (`unconfirmed`, in its own words, when it
+ * can be sent again), its failure, or a confirmation that ended. While an earlier request for the same change is in
+ * doubt, that is said with each of them, and nothing is called unchanged (decision 78B).
  */
 export function ChangeProblem({
   ui,
+  flow,
   state,
   access,
   unconfirmed,
 }: MethodsPageProps & { unconfirmed: string }) {
-  const { error, expired, operation, doubt } = state;
-  const doubted = operation === 'retry' && doubt !== null;
-  if (doubted && !error)
+  const { error, expired, operation } = state;
+  const doubted = flow.doubted();
+  const again = doubted && operation === 'retry';
+  if (again && !error)
     return (
       // Said again after each check, also when the methods are the same.
       <ScreenMessage about={access}>
@@ -54,21 +57,22 @@ export function ChangeProblem({
       <ScreenMessage about={error}>
         <View style={styles.stack}>
           <Banner tone="error" message={failureText(ui.locale, error)} />
-          {doubted && <AppText>{unconfirmed}</AppText>}
+          {doubted && <AppText>{again ? unconfirmed : ui.text('methods.control.doubt')}</AppText>}
         </View>
       </ScreenMessage>
     );
-  if (!expired) return null;
+  if (!expired && !doubted) return null;
+  const ended = doubted ? 'methods.control.expiredInDoubt' : 'methods.control.expired';
   return (
     <ScreenMessage>
-      <Banner alert tone="warning" message={ui.text('methods.control.expired')} />
+      <Banner alert tone="warning" message={ui.text(expired ? ended : 'methods.control.doubt')} />
     </ScreenMessage>
   );
 }
 
 /** Read the methods again while a change is in doubt. It only reads, however often it is pressed. */
 export function CheckAgain({ ui, flow, state, access }: MethodsPageProps) {
-  if (state.operation !== 'retry' || !state.doubt) return null;
+  if (state.operation !== 'retry' || !flow.doubted()) return null;
   return (
     <Button
       variant="secondary"

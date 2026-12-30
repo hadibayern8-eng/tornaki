@@ -46,6 +46,8 @@ import {
  *   read. A list that shows the change settles it. One that does not proves nothing: the server may still be working on
  *   the request (owner decision 78A, C43.2-03). The change stays in doubt, and that is said; the next press may send the
  *   same operation, for the same method and with the same confirmation, so that it cannot count twice.
+ * - Having to confirm anew settles nothing: the change stays in doubt, and every page of the confirmation says so (owner
+ *   decision 78B, C43.2-R04). A new confirmation is another request; its refusal is no word about the first.
  * - A list tells what is linked, not who linked it. Only the answer to the request itself says that it was made.
  * - Whether a method may be removed is judged anew by every list, and again at the press (C43.2-02).
  * - The outcome belongs to the session and not to the page: left and opened again, *Account access* still asks for it.
@@ -144,6 +146,8 @@ export function createMethodsFlow(input: {
   /** The order of requests: a list read before a change was sent says nothing about it. */
   let tick = 0;
   let operation: Operation | null = null;
+  /** The sendings of the change in doubt that have no answer yet: one for each confirmation it was sent with. */
+  let unanswered: readonly Operation[] = [];
   let proofRead = 0;
   let offerRead = 0;
   /** The methods the server named last as able to confirm. */
@@ -322,12 +326,17 @@ export function createMethodsFlow(input: {
     const result = operationOutcome(failure);
     if (result === 'unknown') {
       sent.state = 'unknown';
+      unanswered = [...(inDoubt(change) ? unanswered : []).filter((other) => other !== sent), sent];
       update({ operation: 'unknown', doubt: { change, ownSession } });
       if (open) void read();
       return;
     }
-    // The server judged the same operation and refused it: that also answers for the first time it was sent.
-    if (inDoubt(change) && operationEnds(result, true)) update({ doubt: null });
+    // The server judged the same operation and refused it: that also answers for the first time it was sent. An
+    // addition with another confirmation is not the same one.
+    if (inDoubt(change) && operationEnds(result, true)) {
+      unanswered = unanswered.filter((other) => other !== sent);
+      if (change.operation === 'remove' || unanswered.length === 0) update({ doubt: null });
+    }
     // A limit is met before the server looks at what was sent: the same operation serves the next press.
     if (isLimited(failure) && open) {
       sent.state = 'retry';
@@ -460,6 +469,11 @@ export function createMethodsFlow(input: {
       await read();
     },
     readProof,
+    /** Whether the change that is open was sent before, and nobody knows what became of it. */
+    doubted() {
+      const { change } = state();
+      return change !== null && inDoubt(change);
+    },
     target,
     mayRemove,
     proved,
