@@ -3094,7 +3094,7 @@ One run each, so differences of some seconds are chance. The browser job now set
 
 **Tests.** Targeted, by [the policy](../testing/test-strategy.md#local-testing-policy), wider within sign-in, sessions, deletion and migrations because authorization, sessions and the schema changed. No complete local suite; the full regression is that of GitHub Actions on the pushed commit and is reported to the owner.
 
-**Expectations changed in existing tests, and why.** Lists of migrations end with `0020`. `deletion-proof-schema` tests its own step only. `identity.int` and the app's `account-access.int` linked a second Apple account, which D7 now refuses: they link another provider, and the account with two is prepared in the database.
+**Expectations changed in existing tests, and why.** Lists of migrations end with `0020`. `deletion-proof-schema` tests its own step only. `identity.int` and the app's `account-access.int` linked a second Apple account, which D7 now refuses: they link another provider, and the account with two is prepared in the database. In the app's `component/deletion`, a session ended elsewhere now opens sign-in; before, it stayed on a page that said *Sign in again to continue*. The first run of GitHub Actions found that one.
 
 ## External qualification
 

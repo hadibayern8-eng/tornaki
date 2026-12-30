@@ -409,7 +409,10 @@ describe('Submit deletion request?', () => {
     await toQuestion();
     api.latest.revoked = 'sign_out';
     await press('Submit request');
-    expect(await screen.findByText(t('en', 'error.unauthenticated'))).toBeTruthy();
+    // The sign-in page itself, not a page that only says so (decision 77, C43-F02).
+    expect(await screen.findByText(t('en', 'signIn.signInAgain'))).toBeTruthy();
+    expect(screen.getByTestId('phone-field')).toBeTruthy();
+    expect(screen.queryByText(t('en', 'error.unauthenticated'))).toBeNull();
     expect(screen.queryByRole('button', { name: 'Submit request' })).toBeNull();
     expect(server.records).toBe(0);
   });
