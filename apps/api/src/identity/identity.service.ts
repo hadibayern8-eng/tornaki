@@ -8,6 +8,7 @@ import type { VerifiedIdentity } from '../auth/identity-provider.js';
 import type { ClientKind, IssuedSession, Principal, SessionService } from '../auth/session.service.js';
 import { isUniqueViolation, unauthenticated } from '../errors.js';
 import { IdentityChanges, type LinkOutcome, type UnlinkOutcome, type Usable } from './identity-changes.js';
+import { methodInUse } from './linked-methods.js';
 import { recentlyAuthenticated } from './recent-auth.js';
 
 export { recentlyAuthenticated } from './recent-auth.js';
@@ -125,7 +126,7 @@ export class IdentityService {
           .returning('id')
           .executeTakeFirstOrThrow();
         // It is the same method: its open sessions follow, so that removing it later ends them too.
-        await this.sessions.lockForRevocation(trx, { identityId: sameUpstream.id });
+        await this.sessions.lockForRevocation(trx, { identityIds: [sameUpstream.id] });
         await trx
           .updateTable('sessions')
           .set({ identity_id: moved.id })
@@ -287,7 +288,7 @@ export class IdentityService {
         const session = await trx
           .selectFrom('sessions')
           .innerJoin('users', 'users.id', 'sessions.user_id')
-          .select(['sessions.identity_id', 'sessions.revoked_at', 'users.id', 'users.display_name'])
+          .select(['sessions.revoked_at', 'users.id', 'users.display_name'])
           .where('sessions.id', '=', sessionId)
           .where('sessions.user_id', '=', userId)
           .executeTakeFirst();
@@ -301,6 +302,7 @@ export class IdentityService {
           .orderBy('linked_at')
           .orderBy('id')
           .execute();
+        const current = await methodInUse(trx, sessionId);
         const phone = await this.#activePhone(trx, userId);
         return {
           user: { id: session.id, displayName: session.display_name },
@@ -308,7 +310,7 @@ export class IdentityService {
             id: row.id,
             method: row.method,
             linkedAt: row.linked_at.toISOString(),
-            current: row.id === session.identity_id,
+            current: row.id === current,
           })),
           phone: phone
             ? { masked: maskPhone(phone.e164), verifiedAt: phone.verified_at.toISOString() }

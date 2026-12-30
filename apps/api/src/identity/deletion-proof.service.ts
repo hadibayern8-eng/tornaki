@@ -17,7 +17,7 @@ import type { Principal, SessionService } from '../auth/session.service.js';
 import { unauthenticated } from '../errors.js';
 import { LIMITS, type PostgresRateLimiter } from '../rate-limit.js';
 import { claimConfirmation } from './confirmations.js';
-import { linkedMethods, signInNumber, type LinkedMethod } from './linked-methods.js';
+import { linkedMethods, methodInUse, signInNumber, type LinkedMethod } from './linked-methods.js';
 import type { ConfirmOutcome, PhoneVerificationService, StartOutcome } from './phone.service.js';
 import { recentlyAuthenticated } from './recent-auth.js';
 
@@ -65,8 +65,9 @@ export class DeletionProofService {
   async describe(principal: Principal): Promise<NonNullable<DeletionStatus['verification']>> {
     const linked = await linkedMethods(this.db, principal.userId);
     const session = await this.#session(this.db, principal.sessionId);
-    const phone = await signInNumber(this.db, linked, principal.userId, session.identity_id);
-    const used = linked.find(({ id }) => id === session.identity_id)?.method;
+    const current = await methodInUse(this.db, principal.sessionId);
+    const phone = await signInNumber(this.db, linked, principal.userId, current);
+    const used = linked.find(({ id }) => id === current)?.method;
     const methods = PROOF_METHODS.filter((method) => linked.some((entry) => entry.method === method))
       .sort((a, b) => Number(b === used) - Number(a === used))
       .flatMap((method): EligibleMethod[] => {

@@ -21,7 +21,7 @@ import { LIMITS, type PostgresRateLimiter } from '../rate-limit.js';
 import { changeColumns, readChangeProof, standingProof, type StandingProof } from './change-proof.js';
 import { claimConfirmation } from './confirmations.js';
 import type { Usable } from './identity-changes.js';
-import { linkedMethods, signInNumber, type LinkedMethod } from './linked-methods.js';
+import { linkedMethods, methodInUse, signInNumber, type LinkedMethod } from './linked-methods.js';
 import type { ConfirmOutcome, PhoneVerificationService, StartOutcome } from './phone.service.js';
 import { recentlyAuthenticated } from './recent-auth.js';
 
@@ -61,7 +61,7 @@ export class IdentityProofService {
   /** The methods that can confirm, that of this sign-in first, and the proof of this session that stands. */
   async describe(principal: Principal): Promise<IdentityProofStatusResponse> {
     const linked = await linkedMethods(this.db, principal.userId);
-    const current = await this.#currentMethod(principal.sessionId);
+    const current = await methodInUse(this.db, principal.sessionId);
     const phone = await signInNumber(this.db, linked, principal.userId, current);
     const used = linked.find(({ id }) => id === current)?.method;
     const now = this.clock.now();
@@ -115,7 +115,7 @@ export class IdentityProofService {
       this.db,
       linked,
       principal.userId,
-      await this.#currentMethod(principal.sessionId),
+      await methodInUse(this.db, principal.sessionId),
     );
     if (!phone) return { ok: false, code: 'identity_not_linked' };
     // No message is sent for a change that cannot be made. It is judged again when the code is checked.
@@ -242,15 +242,6 @@ export class IdentityProofService {
       linked.map((entry) => ({ id: entry.id, method: entry.method, usable: this.usable(entry) })),
       change,
     );
-  }
-
-  async #currentMethod(sessionId: string): Promise<string | null> {
-    const row = await this.db
-      .selectFrom('sessions')
-      .select('identity_id')
-      .where('id', '=', sessionId)
-      .executeTakeFirstOrThrow();
-    return row.identity_id;
   }
 }
 

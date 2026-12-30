@@ -47,6 +47,48 @@ export async function lockLinkedMethods(trx: Transaction<Database>, userId: stri
 }
 
 /**
+ * Every row a linked method has had in this account: its own, and those it had under earlier user pools. The 0019
+ * release left sessions open under them (owner decision 77A, C43.1-01). They are told by the social account that the
+ * provider vouched for, so a method without one has only its own row.
+ */
+export async function rowsOfMethod(db: Db, userId: string, method: LinkedMethod): Promise<string[]> {
+  if (method.upstream_provider === null || method.upstream_subject === null) return [method.id];
+  const earlier = await db
+    .selectFrom('linked_identities')
+    .select('id')
+    .where('user_id', '=', userId)
+    .where('unlinked_at', 'is not', null)
+    .where('upstream_provider', '=', method.upstream_provider)
+    .where('upstream_subject', '=', method.upstream_subject)
+    .execute();
+  return [method.id, ...earlier.map(({ id }) => id)];
+}
+
+/** The linked method that opened a session, also when it has moved to another row since; null when there is none. */
+export async function methodInUse(db: Db, sessionId: string): Promise<string | null> {
+  const row = await db
+    .selectFrom('sessions as s')
+    .innerJoin('linked_identities as opened', 'opened.id', 's.identity_id')
+    .innerJoin('linked_identities as i', 'i.user_id', 's.user_id')
+    .select('i.id')
+    .where('s.id', '=', sessionId)
+    .where('i.unlinked_at', 'is', null)
+    .where((eb) =>
+      eb.or([
+        eb('i.id', '=', eb.ref('opened.id')),
+        // Never true without a social account: null equals nothing.
+        eb.and([
+          eb('opened.unlinked_at', 'is not', null),
+          eb('i.upstream_provider', '=', eb.ref('opened.upstream_provider')),
+          eb('i.upstream_subject', '=', eb.ref('opened.upstream_subject')),
+        ]),
+      ]),
+    )
+    .executeTakeFirst();
+  return row?.id ?? null;
+}
+
+/**
  * The number the account signs in with, from the linked method itself. The local fake carries it in the subject;
  * a provider's phone method is bound to the account's verified number (`IdentityService.hasPhoneIdentity`).
  */

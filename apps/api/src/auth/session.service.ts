@@ -409,7 +409,7 @@ export class SessionService {
    */
   async lockForRevocation(
     trx: Transaction<Database>,
-    which: { userId: string } | { id?: string; identityId: string | undefined },
+    which: { userId: string } | { id?: string; identityIds: readonly string[] },
   ): Promise<void> {
     await trx
       .selectFrom('sessions')
@@ -420,7 +420,7 @@ export class SessionService {
           ? eb('user_id', '=', which.userId)
           : eb.or([
               ...(which.id ? [eb('id', '=', which.id)] : []),
-              ...(which.identityId ? [eb('identity_id', '=', which.identityId)] : []),
+              ...(which.identityIds.length > 0 ? [eb('identity_id', 'in', which.identityIds)] : []),
             ]),
       )
       .orderBy('id')

@@ -14,7 +14,7 @@ import type { Principal, SessionService } from '../auth/session.service.js';
 import { isUniqueViolation, unauthenticated } from '../errors.js';
 import { consumeChangeProof, readChangeProof, standingProof } from './change-proof.js';
 import { claimConfirmation, confirmationUsed } from './confirmations.js';
-import { lockLinkedMethods, type LinkedMethod } from './linked-methods.js';
+import { lockLinkedMethods, rowsOfMethod, type LinkedMethod } from './linked-methods.js';
 import { recentlyAuthenticated } from './recent-auth.js';
 
 /** Whether somebody can sign in with a linked method where this runs. */
@@ -222,8 +222,9 @@ export class IdentityChanges {
   ): Promise<void> {
     const linked = await lockLinkedMethods(trx, principal.userId);
     const target = linked.find(({ id }) => id === change.identityId);
+    const rows = target ? await rowsOfMethod(trx, principal.userId, target) : [];
     // No sign-in with this method can open another meanwhile: it needs the row locked above.
-    await this.sessions.lockForRevocation(trx, { id: principal.sessionId, identityId: target?.id });
+    await this.sessions.lockForRevocation(trx, { id: principal.sessionId, identityIds: rows });
     const authenticatedAt = await this.#lockSession(trx, principal.sessionId);
     // Before the question who is asking: after a lost answer the method is gone and its proof used up, and "no such
     // method" is then the truth.
@@ -242,7 +243,7 @@ export class IdentityChanges {
     const ended = await trx
       .updateTable('sessions')
       .set({ revoked_at: now, revoke_reason: 'identity_unlinked' })
-      .where('identity_id', '=', target.id)
+      .where('identity_id', 'in', rows)
       .where('revoked_at', 'is', null)
       .returning('id')
       .execute();
