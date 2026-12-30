@@ -64,7 +64,7 @@ name: Decision 73 Profile, language and sign-out (English)
     timeout: 30000
 - tapOn: Delete account
 - extendedWaitUntil:
-    visible: Delete my account
+    visible: Verify identity|Continue
     timeout: 30000
 - back
 - extendedWaitUntil:

@@ -1,0 +1,139 @@
+# Decision 75 (Stage C4.2) in Arabic: the four pages of a deletion request. Going back and cancelling send nothing,
+# only the last button does, two presses leave one receipt, and it is there again after a restart. The customer stays
+# signed in. When the sign-in is older than ten minutes the same journey also confirms with Google.
+# Android only: iOS has no Back key. Needs Synthetic Customer 1 without a deletion request (local fakes only).
+# Run through scripts/mobile/run-maestro.mjs android apps/mobile/e2e/phase06/deletion-p75-ar.yaml
+appId: ${APP_ID}
+name: Decision 75 Account deletion request (Arabic)
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: Development servers|Enter URL
+    timeout: 60000
+- openLink: ${APP_URL}
+- extendedWaitUntil:
+    visible: One wallet, many shops|Sign in|My wallet|محفظتي|Choose your shop for this shift|Programs at .*
+    timeout: 480000
+- runFlow:
+    file: ../phase05/signin.yaml
+    env:
+      PERSONA: Synthetic Customer 1
+      PROVIDER: Google
+- runFlow:
+    file: language-ar.yaml
+- tapOn: حسابي
+- extendedWaitUntil:
+    visible: حسابك
+    timeout: 30000
+- tapOn: الخصوصية والأذونات
+- extendedWaitUntil:
+    visible: إذن الإشعارات
+    timeout: 30000
+- tapOn: حذف الحساب
+- extendedWaitUntil:
+    visible: تأكيد الهوية|متابعة
+    timeout: 30000
+- takeScreenshot: p75-start-ar
+# An older sign-in: turn back once, then confirm.
+- runFlow:
+    when:
+      visible: تأكيد الهوية
+    commands:
+      - tapOn: تأكيد الهوية
+      - extendedWaitUntil:
+          visible: تحقّق من هويتك
+          timeout: 30000
+      - back
+      - extendedWaitUntil:
+          visible: تأكيد الهوية
+          timeout: 30000
+      - tapOn: تأكيد الهوية
+      - extendedWaitUntil:
+          visible: أكّد عبر .*Google.*
+          timeout: 30000
+      - waitForAnimationToEnd
+      - tapOn: أكّد عبر .*Google.*
+      - extendedWaitUntil:
+          visible: Synthetic Customer 1
+          timeout: 30000
+      - tapOn: Synthetic Customer 1
+      - extendedWaitUntil:
+          visible: إرسال طلب الحذف؟
+          timeout: 30000
+      - tapOn: إلغاء
+# Confirmed or recent: the question, and back twice without sending.
+- extendedWaitUntil:
+    visible: متابعة
+    timeout: 30000
+- tapOn: متابعة
+- extendedWaitUntil:
+    visible: إرسال طلب الحذف؟
+    timeout: 30000
+- takeScreenshot: p75-submit-ar
+- back
+- extendedWaitUntil:
+    visible: متابعة
+    timeout: 30000
+- tapOn: متابعة
+- extendedWaitUntil:
+    visible: إرسال طلب الحذف؟
+    timeout: 30000
+- tapOn: إلغاء
+- extendedWaitUntil:
+    visible: متابعة
+    timeout: 30000
+- tapOn: متابعة
+- extendedWaitUntil:
+    visible: إرسال طلب الحذف؟
+    timeout: 30000
+- waitForAnimationToEnd
+- doubleTapOn: إرسال الطلب
+- extendedWaitUntil:
+    visible: تم استلام طلبك
+    timeout: 30000
+- assertVisible: سجّلنا طلب حذف حسابك\. لم يتم حذف أي بيانات بعد.*
+- takeScreenshot: p75-received-ar
+- tapOn: العودة إلى حسابي
+- extendedWaitUntil:
+    visible: حسابك
+    timeout: 30000
+# Still signed in, and everything still opens.
+- tapOn: المحفظة
+- extendedWaitUntil:
+    visible: محفظتي
+    timeout: 30000
+# The receipt comes from the server, also after a restart.
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: Development servers|Enter URL
+    timeout: 60000
+- openLink: ${APP_URL}
+- extendedWaitUntil:
+    visible: محفظتي
+    timeout: 480000
+- tapOn: حسابي
+- extendedWaitUntil:
+    visible: حسابك
+    timeout: 30000
+- tapOn: الخصوصية والأذونات
+- extendedWaitUntil:
+    visible: إذن الإشعارات
+    timeout: 30000
+- tapOn: حذف الحساب
+- extendedWaitUntil:
+    visible: تم استلام طلبك
+    timeout: 30000
+- assertNotVisible: إرسال الطلب
+- back
+- extendedWaitUntil:
+    visible: إذن الإشعارات
+    timeout: 30000
+- back
+- extendedWaitUntil:
+    visible: حسابك
+    timeout: 30000
+# The next journeys expect English.
+- runFlow:
+    file: language-en.yaml

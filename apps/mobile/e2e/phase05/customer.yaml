@@ -74,12 +74,19 @@ name: Phase 05 customer area (wallet, reward, code, history, deletion request)
 - tapOn: حسابي
 - tapOn: الخصوصية والأذونات
 - tapOn: حذف الحساب
-- scrollUntilVisible:
-    element: فهمت. أرسل طلب الحذف
-- takeScreenshot: p05-customer-deletion-ar
-- tapOn: فهمت. أرسل طلب الحذف
+# Its own pages since decision 75: what a request means, then the question. The sign-in of this run is recent.
 - extendedWaitUntil:
-    visible: .*بانتظار قواعد المعالجة.*
+    visible: متابعة
+    timeout: 30000
+- takeScreenshot: p05-customer-deletion-ar
+- tapOn: متابعة
+- extendedWaitUntil:
+    visible: إرسال طلب الحذف؟
+    timeout: 30000
+- waitForAnimationToEnd
+- tapOn: إرسال الطلب
+- extendedWaitUntil:
+    visible: تم استلام طلبك
     timeout: 30000
 - takeScreenshot: p05-customer-deletion-received-ar
 # Still signed in: the wallet still opens after the request (nothing deleted, disabled or signed out).

@@ -1,0 +1,130 @@
+# Decision 75 (Stage C4.2) in English: the four pages of a deletion request. Going back and cancelling send nothing,
+# only the last button does, two presses leave one receipt, and it is there again after a restart. The customer stays
+# signed in. When the sign-in is older than ten minutes the same journey also confirms with Google.
+# Android only: iOS has no Back key. Needs Synthetic Customer 1 without a deletion request (local fakes only).
+# Run through scripts/mobile/run-maestro.mjs android apps/mobile/e2e/phase06/deletion-p75.yaml
+appId: ${APP_ID}
+name: Decision 75 Account deletion request (English)
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: Development servers|Enter URL
+    timeout: 60000
+- openLink: ${APP_URL}
+- extendedWaitUntil:
+    visible: One wallet, many shops|Sign in|My wallet|محفظتي|Choose your shop for this shift|Programs at .*
+    timeout: 480000
+- runFlow:
+    file: ../phase05/signin.yaml
+    env:
+      PERSONA: Synthetic Customer 1
+      PROVIDER: Google
+- tapOn: Profile
+- extendedWaitUntil:
+    visible: Your profile
+    timeout: 30000
+- tapOn: Privacy & permissions
+- extendedWaitUntil:
+    visible: Notification access
+    timeout: 30000
+- tapOn: Delete account
+- extendedWaitUntil:
+    visible: Verify identity|Continue
+    timeout: 30000
+- takeScreenshot: p75-start-en
+# An older sign-in: turn back once, then confirm.
+- runFlow:
+    when:
+      visible: Verify identity
+    commands:
+      - tapOn: Verify identity
+      - extendedWaitUntil:
+          visible: Verify it’s you
+          timeout: 30000
+      - back
+      - extendedWaitUntil:
+          visible: Verify identity
+          timeout: 30000
+      - tapOn: Verify identity
+      - extendedWaitUntil:
+          visible: Confirm with Google
+          timeout: 30000
+      - waitForAnimationToEnd
+      - tapOn: Confirm with Google
+      - extendedWaitUntil:
+          visible: Synthetic Customer 1
+          timeout: 30000
+      - tapOn: Synthetic Customer 1
+      - extendedWaitUntil:
+          visible: Submit deletion request\?
+          timeout: 30000
+      - tapOn: Cancel
+# Confirmed or recent: the question, and back twice without sending.
+- extendedWaitUntil:
+    visible: Continue
+    timeout: 30000
+- tapOn: Continue
+- extendedWaitUntil:
+    visible: Submit deletion request\?
+    timeout: 30000
+- takeScreenshot: p75-submit-en
+- back
+- extendedWaitUntil:
+    visible: Continue
+    timeout: 30000
+- tapOn: Continue
+- extendedWaitUntil:
+    visible: Submit deletion request\?
+    timeout: 30000
+- tapOn: Cancel
+- extendedWaitUntil:
+    visible: Continue
+    timeout: 30000
+- tapOn: Continue
+- extendedWaitUntil:
+    visible: Submit deletion request\?
+    timeout: 30000
+- waitForAnimationToEnd
+- doubleTapOn: Submit request
+- extendedWaitUntil:
+    visible: Request received
+    timeout: 30000
+- assertVisible: We have recorded your account deletion request\. Nothing has been deleted yet.*
+- takeScreenshot: p75-received-en
+- tapOn: Back to Profile
+- extendedWaitUntil:
+    visible: Your profile
+    timeout: 30000
+# Still signed in, and everything still opens.
+- tapOn: Wallet
+- extendedWaitUntil:
+    visible: My wallet
+    timeout: 30000
+# The receipt comes from the server, also after a restart.
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: Development servers|Enter URL
+    timeout: 60000
+- openLink: ${APP_URL}
+- extendedWaitUntil:
+    visible: My wallet
+    timeout: 480000
+- tapOn: Profile
+- extendedWaitUntil:
+    visible: Your profile
+    timeout: 30000
+- tapOn: Privacy & permissions
+- extendedWaitUntil:
+    visible: Notification access
+    timeout: 30000
+- tapOn: Delete account
+- extendedWaitUntil:
+    visible: Request received
+    timeout: 30000
+- assertNotVisible: Submit request
+- back
+- extendedWaitUntil:
+    visible: Notification access
+    timeout: 30000

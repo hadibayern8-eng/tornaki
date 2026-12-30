@@ -76,7 +76,7 @@ name: Decision 73 Profile, language and sign-out (Arabic)
     timeout: 30000
 - tapOn: حذف الحساب
 - extendedWaitUntil:
-    visible: حذف حسابي
+    visible: تأكيد الهوية|متابعة
     timeout: 30000
 - back
 - extendedWaitUntil:
