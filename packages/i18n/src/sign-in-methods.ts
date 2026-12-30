@@ -99,7 +99,7 @@ export const signInMethodsAr: Record<keyof typeof signInMethodsEn, string> = {
   'methods.control.leadRemove': 'أكّد هويتك بإحدى طرق الدخول المرتبطة بهذا الحساب.',
   'methods.control.account': 'تم توثيق الحساب الحالي',
   'methods.control.accountPending': 'لم يُوثَّق الحساب الحالي بعد',
-  'methods.control.pending': 'لم يُؤكَّد {provider} بعد',
+  'methods.control.pending': 'لم يتم تأكيد تسجيل الدخول عبر {provider} بعد',
   'methods.control.nothing': 'لم يتغيّر شيء.',
   'methods.control.expired': 'انتهت صلاحية التأكيد. أكّد هويتك من جديد. لم يتغيّر شيء.',
   'methods.control.none': 'سجّل الخروج ثم سجّل الدخول من جديد لإجراء هذا التغيير.',
