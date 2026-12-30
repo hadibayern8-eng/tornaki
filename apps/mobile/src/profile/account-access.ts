@@ -29,8 +29,7 @@ export interface AccountAccessView {
     verifiedAt: string;
     /**
      * Whether a WhatsApp code sent to it signs in. The server keeps a sign-in number and the verified number the
-     * same (apps/api/src/identity: `phone_mismatch`, `phone_is_sign_in_identity`), so a linked phone method is
-     * this number. Without one, the number is a contact number and nothing more.
+     * same (apps/api/src/identity: `phone_is_sign_in_identity`), so a linked phone method is this number. Without one, the number is a contact number and nothing more.
      */
     signsIn: boolean;
   } | null;

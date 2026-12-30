@@ -13,6 +13,7 @@ import {
   timeZoneText,
   toAsciiDigits,
 } from '../src/index.js';
+import { signInMethodsAr } from '../src/sign-in-methods.js';
 
 const placeholders = (text: string) => [...text.matchAll(/\{(\w+)\}/g)].map((match) => match[1]).sort();
 
@@ -151,5 +152,12 @@ describe('the form of a counted word', () => {
         ]);
       }
     }
+  });
+});
+
+describe('the words for changing sign-in methods (decision 78)', () => {
+  // The first letter decides the direction of the whole text: one that began with "Google" ran left to right.
+  it.each(Object.entries(signInMethodsAr))('%s begins in Arabic', (_key, text) => {
+    expect(text.match(/[\p{L}{]/u)?.[0]).toMatch(/\p{Script=Arabic}/u);
   });
 });
