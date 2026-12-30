@@ -1,5 +1,7 @@
 # Decisions for the owner before Stage C4.3
 
+**Answered by [decision 77](../decision-77/README.md):** D01 A, D02 A, D03 A, D04 stricter than A (the server refuses too), D05 later and before a pilot, D06 A for now.
+
 Six questions. **A recommendation is not an approval.** Already decided and not asked again: a method of another account is refused and accounts are never joined (C4-D07); a warning, and at least one method stays (C4-D08); adding WhatsApp waits for recovery (C4-D09); *sign out everywhere* waits (C4-D10). Back to the [record](README.md).
 
 | ID | Question | Recommended | Needed |

@@ -26,6 +26,10 @@ Fixed-window counters in `rate_limit_counters`, incremented with one atomic upse
 | MFA and backup-code check (`POST /v1/auth/mfa/verify` and `/v1/auth/mfa/recovery`, one shared budget) | Per user | 5 per 15 minutes, and 20 per day (daily cap added December 11, 2026) |
 | Proof for a deletion request with a provider: `POST /v1/me/deletion-request/proof` (decision 75) | Per user | 10 per 10 minutes, 30 per day |
 | Proof for a deletion request by WhatsApp code: `…/proof/phone`, `…/proof/phone/verify` (decision 75) | As for verification sends and code checks above | The same counters: the proof opens no second budget |
+| Proof for a change of sign-in methods with a provider: `POST /v1/me/identities/proof` (decision 77) | Per user | 10 per 10 minutes, 30 per day |
+| Proof for such a change by WhatsApp code: `…/proof/phone`, `…/proof/phone/verify` (decision 77) | As for verification sends and code checks above | The same counters |
+| Adding a method: `POST /v1/me/identities` (decision 77) | Per user | 10 per 10 minutes, 30 per day |
+| Removing a method: `DELETE /v1/me/identities/{id}` (decision 77) | Per user | 10 per 10 minutes, 30 per day |
 | Retailer registration `POST /v1/retailers` (phase 02) | Per user | 5 per day |
 | Evidence upload `POST /v1/retailers/{id}/cases/{caseId}/evidence` (phase 02) | Per user | 60 per hour |
 | First scan and pending-claim read: `POST /v1/claims/scan`, `/v1/claims/pending` (phase 04) | Per client address | 60 per 10 minutes |
@@ -44,6 +48,7 @@ Phase 02 also bounds request bodies: 100 KB everywhere except the evidence uploa
 - 30 sign-in attempts per 10 minutes is far above a person's need, even on a shared shop network or mobile NAT.
 - Five attempts on a six-digit code gives a guessing chance of 5 in 1,000,000 per challenge. The per-number cap stops rotating challenges to get more guesses.
 - MFA (phase 01 independent review): 5 per 15 minutes alone allows 480 guesses a day, about 14,400 over a 30-day session, which is 1.4% of a six-digit space. The daily cap of 20 brings that to 600, or 0.06%. Verification and recovery share the budget, so switching endpoints buys nothing. Both routes need a signed-in session, so the per-user key is the right one; an address key would add nothing against an attacker who already holds a session. Backup codes are single-use in PostgreSQL ([0005](0005-identity-sessions-and-phone-verification.md), section 8).
+- Sign-in methods (decision 77): the values of the deletion proof, far above what a person needs for at most three providers, with room for mistakes. Each has its own counter, so failed confirmations never stop somebody from removing a method they no longer trust. They bound the tries against the provider's check, and hold for every session of the account together.
 
 All values are pilot defaults, to be tuned from measured traffic. The edge layer (WAF rate rules) is configured in phase 07 and is not part of this record.
 
@@ -61,6 +66,7 @@ All values are pilot defaults, to be tuned from measured traffic. The edge layer
   - code attempts count down and lock
 - `apps/api/test/services.int.test.ts`: windows reset on the fake clock.
 - `apps/api/test/review-corrections.int.test.ts`: the MFA budget allows 20 spread attempts a day and 5 in a burst.
+- `apps/api/test/identity-changes-api.int.test.ts`: the limits of decision 77 over HTTP.
 - `apps/worker/test/housekeeping.int.test.ts`: counter cleanup.
 
 Results: [status](../delivery/status.md#phase-01-evidence).

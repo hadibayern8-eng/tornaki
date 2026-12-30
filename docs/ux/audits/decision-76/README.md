@@ -2,6 +2,8 @@
 
 The account deletion request is accepted for development. The next step, adding and removing sign-in methods, is examined here and **not** built.
 
+**Accepted by [decision 77](../decision-77/README.md), which authorized its first part, C4.3.1.** What follows is the record as it was.
+
 **State (December 30, 2026):** Stage C4.2 is **accepted and closed for development** at `5645b8f`. Stage C4.3 is assessed: documents only. **Everything written here about C4.3 is PROPOSED AND NOT AUTHORIZED.** C5 to C8, stages D, E and F and phase 06 checkpoint 4 are on hold. OD-06 is undecided. Nothing here releases a pilot or production.
 
 | Document | Answers |
