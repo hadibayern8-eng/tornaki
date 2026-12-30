@@ -2,7 +2,9 @@
 
 A customer can now ask for the deletion of their account on four pages. If they signed in more than ten minutes ago, they confirm with a sign-in method they already use, without signing out. Only the last button sends the request.
 
-**State:** Stage C4.2 is **implemented, corrected by decision 75C ([section 8](#8-corrections-decision-75c)), not accepted**. It waits for independent verification and the owner's decision. Nothing is deleted, anonymized, disabled or signed out by a request, and nobody processes one yet. C4.3, C5 to C8, stages D, E and F and phase 06 checkpoint 4 stay on hold; OD-06 is undecided.
+> **Accepted (December 30, 2026):** [decision 76](../decision-76/README.md) accepts this record with its corrections, closes Stage C4.2 for development at `5645b8f` and decides the eight visual differences. Sections 1 to 8 are the state before that, except the column *Decision 76* in section 4.
+
+**State:** Stage C4.2 is **implemented, corrected by decision 75C ([section 8](#8-corrections-decision-75c)), accepted and closed for development**. Nothing is deleted, anonymized, disabled or signed out by a request, and nobody processes one yet. C4.3, C5 to C8, stages D, E and F and phase 06 checkpoint 4 stay on hold; OD-06 is undecided.
 
 Baseline: `1c19f6c`. Assessment behind it: [decision 74](../decision-74/README.md).
 
@@ -64,18 +66,18 @@ If the answer to a request is lost, the app no longer offers to send again. *Che
 
 Boards: normal size [English](evidence/comparisons/journey-411-en.png), [Arabic](evidence/comparisons/journey-411-ar.png); small screen with large text [English](evidence/comparisons/journey-360x15-en.png), [Arabic](evidence/comparisons/journey-360x15-ar.png). Every other board is in [comparisons](evidence/comparisons/).
 
-Header, title, muted lead, blue box, receipt card, emblem, and the place and color of the buttons follow Astra on all four pages. These differences need the owner's approval:
+Header, title, muted lead, blue box, receipt card, emblem, and the place and color of the buttons follow Astra on all four pages. The owner decided on these differences with [decision 76](../decision-76/README.md#2-the-eight-visual-differences):
 
-| # | Page | Astra | The app | Why |
-|---|---|---|---|---|
-| 1 | 076 | "Some records may need to be retained. See the privacy policy." | What a request means, and what stays usable | No policy or retention rule is approved (D7, D13) |
-| 2 | 076 | Nothing about open matters | A blue box: "You still have 2 rewards to collect." | Business flow R23 asks for it |
-| 3 | 076 | Always *Verify identity* | *Continue* after a recent sign-in | There is nothing to verify |
-| 4 | 077 | One code field, drawn as one box | A choice of methods first; the code in six boxes as in revision 02, with the masked number, resend and *Cancel* | Astra drew only the WhatsApp case |
-| 5 | 078 | "Submit deletion?" and "requests account and associated data deletion" | "Submit deletion request?" and "We will record your request to delete your account. Nothing is deleted now." | What the button really does |
-| 6 | 079 | "Deletion is pending"; in Arabic also another title for the same meaning | "Nothing has been deleted yet, and no completion date has been set." | Processing is not approved |
-| 7 | 079 | *View privacy policy* | *Back to Profile* | D7 |
-| 8 | 079 | "14 Dec · 10:30 Beirut" | Date with year and time in the phone's own zone | The app shows every time so |
+| # | Page | Astra | The app | Why | Decision 76 |
+|---|---|---|---|---|---|
+| 1 | 076 | "Some records may need to be retained. See the privacy policy." | What a request means, and what stays usable | No policy or retention rule is approved (D7, D13) | Approved |
+| 2 | 076 | Nothing about open matters | A blue box: "You still have 2 rewards to collect." | Business flow R23 asks for it | Approved |
+| 3 | 076 | Always *Verify identity* | *Continue* after a recent sign-in | There is nothing to verify | Approved |
+| 4 | 077 | One code field, drawn as one box | A choice of methods first; the code in six boxes as in revision 02, with the masked number, resend and *Cancel* | Astra drew only the WhatsApp case | Approved |
+| 5 | 078 | "Submit deletion?" and "requests account and associated data deletion" | "Submit deletion request?" and "We will record your request to delete your account. Nothing is deleted now." | What the button really does | Approved |
+| 6 | 079 | "Deletion is pending"; in Arabic also another title for the same meaning | "Nothing has been deleted yet, and no completion date has been set." | Processing is not approved | Approved |
+| 7 | 079 | *View privacy policy* | *Back to Profile* | D7 | **Approved temporarily**, until a privacy policy and its page are approved |
+| 8 | 079 | "14 Dec · 10:30 Beirut" | Date with year and time in the phone's own zone | The app shows every time so | Approved |
 
 **Only four of the 24 states are drawn by Astra.** The other 20 use the approved parts of the app and are not called compliant with a drawing. One of them, the list of synthetic people, exists only in development: a real provider shows its own page there.
 
@@ -124,7 +126,8 @@ A first run beside the emulator and the browser tests had three failures, all of
 | Real requests | A responsible person and a written procedure | Before a pilot |
 | Processing, anonymizing, retention, withdrawal | Not approved (D13) | Before production |
 | Website | It still asks for a recent sign-in and reads the status unchecked, as before | An owner decision |
-| Eight visual differences | Section 4 | With the acceptance |
+| Eight visual differences | Section 4 | Decided by decision 76; no. 7 temporarily |
+| Five observations, C42-R01 to C42-R05 | [Decision 76](../decision-76/README.md#3-observations-kept-for-later) | As stated there |
 
 ## 8. Corrections (decision 75C)
 
