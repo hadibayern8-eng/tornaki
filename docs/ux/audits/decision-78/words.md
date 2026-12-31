@@ -1,8 +1,10 @@
 # Words of Stage C4.3.2
 
-Every new text, in both languages, for the owner to approve. Origin *78A* and *78B* mark what those decisions changed or added. They are taken from the catalog (`packages/i18n/src/sign-in-methods.ts`), which is what the app shows. Back to the [record](README.md).
+**All approved for development by [decision 79](../decision-79/README.md) (D2), December 31, 2026.** A final reading of the Arabic by a person stays required before the real pilot.
 
-**The Arabic needs a reader before approval,** as every text does. `{provider}` is Google, Apple or Facebook and is not translated; `{date}` is a date. *Origin* says where a text comes from: the [proposal of decision 76](../decision-76/readiness.md#proposed-words), a drawing of Astra, or new.
+Every new text, in both languages, as submitted to the owner. Origin *78A* and *78B* mark what those decisions changed or added. They are taken from the catalog (`packages/i18n/src/sign-in-methods.ts`), which is what the app shows. Back to the [record](README.md).
+
+**The Arabic still needs a reader,** as every text does. `{provider}` is Google, Apple or Facebook and is not translated; `{date}` is a date. *Origin* says where a text comes from: the [proposal of decision 76](../decision-76/readiness.md#proposed-words), a drawing of Astra, or new.
 
 Texts of earlier stages are used again without a change: *Verify it's you*, *Verify identity*, *Confirm with …*, *Send a WhatsApp code to …*, *Verify and continue*, *Cancel*, *Try again*, and everything about a code and about waiting after too many attempts.
 

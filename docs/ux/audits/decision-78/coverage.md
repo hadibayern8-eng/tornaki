@@ -4,6 +4,8 @@ The four parts of Stage C4 together (C4.1, C4.2, C4.3.1, C4.3.2), after decision
 
 **Accepted by decision 78B (D6):** this way of counting, with direct compliance, approved differences, temporary differences and states without a drawing kept apart. 78B changed no figure.
 
+**Accepted by [decision 79](../decision-79/README.md) (D4), which closes Stage C4 for development** at `b1c6d03`: 25 of 28 states work with local stand-ins; terms of use, privacy policy and help are deferred, account recovery is deferred outside the 28. None of these is implemented.
+
 **Works** means with the local stand-ins for providers and messages, on the Android emulator or in tests. No state was seen with a real provider, on an iPhone or on a physical phone.
 
 ## The figures
@@ -81,4 +83,4 @@ They overlap: seven of the 28 (rows 2, 14, 15, 17 to 20 below) are looked at mor
 | Account recovery | Not built and not decided. Before production (64A, D9). Until then *Recover access* is left out and WhatsApp cannot be removed |
 | Official provider artwork | None on these pages; one shared icon, approved temporarily. Release blocker |
 | Real providers and WhatsApp | Local stand-ins only. Each must be shown to bind an answer to session and purpose. Before a pilot |
-| **Not verified, all 28 states** | iPhone, physical phones, an installed build, screen readers, a real provider. The judgment of the look is the implementer's and awaits independent review; the Arabic awaits a reader |
+| **Not verified, all 28 states** | iPhone, physical phones, an installed build, screen readers, a real provider. The judgment of the look is the implementer's; the Arabic awaits a reader, before the real pilot |

@@ -1,0 +1,62 @@
+# Decision 79 · Stage C4 closed, Stage C5 assessed
+
+The owner accepts Stage C4 for development. Stage C5, the customer's preferences for messages from shops, is examined against Astra's design, the approved rules and the running app. **Nothing was built or corrected.**
+
+**State (December 31, 2026):** C4.3.2 and Stage C4 are **accepted and closed for development** at `b1c6d03`. C5 is **assessed; its implementation is not authorized**. C6 to C8, stages D, E and F, phase 06 checkpoint 4 and OPS-DB-01 are on hold. OD-06 is undecided. Nothing here releases a pilot or production.
+
+| Document | Answers |
+|---|---|
+| This page | What was accepted, the result of the assessment, its evidence and limits |
+| [Matrix](matrix.md) | 30 pages and states and 12 journeys, with the figures; [the full table](traceability-matrix.csv) |
+| [Findings](findings.md) | Eight faults, nine differences between Astra and the rules, consent, the look |
+| [Readiness](readiness.md) | What the server offers, the structure of the app, one proposed assignment |
+| [Decisions for the owner](owner-decisions.md) | C5-D01 to C5-D10; five are needed before C5 |
+| [Index of pictures](evidence/index.csv) | Every picture with its state, data and what of it is simulated |
+
+## 1. The owner's decisions
+
+Accepted: decisions 78, 78A and 78B, Stage C4.3.2, and with it Stage C4 as a whole.
+
+| | Decision |
+|---|---|
+| D1 | The three corrections of 78A and the one of 78B are accepted, with the way an unresolved change of sign-in methods is treated while the customer confirms anew |
+| D2 | The remaining words of 78, 78A and 78B are approved for development, the messages of doubt in both languages included. **A final reading of the Arabic by a person stays required before the real pilot** |
+| D3 | All visual differences approved earlier stay, each permanent or temporary as before |
+| D4 | The [coverage of C4](../decision-78/coverage.md) is accepted: 25 of 28 states work with local stand-ins. Terms of use, privacy policy and help are deferred; account recovery is deferred outside the 28. None of them counts as built |
+| D5 | Every requirement for pilot and production stays: real providers, their artwork, account recovery, finding out what became of a request, and the known limits |
+| D6 | **For real providers:** `methods-flow.ts` keeps each unanswered request whole in the memory of the app, the provider's temporary credential included ([line 150](../../../../apps/mobile/src/profile/methods-flow.ts#L150)). Before real providers are connected: assess keeping less, clearing what is no longer needed, and a small identifier for each attempt. Recorded in [release readiness](../../../delivery/release-readiness.md); not built |
+| D7 | **For stage E:** when an attempt is refused while an earlier one is still in doubt, the refusal may have to say more clearly that it speaks of this attempt only. Recorded in the [plan](../decision-63/implementation-plan.md#e--final-check); no text changes now |
+
+**Evidence for the closure:** GitHub Actions [run 52854655397](https://github.com/hadibayern8-eng/tornaki/actions/runs/52854655397), the full regression on `b1c6d03`. Read again on GitHub for this decision, not repeated.
+
+| Jobs | Unit | Component | Integration | Browser | Together |
+|---|---|---|---|---|---|
+| 9 of 9 successful | 5,469 | 558 | 1,020 | 174 passed, 106 skipped | 7,221 passed |
+
+## 2. Result of the assessment
+
+| | |
+|---|---|
+| Function | **19 of 30 states work fully (63%)**, 8 partly, 2 cannot be verified here, 1 is deferred. No function is missing |
+| Look | **0 of the 6 states Astra drew are followed (0%)**; 2 partly, 3 not, 1 unverified |
+| Journeys | 8 of 12 work, 3 partly, 1 is deferred |
+| Server and database | **Complete for C5.** Nothing to add |
+| Cost | **None** |
+| Most serious fault | [C5-F01](findings.md#1-faults): after a failed read, consent can be given although its wording is no longer on the page |
+| Proposed | One assignment in the app: corrections and redesign together |
+| Needed first | The owner's answers C5-D01 to C5-D05 |
+
+Preferences works and protects well against lost answers and double sending. It reads like a document, and its first shop comes late. Astra drew it short, but partly with switches the approved rules do not know. So C5 is not a matter of copying the drawing.
+
+## 3. How it was examined
+
+- **The repository** at `b1c6d03`: app, texts, rules, API, migrations, tests. Astra's drawings in both languages with their specifications.
+- **The Android emulator,** with the local API, a disposable database, provider stand-ins and synthetic data. Two losses were simulated by a local proxy: a cut answer and a refused read. The second session was a real one of the same synthetic customer.
+- **Five short observations of the flow** by a script that is not in the repository.
+- **Pictures:** 16 new, 4 boards. The top of the page is taken from [decision 72](../decision-72/README.md), whose pictures still hold.
+
+**Limits.** No iPhone, physical phone, installed build, screen reader or real provider. The look is the implementer's judgment. The Arabic was not read by a native reader. The boards show Astra's *Android* drawings; those for iPhone were not compared.
+
+## 4. Checks
+
+Links and anchors of the documentation, whitespace, and the index of pictures (every file, reference and board exists). **No unit, component, integration, browser or Maestro suite ran,** because no code changed (75B). The result on GitHub is reported to the owner and not committed.

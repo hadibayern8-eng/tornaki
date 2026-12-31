@@ -2,13 +2,13 @@
 
 A signed-in customer can now add Google, Apple or Facebook to their account, and remove one of them again, on the pages Astra drew for it. The server part was ready since [decision 77](../decision-77/README.md) and did not change.
 
-**State (December 31, 2026):** Stage C4.3.1 is **accepted and closed for development** at `dcc888e`. Stage C4.3.2 is **implemented and corrected ([decision 78A](#8-decision-78a-three-findings-checked-and-corrected)), and by [decision 78B](#9-decision-78b-confirming-again-while-a-change-is-in-doubt), awaiting independent verification, not accepted**. It works with the local stand-ins for providers and messages only. C5 to C8, stages D, E and F, phase 06 checkpoint 4 and OPS-DB-01 are on hold. OD-06 is undecided. Nothing here releases a pilot or production.
+**State (December 31, 2026):** Stage C4.3.1 is **accepted and closed for development** at `dcc888e`. Stage C4.3.2 is **accepted and closed for development** at `b1c6d03`, and with it Stage C4 as a whole ([decision 79](../decision-79/README.md)); corrected before that by [decision 78A](#8-decision-78a-three-findings-checked-and-corrected) and [decision 78B](#9-decision-78b-confirming-again-while-a-change-is-in-doubt). It works with the local stand-ins for providers and messages only. C5 to C8, stages D, E and F, phase 06 checkpoint 4 and OPS-DB-01 are on hold. OD-06 is undecided. Nothing here releases a pilot or production.
 
 | Document | Answers |
 |---|---|
 | This page | What was decided and built, what differs from Astra, what is open |
 | [Matrix](matrix.md) | The 37 journeys and 31 screens and states, one row each |
-| [Words](words.md) | Every new text in both languages, for approval |
+| [Words](words.md) | Every new text in both languages, approved for development by decision 79 |
 | [Coverage of C4](coverage.md) | All four parts of Stage C4 together: what works, what follows Astra, what is missing |
 | [Index of pictures](evidence/index.csv) | Every picture with its state, data and what of it is simulated |
 | [0005, section 10](../../../decisions/0005-identity-sessions-and-phone-verification.md) | The rules, and what the app does with the answers |
@@ -22,7 +22,7 @@ A signed-in customer can now add Google, Apple or Facebook to their account, and
 | D5, D6 | Add and remove Google, Apple and Facebook through the local stand-ins; show the method in use | Delivered |
 | D7, D8 | A question before every removal; a warning when it signs this phone out | Delivered |
 | D9, D10 | The last usable method stays; WhatsApp neither added nor removed; accounts never merged | Kept |
-| D11 | English and Arabic, right to left | Delivered; the words need approval |
+| D11 | English and Arabic, right to left | Delivered; the words approved for development by decision 79 |
 | D12 | The remaining timing observations of 77B: recorded, neither examined nor built | Section 2 |
 | D13 | Tests and pictures in proportion (decision 75B) | Section 5 |
 | D14 | Everything later on hold | Kept |
@@ -130,12 +130,14 @@ One picture was not planned: repeating the code page reached the server's real l
 
 | | What | When |
 |---|---|---|
-| Words | Those of [words](words.md) that are not marked approved there; the Arabic by a reader | The owner decides whether before acceptance or before a pilot |
+| Words | Approved for development by decision 79 (D2). The Arabic still needs a final reading by a person | Before the real pilot |
 | Nine differences | Section 4 | Decided by 78A; no. 2 and 9 temporarily |
 | Real providers | An answer bound to session and purpose; the real time; coming back into the running session; cancelling at the provider; the wrong account chosen there | Before a pilot |
 | Telling the customer about a change (decision 77, D12) | Not built | Before a pilot |
 | Asking before a new account is opened (decision 77, D13) | The app warns twice; the server still opens it | A separate owner decision |
 | Two methods of one provider that read alike | Neither can be removed in the app: same provider, linked in the same minute, **and** the same answer to whether it is in use. If the server names one of the two as the method in use, they can be told apart and either can be removed. The app shows no internal identifier. Only accounts from before decision 77 can have two | Known limit |
+| Unanswered requests kept whole in memory, with the temporary credential (decision 79, D6) | To be assessed: keep less, clear earlier, small identifiers | Before real providers are connected |
+| Refusals while an earlier change is in doubt (decision 79, D7) | Whether they have to say more clearly which attempt they speak of | Stage E |
 | A restart while a change is in doubt | The doubt is not remembered, on purpose. *Account access* shows the server's list | Known limit |
 | What became of a request without an answer | Section 8, *What stays open* | Known limit; a server change, not authorized |
 
