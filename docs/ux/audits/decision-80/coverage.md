@@ -4,6 +4,8 @@ The 30 states and 12 journeys of the [assessment](../decision-79/matrix.md), cou
 
 **After [decision 80A](decision-80a.md):** no count of functions or journeys changes. States 10, 12, 16, 20, 23 and 29 were counted as working although C5-01 to C5-04 touched them; those faults are corrected and held by tests. In the look, 081 enabled moves to *approved differences only*, because the owner approved its three differences.
 
+**Final for Stage C5,** accepted with these figures by [decision 81](../decision-81/README.md#1-stage-c5-accepted).
+
 **Function and look are separate,** and nothing here says that something was seen on an iPhone, a physical phone or an installed build.
 
 | Function | Decision 79 | Decision 80 |

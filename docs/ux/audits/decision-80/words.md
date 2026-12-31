@@ -2,7 +2,7 @@
 
 Every text that is new or changed in the app for *Messages from shops*, in both languages. Back to the [record](README.md).
 
-**Approved for development by [decision 80A](decision-80a.md#1-what-the-owner-approved):** all texts but 24, and the new words of 24 below.
+**Approved for development by [decision 80A](decision-80a.md#1-what-the-owner-approved):** all texts but 24, and the new words of 24 below. **All 29 accepted for development by [decision 81](../decision-81/README.md#1-stage-c5-accepted).**
 
 - **The website is unchanged.** It keeps its own sentences (`prefs.*`), *Marketing preferences* included. The app uses many of the same sentences, unchanged, such as *Saved: marketing from … is on.*
 - **The consent wording is not one of these texts.** It comes from the server, is a draft for development, and was not touched. Its legal approval stays open (P06-D19, C5-D09).

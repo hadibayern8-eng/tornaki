@@ -1,6 +1,6 @@
 # Astra and the pages as built
 
-The six drawings of *Preferences* beside the app, and every difference. Back to the [record](README.md).
+The six drawings of *Preferences* beside the app, and every difference. Back to the [record](README.md). Accepted by [decision 81](../decision-81/README.md#1-stage-c5-accepted), within the limits of what could be verified.
 
 | Drawing | Result |
 |---|---|

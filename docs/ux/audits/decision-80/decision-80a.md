@@ -2,7 +2,9 @@
 
 The final corrective pass of Stage C5, after the independent review of `314945b`. Back to the [record of decision 80](README.md).
 
-**State (December 31, 2026):** implemented, awaiting independent verification. **Neither decision 80A nor Stage C5 is accepted.** C6 to C8, stages D, E and F, phase 06 checkpoint 4 and OPS-DB-01 stay on hold; OD-06 is undecided. Every pilot and production requirement stays as it was.
+**Accepted by [decision 81](../decision-81/README.md#1-stage-c5-accepted)** at `8af57f0`, for development, with the new text 24, the first of the two choices in section 3, the second as a rule, and the limit of section 5 for now.
+
+**State before acceptance (December 31, 2026):** implemented, awaiting independent verification. **Neither decision 80A nor Stage C5 is accepted.** C6 to C8, stages D, E and F, phase 06 checkpoint 4 and OPS-DB-01 stay on hold; OD-06 is undecided. Every pilot and production requirement stays as it was.
 
 **C5-01 to C5-04** are the findings of this review. They are not C5-F01 to C5-F08, the [faults of decision 79](../decision-79/findings.md#1-faults).
 

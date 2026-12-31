@@ -2,9 +2,11 @@
 
 The app's pages for messages from shops, redrawn after Astra, with the eight faults of the [assessment](../decision-79/README.md) corrected.
 
-**State (December 31, 2026):** 79A is **formally accepted** at `c4adcc6`. Stage C5 is **implemented and awaits independent verification; it is not accepted.** C6 to C8, stages D, E and F, phase 06 checkpoint 4 and OPS-DB-01 are on hold. OD-06 is undecided. Nothing here releases a pilot or production.
+**Accepted by [decision 81](../decision-81/README.md#1-stage-c5-accepted):** decision 80, its corrective pass 80A and Stage C5 are accepted and closed for development at `8af57f0` ([run 53022434010](https://github.com/hadibayern8-eng/tornaki/actions/runs/53022434010)). What follows describes the state before that.
 
-**Corrected by [decision 80A](decision-80a.md):** the independent review of `314945b` found four more faults, C5-01 to C5-04. The owner approved 28 texts and the five visual differences, and replaced text 24. The stage is still not accepted.
+**State before acceptance (December 31, 2026):** 79A is **formally accepted** at `c4adcc6`. Stage C5 is **implemented and awaits independent verification; it is not accepted.** C6 to C8, stages D, E and F, phase 06 checkpoint 4 and OPS-DB-01 are on hold. OD-06 is undecided. Nothing here releases a pilot or production.
+
+**Corrected by [decision 80A](decision-80a.md):** the independent review of `314945b` found four more faults, C5-01 to C5-04. The owner approved 28 texts and the five visual differences, and replaced text 24. The stage was still not accepted then.
 
 | Document | Answers |
 |---|---|
@@ -92,8 +94,8 @@ Targeted, by the [policy](../../../testing/test-strategy.md#local-testing-policy
 
 ## 6. Questions for the owner
 
-1. **Is Stage C5 accepted for development,** after independent verification?
-2. Are the [29 texts](words.md) approved for development? **Answered by 80A:** 28 are; text 24 is replaced.
+1. **Is Stage C5 accepted for development,** after independent verification? **Answered by decision 81:** yes.
+2. Are the [29 texts](words.md) approved for development? **Answered by 80A:** 28 are; text 24 is replaced. **By decision 81:** all 29, the new text 24 included.
 3. Are the [five visual differences](astra.md#approved-by-decision-80a) approved? **Answered by 80A:** yes.
 
 Before a pilot that sends marketing, as already decided: C5-D09 and C5-D10. Before any pilot: `parse5`.
