@@ -4,13 +4,16 @@ The app's pages for messages from shops, redrawn after Astra, with the eight fau
 
 **State (December 31, 2026):** 79A is **formally accepted** at `c4adcc6`. Stage C5 is **implemented and awaits independent verification; it is not accepted.** C6 to C8, stages D, E and F, phase 06 checkpoint 4 and OPS-DB-01 are on hold. OD-06 is undecided. Nothing here releases a pilot or production.
 
+**Corrected by [decision 80A](decision-80a.md):** the independent review of `314945b` found four more faults, C5-01 to C5-04. The owner approved 28 texts and the five visual differences, and replaced text 24. The stage is still not accepted.
+
 | Document | Answers |
 |---|---|
 | This page | What was decided and built, tests, limits, what the owner is asked |
 | [Corrections](findings.md) | C5-F01 to F08: before, now, and what holds them. What did not change |
+| [Decision 80A](decision-80a.md) | C5-01 to C5-04: confirmed, corrected, tested. The approvals, text 24, and how many brands are read again |
 | [Coverage](coverage.md) | 30 states, 12 journeys, 6 drawings, counted as in decision 79 |
-| [Words](words.md) | 29 texts in both languages, for approval |
-| [Astra](astra.md) | Every difference; five to approve |
+| [Words](words.md) | 29 texts in both languages; approved by 80A, text 24 in new words |
+| [Astra](astra.md) | Every difference; the last five approved by 80A |
 | [Index of pictures](evidence/index.csv) | Every picture with its state, size, language and what of it is simulated |
 
 **Boards:** Astra, before, now: [English](evidence/comparisons/astra-411-en.png), [Arabic](evidence/comparisons/astra-411-ar.png) · [small phone, large text](evidence/comparisons/small-360x15.png) · all four sizes: [English](evidence/comparisons/sizes-en.png), [Arabic](evidence/comparisons/sizes-ar.png) · failure and doubt: [English](evidence/comparisons/states-en.png), [Arabic](evidence/comparisons/states-ar.png)
@@ -73,7 +76,7 @@ Targeted, by the [policy](../../../testing/test-strategy.md#local-testing-policy
 |---|---|---|---|
 | `profile.test.tsx`, `navigation.test.tsx` | The page is called *Marketing preferences* | *Messages from shops* | C5-D05 |
 | `PreferencesScreen.test.tsx`, now `preferences.test.tsx` | Buttons on one page | Switches on a brand's page; every case kept | C5-D01 to D04 |
-| Maestro journeys of decisions 61, 62, 65 and 73 | Title and buttons of the old page | The new ones | As above. The two outside these pages, of 65 and 73, were adapted in one line each and not run. One journey of 61 now also accepts the brand that the larger test data gives the second customer |
+| Maestro journeys of decisions 61, 62, 65 and 73 | Title and buttons of the old page | The new ones | As above. The two outside these pages, of 65 and 73, were adapted in one line each and not run (since run, by [80A](decision-80a.md#6-tests)). One journey of 61 now also accepts the brand that the larger test data gives the second customer |
 
 **What is real in the pictures and journeys:** the app, the local server and its database. **Simulated:** the sign-in provider, all customers and shops, and the losses, made by a local proxy. The phone's permission allowed or blocked exists only in the automated tests.
 
@@ -85,12 +88,12 @@ Targeted, by the [policy](../../../testing/test-strategy.md#local-testing-policy
 - No iPhone, physical phone, installed build or screen reader. In this version the phone's permission cannot be asked or read.
 - The Arabic was not read by a native reader; the consent text is a draft without legal approval, which the server refuses outside development.
 - An unconfirmed change is forgotten when the app is closed (C5-D10).
-- After a return from the background at most 200 brands are read again at once; *Show more* goes on from there.
+- After a visit or a return from the background at most 200 brands are read again, more only to find a brand whose page is open; *Show more brands* goes on from there ([exactly](decision-80a.md#5-c5-r01-how-many-brands-are-read-again)).
 
 ## 6. Questions for the owner
 
 1. **Is Stage C5 accepted for development,** after independent verification?
-2. **Are the [29 texts](words.md) approved for development?**
-3. **Are the [five visual differences](astra.md#to-approve) approved?**
+2. Are the [29 texts](words.md) approved for development? **Answered by 80A:** 28 are; text 24 is replaced.
+3. Are the [five visual differences](astra.md#approved-by-decision-80a) approved? **Answered by 80A:** yes.
 
 Before a pilot that sends marketing, as already decided: C5-D09 and C5-D10. Before any pilot: `parse5`.

@@ -89,7 +89,7 @@ The shared parts import no feature. A feature gives them an action to run, never
 | Control check (decision 78) | — | Adding: *Link a sign-in method*. Removing: the question. From the code or the local people: the check itself |
 | Remove a sign-in method? (decision 78) | — | Account access, which says that nothing was changed; like *Cancel* |
 | A change on its way or without an answer (decision 78) | — | Profile. Leaving cancels nothing; *Account access* asks the server when it is opened again |
-| Messages from shops, the list of brands (decision 80) | Tab | Profile. An unresolved change stays, and Profile says so |
+| Messages from shops, the list of brands (decision 80) | Tab | Profile. An unresolved change stays, and Profile says so. The next visit reads for itself, never from a read of this one (80A) |
 | One brand's messages | Page over the list | The list, where it was scrolled to |
 | Device notifications | Page over the list or the brand | The page it was opened from |
 | Delete account (decision 73: a page, earlier a part of Account) | — | Privacy & permissions, like *Cancel*. Opening it sends nothing |

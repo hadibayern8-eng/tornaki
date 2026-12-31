@@ -6,10 +6,10 @@ The six drawings of *Preferences* beside the app, and every difference. Back to 
 |---|---|
 | 080 Messages from shops | Follows, with approved differences |
 | 081 Brand messages, off | Follows, with approved differences |
-| 081 Brand messages, enabled | **Differences to approve:** 1, 2 and 3 below |
+| 081 Brand messages, enabled | Follows, with approved differences: 1, 2 and 3 below (80A) |
 | 082 Marketing is off | Follows by decision: its sentence, no page of its own (C5-D06) |
 | 086 Notification access | Follows, with approved differences |
-| 086 Alerts denied | **Unverified on a phone.** Built and held by a test with a simulated permission. Difference 4 to approve |
+| 086 Alerts denied | **Unverified on a phone.** Built and held by a test with a simulated permission. Difference 4 approved (80A) |
 
 **Taken over as drawn:** header and Back, title, lead, white cards with their outline, the switch that is off (track, grey knob, *Off* before it), row *Device notifications*, the button at the bottom of the device page, distances, right to left.
 
@@ -26,7 +26,9 @@ The six drawings of *Preferences* beside the app, and every difference. Back to 
 | The device page says that this version cannot receive notifications, instead of *Allow device alerts …* | C5-D07 |
 | The line on Profile and the notice in *Sign out?*, which Astra did not draw | C5-D08 |
 
-## To approve
+## Approved by decision 80A
+
+Submitted by decision 80, all five approved by [80A, D2](decision-80a.md#1-what-the-owner-approved). What only a phone can show stays to be checked there. The text of 086 denied is no longer Astra's: [text 24](decision-80a.md#4-text-24).
 
 | No. | Difference | Why | Alternative |
 |---|---|---|---|

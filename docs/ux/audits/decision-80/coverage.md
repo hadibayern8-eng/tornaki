@@ -2,6 +2,8 @@
 
 The 30 states and 12 journeys of the [assessment](../decision-79/matrix.md), counted the same way after decision 80. Back to the [record](README.md).
 
+**After [decision 80A](decision-80a.md):** no count of functions or journeys changes. States 10, 12, 16, 20, 23 and 29 were counted as working although C5-01 to C5-04 touched them; those faults are corrected and held by tests. In the look, 081 enabled moves to *approved differences only*, because the owner approved its three differences.
+
 **Function and look are separate,** and nothing here says that something was seen on an iPhone, a physical phone or an installed build.
 
 | Function | Decision 79 | Decision 80 |
@@ -15,8 +17,8 @@ The 30 states and 12 journeys of the [assessment](../decision-79/matrix.md), cou
 | Look, the 6 drawings | Decision 79 | Decision 80 |
 |---|---|---|
 | Exactly as drawn | 0 | 0: every page differs in something the owner decided |
-| **Follows, with approved differences only** | 0 | **4: 080, 081 off, 082, 086** |
-| Follows, with differences to approve | 0 | 1: 081 enabled |
+| **Follows, with approved differences only** | 0 | **5: 080, 081 off, 081 enabled (since 80A), 082, 086** |
+| Follows, with differences to approve | 0 | 0 (081 enabled until 80A) |
 | Partly, or does not follow | 5 | 0 |
 | Unverified | 1 | 1: 086 denied |
 

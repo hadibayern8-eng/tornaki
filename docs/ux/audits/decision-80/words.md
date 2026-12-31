@@ -1,6 +1,8 @@
 # Words of Stage C5
 
-Every text that is new or changed in the app for *Messages from shops*, in both languages. For the owner's approval. Back to the [record](README.md).
+Every text that is new or changed in the app for *Messages from shops*, in both languages. Back to the [record](README.md).
+
+**Approved for development by [decision 80A](decision-80a.md#1-what-the-owner-approved):** all texts but 24, and the new words of 24 below.
 
 - **The website is unchanged.** It keeps its own sentences (`prefs.*`), *Marketing preferences* included. The app uses many of the same sentences, unchanged, such as *Saved: marketing from … is on.*
 - **The consent wording is not one of these texts.** It comes from the server, is a draft for development, and was not touched. Its legal approval stays open (P06-D19, C5-D09).
@@ -32,7 +34,7 @@ Every text that is new or changed in the app for *Messages from shops*, in both 
 | 21 | `messages.unconfirmed` | Not confirmed yet: {action}. It may already be saved. Trying again sends the same change, never the opposite. | لم يتأكد بعد: {action}. قد يكون محفوظًا بالفعل. إعادة المحاولة ترسل التغيير نفسه ولا ترسل عكسه أبدًا. | Under the switch concerned | New; replaces *We could not confirm your change …* in the app |
 | 22 | `messages.device.row` | Device notifications | إشعارات الجهاز | List and brand, row | Astra |
 | 23 | `messages.device.deniedTitle` | Alerts denied | التنبيهات مرفوضة | Device page, title when blocked | Astra (086 denied) |
-| 24 | `messages.device.denied` | Your preferences are saved. Allow alerts from device settings if desired. | تفضيلاتك محفوظة. يمكنك السماح بالتنبيهات من إعدادات الجهاز. | Device page, when blocked | Astra (086 denied) |
+| 24 | `messages.device.denied` | Notifications are disabled on this device. You can enable them in your device settings. | الإشعارات معطّلة على هذا الجهاز. يمكنك تفعيلها من إعدادات الجهاز. | Device page, when blocked | The owner (80A); replaces [Astra's text](decision-80a.md#4-text-24) |
 | 25 | `messages.device.unread` | We could not read this device’s notification setting. | تعذّرت قراءة إعداد الإشعارات على هذا الجهاز. | Device page, when the setting cannot be read | New (C5-F07) |
 | 26 | `messages.device.settings` | Review device settings | مراجعة إعدادات الجهاز | Device page, button | Astra (086) |
 | 27 | `messages.profile.unconfirmed` | One change is not confirmed yet | هناك تغيير غير مؤكد بعد | Profile, row *Messages from shops* | New (C5-D08) |
