@@ -59,4 +59,8 @@ Preferences works and protects well against lost answers and double sending. It 
 
 ## 4. Checks
 
-Links and anchors of the documentation, whitespace, and the index of pictures (every file, reference and board exists). **No unit, component, integration, browser or Maestro suite ran,** because no code changed (75B). The result on GitHub is reported to the owner and not committed.
+Links and anchors of the documentation, whitespace, and the index of pictures with its existing test, `evidence-index.test.ts`. **No complete suite, component, integration, browser or Maestro test ran on this computer,** because no code changed (75B). The result on GitHub is reported to the owner.
+
+**Corrected after the first push:** the index of pictures held a word where that test allows only a file or nothing. The test was missed before the push; GitHub found it.
+
+**Found by GitHub Actions and not corrected:** since December 31, 2026, 00:19 UTC, the audit of dependencies reports two new advisories of high severity for `ws`, a package below Expo. The packages are those of the accepted run. Any run is red until they are updated, and a change of dependencies is not authorized here: [release readiness](../../../delivery/release-readiness.md).
