@@ -99,6 +99,9 @@ export function consentWording(state: PreferencesState, language: Locale): Conse
  *
  * Decision 80: it also owns which page is open, reads the list at every visit, and lets nobody agree to a wording that
  * was not just read. No read runs while a change is unresolved, except Check; one that was due runs afterwards.
+ *
+ * Decision 80A: every answer that lists brands, Check's too, brings the wordings with it, and the read that began last
+ * decides; consent needs the wording of the language on the screen; a result ends once a read contradicts it.
  */
 export function createPreferencesFlow(input: { call: CheckoutCall; newId?: () => string }) {
   const newId = input.newId ?? newOperationId;
@@ -127,7 +130,12 @@ export function createPreferencesFlow(input: { call: CheckoutCall; newId?: () =>
   let listed: { at: number; brand: BrandRow }[] = [];
   const shown = () => listed.map(({ at, brand }) => latestPreference(brand, at, confirmed));
 
-  /** The read of the list on its way, so that leaving and coming back does not ask twice. */
+  /** Orders the wordings shown by the read they came with, as the brands are. */
+  let wordingsAt = 0;
+  /** The language in which the pages are on the screen; null while they are not. */
+  let presented: Locale | null = null;
+
+  /** The read of the list on its way, if this visit started it: another visit reads for itself (C5-03). */
   let reading: Promise<void> | null = null;
   /** A read was due while a change was unresolved. */
   let due = false;
@@ -147,6 +155,21 @@ export function createPreferencesFlow(input: { call: CheckoutCall; newId?: () =>
     return value;
   }
 
+  /** What an answer says about consent, unless a read that began later has already said it (C5-01). */
+  function wordingsOf(page: MarketingPageView, at: number): Partial<PreferencesState> {
+    if (at < wordingsAt) return {};
+    wordingsAt = at;
+    return { wordings: page.wordings, consentAvailable: page.consentAvailable };
+  }
+
+  /** A result, as long as what is known now does not contradict it: another device may have been there since (C5-02). */
+  function stillTrue(notice: PreferencesNotice | null, brands: BrandRow[]) {
+    if (!notice?.about || notice.kind === 'error') return notice;
+    // A success says that the change is in force; the others say that it is not.
+    const contradicted = notice.kind !== 'success';
+    return preferenceApplied(notice.about, brands) === contradicted ? null : notice;
+  }
+
   /** The list from its start, as far as it was loaded before, and as far as the brand whose page is open. */
   async function readLoaded(current: () => boolean) {
     const wanted = listed.length;
@@ -155,25 +178,25 @@ export function createPreferencesFlow(input: { call: CheckoutCall; newId?: () =>
       const open = openBrandId();
       return open === null || rows.has(open);
     };
-    let first: MarketingPageView | null = null;
+    let last: { page: MarketingPageView; at: number } | null = null;
     let cursor: string | null = null;
     for (let pages = 0; pages < MAX_CHECK_PAGES; pages += 1) {
       const at = ++order;
       const limit = Math.min(LONGEST_PAGE, Math.max(20, wanted - rows.size));
       const page = await readPage(cursor, limit);
       if (!current()) return null;
-      first ??= page;
+      last = { page, at };
       for (const brand of page.brands) if (!rows.has(brand.brandId)) rows.set(brand.brandId, { at, brand });
       cursor = page.nextCursor;
       if (!cursor || ((rows.size >= wanted || pages + 1 >= MAX_RELOAD_PAGES) && found())) break;
     }
-    return first && { first, rows: [...rows.values()], cursor };
+    return last && { last, rows: [...rows.values()], cursor };
   }
 
   /**
    * Read the list. What an earlier change left on the page: `clear` it now, as somebody asked for a new read; let it
    * go once this read has `ended`, since it may then contradict what is shown; or `keep` it, as it is the answer to
-   * the change that this read waited for.
+   * the change that this read waited for, unless the read fails or contradicts it.
    */
   function read(notice: 'clear' | 'ended' | 'keep'): Promise<void> {
     const at = ++generation;
@@ -190,9 +213,12 @@ export function createPreferencesFlow(input: { call: CheckoutCall; newId?: () =>
     /** The message left from before this read. One that came meanwhile stays. */
     const remaining = (succeeded: boolean) => {
       const now = store.get().notice;
-      if (notice !== 'ended' || now === null || now !== before) return now;
+      if (now === null || now !== before) return now;
       // A refusal of the wording is over once the current wording is there. Any other refusal still tells something.
-      const over = now.kind !== 'error' || (succeeded && WORDING_REFUSALS.has(now.error.code ?? ''));
+      const over =
+        now.kind === 'error'
+          ? notice === 'ended' && succeeded && WORDING_REFUSALS.has(now.error.code ?? '')
+          : notice === 'ended' || !succeeded;
       return over ? null : now;
     };
     const run = async () => {
@@ -203,13 +229,13 @@ export function createPreferencesFlow(input: { call: CheckoutCall; newId?: () =>
         const gone = open !== null && !answer.rows.some(({ brand }) => brand.brandId === open);
         const name = listed.find(({ brand }) => brand.brandId === open)?.brand.brandName ?? '';
         listed = answer.rows;
+        const brands = shown();
         patch({
           status: 'ready',
-          brands: shown(),
+          brands,
           nextCursor: answer.cursor,
-          wordings: answer.first.wordings,
-          consentAvailable: answer.first.consentAvailable,
-          notice: remaining(true),
+          ...wordingsOf(answer.last.page, answer.last.at),
+          notice: stillTrue(remaining(true), brands),
           ...(gone && !store.get().pending
             ? {
                 page: { kind: 'list' },
@@ -243,13 +269,13 @@ export function createPreferencesFlow(input: { call: CheckoutCall; newId?: () =>
       if (closed || at !== generation) return;
       const known = new Set(listed.map(({ brand }) => brand.brandId));
       for (const brand of page.brands) if (!known.has(brand.brandId)) listed.push({ at: readAt, brand });
+      const brands = shown();
       patch({
         loadingMore: false,
-        brands: shown(),
+        brands,
         nextCursor: page.nextCursor,
-        // Read after the list was: these are the newer ones.
-        wordings: page.wordings,
-        consentAvailable: page.consentAvailable,
+        ...wordingsOf(page, readAt),
+        notice: stillTrue(store.get().notice, brands),
       });
     } catch (failure) {
       if (closed || at !== generation) return;
@@ -288,12 +314,14 @@ export function createPreferencesFlow(input: { call: CheckoutCall; newId?: () =>
     };
   }
 
-  /** Consent is given only to a wording of the last read, which has to have succeeded and be over (C5-F01). */
-  const mayAgreeTo = (wordingId: string) =>
-    (['en', 'ar'] as const).some((language) => {
-      const found = consentWording(store.get(), language);
-      return found.status === 'current' && found.wording.id === wordingId;
-    });
+  /**
+   * Consent is given only to a wording of the last read, which has to have succeeded and be over (C5-F01), and only to
+   * the one in the language of the page (C5-04).
+   */
+  function mayAgreeTo(wordingId: string) {
+    const found = presented && consentWording(store.get(), presented);
+    return found?.status === 'current' && found.wording.id === wordingId;
+  }
 
   async function send(command: PreferenceCommand) {
     const current = store.get().pending;
@@ -376,6 +404,7 @@ export function createPreferencesFlow(input: { call: CheckoutCall; newId?: () =>
         const readAt = ++order;
         const page: MarketingPageView = await readPage(cursor);
         if (closed || operation !== sent) return;
+        patch(wordingsOf(page, readAt));
         for (const brand of page.brands)
           confirmed = confirmPreferences(confirmed, { brand, programs: brand.programs }, readAt);
         applied = preferenceApplied(pending.command, page.brands);
@@ -443,6 +472,10 @@ export function createPreferencesFlow(input: { call: CheckoutCall; newId?: () =>
       patch({ pending: null, notice: null });
       void load();
     },
+    /** The language in which the pages are drawn now, or null once they are gone: consent is given to its wording. */
+    present(language: Locale | null) {
+      presented = language;
+    },
     /** A new visit: what is saved now, perhaps changed on another device (C5-F02). */
     open() {
       if (store.get().pending) {
@@ -452,8 +485,15 @@ export function createPreferencesFlow(input: { call: CheckoutCall; newId?: () =>
       // What an earlier visit showed went with it: a message still here came after it and was not seen.
       return reading ?? read('keep');
     },
-    /** The customer went elsewhere: the next visit begins with the list. An unresolved change stays. */
-    leave: () => show({ kind: 'list' }),
+    /**
+     * The customer went elsewhere: the next visit begins with the list, and reads for itself, so that no read of this
+     * one serves it or is still due (C5-03). An unresolved change stays.
+     */
+    leave() {
+      reading = null;
+      due = false;
+      show({ kind: 'list' });
+    },
     openBrand(brandId: string) {
       if (listed.some(({ brand }) => brand.brandId === brandId)) show({ kind: 'brand', brandId });
     },

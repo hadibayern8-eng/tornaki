@@ -52,6 +52,8 @@ export function preferencesServer(count = 1) {
     },
     version: 1,
     wordings: true,
+    /** The languages that have a usable wording. */
+    languages: ['en', 'ar'] as ('en' | 'ar')[],
     refuse: null as { code: string; status: number } | null,
     reads: [] as string[],
     posts: [] as Post[],
@@ -117,7 +119,7 @@ export function preferencesServer(count = 1) {
     const page = {
       brands: rows.map(view),
       wordings: server.wordings
-        ? (['en', 'ar'] as const).map((language) => ({
+        ? server.languages.map((language) => ({
             id: wordingId(language, version),
             language,
             version,

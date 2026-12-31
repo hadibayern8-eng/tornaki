@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useSyncExternalStore } from 'react';
 import { AppState, StyleSheet, View } from 'react-native';
 import type { Ui } from '../customer-page';
 import type { NotificationAdapter } from '../notifications';
@@ -25,6 +25,11 @@ export function PreferencesPages({
   onBack: () => void;
 }) {
   const state = useSyncExternalStore(flow.subscribe, flow.getState);
+  // With the page itself, not after it: no press can come between the two (decision 80A, C5-04).
+  useLayoutEffect(() => {
+    flow.present(ui.locale);
+    return () => flow.present(null);
+  }, [flow, ui.locale]);
   useEffect(() => {
     void flow.open();
     const subscription = AppState.addEventListener('change', (status) => {

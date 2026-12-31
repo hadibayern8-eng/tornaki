@@ -404,10 +404,16 @@ const lost = () => Promise.reject({ code: 'network' });
 describe('preferences flow (section 13)', () => {
   let keys = 0;
   const newId = () => `m-test-key-${(keys += 1)}`;
+  /** The flow with its pages on the screen, in the language of the wording above. */
+  const flowOver = (call: Parameters<typeof createPreferencesFlow>[0]['call']) => {
+    const flow = createPreferencesFlow({ call, newId });
+    flow.present('ar');
+    return flow;
+  };
 
   it('a confirmed change updates the brand; only an answer about this brand and state confirms', async () => {
     const api = scripted([() => page(), () => consentAnswer(true)]);
-    const flow = createPreferencesFlow({ call: api.call, newId });
+    const flow = flowOver(api.call);
     await flow.load();
     await flow.send(grant(true));
     expect(flow.getState().brands[0]?.consented).toBe(true);
@@ -430,7 +436,7 @@ describe('preferences flow (section 13)', () => {
   ] as const) {
     it(`withdrawal answered with ${name}: kept unknown; Retry resends the same withdrawal under the same key`, async () => {
       const api = scripted([() => page(true), answer, () => consentAnswer(false)]);
-      const flow = createPreferencesFlow({ call: api.call, newId });
+      const flow = flowOver(api.call);
       await flow.load();
       await flow.send(grant(false));
       expect(flow.getState().pending).toMatchObject({ status: 'unknown', command: { granted: false } });
@@ -458,7 +464,7 @@ describe('preferences flow (section 13)', () => {
       () => Promise.reject({ code: 'network' }),
       () => page(false), // check: what is saved matches; it is shown without another read
     ]);
-    const flow = createPreferencesFlow({ call: api.call, newId });
+    const flow = flowOver(api.call);
     await flow.load();
     await flow.send(grant(false));
     await flow.check();
@@ -480,7 +486,7 @@ describe('preferences flow (section 13)', () => {
     const replaced = (consented: boolean) => ({ ...consentAnswer(consented), superseded: true });
     for (const granted of [true, false]) {
       const api = scripted([() => page(!granted), lost, () => replaced(!granted)]);
-      const flow = createPreferencesFlow({ call: api.call, newId });
+      const flow = flowOver(api.call);
       await flow.load();
       await flow.send(grant(granted));
       await flow.retry();
@@ -503,7 +509,7 @@ describe('preferences flow (section 13)', () => {
         superseded: true,
       }),
     ]);
-    const flow = createPreferencesFlow({ call: api.call, newId });
+    const flow = flowOver(api.call);
     await flow.load();
     await flow.send(muteProgram(true));
     await flow.retry();
@@ -522,7 +528,7 @@ describe('preferences flow (section 13)', () => {
       () => consentAnswer(false),
       () => page(true), // read again later: consent was given elsewhere since
     ]);
-    const flow = createPreferencesFlow({ call: api.call, newId });
+    const flow = flowOver(api.call);
     await flow.load();
     const refresh = flow.refresh();
     await flow.send(grant(false));
@@ -552,7 +558,7 @@ describe('preferences flow (section 13)', () => {
       () => firstPage,
       () => ({}), // a malformed second page
     ]);
-    const flow = createPreferencesFlow({ call: api.call, newId });
+    const flow = flowOver(api.call);
     await flow.load();
     await flow.more();
     await flow.send(grant(false));
@@ -577,7 +583,7 @@ describe('preferences flow (section 13)', () => {
       nextCursor: 'marketing-brands.next',
     }));
     const api = scripted([() => page(true), lost, ...reads]);
-    const flow = createPreferencesFlow({ call: api.call, newId });
+    const flow = flowOver(api.call);
     await flow.load();
     await flow.send(grant(false));
     await flow.check();
@@ -596,7 +602,7 @@ describe('preferences flow (section 13)', () => {
       () => new Promise((resolve) => (answer = resolve)),
       () => page(false),
     ]);
-    const flow = createPreferencesFlow({ call: api.call, newId });
+    const flow = flowOver(api.call);
     await flow.load();
     await flow.send(grant(false));
     const checking = flow.check();
@@ -614,7 +620,7 @@ describe('preferences flow (section 13)', () => {
       () => Promise.reject({ code: 'brand_not_found', status: 404 }),
       () => new Promise((resolve) => (release = resolve)),
     ]);
-    const flow = createPreferencesFlow({ call: api.call, newId });
+    const flow = flowOver(api.call);
     await flow.load();
     await flow.send(grant(true));
     expect(flow.getState().pending).toBeNull();

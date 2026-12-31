@@ -10,7 +10,7 @@ import { FakeNotificationAdapter, type OsPermission } from '../../src/notificati
 import { createPreferencesFlow } from '../../src/preferences-flow';
 import { PreferencesPages } from '../../src/preferences/PreferencesPages';
 import type { Gate } from '../support/controls';
-import { brandId, brandName, preferencesServer, wordingBody } from '../support/preferences-server';
+import { brandId, brandName, preferencesServer, wordingBody, wordingId } from '../support/preferences-server';
 
 /**
  * *Messages from shops* as rendered, in English and Arabic (owner decisions 61, 62 and 80): the list, the page of a brand
@@ -324,6 +324,66 @@ describe('C5-F01 and C5-F06: the wording on the page', () => {
   });
 });
 
+describe.each(LOCALES)('80A: what the page shows is what may be agreed to (%s)', (locale) => {
+  it('C5-01: Check shows the new text, and only a press after it agrees to that one', async () => {
+    const { server, text, brand, consent, muteBrand } = await open(locale, {
+      prepare: (one) => one.loseAnswer(),
+    });
+    await brand();
+    await fireEvent.press(muteBrand());
+    server.version = 2;
+    await press(text('prefs.check'));
+    expect(screen.queryByText(wordingBody(locale, 1))).toBeNull();
+    expect(screen.getByText(wordingBody(locale, 2))).toBeTruthy();
+    expect(server.posts).toHaveLength(1);
+    await fireEvent.press(consent());
+    expect(server.posts[1]?.body.wordingId).toBe(wordingId(locale, 2));
+  });
+
+  it('C5-04: the page tells the flow its language, so the text of the other one can no longer be agreed to', async () => {
+    const { server, brand, speak, flow, leave } = await open(locale);
+    await brand();
+    const other = locale === 'en' ? 'ar' : 'en';
+    const earlier = {
+      kind: 'consent',
+      brandId: brandId(1),
+      brandName: brandName(1),
+      granted: true,
+      wordingId: wordingId(locale),
+    } as const;
+    await speak(other);
+    // A press on the page as it was before.
+    await act(() => flow.send(earlier));
+    expect(server.posts).toHaveLength(0);
+    await fireEvent.press(
+      screen.getByRole('switch', { name: new RegExp(t(other, 'messages.consent.label')) }),
+    );
+    expect(server.posts.map(({ body }) => body.wordingId)).toEqual([wordingId(other)]);
+    server.brand(1).consented = false;
+    await leave();
+    await act(() => flow.send({ ...earlier, wordingId: wordingId(other) }));
+    expect(server.posts).toHaveLength(1);
+  });
+
+  it('C5-02: no Saved beside the opposite switch, nor beside a failed read', async () => {
+    for (const fails of [false, true]) {
+      const { server, brand, consent, leave } = await open(locale);
+      await brand();
+      const answer = server.holdPost();
+      await fireEvent.press(consent());
+      await returnToApp();
+      if (fails) server.failRead();
+      else server.brand(1).consented = false;
+      await act(async () => answer.release());
+      expect(server.reads).toHaveLength(2);
+      expect(screen.queryByTestId('prefs-notice')).toBeNull();
+      expect(state(consent())).toMatchObject({ checked: fails });
+      expect(screen.queryAllByTestId('prefs-outdated')).toHaveLength(fails ? 1 : 0);
+      await leave();
+    }
+  });
+});
+
 describe('C5-F02: visits', () => {
   it('each reads once and shows what was changed elsewhere; opening a brand reads nothing', async () => {
     const { server, brand, flow, leave, again, text, name } = await open('en', { brands: 2 });
@@ -362,6 +422,20 @@ describe('C5-F02: visits', () => {
     expect(server.reads).toHaveLength(2);
     expect(screen.getByText('Saved: Cedar Cup is muted.')).toBeTruthy();
     expect(screen.getByRole('button', { name: `Olive Crumb, ${text('prefs.consent.on')}` })).toBeTruthy();
+  });
+
+  it('80A, C5-03: opened again while the earlier read is out, the page reads for itself', async () => {
+    const { server, leave, again, text } = await open();
+    const held = server.holdRead();
+    await returnToApp();
+    await leave();
+    server.brand(1).consented = true;
+    await again();
+    const row = { name: `Cedar Cup, ${text('prefs.consent.on')}` };
+    expect(screen.getByRole('button', row)).toBeTruthy();
+    await act(async () => held.release());
+    expect(screen.getByRole('button', row)).toBeTruthy();
+    expect(server.reads).toHaveLength(3);
   });
 
   it('say after a failed read that the page may be out of date, and offer to read again', async () => {
