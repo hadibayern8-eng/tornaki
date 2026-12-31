@@ -2,7 +2,7 @@
 
 The owner accepts Stage C4 for development. Stage C5, the customer's preferences for messages from shops, is examined against Astra's design, the approved rules and the running app. **Nothing was built or corrected.**
 
-**State (December 31, 2026):** C4.3.2 and Stage C4 are **accepted and closed for development** at `b1c6d03`. C5 is **assessed; its implementation is not authorized**. C6 to C8, stages D, E and F, phase 06 checkpoint 4 and OPS-DB-01 are on hold. OD-06 is undecided. Nothing here releases a pilot or production.
+**State (December 31, 2026):** C4.3.2 and Stage C4 are **accepted and closed for development** at `b1c6d03`. C5 is **assessed; its implementation is not authorized** (later authorized by [decision 80](../decision-80/README.md)). C6 to C8, stages D, E and F, phase 06 checkpoint 4 and OPS-DB-01 are on hold. OD-06 is undecided. Nothing here releases a pilot or production.
 
 | Document | Answers |
 |---|---|
@@ -67,7 +67,7 @@ Links and anchors of the documentation, whitespace, and the index of pictures wi
 
 ## 5. Decision 79A: `ws` updated
 
-**December 31, 2026. Baseline `78ace84`. Implemented; not formally accepted.** Only `pnpm-lock.yaml` and records changed.
+**December 31, 2026. Baseline `78ace84`. Implemented; formally accepted at `c4adcc6` by [decision 80](../decision-80/README.md#1-decision-79a-accepted).** Only `pnpm-lock.yaml` and records changed.
 
 **Why.** [GHSA-8862-65x6-997w](https://github.com/advisories/GHSA-8862-65x6-997w) (decompression goes on after the size limit) and [GHSA-25qv-j4h4-x525](https://github.com/advisories/GHSA-25qv-j4h4-x525) (parsing of frames blocks the process), both high, denial of service. The failed runs stay as evidence: [52931513325](https://github.com/hadibayern8-eng/tornaki/actions/runs/52931513325) on `3712660` and [52931968931](https://github.com/hadibayern8-eng/tornaki/actions/runs/52931968931) on `78ace84`.
 

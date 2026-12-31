@@ -1,6 +1,6 @@
 # Matrix of Stage C5
 
-Every page and state of Preferences: what Astra drew, what the app does, how it looks. Back to the [record](README.md). The full table with places in the code, data, differences and proposed scope is [traceability-matrix.csv](traceability-matrix.csv); this page is its short form.
+Every page and state of Preferences: what Astra drew, what the app does, how it looks. Back to the [record](README.md). The full table with places in the code, data, differences and proposed scope is [traceability-matrix.csv](traceability-matrix.csv); this page is its short form. As it was at `b1c6d03`; after the redesign see the [coverage of decision 80](../decision-80/coverage.md).
 
 **Function and look are separate.** A page can work and not look as drawn.
 

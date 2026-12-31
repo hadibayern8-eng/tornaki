@@ -1,6 +1,6 @@
 # Readiness of Stage C5
 
-What the server already offers, how the app should be built, and in which order. **A proposal: nothing here is authorized.** Back to the [record](README.md).
+What the server already offers, how the app should be built, and in which order. **A proposal; carried out by [decision 80](../decision-80/README.md).** Back to the [record](README.md).
 
 **Result: C5 is work in the mobile app only.** No new address, contract, migration, package, native setting, outside service or infrastructure. It can be built **without spending money**.
 

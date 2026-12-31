@@ -1,6 +1,6 @@
 # Decisions for the owner before and after Stage C5
 
-Questions only; **nothing here is decided**. Back to the [record](README.md). Decisions made earlier are not asked again: consent per brand (R29), two channels (R30), when consent is asked elsewhere (R31, R32).
+Questions as they were put; **answered since by [decision 80](../decision-80/README.md#2-the-decisions-for-c5)**, D09 and D10 by keeping them for later. Back to the [record](README.md). Decisions made earlier are not asked again: consent per brand (R29), two channels (R30), when consent is asked elsewhere (R31, R32).
 
 | | Question in short | Recommended | Needed |
 |---|---|---|---|

@@ -209,7 +209,7 @@ Every difference found by the [decision 63 audit](README.md), measured at `c0b93
 | Needs first | None |
 | When | Stage A · Foundations |
 | Accepted when | A source check: no button, panel or field style outside the shared folder |
-| Source | [SignInScreen.tsx, line 288-344](../../../../apps/mobile/src/SignInScreen.tsx#L288), [CustomerHome.tsx, line 683-788](../../../../apps/mobile/src/CustomerHome.tsx#L683), [CheckoutScreen.tsx, line 612-690](../../../../apps/mobile/src/CheckoutScreen.tsx#L612), [CollectionScreen.tsx, line 228-291](../../../../apps/mobile/src/CollectionScreen.tsx#L228), [PreferencesScreen.tsx, line 286-340](../../../../apps/mobile/src/PreferencesScreen.tsx#L286), [CashierTiles.tsx, line 228-299](../../../../apps/mobile/src/CashierTiles.tsx#L228) |
+| Source | [SignInScreen.tsx, line 288-344](../../../../apps/mobile/src/SignInScreen.tsx#L288), [CustomerHome.tsx, line 683-788](../../../../apps/mobile/src/CustomerHome.tsx#L683), [CheckoutScreen.tsx, line 612-690](../../../../apps/mobile/src/CheckoutScreen.tsx#L612), [CollectionScreen.tsx, line 228-291](../../../../apps/mobile/src/CollectionScreen.tsx#L228), [PreferencesScreen.tsx, line 286-340](https://github.com/hadibayern8-eng/tornaki/blob/c0b93cb210715688a973248483aa87860a7fb345/apps/mobile/src/PreferencesScreen.tsx#L286), [CashierTiles.tsx, line 228-299](../../../../apps/mobile/src/CashierTiles.tsx#L228) |
 | Evidence | [cus-wallet-1-en.png](evidence/android/cus-wallet-1-en.png), [csh-form-en.png](evidence/android/csh-form-en.png) |
 
 ## MDA-010 · Spacing and corner values are off the approved scale
@@ -549,7 +549,7 @@ Every difference found by the [decision 63 audit](README.md), measured at `c0b93
 | Needs first | None for layout; the consent wording stays an owner and legal item |
 | When | Stage C · Customer |
 | Accepted when | New emulator screenshots of the affected screens, English and Arabic, beside the reference; all 37 preference and registration tests unchanged |
-| Source | [PreferencesScreen.tsx, line 84-126, 195-270](../../../../apps/mobile/src/PreferencesScreen.tsx#L84) |
+| Source | [PreferencesScreen.tsx, line 84-126, 195-270](https://github.com/hadibayern8-eng/tornaki/blob/c0b93cb210715688a973248483aa87860a7fb345/apps/mobile/src/PreferencesScreen.tsx#L84) |
 | Evidence | [cus-prefs-1-en.png](evidence/android/cus-prefs-1-en.png), [cus-prefs-2-en.png](evidence/android/cus-prefs-2-en.png), [cus-prefs-1-ar.png](evidence/android/cus-prefs-1-ar.png), [preferences-marketing-en.png](evidence/comparisons/preferences-marketing-en.png), [preferences-marketing-ar.png](evidence/comparisons/preferences-marketing-ar.png), [preferences-brand-en.png](evidence/comparisons/preferences-brand-en.png) |
 
 ## MDA-030 · Reports are plain text

@@ -1,6 +1,6 @@
 # Findings of the Stage C5 assessment
 
-What was found in Preferences at `b1c6d03`: faults, differences between Astra and the approved rules, the look. **Nothing was corrected.** Back to the [record](README.md).
+What was found in Preferences at `b1c6d03`: faults, differences between Astra and the approved rules, the look. **Nothing was corrected in decision 79; all eight faults are corrected by [decision 80](../decision-80/findings.md).** The links to the code lead to that commit, because the page was replaced. Back to the [record](README.md).
 
 ## 1. Faults
 
@@ -17,10 +17,10 @@ What was found in Preferences at `b1c6d03`: faults, differences between Astra an
 
 **Causes, in the code.**
 
-- F01: the wording is drawn only while the list is *ready* ([line 115](../../../../apps/mobile/src/PreferencesScreen.tsx#L115)); whether consent is possible does not ask for that ([line 68](../../../../apps/mobile/src/PreferencesScreen.tsx#L68)). The same gap exists for the moment of every new read.
-- F02: the page reads only when it has no brands ([line 47](../../../../apps/mobile/src/PreferencesScreen.tsx#L47)).
-- F04: a failed *Show more* leaves the state *ready*, and the page shows an error only when it is *failed* ([line 171](../../../../apps/mobile/src/PreferencesScreen.tsx#L171)).
-- F05: every new read replaces the list with its first page. F07: the failure is dropped ([line 111](../../../../apps/mobile/src/PreferencesScreen.tsx#L111)).
+- F01: the wording is drawn only while the list is *ready* ([line 115](https://github.com/hadibayern8-eng/tornaki/blob/b1c6d03eb4a92db052a4d9a2a3b8c519cc618b00/apps/mobile/src/PreferencesScreen.tsx#L115)); whether consent is possible does not ask for that ([line 68](https://github.com/hadibayern8-eng/tornaki/blob/b1c6d03eb4a92db052a4d9a2a3b8c519cc618b00/apps/mobile/src/PreferencesScreen.tsx#L68)). The same gap exists for the moment of every new read.
+- F02: the page reads only when it has no brands ([line 47](https://github.com/hadibayern8-eng/tornaki/blob/b1c6d03eb4a92db052a4d9a2a3b8c519cc618b00/apps/mobile/src/PreferencesScreen.tsx#L47)).
+- F04: a failed *Show more* leaves the state *ready*, and the page shows an error only when it is *failed* ([line 171](https://github.com/hadibayern8-eng/tornaki/blob/b1c6d03eb4a92db052a4d9a2a3b8c519cc618b00/apps/mobile/src/PreferencesScreen.tsx#L171)).
+- F05: every new read replaces the list with its first page. F07: the failure is dropped ([line 111](https://github.com/hadibayern8-eng/tornaki/blob/b1c6d03eb4a92db052a4d9a2a3b8c519cc618b00/apps/mobile/src/PreferencesScreen.tsx#L111)).
 
 **F01 cannot harm a real customer today:** only draft wording exists, and the server refuses it outside development. It must be corrected before approved wording exists.
 

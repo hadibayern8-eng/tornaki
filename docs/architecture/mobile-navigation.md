@@ -14,7 +14,7 @@ App.tsx
          ├─ CustomerHome        customer-flow.ts · CustomerScreen (cream, bottom bar)
          │   ├─ CardScreens     wallet, past programs, a program, its shops, or the notices list
          │   │   └─ rewards/     a reward, its code, its shops, its handover question
-         │   ├─ PreferencesScreen
+         │   ├─ PreferencesPages  preferences/ · Messages from shops: brands, one brand, this device (decision 80)
          │   └─ ProfilePages     profile/ · Profile, access, language, privacy, reports, sign-out question
          │       └─ DeletionPages  deletion/ · the four pages of a deletion request (decision 75)
          └─ CashierTiles        cashier-flow.ts · StaffScreen (grey, never the customer's bar)
@@ -89,7 +89,9 @@ The shared parts import no feature. A feature gives them an action to run, never
 | Control check (decision 78) | — | Adding: *Link a sign-in method*. Removing: the question. From the code or the local people: the check itself |
 | Remove a sign-in method? (decision 78) | — | Account access, which says that nothing was changed; like *Cancel* |
 | A change on its way or without an answer (decision 78) | — | Profile. Leaving cancels nothing; *Account access* asks the server when it is opened again |
-| Preferences, opened as *Messages from shops* | Tab | Profile |
+| Messages from shops, the list of brands (decision 80) | Tab | Profile. An unresolved change stays, and Profile says so |
+| One brand's messages | Page over the list | The list, where it was scrolled to |
+| Device notifications | Page over the list or the brand | The page it was opened from |
 | Delete account (decision 73: a page, earlier a part of Account) | — | Privacy & permissions, like *Cancel*. Opening it sends nothing |
 | Verify it's you (decision 75) | — | *Delete account*, like *Cancel*. From the code or the provider: the choice of methods |
 | Submit deletion request? (decision 75) | — | *Delete account*, like *Cancel*. While the request is on its way, or nobody knows whether it was recorded: Privacy & permissions; the page is there again on return |
@@ -217,11 +219,13 @@ How is undecided. Opaque operation identifiers, protected storage on the phone a
 
 **Customers are asked first (decision 73).** *Sign out* on Profile opens the page *Sign out?*. Opening it, *Cancel* and Back send nothing. *Sign out* there runs the one sign-out of [0005](../decisions/0005-identity-sessions-and-phone-verification.md) once. The red button appears almost where the first one was pressed, so for 300 ms after the page opens it does not answer: a double press never signs anybody out. **What counts is when the finger comes down** (decision 73A): a press that begins in that time does nothing, also when it ends later. The button that sends the deletion request waits in the same way ([`DeliberateButton.tsx`](../../apps/mobile/src/ui/DeliberateButton.tsx)).
 
+**A change of messages from shops that nobody confirmed (decision 80)** is named on that page, with *Review the change*. It is forgotten with the session, and it never keeps anybody from signing out.
+
 **Never asked:** a session that ends by itself (the next page says why), and staff, until Stage D. While it is not known who signed in, the page asks, because it may be a customer.
 
 ## The bottom bar for now
 
-**Wallet · Notices · Profile.** Only destinations that work are shown; staff never see the bar. History opens from the clock in the wallet's header and from *Past programs* (decision 66), Preferences from *Messages from shops* on Profile. Notices are also a row on Profile (decision 73).
+**Wallet · Notices · Profile.** Only destinations that work are shown; staff never see the bar. History opens from the clock in the wallet's header and from *Past programs* (decision 66), *Messages from shops* from its row on Profile; which of its pages is open, `preferences-flow.ts` decides (decision 80). Notices are also a row on Profile (decision 73).
 
 This is **temporary**. Decision 19's bar is Home, Discover, Wallet, Profile:
 
