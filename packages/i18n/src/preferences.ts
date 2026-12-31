@@ -118,7 +118,8 @@ export const preferencesEn = {
     'Not confirmed yet: {action}. It may already be saved. Trying again sends the same change, never the opposite.',
   'messages.device.row': 'Device notifications',
   'messages.device.deniedTitle': 'Alerts denied',
-  'messages.device.denied': 'Your preferences are saved. Allow alerts from device settings if desired.',
+  'messages.device.denied':
+    'Notifications are disabled on this device. You can enable them in your device settings.',
   'messages.device.unread': 'We could not read this device’s notification setting.',
   'messages.device.settings': 'Review device settings',
   'messages.profile.unconfirmed': 'One change is not confirmed yet',
@@ -235,7 +236,7 @@ export const preferencesAr: Record<keyof typeof preferencesEn, string> = {
     'لم يتأكد بعد: {action}. قد يكون محفوظًا بالفعل. إعادة المحاولة ترسل التغيير نفسه ولا ترسل عكسه أبدًا.',
   'messages.device.row': 'إشعارات الجهاز',
   'messages.device.deniedTitle': 'التنبيهات مرفوضة',
-  'messages.device.denied': 'تفضيلاتك محفوظة. يمكنك السماح بالتنبيهات من إعدادات الجهاز.',
+  'messages.device.denied': 'الإشعارات معطّلة على هذا الجهاز. يمكنك تفعيلها من إعدادات الجهاز.',
   'messages.device.unread': 'تعذّرت قراءة إعداد الإشعارات على هذا الجهاز.',
   'messages.device.settings': 'مراجعة إعدادات الجهاز',
   'messages.profile.unconfirmed': 'هناك تغيير غير مؤكد بعد',

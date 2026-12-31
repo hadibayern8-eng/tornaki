@@ -560,6 +560,22 @@ describe.each(LOCALES)('the page about the phone (%s)', (locale) => {
     expect(server.posts).toEqual([]);
   });
 
+  it('denied: says only what is known, in the words approved by decision 80A, also with a change in doubt', async () => {
+    const approved = {
+      en: 'Notifications are disabled on this device. You can enable them in your device settings.',
+      ar: 'الإشعارات معطّلة على هذا الجهاز. يمكنك تفعيلها من إعدادات الجهاز.',
+    };
+    const { text, server, brand, muteBrand } = await open(locale, {
+      notifications: new FakeNotificationAdapter('denied'),
+      prepare: (one) => one.loseAnswer(),
+    });
+    await brand();
+    await fireEvent.press(muteBrand());
+    await press(text('messages.device.row'));
+    expect(screen.getByText(approved[locale])).toBeTruthy();
+    expect(server.posts).toHaveLength(1);
+  });
+
   it('says when the settings cannot be opened, and when the setting cannot be read (C5-F07)', async () => {
     const broken = new FakeNotificationAdapter();
     broken.permission = async () => Promise.reject(new Error('no answer'));
