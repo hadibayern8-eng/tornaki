@@ -63,4 +63,32 @@ Links and anchors of the documentation, whitespace, and the index of pictures wi
 
 **Corrected after the first push:** the index of pictures held a word where that test allows only a file or nothing. The test was missed before the push; GitHub found it.
 
-**Found by GitHub Actions and not corrected:** since December 31, 2026, 00:19 UTC, the audit of dependencies reports two new advisories of high severity for `ws`, a package below Expo. The packages are those of the accepted run. Any run is red until they are updated, and a change of dependencies is not authorized here: [release readiness](../../../delivery/release-readiness.md).
+**Found by GitHub Actions and not corrected:** since December 31, 2026, 00:19 UTC, the audit of dependencies reports two new advisories of high severity for `ws`, a package below Expo. The packages are those of the accepted run. Any run is red until they are updated, and a change of dependencies is not authorized here: [release readiness](../../../delivery/release-readiness.md). **Corrected later by [decision 79A](#5-decision-79a-ws-updated).**
+
+## 5. Decision 79A: `ws` updated
+
+**December 31, 2026. Baseline `78ace84`. Implemented; not formally accepted.** Only `pnpm-lock.yaml` and records changed.
+
+**Why.** [GHSA-8862-65x6-997w](https://github.com/advisories/GHSA-8862-65x6-997w) (decompression goes on after the size limit) and [GHSA-25qv-j4h4-x525](https://github.com/advisories/GHSA-25qv-j4h4-x525) (parsing of frames blocks the process), both high, denial of service. The failed runs stay as evidence: [52931513325](https://github.com/hadibayern8-eng/tornaki/actions/runs/52931513325) on `3712660` and [52931968931](https://github.com/hadibayern8-eng/tornaki/actions/runs/52931968931) on `78ace84`.
+
+| Before | After | Asked for by | Their range |
+|---|---|---|---|
+| `ws` 7.5.15 | **7.5.16** | `react-native` 0.88.2, `@react-native/dev-middleware` 0.88.2, `metro` 0.87.3 and 0.88.1 | `^7.5.10` |
+| | | `react-devtools-core` 6.1.5 | `^7` |
+| `ws` 8.23.2 | **8.23.4** | `@expo/cli` 58.1.24 | `^8.12.1` |
+| | | `@expo/ws-tunnel` 2.1.2 (peer) | `^8.0.0` |
+| | | `jsdom` 26.1.0, tests only (`vitest`, `jest-expo`) | `^8.18.0` |
+
+GitHub names 7.5.16 and 8.23.4 as the first corrected versions. Every range already allowed them, so there is no override, no direct dependency and no exception. The lockfile was changed by pnpm 10.34.9: 16 lines, all of them `ws`. Both integrity values equal those of the npm registry, and the registry's signatures are valid.
+
+| Check, in a clean copy of the repository | Result |
+|---|---|
+| `pnpm install --frozen-lockfile` | Succeeds; only 7.5.16 and 8.23.4 are installed |
+| `pnpm audit --prod --audit-level high` | Succeeds: no high, 2 moderate |
+| `expo config` | Resolves, SDK 58.0.0 |
+| Android production bundle | Builds. Its JavaScript is byte for byte that of the baseline and holds no WebSocket server. The compiled files have the same size and differ in 39 bytes; why was not examined |
+| Expo's development server | Messages, debugger and live reload each accept a connection and return a ping; messages and live reload also answer a request. The baseline gives the same answers |
+
+**Remaining.** In the production audit, two moderate advisories of `minimatch` 10.2.6, there before: [GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249) and [GHSA-c859-jr93-m5j4](https://github.com/advisories/GHSA-c859-jr93-m5j4). **Outside it,** in development tools only, one high advisory of `parse5` 7.3.0, [GHSA-wp8c-jm64-5g84](https://github.com/advisories/GHSA-wp8c-jm64-5g84), with moderate and low ones of `glob`, `minimatch` and `@isaacs/nonrecursive-glob-match`. CI does not check these. They are not part of 79A and were not changed.
+
+**Limits.** No phone, emulator, iPhone or iOS bundle on this computer; the iOS bundle is built by CI. The advisories were not attacked; that they are resolved rests on the published ranges and the audit. No complete local suite ran (75B). The result on GitHub is reported to the owner.
