@@ -13,7 +13,7 @@ import {
   type PreferenceCommand,
   type ProgramPreferenceView,
 } from '@tornaki/domain/messaging';
-import type { MessageKey } from '@tornaki/i18n';
+import type { Locale, MessageKey } from '@tornaki/i18n';
 import type { CheckoutCall } from './checkout-flow';
 import { errorInfo, operationOutcome, type ErrorInfo } from './error-info';
 import { newOperationId } from './operation-id';
@@ -21,33 +21,74 @@ import { createStore } from './store';
 
 export type BrandRow = MarketingPageView['brands'][number];
 
-/** What the screen says after a change: a message key and its (untranslated) parameters, or an error code. */
-export type PreferencesNotice =
+/**
+ * What the page says after a change: a message key and its (untranslated) parameters, or an error code; and which
+ * change it was `about`, so that it stands beside its control and nowhere else (decision 80, C5-F03 and F08).
+ */
+export type PreferencesNotice = { about?: PreferenceCommand } & (
   | { kind: 'success' | 'info'; key: MessageKey; params?: Record<string, string> }
-  | { kind: 'error'; error: ErrorInfo };
+  | { kind: 'error'; error: ErrorInfo }
+);
+
+/** The page shown within *Messages from shops*. The one about the phone may lie over a brand's. */
+export type PreferencesPage =
+  { kind: 'list' } | { kind: 'brand'; brandId: string } | { kind: 'device'; over: string | null };
 
 export interface PreferencesState {
+  /** The last read of the list: on its way, answered, or failed. The brands and wordings of the one before stay. */
   status: 'loading' | 'ready' | 'failed';
   error: ErrorInfo | null;
   brands: BrandRow[];
   nextCursor: string | null;
   loadingMore: boolean;
+  /** *Show more brands* failed: the brands stay, and the same page can be asked for again (C5-F04). */
+  moreError: ErrorInfo | null;
   wordings: MarketingWordingView[];
   consentAvailable: boolean;
+  /** Wordings the server refused: never agreed to again (C5-F06). */
+  refusedWordings: readonly string[];
+  page: PreferencesPage;
   /** The one change awaited or without a definite answer; nothing else can be sent meanwhile. */
   pending: {
     command: PreferenceCommand;
     status: 'sending' | 'unknown' | 'checking';
     checked: 'not_applied' | 'not_found' | null;
+    /** Sent again after it had no answer: until this one comes, it is as much in doubt as before. */
+    repeated?: boolean;
   } | null;
   notice: PreferencesNotice | null;
 }
 
 /** Check reads at most this many pages of 20 brands; beyond them it says that it did not find the brand. */
 const MAX_CHECK_PAGES = 50;
+/** The API's longest page. Brands already loaded are read again in pages of this size, not of 20. */
+const LONGEST_PAGE = 50;
+/** So many requests at most to read loaded brands again; the rest comes back with *Show more brands*. */
+const MAX_RELOAD_PAGES = 4;
+
+const WORDING_REFUSALS = new Set(['wording_unknown', 'wording_not_approved']);
+
+export type ConsentWording =
+  /** Read just now, in this language: the only state in which consent can be given. */
+  | { status: 'current'; wording: MarketingWordingView }
+  /** Being read again. The one shown before may stay in view, and cannot be agreed to. */
+  | { status: 'checking'; wording: MarketingWordingView | null }
+  /** Could not be read, was refused by the server, or none may be used here. */
+  | { status: 'failed' | 'refused' | 'unavailable'; wording: null };
+
+/** The wording to agree to in `language`, and whether it may be agreed to now (decision 80, C5-F01). */
+export function consentWording(state: PreferencesState, language: Locale): ConsentWording {
+  const wording =
+    (state.consentAvailable && state.wordings.find((candidate) => candidate.language === language)) || null;
+  const refused = wording !== null && state.refusedWordings.includes(wording.id);
+  if (state.status === 'loading') return { status: 'checking', wording: refused ? null : wording };
+  if (state.status === 'failed') return { status: 'failed', wording: null };
+  if (refused) return { status: 'refused', wording: null };
+  return wording ? { status: 'current', wording } : { status: 'unavailable', wording: null };
+}
 
 /**
- * The app's marketing preferences (owner decision 61; docs/ux/screens.md, Profile · Preferences). React-free,
+ * The app's marketing preferences (owner decision 61; docs/ux/screens.md, *Messages from shops*). React-free,
  * one per signed-in session (created by the customer area, which the sign-in screen keys by session), so a
  * language switch, a tab switch or a return from the background keeps an unresolved change. The rules are
  * the web's: explicit desired states under one operation key; an unknown outcome keeps the exact request
@@ -55,6 +96,9 @@ const MAX_CHECK_PAGES = 50;
  * the requested brand or program. The screen always shows the newest state known here (preference-view.ts,
  * owner decision 62, P06-11): a retry that a newer change replaced shows that newer state and says so. Held in
  * memory only: closing the app forgets an unresolved change (production requirement, release-readiness.md).
+ *
+ * Decision 80: it also owns which page is open, reads the list at every visit, and lets nobody agree to a wording that
+ * was not just read. No read runs while a change is unresolved, except Check; one that was due runs afterwards.
  */
 export function createPreferencesFlow(input: { call: CheckoutCall; newId?: () => string }) {
   const newId = input.newId ?? newOperationId;
@@ -64,8 +108,11 @@ export function createPreferencesFlow(input: { call: CheckoutCall; newId?: () =>
     brands: [],
     nextCursor: null,
     loadingMore: false,
+    moreError: null,
     wordings: [],
     consentAvailable: false,
+    refusedWordings: [],
+    page: { kind: 'list' },
     pending: null,
     notice: null,
   });
@@ -80,42 +127,117 @@ export function createPreferencesFlow(input: { call: CheckoutCall; newId?: () =>
   let listed: { at: number; brand: BrandRow }[] = [];
   const shown = () => listed.map(({ at, brand }) => latestPreference(brand, at, confirmed));
 
-  async function readPage(cursor: string | null): Promise<MarketingPageView> {
+  /** The read of the list on its way, so that leaving and coming back does not ask twice. */
+  let reading: Promise<void> | null = null;
+  /** A read was due while a change was unresolved. */
+  let due = false;
+
+  /** The brand whose page is open, also under the page about the phone. */
+  const openBrandId = () => {
+    const { page } = store.get();
+    return page.kind === 'brand' ? page.brandId : page.kind === 'device' ? page.over : null;
+  };
+
+  async function readPage(cursor: string | null, limit = 20): Promise<MarketingPageView> {
     const value = await input.call<unknown>(
       'GET',
-      `/v1/me/marketing?limit=20${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
+      `/v1/me/marketing?limit=${limit}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
     );
     if (!isMarketingPage(value)) throw {};
     return value;
   }
 
-  async function load() {
-    const at = ++generation;
-    const readAt = ++order;
-    patch({ status: 'loading', loadingMore: false, error: null });
-    try {
-      const page = await readPage(null);
-      if (closed || at !== generation) return;
-      listed = page.brands.map((brand) => ({ at: readAt, brand }));
-      patch({
-        status: 'ready',
-        brands: shown(),
-        nextCursor: page.nextCursor,
-        wordings: page.wordings,
-        consentAvailable: page.consentAvailable,
-      });
-    } catch (failure) {
-      if (closed || at !== generation) return;
-      patch({ status: 'failed', error: errorInfo(failure) });
+  /** The list from its start, as far as it was loaded before, and as far as the brand whose page is open. */
+  async function readLoaded(current: () => boolean) {
+    const wanted = listed.length;
+    const rows = new Map<string, (typeof listed)[number]>();
+    const found = () => {
+      const open = openBrandId();
+      return open === null || rows.has(open);
+    };
+    let first: MarketingPageView | null = null;
+    let cursor: string | null = null;
+    for (let pages = 0; pages < MAX_CHECK_PAGES; pages += 1) {
+      const at = ++order;
+      const limit = Math.min(LONGEST_PAGE, Math.max(20, wanted - rows.size));
+      const page = await readPage(cursor, limit);
+      if (!current()) return null;
+      first ??= page;
+      for (const brand of page.brands) if (!rows.has(brand.brandId)) rows.set(brand.brandId, { at, brand });
+      cursor = page.nextCursor;
+      if (!cursor || ((rows.size >= wanted || pages + 1 >= MAX_RELOAD_PAGES) && found())) break;
     }
+    return first && { first, rows: [...rows.values()], cursor };
   }
 
+  /**
+   * Read the list. What an earlier change left on the page: `clear` it now, as somebody asked for a new read; let it
+   * go once this read has `ended`, since it may then contradict what is shown; or `keep` it, as it is the answer to
+   * the change that this read waited for.
+   */
+  function read(notice: 'clear' | 'ended' | 'keep'): Promise<void> {
+    const at = ++generation;
+    const current = () => !closed && at === generation;
+    due = false;
+    patch({
+      status: 'loading',
+      loadingMore: false,
+      error: null,
+      moreError: null,
+      ...(notice === 'clear' ? { notice: null } : {}),
+    });
+    const before = store.get().notice;
+    /** The message left from before this read. One that came meanwhile stays. */
+    const remaining = (succeeded: boolean) => {
+      const now = store.get().notice;
+      if (notice !== 'ended' || now === null || now !== before) return now;
+      // A refusal of the wording is over once the current wording is there. Any other refusal still tells something.
+      const over = now.kind !== 'error' || (succeeded && WORDING_REFUSALS.has(now.error.code ?? ''));
+      return over ? null : now;
+    };
+    const run = async () => {
+      try {
+        const answer = await readLoaded(current);
+        if (!answer) return;
+        const open = openBrandId();
+        const gone = open !== null && !answer.rows.some(({ brand }) => brand.brandId === open);
+        const name = listed.find(({ brand }) => brand.brandId === open)?.brand.brandName ?? '';
+        listed = answer.rows;
+        patch({
+          status: 'ready',
+          brands: shown(),
+          nextCursor: answer.cursor,
+          wordings: answer.first.wordings,
+          consentAvailable: answer.first.consentAvailable,
+          notice: remaining(true),
+          ...(gone && !store.get().pending
+            ? {
+                page: { kind: 'list' },
+                notice: { kind: 'info', key: 'messages.brand.gone', params: { brand: name } },
+              }
+            : {}),
+        });
+      } catch (failure) {
+        if (current()) patch({ status: 'failed', error: errorInfo(failure), notice: remaining(false) });
+      }
+    };
+    const started = run().finally(() => {
+      if (reading === started) reading = null;
+    });
+    reading = started;
+    return started;
+  }
+
+  const load = () => read('clear');
+
   async function more() {
-    const { nextCursor, loadingMore } = store.get();
-    if (!nextCursor || loadingMore) return;
+    const { nextCursor, loadingMore, status, moreError } = store.get();
+    if (!nextCursor || loadingMore || status === 'loading') return;
+    // The brand the next page follows is no longer the customer's: only a new list has a place to go on from.
+    if (moreError?.code === 'invalid_request') return load();
     const at = generation;
     const readAt = ++order;
-    patch({ loadingMore: true, error: null });
+    patch({ loadingMore: true, moreError: null });
     try {
       const page = await readPage(nextCursor);
       if (closed || at !== generation) return;
@@ -125,11 +247,19 @@ export function createPreferencesFlow(input: { call: CheckoutCall; newId?: () =>
         loadingMore: false,
         brands: shown(),
         nextCursor: page.nextCursor,
+        // Read after the list was: these are the newer ones.
+        wordings: page.wordings,
+        consentAvailable: page.consentAvailable,
       });
     } catch (failure) {
       if (closed || at !== generation) return;
-      patch({ loadingMore: false, error: errorInfo(failure) });
+      patch({ loadingMore: false, moreError: errorInfo(failure) });
     }
+  }
+
+  /** The change is settled: the read it held up runs now. */
+  function settled() {
+    if (due) void read('keep');
   }
 
   type Answer = {
@@ -144,13 +274,26 @@ export function createPreferencesFlow(input: { call: CheckoutCall; newId?: () =>
     const program = command.kind === 'programMute' ? command.programName : '';
     const { outcome, state } = preferenceResult(command, answer);
     if (outcome === 'unchanged')
-      return { kind: 'success', key: 'prefs.saved.unchanged', params: { brand: brand || program, program } };
+      return {
+        kind: 'success',
+        key: 'prefs.saved.unchanged',
+        params: { brand: brand || program, program },
+        about: command,
+      };
     return {
       kind: outcome === 'superseded' ? 'info' : 'success',
       key: `prefs.${outcome}.${state}`,
       params: { brand, program },
+      about: command,
     };
   }
+
+  /** Consent is given only to a wording of the last read, which has to have succeeded and be over (C5-F01). */
+  const mayAgreeTo = (wordingId: string) =>
+    (['en', 'ar'] as const).some((language) => {
+      const found = consentWording(store.get(), language);
+      return found.status === 'current' && found.wording.id === wordingId;
+    });
 
   async function send(command: PreferenceCommand) {
     const current = store.get().pending;
@@ -165,9 +308,14 @@ export function createPreferencesFlow(input: { call: CheckoutCall; newId?: () =>
       )
     )
       return;
+    // Judged when the customer acts, whatever the page offered. A repeated change was judged when it was first sent.
+    if (!current && command.kind === 'consent' && command.granted && !mayAgreeTo(command.wordingId)) return;
     if (!operation) operation = { key: newId(), request };
     const sent = operation;
-    patch({ pending: { command, status: 'sending', checked: null }, notice: null });
+    patch({
+      pending: { command, status: 'sending', checked: null, repeated: current !== null },
+      notice: null,
+    });
     try {
       const value = await input.call<unknown>(
         'POST',
@@ -188,6 +336,7 @@ export function createPreferencesFlow(input: { call: CheckoutCall; newId?: () =>
         ++order,
       );
       patch({ pending: null, brands: shown(), notice: answerNotice(command, answer) });
+      settled();
     } catch (failure) {
       if (closed || operation !== sent) return;
       const outcome = operationOutcome(failure);
@@ -195,12 +344,22 @@ export function createPreferencesFlow(input: { call: CheckoutCall; newId?: () =>
       if (outcome === 'unknown' || (outcome === 'not_sent' && wasUnknown)) {
         patch({
           pending: { command, status: 'unknown', checked: null },
-          notice: outcome === 'unknown' ? null : { kind: 'error', error: errorInfo(failure) },
+          notice: outcome === 'unknown' ? null : { kind: 'error', error: errorInfo(failure), about: command },
         });
         return;
       }
       operation = null;
-      patch({ pending: null, notice: { kind: 'error', error: errorInfo(failure) } });
+      const error = errorInfo(failure);
+      const refused =
+        command.kind === 'consent' && command.granted && WORDING_REFUSALS.has(error.code ?? '')
+          ? [command.wordingId]
+          : [];
+      patch({
+        pending: null,
+        refusedWordings: [...store.get().refusedWordings, ...refused],
+        notice: { kind: 'error', error, about: command },
+      });
+      settled();
     }
   }
 
@@ -228,24 +387,40 @@ export function createPreferencesFlow(input: { call: CheckoutCall; newId?: () =>
         patch({
           pending: null,
           brands: shown(),
-          notice: { kind: 'success', key: 'prefs.checked.applied' },
+          notice: { kind: 'success', key: 'prefs.checked.applied', about: pending.command },
         });
+        settled();
         return;
       }
       const found = applied === false;
       patch({
         pending: { ...pending, status: 'unknown', checked: found ? 'not_applied' : 'not_found' },
         brands: shown(),
-        notice: { kind: 'info', key: found ? 'prefs.checked.notApplied' : 'prefs.checked.notFound' },
+        notice: {
+          kind: 'info',
+          key: found ? 'prefs.checked.notApplied' : 'prefs.checked.notFound',
+          about: pending.command,
+        },
       });
     } catch (failure) {
       if (closed || operation !== sent) return;
       patch({
         brands: shown(),
         pending: { ...pending, status: 'unknown' },
-        notice: { kind: 'error', error: errorInfo(failure) },
+        notice: { kind: 'error', error: errorInfo(failure), about: pending.command },
       });
     }
+  }
+
+  /** Another page. A result that was read is not repeated there, except on the page of the brand it is about. */
+  function show(page: PreferencesPage) {
+    const { notice, pending, page: from } = store.get();
+    // What came while the page about the phone was open has not been seen yet.
+    const keep =
+      from.kind === 'device' ||
+      pending !== null ||
+      (page.kind === 'brand' && notice?.about?.brandId === page.brandId);
+    patch({ page, notice: keep ? notice : null });
   }
 
   return {
@@ -268,10 +443,36 @@ export function createPreferencesFlow(input: { call: CheckoutCall; newId?: () =>
       patch({ pending: null, notice: null });
       void load();
     },
-    /** Back from the background: read again, unless a change is unresolved (its controls stay as they are). */
+    /** A new visit: what is saved now, perhaps changed on another device (C5-F02). */
+    open() {
+      if (store.get().pending) {
+        due = true;
+        return Promise.resolve();
+      }
+      // What an earlier visit showed went with it: a message still here came after it and was not seen.
+      return reading ?? read('keep');
+    },
+    /** The customer went elsewhere: the next visit begins with the list. An unresolved change stays. */
+    leave: () => show({ kind: 'list' }),
+    openBrand(brandId: string) {
+      if (listed.some(({ brand }) => brand.brandId === brandId)) show({ kind: 'brand', brandId });
+    },
+    openDevice: () => show({ kind: 'device', over: openBrandId() }),
+    /** One step back within these pages; false on the first one. */
+    back(): boolean {
+      const { page } = store.get();
+      if (page.kind === 'list') return false;
+      const under = page.kind === 'device' ? page.over : null;
+      show(under ? { kind: 'brand', brandId: under } : { kind: 'list' });
+      return true;
+    },
+    /** Back from the background: read again, once no change is unresolved (its controls stay as they are). */
     refresh() {
-      if (store.get().pending) return Promise.resolve();
-      return load();
+      if (store.get().pending) {
+        due = true;
+        return Promise.resolve();
+      }
+      return read('ended');
     },
     dispose() {
       closed = true;

@@ -9,7 +9,7 @@ import { Failed, ListFooter, Loading, Page, customerUi, type ViewProps } from '.
 import { appNotifications } from './device-setup';
 import { useLeaveGuard } from './leave-guard';
 import { createPreferencesFlow } from './preferences-flow';
-import { PreferencesScreen } from './PreferencesScreen';
+import { PreferencesPages } from './preferences/PreferencesPages';
 import { createMethodsFlow } from './profile/methods-flow';
 import { ProfilePages } from './profile/ProfilePages';
 import { complaintStatus } from './profile/ReportsScreen';
@@ -72,14 +72,18 @@ export function CustomerHome({ locale, call }: { locale: Locale; call: CheckoutC
   if (tab === 'history') return <History {...view} />;
   if (tab === 'preferences')
     return (
-      <PreferencesScreen
-        locale={locale}
-        flow={preferences}
-        notifications={appNotifications}
-        onBack={flow.back}
-      />
+      <PreferencesPages ui={ui} flow={preferences} notifications={appNotifications} onBack={flow.back} />
     );
-  return <ProfilePages {...view} page={tab} call={call} methods={methods} notifications={appNotifications} />;
+  return (
+    <ProfilePages
+      {...view}
+      page={tab}
+      call={call}
+      methods={methods}
+      preferences={preferences}
+      notifications={appNotifications}
+    />
+  );
 }
 
 function ComplaintForm({ flow, state, ui }: ViewProps) {

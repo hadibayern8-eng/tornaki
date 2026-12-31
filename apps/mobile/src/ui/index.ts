@@ -15,4 +15,5 @@ export { LocaleArea, useLocale } from './locale';
 export { Screen, ScreenMessage, type ScreenRows } from './Screen';
 export { ScreenHeader } from './ScreenHeader';
 export { Emblem, EmptyState, ErrorState, LoadingRows, LoadingState } from './states';
+export { Switch } from './Switch';
 export { TextField } from './TextField';

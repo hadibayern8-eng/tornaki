@@ -154,7 +154,7 @@ describe.each(LOCALES)('Profile (%s)', (l) => {
     await openProfile(l);
     await press(text(row));
     await waitFor(() => expect(screen.queryByText(text('profile.title'))).toBeNull());
-    await title(text(row === 'profile.messages' ? 'prefs.title' : row));
+    await title(text(row));
     await back();
     await title(text('profile.title'));
   });

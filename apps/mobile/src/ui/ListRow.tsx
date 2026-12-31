@@ -13,6 +13,8 @@ interface ListRowProps {
   /** A picture in the icon's place, such as a flag. The check of a chosen row then stands at the end. */
   picture?: ReactNode;
   supporting?: string;
+  /** The supporting text says that something is still open, and is read as such. */
+  attention?: boolean;
   onPress: () => void;
   /** One of several choices, currently chosen: shown by tint and a check, and announced. */
   selected?: boolean;
@@ -27,6 +29,7 @@ export function ListRow({
   icon,
   picture,
   supporting,
+  attention = false,
   onPress,
   selected,
   disabled = false,
@@ -57,7 +60,7 @@ export function ListRow({
           {title}
         </AppText>
         {supporting !== undefined && (
-          <AppText variant="supporting" tone="muted">
+          <AppText variant="supporting" tone="muted" style={attention && styles.attention}>
             {supporting}
           </AppText>
         )}
@@ -85,6 +88,7 @@ const styles = StyleSheet.create({
   },
   noIcon: { width: size.icon.row },
   text: { flex: 1 },
+  attention: { color: color['status.warning.text'], fontWeight: '700' },
   selected: { backgroundColor: color['surface.tint'], borderColor: color['surface.tint'] },
   pressed: { backgroundColor: color['action.secondary.hover'] },
   disabled: { backgroundColor: color['control.disabled'], borderColor: color['control.disabled'] },

@@ -277,7 +277,7 @@ describe('the customer’s area', () => {
       await screen.findByText(/Synthetic Person.* · /);
       expect(screen.getByRole('button', { name: text('signIn.signOut') })).toBeTruthy();
       await press(text('profile.messages'));
-      await heading(text('prefs.title'));
+      await heading(text('profile.messages'));
       await headerBack(text('signIn.cancel'));
       await heading(text('profile.title'));
       expect(await phoneBack()).toBe(true);

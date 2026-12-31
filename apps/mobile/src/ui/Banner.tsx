@@ -32,17 +32,19 @@ const LOOKS: Record<Tone, { icon: IconName; text: string; background: string }> 
 interface BannerProps {
   tone: Tone;
   message: string;
+  /** Instead of the icon of the tone. */
+  icon?: IconName;
   /** Read out at once. Errors always are; a notice that needs attention asks for it. */
   alert?: boolean;
 }
 
 /** A message under the title (components C48, C57 and C68). The words carry it, not the color. */
-export function Banner({ tone, message, alert = tone === 'error' }: BannerProps) {
+export function Banner({ tone, message, icon = LOOKS[tone].icon, alert = tone === 'error' }: BannerProps) {
   const look = LOOKS[tone];
   return (
     <View style={[styles.banner, { backgroundColor: look.background }]}>
       <View style={styles.icon}>
-        <Icon name={look.icon} size={size.icon.banner} tint={look.text} />
+        <Icon name={icon} size={size.icon.banner} tint={look.text} />
       </View>
       <AppText
         accessibilityRole={alert ? 'alert' : undefined}

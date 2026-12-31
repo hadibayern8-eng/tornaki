@@ -86,6 +86,9 @@ export const mobileType = {
   /** The mobile number and its prefix on the sign-in page (revision 02). */
   entry: role('text', 400, 19, 27, 32),
   navigation: role('text', 600, 13, 18, 22),
+  /** A switch: what it is for, and its state in words (CUS-06-080 and 081). */
+  switchLabel: role('text', 700, 15, 21, 26),
+  switchState: role('text', 700, 13, 18, 22),
   value: role('text', 700, 22, 31, 37),
   /** On a reward ticket: whose it is and until when, what it is, and its code (CUS-05-050 and 051). */
   ticketLabel: role('text', 700, 15, 21, 26),
@@ -120,6 +123,8 @@ export const mobileSizes = {
   iconStroke: 1.85,
   /** The bottom bar above the gesture area, and the tint behind the icon of the area shown. */
   navigation: { bar: 72, pill: { width: 60, height: 32 } },
+  /** A switch and its row (CUS-06-080): the track, the round knob and its distance from the track's edge. */
+  switch: { row: 64, width: 50, height: 27, knob: 18, inset: 4 },
   /**
    * A reward ticket: its icon, the start of its icon and of its text from the edge, the part above the
    * perforation, the radius of the two notches and the dashes between them (CUS-05-050).

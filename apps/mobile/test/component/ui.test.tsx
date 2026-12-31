@@ -18,6 +18,7 @@ import {
   LocaleArea,
   Screen,
   ScreenHeader,
+  Switch,
   TextField,
 } from '../../src/ui';
 import { FONT_DEADLINE_MS } from '../../src/ui/fonts';
@@ -362,5 +363,53 @@ describe('editorial fonts', () => {
     expect(shown().opacity).toBeUndefined();
     await act(async () => finish());
     expect(shown().fontFamily).toBeUndefined();
+  });
+});
+
+describe('Switch', () => {
+  const NAME = 'Offers and reminders';
+  it('is one target that asks for the other state and never moves by itself', async () => {
+    const onChange = jest.fn();
+    const view = await render(<Switch label={NAME} value={false} stateLabel="Off" onChange={onChange} />);
+    const control = () => screen.getByRole('switch', { name: NAME });
+    expect(styleOf(control()).minHeight).toBeGreaterThanOrEqual(48);
+    await fireEvent.press(control());
+    expect(onChange).toHaveBeenCalledWith(true);
+    expect(control().props.accessibilityState).toMatchObject({ checked: false });
+    expect(screen.getByText('Off')).toBeTruthy();
+    await view.rerender(<Switch label={NAME} value stateLabel="On" onChange={onChange} />);
+    expect(control().props.accessibilityState).toMatchObject({ checked: true });
+    await fireEvent.press(control());
+    expect(onChange).toHaveBeenLastCalledWith(false);
+  });
+
+  it('says that it is busy or why it is locked, and does nothing then', async () => {
+    const onChange = jest.fn();
+    const props = { label: NAME, value: true, stateLabel: 'On', onChange };
+    const view = await render(<Switch {...props} busy busyLabel="Saving…" />);
+    const control = () => screen.getByRole('switch', { name: NAME });
+    expect(control().props.accessibilityState).toMatchObject({ checked: true, busy: true, disabled: true });
+    expect(control().props.accessibilityValue).toEqual({ text: 'Saving…' });
+    expect(screen.queryByText('On')).toBeNull();
+    await fireEvent.press(control());
+    await view.rerender(<Switch {...props} disabled disabledReason="First settle the other change." />);
+    expect(control().props.accessibilityHint).toBe('First settle the other change.');
+    await fireEvent.press(control());
+    expect(onChange).not.toHaveBeenCalled();
+    expect(
+      contrast(styleOf(screen.getByText(NAME)).color as string, color['control.disabled']),
+    ).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('puts the knob by the reading direction, so that Arabic mirrors it', async () => {
+    const view = await render(inArabic(<Switch label="العروض" value stateLabel="مفعّل" onChange={nothing} />));
+    expect(styleOf(screen.getByTestId('switch-on')).justifyContent).toBe('flex-end');
+    // colors.md: a filled track when on; Astra drew only the switch that is off.
+    expect(styleOf(screen.getByTestId('switch-on')).backgroundColor).toBe(color['action.primary.background']);
+    await view.rerender(
+      inArabic(<Switch label="العروض" value={false} stateLabel="متوقف" onChange={nothing} />),
+    );
+    expect(styleOf(screen.getByTestId('switch-off')).justifyContent).toBe('flex-start');
+    expect(styleOf(screen.getByTestId('switch-off')).backgroundColor).toBe(color['surface.card']);
   });
 });

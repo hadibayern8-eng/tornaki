@@ -88,6 +88,43 @@ export const preferencesEn = {
   'prefs.error.wording_unknown': 'The wording you saw is no longer current. Reload and read it again.',
   'prefs.error.wording_not_approved': 'The wording you saw cannot be used. Reload and read the current one.',
   'error.device_registration_requires_app': 'Only the Tornaki app registers a device.',
+  // The app's pages (decision 80). The website keeps its own sentences above.
+  'messages.lead': 'Choose what to receive. Earning and pickup work even when marketing is off.',
+  'messages.row.mutedOn': 'Marketing is on, but muted',
+  'messages.row.mutedOff': 'Marketing is off and muted',
+  'messages.row.programs': 'Muted programs: {count}',
+  'messages.row.unconfirmed': 'Change not confirmed yet',
+  'messages.more.failed': 'We could not load more brands. {reason}',
+  'messages.brand.title': '{brand} messages',
+  'messages.brand.lead':
+    'Turn this on only if you want it. Messages about your purchases and rewards continue either way.',
+  'messages.brand.on':
+    'You agreed to offers and reminders from {brand}. You can mute them or turn them off without losing your progress.',
+  'messages.brand.gone': '{brand} is no longer in your list.',
+  'messages.consent.label': 'Offers and reminders',
+  'messages.switch.on': 'On',
+  'messages.switch.off': 'Off',
+  'messages.wording.checking': 'Loading the current text…',
+  'messages.wording.failed':
+    'We could not load the text you would agree to, so marketing cannot be turned on now. You can still mute.',
+  'messages.wording.refused':
+    'The text you saw can no longer be used. Load the current text and read it before you turn marketing on.',
+  'messages.wording.reload': 'Load the current text',
+  'messages.stillEarn': 'You can still scan, earn and collect your rewards.',
+  'messages.mute.title': 'Mute',
+  'messages.mute.about':
+    'Muting pauses offers and reminders. Your agreement stays as it is, and unmuting never turns marketing on.',
+  'messages.unconfirmed':
+    'Not confirmed yet: {action}. It may already be saved. Trying again sends the same change, never the opposite.',
+  'messages.device.row': 'Device notifications',
+  'messages.device.deniedTitle': 'Alerts denied',
+  'messages.device.denied': 'Your preferences are saved. Allow alerts from device settings if desired.',
+  'messages.device.unread': 'We could not read this device’s notification setting.',
+  'messages.device.settings': 'Review device settings',
+  'messages.profile.unconfirmed': 'One change is not confirmed yet',
+  'messages.signOut.warning':
+    'Not confirmed yet: {action}. If you sign out now, the app can no longer tell you whether it was saved.',
+  'messages.signOut.review': 'Review the change',
 } as const;
 
 export const preferencesAr: Record<keyof typeof preferencesEn, string> = {
@@ -170,4 +207,39 @@ export const preferencesAr: Record<keyof typeof preferencesEn, string> = {
   'prefs.error.wording_not_approved':
     'لا يمكن استخدام الصياغة التي قرأتها. أعد التحميل واقرأ الصياغة الحالية.',
   'error.device_registration_requires_app': 'تطبيق تورناكي وحده يسجّل الجهاز.',
+  'messages.lead': 'اختر الرسائل التي تريدها. جمع الأرصدة والاستلام متاحان حتى مع إيقاف التسويق.',
+  'messages.row.mutedOn': 'التسويق مفعّل لكنه مكتوم',
+  'messages.row.mutedOff': 'التسويق متوقف ومكتوم',
+  'messages.row.programs': 'البرامج المكتومة: {count}',
+  'messages.row.unconfirmed': 'تغيير غير مؤكد بعد',
+  'messages.more.failed': 'تعذّر تحميل المزيد من العلامات التجارية. {reason}',
+  'messages.brand.title': 'رسائل {brand}',
+  'messages.brand.lead':
+    'فعّلها فقط إذا رغبت في ذلك. تستمر الرسائل المتعلقة بمشترياتك ومكافآتك في كل الأحوال.',
+  'messages.brand.on': 'وافقت على العروض والتذكيرات من {brand}. يمكنك كتمها أو إيقافها دون خسارة تقدّمك.',
+  'messages.brand.gone': 'لم تعد {brand} في قائمتك.',
+  'messages.consent.label': 'العروض والتذكيرات',
+  'messages.switch.on': 'مفعّل',
+  'messages.switch.off': 'متوقف',
+  'messages.wording.checking': 'جارٍ تحميل النص الحالي…',
+  'messages.wording.failed':
+    'تعذّر تحميل النص الذي ستوافق عليه، لذلك لا يمكن تفعيل التسويق الآن. ما زال بإمكانك الكتم.',
+  'messages.wording.refused':
+    'لم يعد ممكنًا استخدام النص الذي قرأته. حمّل النص الحالي واقرأه قبل تفعيل التسويق.',
+  'messages.wording.reload': 'تحميل النص الحالي',
+  'messages.stillEarn': 'ما زال بإمكانك المسح وجمع الأرصدة واستلام مكافآتك.',
+  'messages.mute.title': 'الكتم',
+  'messages.mute.about':
+    'الكتم يوقف العروض والتذكيرات مؤقتًا. تبقى موافقتك كما هي، وإلغاء الكتم لا يفعّل التسويق أبدًا.',
+  'messages.unconfirmed':
+    'لم يتأكد بعد: {action}. قد يكون محفوظًا بالفعل. إعادة المحاولة ترسل التغيير نفسه ولا ترسل عكسه أبدًا.',
+  'messages.device.row': 'إشعارات الجهاز',
+  'messages.device.deniedTitle': 'التنبيهات مرفوضة',
+  'messages.device.denied': 'تفضيلاتك محفوظة. يمكنك السماح بالتنبيهات من إعدادات الجهاز.',
+  'messages.device.unread': 'تعذّرت قراءة إعداد الإشعارات على هذا الجهاز.',
+  'messages.device.settings': 'مراجعة إعدادات الجهاز',
+  'messages.profile.unconfirmed': 'هناك تغيير غير مؤكد بعد',
+  'messages.signOut.warning':
+    'لم يتأكد بعد: {action}. إذا سجّلت الخروج الآن، فلن يتمكن التطبيق من إخبارك إن كان قد حُفظ.',
+  'messages.signOut.review': 'مراجعة التغيير',
 };

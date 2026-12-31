@@ -9,7 +9,15 @@ import { space } from '../ui/theme';
  * that lead somewhere. Reports and notices are not drawn by Astra and were added by the owner (C4-D03). It reads
  * nothing: each page asks for what it shows when it is opened.
  */
-export function ProfileScreen({ flow, state, ui }: ViewProps) {
+export function ProfileScreen({
+  flow,
+  state,
+  ui,
+  unconfirmed,
+}: ViewProps & {
+  /** A change of the messages from shops has no answer yet (decision 80, C5-D08). */
+  unconfirmed: boolean;
+}) {
   const name = useSession()?.name;
   const kind = ui.text('profile.personal');
   return (
@@ -27,6 +35,8 @@ export function ProfileScreen({ flow, state, ui }: ViewProps) {
         <ListRow
           icon="store"
           title={ui.text('profile.messages')}
+          supporting={unconfirmed ? ui.text('messages.profile.unconfirmed') : undefined}
+          attention={unconfirmed}
           onPress={() => flow.selectTab('preferences')}
         />
         <ListRow icon="list" title={ui.text('profile.privacy')} onPress={() => flow.selectTab('privacy')} />
