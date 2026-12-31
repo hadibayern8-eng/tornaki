@@ -25,17 +25,23 @@ name: Decision 61 preferences, consent granted (English)
 - tapOn: Profile
 - tapOn: Messages from shops
 - extendedWaitUntil:
-    visible: Marketing preferences
+    visible: Choose what to receive.*
     timeout: 30000
+- takeScreenshot: p61-preferences-default-en
+- tapOn: Device notifications
 - extendedWaitUntil:
     visible: .*cannot receive notifications yet.*
     timeout: 30000
 - assertVisible: .*never turns on any brand.*
-- takeScreenshot: p61-preferences-default-en
-- scrollUntilVisible:
-    element: .*Turn on marketing from.*Cedar Cup.*
-- assertVisible: Marketing is off
-- tapOn: .*Turn on marketing from.*Cedar Cup.*
+- tapOn: Back
+- extendedWaitUntil:
+    visible: .*Cedar Cup.*Marketing is off
+    timeout: 30000
+- tapOn: .*Cedar Cup.*Marketing is off
+- extendedWaitUntil:
+    visible: Send me offers and marketing updates.*
+    timeout: 30000
+- tapOn: Offers and reminders, .*Cedar Cup.*
 - extendedWaitUntil:
     visible: .*Saved. marketing from.*Cedar Cup.* is on\.
     timeout: 30000

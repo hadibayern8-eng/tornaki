@@ -5,7 +5,7 @@ name: Decision 62 superseded change explained in Arabic
 ---
 - openLink: ${APP_URL}
 - extendedWaitUntil:
-    visible: .*لم نتمكن من تأكيد تغييرك.*
+    visible: .*لم يتأكد بعد.*
     timeout: 60000
 - scrollUntilVisible:
     element: إعادة محاولة التغيير نفسه
@@ -19,5 +19,5 @@ name: Decision 62 superseded change explained in Arabic
 - tapOn: Profile
 - tapOn: Messages from shops
 - extendedWaitUntil:
-    visible: Marketing preferences
+    visible: Choose what to receive.*
     timeout: 30000

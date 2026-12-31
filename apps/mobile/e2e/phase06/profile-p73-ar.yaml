@@ -63,7 +63,7 @@ name: Decision 73 Profile, language and sign-out (Arabic)
     timeout: 30000
 - tapOn: رسائل المتاجر
 - extendedWaitUntil:
-    visible: تفضيلات التسويق
+    visible: اختر الرسائل التي تريدها.*
     timeout: 30000
 - back
 - extendedWaitUntil:

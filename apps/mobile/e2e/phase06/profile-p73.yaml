@@ -51,7 +51,7 @@ name: Decision 73 Profile, language and sign-out (English)
     timeout: 30000
 - tapOn: Messages from shops
 - extendedWaitUntil:
-    visible: Marketing preferences
+    visible: Choose what to receive.*
     timeout: 30000
 - back
 - extendedWaitUntil:

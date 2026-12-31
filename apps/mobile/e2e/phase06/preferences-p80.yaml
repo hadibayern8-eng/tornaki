@@ -1,0 +1,47 @@
+# Owner decision 80 (Stage C5), in English: Messages from shops from Profile to a brand and back. Prepared with
+# scripts/mobile/phase05-corrections-setup.mjs; Harbor Pages' marketing off, nothing muted, and the proxy rules
+# {"failOnce":[{"method":"GET","pathStartsWith":"/v1/me/marketing"}],
+#  "loseOnce":[{"method":"POST","pathEndsWith":"/marketing-consent"}]}
+appId: ${APP_ID}
+name: Decision 80 messages from shops in English
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: Development servers|Enter URL
+    timeout: 60000
+- openLink: ${APP_URL}
+- extendedWaitUntil:
+    visible: My wallet
+    timeout: 480000
+- runFlow:
+    file: preferences-p80-steps.yaml
+    env:
+      LANGUAGE: en
+      PROFILE: Profile
+      ROW: Messages from shops.*
+      TRY_AGAIN: Try again
+      IS_OFF: Marketing is off
+      IS_ON: Marketing is on
+      AGREED: You agreed to offers and reminders from .*Harbor Pages.*
+      WORDING: Send me offers and marketing updates from this brand.*
+      DRAFT: Draft wording for development and testing.*
+      SWITCH: Offers and reminders, .*Harbor Pages.*
+      UNCONFIRMED: .*Not confirmed yet. turn on marketing from .*Harbor Pages.*
+      SAVED_ON: .*Saved. marketing from .*Harbor Pages.* is on\.
+      SAVED_OFF: .*Saved. marketing from .*Harbor Pages.* is off\. You can still scan, earn and collect your rewards\.
+      BACK: Back
+      ROW_NOTE: Change not confirmed yet
+      PROFILE_NOTE: One change is not confirmed yet
+      SIGN_OUT: Sign out
+      SIGN_OUT_WARNING: .*Not confirmed yet.*If you sign out now.*
+      CANCEL: Cancel
+      REVIEW: Review the change
+      RESEND: Retry the same change
+      MUTE: Mute
+      BRAND_MUTED: .*Saved. .*Harbor Pages.* is muted\.
+      BRAND_UNMUTED: .*Saved. .*Harbor Pages.* is unmuted\.
+      PROGRAM_MUTED: .*Saved. .*Harbor coffee card.* is muted\.
+      PROGRAM_UNMUTED: .*Saved. .*Harbor coffee card.* is unmuted\.
+      DEVICE: Device notifications
+      NO_PUSH: .*cannot receive notifications yet.*

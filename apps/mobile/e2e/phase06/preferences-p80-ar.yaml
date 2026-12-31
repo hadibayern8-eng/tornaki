@@ -1,0 +1,51 @@
+# Owner decision 80 (Stage C5), in Arabic: Messages from shops from Profile to a brand and back. Prepared with
+# scripts/mobile/phase05-corrections-setup.mjs; Harbor Pages' marketing off, nothing muted, and the proxy rules
+# {"failOnce":[{"method":"GET","pathStartsWith":"/v1/me/marketing"}],
+#  "loseOnce":[{"method":"POST","pathEndsWith":"/marketing-consent"}]}
+appId: ${APP_ID}
+name: Decision 80 messages from shops in Arabic
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: Development servers|Enter URL
+    timeout: 60000
+- openLink: ${APP_URL}
+- extendedWaitUntil:
+    visible: My wallet
+    timeout: 480000
+- runFlow:
+    file: language-ar.yaml
+- runFlow:
+    file: preferences-p80-steps.yaml
+    env:
+      LANGUAGE: ar
+      PROFILE: حسابي
+      ROW: رسائل المتاجر.*
+      TRY_AGAIN: حاول مجددًا
+      IS_OFF: التسويق متوقف
+      IS_ON: التسويق مفعّل
+      AGREED: وافقت على العروض والتذكيرات من .*Harbor Pages.*
+      WORDING: أرسلوا لي العروض والتحديثات التسويقية.*
+      DRAFT: صياغة تجريبية للتطوير والاختبار.*
+      SWITCH: العروض والتذكيرات. .*Harbor Pages.*
+      UNCONFIRMED: .*لم يتأكد بعد.*تفعيل التسويق من .*Harbor Pages.*
+      SAVED_ON: .*تم الحفظ. التسويق من .*Harbor Pages.* مفعّل.*
+      SAVED_OFF: .*تم الحفظ. التسويق من .*Harbor Pages.* متوقف.*ما زال بإمكانك المسح وجمع الأرصدة واستلام مكافآتك.*
+      BACK: رجوع
+      ROW_NOTE: تغيير غير مؤكد بعد
+      PROFILE_NOTE: هناك تغيير غير مؤكد بعد
+      SIGN_OUT: تسجيل الخروج
+      SIGN_OUT_WARNING: .*لم يتأكد بعد.*إذا سجّلت الخروج الآن.*
+      CANCEL: إلغاء
+      REVIEW: مراجعة التغيير
+      RESEND: إعادة محاولة التغيير نفسه
+      MUTE: كتم
+      BRAND_MUTED: .*تم الحفظ. .*Harbor Pages.* مكتومة.*
+      BRAND_UNMUTED: .*تم الحفظ. أُلغي كتم .*Harbor Pages.*
+      PROGRAM_MUTED: .*تم الحفظ. .*Harbor coffee card.* مكتوم.*
+      PROGRAM_UNMUTED: .*تم الحفظ. أُلغي كتم .*Harbor coffee card.*
+      DEVICE: إشعارات الجهاز
+      NO_PUSH: .*هذا الإصدار من التطبيق.*
+- runFlow:
+    file: language-en.yaml

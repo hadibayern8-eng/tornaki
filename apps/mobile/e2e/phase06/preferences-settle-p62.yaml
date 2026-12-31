@@ -6,7 +6,7 @@ name: Decision 62 held change retried after a change elsewhere
 ---
 - openLink: ${APP_URL}
 - extendedWaitUntil:
-    visible: .*We could not confirm your change.*
+    visible: .*Not confirmed yet.*
     timeout: 60000
 - tapOn: Retry the same change
 - extendedWaitUntil:

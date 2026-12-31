@@ -16,11 +16,16 @@ name: Decision 62 change held in Arabic
     file: language-ar.yaml
 - tapOn: حسابي
 - tapOn: رسائل المتاجر
-- scrollUntilVisible:
-    element: تفعيل التسويق من .*Olive Crumb.*
-- tapOn: تفعيل التسويق من .*Olive Crumb.*
 - extendedWaitUntil:
-    visible: .*لم نتمكن من تأكيد تغييرك.*
+    visible: .*Olive Crumb.*التسويق متوقف.*
+    timeout: 30000
+- tapOn: .*Olive Crumb.*التسويق متوقف.*
+- extendedWaitUntil:
+    visible: العروض والتذكيرات. .*Olive Crumb.*
+    timeout: 30000
+- tapOn: العروض والتذكيرات. .*Olive Crumb.*
+- extendedWaitUntil:
+    visible: .*لم يتأكد بعد.*
     timeout: 60000
 - takeScreenshot: p62-held-ar
 - pressKey: Home

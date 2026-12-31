@@ -24,9 +24,10 @@ name: Decision 61 account switch on one installation
 - tapOn: Profile
 - tapOn: Messages from shops
 - extendedWaitUntil:
-    visible: Marketing preferences
+    visible: Choose what to receive.*
     timeout: 30000
 - takeScreenshot: p61-preferences-device-en
 - scrollUntilVisible:
-    element: No brands yet.*
+    # Harbor Pages when scripts/mobile/phase05-corrections-setup.mjs prepared this customer as well.
+    element: No brands yet.*|.*Harbor Pages.*
 - takeScreenshot: p61-preferences-other-account-en

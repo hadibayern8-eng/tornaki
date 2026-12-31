@@ -17,11 +17,13 @@ name: Decision 61 preferences in Arabic
 - tapOn: حسابي
 - tapOn: رسائل المتاجر
 - extendedWaitUntil:
-    visible: تفضيلات التسويق
+    visible: اختر الرسائل التي تريدها.*
     timeout: 30000
 - takeScreenshot: p61-preferences-default-ar
-- scrollUntilVisible:
-    element: .*إشعارات تورناكي على أجهزتي.*
+- tapOn: .*Olive Crumb.*التسويق متوقف
+- extendedWaitUntil:
+    visible: .*إشعارات تورناكي على أجهزتي.*
+    timeout: 30000
 - takeScreenshot: p61-preferences-wording-ar
 - scrollUntilVisible:
     element: كتم .*Olive Crumb.*
@@ -30,8 +32,9 @@ name: Decision 61 preferences in Arabic
     visible: .*تم الحفظ.*مكتومة.*
     timeout: 30000
 - scrollUntilVisible:
-    element: تفعيل التسويق من .*Olive Crumb.*
-- tapOn: تفعيل التسويق من .*Olive Crumb.*
+    element: العروض والتذكيرات. .*Olive Crumb.*
+    direction: UP
+- tapOn: العروض والتذكيرات. .*Olive Crumb.*
 - extendedWaitUntil:
     visible: .*تم الحفظ. التسويق من.*Olive Crumb.*مفعّل.*
     timeout: 30000
@@ -41,5 +44,5 @@ name: Decision 61 preferences in Arabic
 - tapOn: Profile
 - tapOn: Messages from shops
 - extendedWaitUntil:
-    visible: Marketing preferences
+    visible: Choose what to receive.*
     timeout: 30000

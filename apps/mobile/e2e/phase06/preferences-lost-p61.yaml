@@ -16,21 +16,26 @@ name: Decision 61 lost withdrawal retried as the same withdrawal
     timeout: 480000
 - tapOn: Profile
 - tapOn: Messages from shops
-- scrollUntilVisible:
-    element: .*Turn off marketing from.*Cedar Cup.*
-- tapOn: .*Turn off marketing from.*Cedar Cup.*
 - extendedWaitUntil:
-    visible: .*We could not confirm your change.*turn off marketing from.*
+    visible: .*Cedar Cup.*, .*
+    timeout: 30000
+- tapOn: .*Cedar Cup.*, .*
+- extendedWaitUntil:
+    visible: Offers and reminders, .*Cedar Cup.*
+    timeout: 30000
+- tapOn: Offers and reminders, .*Cedar Cup.*
+- extendedWaitUntil:
+    visible: .*Not confirmed yet.*turn off marketing from.*
     timeout: 60000
 - takeScreenshot: p61-withdrawal-held-en
 - pressKey: Home
 - openLink: ${APP_URL}
 - extendedWaitUntil:
-    visible: .*We could not confirm your change.*turn off marketing from.*
+    visible: .*Not confirmed yet.*turn off marketing from.*
     timeout: 60000
 - takeScreenshot: p61-withdrawal-held-after-background-en
 - tapOn: Retry the same change
 - extendedWaitUntil:
-    visible: .*Saved. marketing from.*Cedar Cup.* is off\.
+    visible: .*Saved. marketing from.*Cedar Cup.* is off\. You can still scan.*
     timeout: 30000
 - takeScreenshot: p61-withdrawal-confirmed-en

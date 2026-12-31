@@ -1,0 +1,105 @@
+# Shared by preferences-p80.yaml and preferences-p80-ar.yaml (owner decision 80, Stage C5); the texts come from there.
+# Starts on a customer page of Synthetic Customer 1, with Harbor Pages' marketing off and nothing muted.
+appId: ${APP_ID}
+---
+# The first read fails and is repeated.
+- tapOn: ${PROFILE}
+- tapOn: ${ROW}
+- extendedWaitUntil:
+    visible: ${TRY_AGAIN}
+    timeout: 30000
+- takeScreenshot: p80-1-failed-${LANGUAGE}
+- tapOn: ${TRY_AGAIN}
+- extendedWaitUntil:
+    visible: .*Harbor Pages.*${IS_OFF}
+    timeout: 30000
+- takeScreenshot: p80-2-list-${LANGUAGE}
+# The text to agree to is on the page with the switch. The answer to the first change is lost.
+- tapOn: .*Harbor Pages.*${IS_OFF}
+- extendedWaitUntil:
+    visible: ${WORDING}
+    timeout: 30000
+- assertVisible: ${DRAFT}
+- takeScreenshot: p80-3-brand-${LANGUAGE}
+- tapOn: ${SWITCH}
+- extendedWaitUntil:
+    visible: ${UNCONFIRMED}
+    timeout: 60000
+- assertNotVisible: ${SAVED_ON}
+- takeScreenshot: p80-4-unconfirmed-${LANGUAGE}
+# Left behind, the change is named in the list, in Profile and before signing out; Cancel keeps the session.
+- tapOn: ${BACK}
+- extendedWaitUntil:
+    visible: .*Harbor Pages.*${ROW_NOTE}
+    timeout: 30000
+- tapOn: ${BACK}
+- extendedWaitUntil:
+    visible: .*${PROFILE_NOTE}
+    timeout: 30000
+- takeScreenshot: p80-5-profile-${LANGUAGE}
+- scrollUntilVisible:
+    element: ${SIGN_OUT}
+- tapOn: ${SIGN_OUT}
+- extendedWaitUntil:
+    visible: ${SIGN_OUT_WARNING}
+    timeout: 30000
+- takeScreenshot: p80-6-signout-${LANGUAGE}
+- tapOn: ${CANCEL}
+- extendedWaitUntil:
+    visible: .*${PROFILE_NOTE}
+    timeout: 30000
+- tapOn: ${SIGN_OUT}
+- tapOn: ${REVIEW}
+# The same change is sent again and confirmed.
+- scrollUntilVisible:
+    element: ${RESEND}
+- tapOn: ${RESEND}
+- extendedWaitUntil:
+    visible: ${SAVED_ON}
+    timeout: 30000
+- tapOn: .*Harbor Pages.*${IS_ON}
+- extendedWaitUntil:
+    visible: ${AGREED}
+    timeout: 30000
+- takeScreenshot: p80-7-on-${LANGUAGE}
+# Mutes of the brand and of one program, there and back: marketing stays on.
+- scrollUntilVisible:
+    element: ${MUTE} .*Harbor Pages.*
+- tapOn: ${MUTE} .*Harbor Pages.*
+- extendedWaitUntil:
+    visible: ${BRAND_MUTED}
+    timeout: 30000
+- takeScreenshot: p80-8-muted-${LANGUAGE}
+- tapOn: ${MUTE} .*Harbor Pages.*
+- extendedWaitUntil:
+    visible: ${BRAND_UNMUTED}
+    timeout: 30000
+- scrollUntilVisible:
+    element: ${MUTE} .*Harbor coffee card.*
+- tapOn: ${MUTE} .*Harbor coffee card.*
+- extendedWaitUntil:
+    visible: ${PROGRAM_MUTED}
+    timeout: 30000
+- takeScreenshot: p80-9-program-${LANGUAGE}
+- tapOn: ${MUTE} .*Harbor coffee card.*
+- extendedWaitUntil:
+    visible: ${PROGRAM_UNMUTED}
+    timeout: 30000
+# Withdrawal: one press, and earning goes on.
+- scrollUntilVisible:
+    element: ${SWITCH}
+    direction: UP
+- tapOn: ${SWITCH}
+- extendedWaitUntil:
+    visible: ${SAVED_OFF}
+    timeout: 30000
+- takeScreenshot: p80-10-off-${LANGUAGE}
+# This build's honest notification state.
+- tapOn: ${BACK}
+- waitForAnimationToEnd
+- tapOn: ${DEVICE}
+- extendedWaitUntil:
+    visible: ${NO_PUSH}
+    timeout: 30000
+- takeScreenshot: p80-11-device-${LANGUAGE}
+- tapOn: ${BACK}

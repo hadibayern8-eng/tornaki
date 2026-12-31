@@ -15,10 +15,15 @@ name: Decision 62 change of consent held without an answer
     timeout: 480000
 - tapOn: Profile
 - tapOn: Messages from shops
-- scrollUntilVisible:
-    element: .*Turn ${ACTION} marketing from.*Cedar Cup.*
-- tapOn: .*Turn ${ACTION} marketing from.*Cedar Cup.*
 - extendedWaitUntil:
-    visible: .*We could not confirm your change.*turn ${ACTION} marketing from.*
+    visible: .*Cedar Cup.*, .*
+    timeout: 30000
+- tapOn: .*Cedar Cup.*, .*
+- extendedWaitUntil:
+    visible: Offers and reminders, .*Cedar Cup.*
+    timeout: 30000
+- tapOn: Offers and reminders, .*Cedar Cup.*
+- extendedWaitUntil:
+    visible: .*Not confirmed yet.*turn ${ACTION} marketing from.*
     timeout: 60000
 - pressKey: Home
