@@ -59,6 +59,17 @@ export const operationEnds = (outcome: OperationOutcome, unknown: boolean): bool
  */
 export const UNUSABLE = { code: 'network' } as const;
 
+/** An answer to a read that came but cannot be used. */
+export const UNREADABLE = { unreadable: true };
+
+/** Not one that may pass by itself: no answer, one that cannot be used, a server fault, too many requests. */
+export const isLasting = (failure: unknown) =>
+  operationOutcome(failure) !== 'unknown' && (failure as { status?: unknown }).status !== 429;
+
+/** Whether the API refused the place a page was asked from: the same request can only fail again. */
+export const placeRefused = (error: ErrorInfo, after: string | null) =>
+  after !== null && error.code === 'invalid_request';
+
 /** What to say while an operation's outcome is unknown, with the reason when the server gave one. */
 export function describeUnconfirmed(locale: Locale, info: ErrorInfo | null): string {
   const wait = t(locale, 'collect.uncertain');

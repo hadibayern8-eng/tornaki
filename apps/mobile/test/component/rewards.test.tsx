@@ -141,7 +141,7 @@ describe.each(['en', 'ar'] as const)('the states Astra drew: %s', (locale) => {
     expect(screen.queryByTestId('reward-ticket')).toBeNull();
     expect(screen.queryByRole('button', { name: text('pickup.code.show') })).toBeNull();
     await press(text('pickup.expired.history'));
-    title(text('history.title'));
+    title(text('record.list.title'));
   });
 
   it('051 and 087: the code, how long it lasts, and the phone’s own camera explained', async () => {
@@ -240,7 +240,7 @@ describe.each(['en', 'ar'] as const)('the states Astra drew: %s', (locale) => {
     );
     expect(screen.queryByRole('button', { name: text('pickup.refusal') })).toBeNull();
     await press(text('past.history'));
-    title(text('history.title'));
+    title(text('record.list.title'));
   });
 });
 

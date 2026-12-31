@@ -13,7 +13,9 @@ interface ListRowProps {
   /** A picture in the icon's place, such as a flag. The check of a chosen row then stands at the end. */
   picture?: ReactNode;
   supporting?: string;
-  /** The supporting text says that something is still open, and is read as such. */
+  /** How it stands, in words under the supporting text. */
+  status?: string;
+  /** The status, or the supporting text of a row without one, says that something is still open, and is read as such. */
   attention?: boolean;
   onPress: () => void;
   /** One of several choices, currently chosen: shown by tint and a check, and announced. */
@@ -29,6 +31,7 @@ export function ListRow({
   icon,
   picture,
   supporting,
+  status,
   attention = false,
   onPress,
   selected,
@@ -42,7 +45,7 @@ export function ListRow({
     <Pressable
       {...focusHandlers}
       accessibilityRole="button"
-      accessibilityLabel={supporting ? `${title}, ${supporting}` : title}
+      accessibilityLabel={[title, supporting?.replaceAll('\n', ', '), status].filter(Boolean).join(', ')}
       accessibilityState={selected === undefined ? { disabled } : { disabled, selected }}
       disabled={disabled}
       onPress={onPress}
@@ -60,8 +63,13 @@ export function ListRow({
           {title}
         </AppText>
         {supporting !== undefined && (
-          <AppText variant="supporting" tone="muted" style={attention && styles.attention}>
+          <AppText variant="supporting" tone="muted" style={attention && !status && styles.attention}>
             {supporting}
+          </AppText>
+        )}
+        {status !== undefined && (
+          <AppText variant="supporting" tone="muted" style={attention && styles.attention}>
+            {status}
           </AppText>
         )}
       </View>

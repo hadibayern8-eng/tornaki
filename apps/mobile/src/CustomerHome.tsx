@@ -5,8 +5,9 @@ import { roles } from '@tornaki/tokens';
 import { useSession } from './AppScreen';
 import type { CheckoutCall } from './checkout-flow';
 import { cardScreens, createCustomerFlow, reportChanged } from './customer-flow';
-import { Failed, ListFooter, Loading, Page, customerUi, type ViewProps } from './customer-page';
+import { Failed, Loading, Page, customerUi, type ViewProps } from './customer-page';
 import { appNotifications } from './device-setup';
+import { historyLayers } from './history/HistoryPages';
 import { useLeaveGuard } from './leave-guard';
 import { createPreferencesFlow } from './preferences-flow';
 import { PreferencesPages } from './preferences/PreferencesPages';
@@ -27,6 +28,7 @@ import { CardScreens } from './wallet/CardScreens';
 export function CustomerHome({ locale, call }: { locale: Locale; call: CheckoutCall }) {
   const [flow] = useState(() => createCustomerFlow({ call }));
   const state = useSyncExternalStore(flow.subscribe, flow.getState);
+  const history = useSyncExternalStore(flow.history.subscribe, flow.history.getState);
   // Phase 06 checkpoint 3 (owner decision 61): the session's preferences, kept across tabs.
   const [preferences] = useState(() => createPreferencesFlow({ call }));
   useEffect(() => () => preferences.dispose(), [preferences]);
@@ -68,8 +70,23 @@ export function CustomerHome({ locale, call }: { locale: Locale; call: CheckoutC
         {front}
       </CardScreens>
     );
+  if (tab === 'history') {
+    const under = state.historyOver ?? { tab: 'wallet', screen: { kind: 'tabs' } as const };
+    // What failed on a screen over the history is told there.
+    const own = { ...state, screen: { kind: 'tabs' } as const, error: null, uncertain: null };
+    return (
+      <CardScreens
+        {...view}
+        base={under.tab === 'wallet' || under.tab === 'notices' ? under.tab : null}
+        cards={cardScreens(under.screen)}
+        history={historyLayers({ ...view, state: own, history })}
+        above={cards}
+      >
+        {front}
+      </CardScreens>
+    );
+  }
   if (front) return front;
-  if (tab === 'history') return <History {...view} />;
   if (tab === 'preferences')
     return (
       <PreferencesPages ui={ui} flow={preferences} notifications={appNotifications} onBack={flow.back} />
@@ -202,51 +219,6 @@ function Complaint({ flow, state, ui }: ViewProps) {
         <Text style={[styles.muted, ui.align]}>
           {ui.text('complaint.escalateUntil', { date: ui.date(complaint.escalationAllowedUntil) })}
         </Text>
-      )}
-    </Page>
-  );
-}
-
-function History({ flow, state, ui }: ViewProps) {
-  const { history } = state;
-  return (
-    <Page
-      flow={flow}
-      state={state}
-      ui={ui}
-      title={ui.text('history.title')}
-      rows={{
-        data: history.items,
-        keyOf: (item) => `${item.kind}-${item.id}`,
-        render: (item) => (
-          <View style={styles.card}>
-            <Text style={[styles.cardTitle, ui.align]}>
-              {ui.text(`history.${item.kind as 'purchase'}`, {
-                shop: item.shop ?? '',
-                program: item.program ?? '',
-                reference: ui.ltr(item.reference ?? ''),
-              })}
-            </Text>
-            <Text style={[styles.muted, ui.align]}>{ui.date(item.at)}</Text>
-            {['return', 'correction', 'return_correction'].includes(item.kind) && item.detail && (
-              <Text style={[styles.body, ui.align]}>
-                {ui.text('history.reason', { reason: item.detail })}
-              </Text>
-            )}
-          </View>
-        ),
-        footer: (
-          <ListFooter
-            ui={ui}
-            list={history}
-            onMore={() => void flow.moreHistory()}
-            onRetry={() => void flow.retryList('history')}
-          />
-        ),
-      }}
-    >
-      {history.items.length === 0 && !history.loading && !history.error && (
-        <Text style={[styles.body, ui.align]}>{ui.text('history.empty')}</Text>
       )}
     </Page>
   );

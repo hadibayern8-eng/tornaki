@@ -1,7 +1,7 @@
 import { formatSpend, type EarningRule, type ProgramMechanic } from '@tornaki/domain/programs';
 import { countForm } from '@tornaki/i18n';
 import type { ProgramCardView, ProgramDetail, RewardSummary } from '../customer-flow';
-import { rewardLine, type Ui } from '../customer-page';
+import { rewardLine, type Ui } from '../customer-ui';
 import type { IconName } from '../ui/icon-paths';
 
 /**
@@ -143,10 +143,17 @@ export function noticesOf(detail: ProgramDetail, ui: Ui): Notice[] {
   return notices;
 }
 
-/** The published terms, in the words the retailer approved before publishing. */
-export function termsOf(detail: ProgramDetail, ui: Ui): string[] {
-  const { program, rewardTerms, sharing } = detail;
-  const { earning, timeZone } = program;
+/** The published terms of a program as it is now. */
+export const termsOf = ({ program, ...detail }: ProgramDetail, ui: Ui): string[] =>
+  publishedTerms({ ...program, ...detail }, ui);
+
+/** Published terms, of today or of an earlier version, in the words the retailer approved before publishing. */
+export function publishedTerms(
+  terms: Pick<ProgramDetail, 'rewardTerms' | 'sharing' | 'startsAt'> &
+    Pick<ProgramDetail['program'], 'earning' | 'timeZone' | 'endsAt' | 'returnPolicy'>,
+  ui: Ui,
+): string[] {
+  const { earning, timeZone, rewardTerms, sharing } = terms;
   const amount = (minor: number, currency: 'USD' | 'LBP') => ui.ltr(formatSpend(minor, currency, ui.locale));
   const threshold = digits(ui, earning.threshold);
   const earn =
@@ -172,7 +179,7 @@ export function termsOf(detail: ProgramDetail, ui: Ui): string[] {
     hour: '2-digit',
     minute: '2-digit',
     timeZone,
-  }).format(new Date(program.endsAt));
+  }).format(new Date(terms.endsAt));
   return [
     earn,
     ...(earning.mechanic === 'points'
@@ -180,12 +187,12 @@ export function termsOf(detail: ProgramDetail, ui: Ui): string[] {
       : []),
     `${ui.text('prog.preview.reward', { reward: ui.name(rewardLine(rewardTerms, ui)) })} ${ui.text('prog.preview.once')}`,
     ui.text('prog.preview.window', {
-      start: ui.day(detail.startsAt, timeZone),
-      end: ui.day(program.endsAt, timeZone),
+      start: ui.day(terms.startsAt, timeZone),
+      end: ui.day(terms.endsAt, timeZone),
       cutoff,
       zone: ui.zone(timeZone),
     }),
     ui.text(sharing === 'sharing' ? 'prog.preview.sharing' : 'prog.preview.exclusive'),
-    ui.text(program.returnPolicy === 'honor_until_deadline' ? 'prog.preview.honor' : 'prog.preview.pause'),
+    ui.text(terms.returnPolicy === 'honor_until_deadline' ? 'prog.preview.honor' : 'prog.preview.pause'),
   ];
 }

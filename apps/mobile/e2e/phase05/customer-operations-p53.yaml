@@ -95,7 +95,7 @@ name: Decision 53 code, report and history (English)
 - assertVisible: Wallet
 - tapOn: History
 - extendedWaitUntil:
-    visible: .*Purchase at.*
+    visible: Purchase receipt.*
     timeout: 30000
 - repeat:
     while:

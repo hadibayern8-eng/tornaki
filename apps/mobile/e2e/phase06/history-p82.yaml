@@ -1,0 +1,57 @@
+# Owner decision 82 (Stage C6), in English: the history, a receipt in each state, changes, original terms, the ways
+# back, an older page and the clock on Profile. Needs Synthetic Customer 1 with a purchase waiting for payment, one
+# cancelled, an approved outage purchase, G-042 returned in part with the return corrected, a return after a
+# collected reward, and more records than one page holds (local fakes and a disposable database only).
+# Run through scripts/mobile/run-maestro.mjs android apps/mobile/e2e/phase06/history-p82.yaml
+appId: ${APP_ID}
+name: Decision 82 history in English
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: Development servers|Enter URL
+    timeout: 60000
+- openLink: ${APP_URL}
+- extendedWaitUntil:
+    visible: One wallet, many shops|Sign in|My wallet|Choose your shop for this shift|Programs at .*
+    timeout: 480000
+- runFlow:
+    file: ../phase05/signin.yaml
+    env:
+      PERSONA: Synthetic Customer 1
+      PROVIDER: Google
+- runFlow:
+    file: history-p82-steps.yaml
+    env:
+      LANGUAGE: en
+      CLOCK: History
+      TITLE: Your history
+      BODY: Purchases, collected rewards and changes.
+      REPORT: Report sent
+      WAITING: Waiting for payment
+      CANCELLED: Cancelled
+      WAITING_LEAD: The shop has not confirmed the payment yet. Nothing is counted until it does.
+      CANCELLED_LEAD: The shop cancelled this purchase. Nothing was counted.
+      OUTAGE: Receipt credited
+      PARTIAL: Partial return
+      REVIEW: Collected reward in review
+      TO_REWARD: Review reward
+      COLLECTED: Reward collected
+      CORRECTED: Return corrected
+      CORRECTED_LATER: This return was corrected later
+      CORRECTS: The return this corrects
+      RECEIPT: Purchase receipt
+      LEAD: What this purchase counted for.
+      CHANGES: View changes
+      CHANGES_TITLE: Changes to this purchase
+      TO_RECEIPT: Back to receipt
+      TERMS: Original terms
+      TERMS_BODY: The terms this purchase counted under. The program may have changed since.
+      MORE: Show more
+      NOTHING: This purchase counted for no program.
+      PROFILE: Profile
+      YOUR_PROFILE: Your profile
+      WALLET: Wallet
+      BACK: Back
+      APPROVED: 'Approved by the shop: '
+      BOUGHT: 'Bought: '

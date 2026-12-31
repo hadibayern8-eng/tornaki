@@ -136,7 +136,9 @@ describe.each(LOCALES)('Profile (%s)', (l) => {
 
   it('offers what works, in the approved order, and nothing else', async () => {
     await openProfile(l);
-    expect(buttons()).toEqual(ROWS.map(text));
+    expect(buttons()).toEqual(
+      ['record.list.title', ...ROWS].map((key) => text(key as (typeof ROWS)[number])),
+    );
     expect(screen.getByText(`${isolateName(l, NAME)} · ${text('profile.personal')}`)).toBeTruthy();
     expect(screen.getAllByRole('tab').map(({ props }) => props.accessibilityLabel as string)).toEqual([
       text('customer.tab.wallet'),

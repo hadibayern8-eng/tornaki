@@ -1,0 +1,151 @@
+# Shared by history-p82.yaml and history-p82-ar.yaml (owner decision 82, Stage C6); the texts come from there.
+# Starts on the wallet of Synthetic Customer 1.
+appId: ${APP_ID}
+---
+- tapOn: ${CLOCK}
+- extendedWaitUntil:
+    visible: ${TITLE}
+    timeout: 30000
+- extendedWaitUntil:
+    visible: ${REPORT},.*
+    timeout: 30000
+- assertVisible: ${BODY}
+- takeScreenshot: p82-1-list-${LANGUAGE}
+# F01: a purchase waiting for payment says so, and later one the shop cancelled; neither counts anything.
+- scrollUntilVisible:
+    element: .*${WAITING}
+- tapOn: .*${WAITING}
+- extendedWaitUntil:
+    visible: ${WAITING_LEAD}
+    timeout: 30000
+- takeScreenshot: p82-2-waiting-${LANGUAGE}
+# F06: an outage purchase was bought, sent and approved at three times.
+- tapOn: ${BACK}
+- scrollUntilVisible:
+    element: ${OUTAGE}.*
+- tapOn: ${OUTAGE}.*
+- scrollUntilVisible:
+    element: .*${APPROVED}.*
+- assertVisible: .*${BOUGHT}.*
+- takeScreenshot: p82-3-outage-${LANGUAGE}
+- back
+- scrollUntilVisible:
+    element: .*${CANCELLED}
+- tapOn: .*${CANCELLED}
+- extendedWaitUntil:
+    visible: ${CANCELLED_LEAD}
+    timeout: 30000
+- takeScreenshot: p82-4-cancelled-${LANGUAGE}
+- back
+# A return after the reward was collected: its review, the reward itself, and back through both.
+- scrollUntilVisible:
+    element: ${PARTIAL}.*
+- tapOn:
+    text: ${PARTIAL}.*
+    index: 0
+- extendedWaitUntil:
+    visible: ${REVIEW}
+    timeout: 30000
+- takeScreenshot: p82-5-review-${LANGUAGE}
+- scrollUntilVisible:
+    element: ${TO_REWARD}
+- tapOn: ${TO_REWARD}
+- extendedWaitUntil:
+    visible: ${COLLECTED}
+    timeout: 30000
+- takeScreenshot: p82-6-reward-${LANGUAGE}
+- back
+- extendedWaitUntil:
+    visible: ${TO_REWARD}
+    timeout: 30000
+- back
+# A corrected return names the return it corrects, the receipt, its changes and its original terms.
+- scrollUntilVisible:
+    element: ${CORRECTED},.*
+- tapOn: ${CORRECTED},.*
+- scrollUntilVisible:
+    element: ${CORRECTS}.*
+- takeScreenshot: p82-7-corrected-${LANGUAGE}
+- tapOn: ${CORRECTS}.*
+- extendedWaitUntil:
+    visible: ${PARTIAL}
+    timeout: 30000
+# The list stays under this page and has rows of the same name.
+- scrollUntilVisible:
+    element: ${RECEIPT}, .*G-042.*
+- tapOn: ${RECEIPT}, .*G-042.*
+- extendedWaitUntil:
+    visible: ${LEAD}
+    timeout: 30000
+- takeScreenshot: p82-8-receipt-${LANGUAGE}
+- scrollUntilVisible:
+    element: ${CHANGES}
+- tapOn: ${CHANGES}
+- extendedWaitUntil:
+    visible: ${CHANGES_TITLE}
+    timeout: 30000
+- takeScreenshot: p82-9-changes-${LANGUAGE}
+- tapOn: ${TO_RECEIPT}
+- scrollUntilVisible:
+    element: ${TERMS}
+- tapOn: ${TERMS}
+- extendedWaitUntil:
+    visible: ${TERMS_BODY}
+    timeout: 30000
+- takeScreenshot: p82-10-terms-${LANGUAGE}
+- scrollUntilVisible:
+    element: ${TO_RECEIPT}
+- tapOn: ${TO_RECEIPT}
+- extendedWaitUntil:
+    visible: ${LEAD}
+    timeout: 30000
+# Android's Back goes the way it came: the return, its correction, and the list where it was left.
+- back
+- extendedWaitUntil:
+    visible: ${CORRECTED_LATER}.*
+    timeout: 30000
+- back
+- extendedWaitUntil:
+    visible: ${CORRECTS}.*
+    timeout: 30000
+- back
+- extendedWaitUntil:
+    visible: ${CORRECTED},.*
+    timeout: 30000
+# F02: an older page, a record of it, and Back to the same place in the longer list.
+- scrollUntilVisible:
+    element: ${MORE}
+    timeout: 60000
+    speed: 80
+- tapOn: ${MORE}
+- waitForAnimationToEnd
+- scroll
+- scroll
+- tapOn:
+    text: ${RECEIPT}.*
+    index: 1
+- extendedWaitUntil:
+    visible: ${NOTHING}
+    timeout: 30000
+- back
+- extendedWaitUntil:
+    visible: ${RECEIPT}.*
+    timeout: 30000
+- assertNotVisible: ${TITLE}
+- takeScreenshot: p82-11-place-${LANGUAGE}
+- back
+# The clock on Profile (completing decision 73) opens the same list, and Back returns to Profile.
+- tapOn: ${PROFILE}
+- extendedWaitUntil:
+    visible: ${YOUR_PROFILE}
+    timeout: 30000
+- takeScreenshot: p82-12-profile-${LANGUAGE}
+- tapOn: ${TITLE}
+- extendedWaitUntil:
+    visible: ${BODY}
+    timeout: 30000
+- back
+- extendedWaitUntil:
+    visible: ${YOUR_PROFILE}
+    timeout: 30000
+- tapOn: ${WALLET}

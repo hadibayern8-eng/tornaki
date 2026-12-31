@@ -7,8 +7,12 @@ import { ProgramCard } from './ProgramCard';
 import { noticesOf, rewardStatus, termsOf } from './program-text';
 import { StaleWarning } from './StaleWarning';
 
-export function shopsLine({ shops, shopCount }: Pick<ProgramDetail, 'shops' | 'shopCount'>, ui: Ui): string {
-  const first = shops.slice(0, 2).map((shop) => ui.name(shop.name));
+export function shopsLine(
+  { shops, shopCount }: Pick<ProgramDetail, 'shops' | 'shopCount'>,
+  ui: Ui,
+  most = 2,
+): string {
+  const first = shops.slice(0, most).map((shop) => ui.name(shop.name));
   const names = first.join(ui.locale === 'ar' ? '، ' : ', ');
   return shopCount > first.length
     ? ui.text('program.shops.more', { first: names, count: shopCount - first.length })

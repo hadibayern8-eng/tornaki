@@ -1,0 +1,61 @@
+# Owner decision 82 (Stage C6), in Arabic: the history, a receipt in each state, changes, original terms, the ways
+# back, an older page and the clock on Profile. Needs Synthetic Customer 1 with a purchase waiting for payment, one
+# cancelled, an approved outage purchase, G-042 returned in part with the return corrected, a return after a
+# collected reward, and more records than one page holds (local fakes and a disposable database only).
+# Run through scripts/mobile/run-maestro.mjs android apps/mobile/e2e/phase06/history-p82-ar.yaml
+appId: ${APP_ID}
+name: Decision 82 history in Arabic
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: Development servers|Enter URL
+    timeout: 60000
+- openLink: ${APP_URL}
+- extendedWaitUntil:
+    visible: One wallet, many shops|Sign in|My wallet|Choose your shop for this shift|Programs at .*
+    timeout: 480000
+- runFlow:
+    file: ../phase05/signin.yaml
+    env:
+      PERSONA: Synthetic Customer 1
+      PROVIDER: Google
+- runFlow:
+    file: language-ar.yaml
+- runFlow:
+    file: history-p82-steps.yaml
+    env:
+      LANGUAGE: ar
+      CLOCK: السجل
+      TITLE: سجلّك
+      BODY: المشتريات والمكافآت المستلمة والتعديلات.
+      REPORT: أُرسل البلاغ
+      WAITING: بانتظار الدفع
+      CANCELLED: ملغى
+      WAITING_LEAD: لم يؤكّد المتجر الدفع بعد. لا يُحتسب شيء قبل التأكيد.
+      CANCELLED_LEAD: ألغى المتجر هذا الشراء. لم يُحتسب شيء.
+      OUTAGE: احتُسب الإيصال
+      PARTIAL: إرجاع جزئي
+      REVIEW: مكافأة مستلمة قيد المراجعة
+      TO_REWARD: مراجعة المكافأة
+      COLLECTED: تم استلام المكافأة
+      CORRECTED: صُحّح الإرجاع
+      CORRECTED_LATER: صُحّح هذا الإرجاع لاحقًا
+      CORRECTS: الإرجاع الذي يصحّحه
+      RECEIPT: إيصال الشراء
+      LEAD: ما احتُسب لك من هذا الشراء.
+      CHANGES: عرض التعديلات
+      CHANGES_TITLE: التعديلات على هذا الشراء
+      TO_RECEIPT: العودة للإيصال
+      TERMS: الشروط الأصلية
+      TERMS_BODY: الشروط التي احتُسب هذا الشراء وفقها. ربما تغيّر البرنامج بعد ذلك.
+      MORE: عرض المزيد
+      NOTHING: لم يُحتسب هذا الشراء في أي برنامج.
+      PROFILE: حسابي
+      YOUR_PROFILE: حسابك
+      WALLET: المحفظة
+      BACK: رجوع
+      APPROVED: 'موافقة المتجر: '
+      BOUGHT: 'الشراء: '
+- runFlow:
+    file: language-en.yaml

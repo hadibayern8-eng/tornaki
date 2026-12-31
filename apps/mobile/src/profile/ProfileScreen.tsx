@@ -1,7 +1,7 @@
 import { StyleSheet, View } from 'react-native';
 import { useSession } from '../AppScreen';
 import { Page, type ViewProps } from '../customer-page';
-import { AppText, Button, ListRow } from '../ui';
+import { AppText, Button, IconButton, ListRow } from '../ui';
 import { space } from '../ui/theme';
 
 /**
@@ -26,6 +26,7 @@ export function ProfileScreen({
       state={state}
       ui={ui}
       title={ui.text('profile.title')}
+      trailing={<IconButton icon="clock" label={ui.text('record.list.title')} onPress={flow.openHistory} />}
       actions={<Button label={ui.text('signIn.signOut')} onPress={() => flow.selectTab('signOut')} />}
     >
       <AppText tone="muted">{name ? `${ui.name(name)} · ${kind}` : kind}</AppText>

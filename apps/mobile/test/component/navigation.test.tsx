@@ -263,7 +263,7 @@ describe('the customer’s area', () => {
       await screen.findByText(/Free coffee 1/);
 
       await press(text('customer.tab.history'));
-      await heading(text('history.title'));
+      await heading(text('record.list.title'));
       expect(screen.queryByRole('tab')).toBeNull();
       expect(await phoneBack()).toBe(true);
       await heading(text('card.title'));

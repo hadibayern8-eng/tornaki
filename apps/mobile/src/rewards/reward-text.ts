@@ -1,5 +1,5 @@
 import type { CustomerState, RewardDetail } from '../customer-flow';
-import type { Ui } from '../customer-page';
+import type { Ui } from '../customer-ui';
 import { creditText, digits } from '../wallet/program-text';
 
 /**

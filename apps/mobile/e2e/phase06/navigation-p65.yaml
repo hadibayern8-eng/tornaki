@@ -23,7 +23,7 @@ name: Decision 65 Back on every inner screen (English)
     timeout: 60000
 - tapOn: History
 - extendedWaitUntil:
-    visible: .*Purchase at.*
+    visible: Purchase receipt.*
     timeout: 30000
 - back
 - extendedWaitUntil:
@@ -55,7 +55,7 @@ name: Decision 65 Back on every inner screen (English)
     timeout: 15000
 - tapOn: View history
 - extendedWaitUntil:
-    visible: .*Purchase at.*
+    visible: Purchase receipt.*
     timeout: 30000
 - back
 - extendedWaitUntil:

@@ -129,7 +129,7 @@ export function cardsApi(answers: Record<string, Answer>) {
   const held = new Map<string, Promise<void>>();
   const call = async <T>(method: string, path: string): Promise<T> => {
     const key = decodeURIComponent(path)
-      .replace(/([?&])limit=20&?/, '$1')
+      .replace(/([?&])limit=\d+&?/, '$1')
       .replace(/[?&]$/, '');
     sent.push(method === 'GET' ? key : `${method} ${key}`);
     // What the server knew when it was asked, however long the answer takes.

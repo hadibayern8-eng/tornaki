@@ -65,7 +65,7 @@ name: Phase 05 customer area (wallet, reward, code, history, deletion request)
 - takeScreenshot: p05-customer-wallet-ar
 - tapOn: السجل
 - extendedWaitUntil:
-    visible: عملية شراء لدى Harbor Pages · Shop 1
+    visible: إيصال الشراء.*
     timeout: 30000
 - takeScreenshot: p05-customer-history-ar
 # The history opens from the wallet and has no bar of its own (decision 65).
