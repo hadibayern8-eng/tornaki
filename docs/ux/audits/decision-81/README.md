@@ -4,6 +4,8 @@ The owner accepts Stage C5 for development. Stage C6, History with purchases, re
 
 **State (December 31, 2026):** Decisions 80 and 80A and Stage C5 are **accepted and closed for development** at `8af57f0`. C6 is **assessed; its implementation is not authorized.** C7, C8, stages D, E and F, phase 06 checkpoint 4 and OPS-DB-01 are on hold. OD-06 is undecided. Nothing here releases a pilot or production.
 
+**Since then:** [decision 82](../decision-82/README.md) accepts this assessment and the closure of C5, answers C6-D01 to D12 and authorizes Stage C6. What follows describes the state before that.
+
 | Document | Answers |
 |---|---|
 | This page | What was accepted, the result of the assessment, its evidence and limits |

@@ -70,10 +70,12 @@ appId: ${APP_ID}
 - extendedWaitUntil:
     visible: ${PARTIAL}
     timeout: 30000
-# The list stays under this page and has rows of the same name.
+# The pages under this one stay mounted and have rows of the same name: the one next to this page's last line.
 - scrollUntilVisible:
-    element: ${RECEIPT}, .*G-042.*
-- tapOn: ${RECEIPT}, .*G-042.*
+    element: ${CORRECTED_LATER}.*
+- tapOn:
+    text: ${RECEIPT}, .*G-042.*
+    above: ${CORRECTED_LATER}.*
 - extendedWaitUntil:
     visible: ${LEAD}
     timeout: 30000
@@ -97,7 +99,7 @@ appId: ${APP_ID}
     element: ${TO_RECEIPT}
 - tapOn: ${TO_RECEIPT}
 - extendedWaitUntil:
-    visible: ${LEAD}
+    visible: ${CHANGES}
     timeout: 30000
 # Android's Back goes the way it came: the return, its correction, and the list where it was left.
 - back

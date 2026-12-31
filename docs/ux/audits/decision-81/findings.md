@@ -1,6 +1,6 @@
 # Findings of Stage C6
 
-What is wrong in History today, what is only a risk, and what the drawings and the rules say differently. **Nothing was corrected.** Back to the [record](README.md).
+What is wrong in History today, what is only a risk, and what the drawings and the rules say differently. **Nothing was corrected here;** [decision 82](../decision-82/findings.md) corrects F01 to F06. Back to the [record](README.md).
 
 Code read and observed at `8af57f0`. *Seen*: on the emulator, or in answers of the local server. *Flow*: the unchanged code of the app, run once with prepared answers in a temporary script that is not in the repository.
 

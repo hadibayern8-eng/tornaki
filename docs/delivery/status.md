@@ -229,6 +229,8 @@ Recorded at the start of the Arabic RTL runtime correction. From this date devel
 | 79A. **`ws` updated, CI restored.** `ws` 7.5.15 to 7.5.16 and 8.23.2 to 8.23.4 for GHSA-8862-65x6-997w and GHSA-25qv-j4h4-x525; both major versions kept; the smallest change, in the lockfile. No other dependency, override, exception, workflow or code. C5 to C8, stages D, E and F, checkpoint 4 and OPS-DB-01 not authorized; OD-06 undecided | Owner, December 31, 2026 | This file ([record](#ws-updated-ci-restored--december-31-2026)); [decision 79, part 5](../ux/audits/decision-79/README.md#5-decision-79a-ws-updated); [release readiness](release-readiness.md); [security](../security/security-privacy.md) |
 | 80. **79A accepted; Stage C5 implemented.** Saved at once (D01); a list, a page for each brand and one for this device (D02); one switch for offers and reminders, mutes apart (D03); the consent text directly above it (D04); *Messages from shops* in the app, the website as it is (D05); a sentence instead of a page after turning off (D06); the device page now, honest (D07); an unconfirmed change named on Profile and before signing out (D08). Kept for later: approval of the consent text and of the Arabic (D09), recovery across a restart (D10). `parse5`: a separate assignment before the pilot. No server, contract, database, package, native, workflow or website change | Owner, December 31, 2026 | This file ([record](#stage-c5-messages-from-shops--december-31-2026)); [decision 80](../ux/audits/decision-80/README.md); [navigation](../architecture/mobile-navigation.md); [screens](../ux/screens.md); [release readiness](release-readiness.md) |
 | 80A. **Four findings of the review corrected; Stage C5 still open.** Approved for development: 28 texts (D1), five visual differences (D2), for now the limit on reading brands again (D3); the business decisions of 80 stay (D4), and so do the Arabic by a native reader, approved consent wording, real permissions and recovery across a restart (D5). Text 24 replaced. No server, contract, database, package, workflow or website change | Owner, December 31, 2026 | This file ([record](#stage-c5-corrective-pass--december-31-2026)); [decision 80A](../ux/audits/decision-80/decision-80a.md); [screens](../ux/screens.md); [release readiness](release-readiness.md) |
+| 81. **Stage C5 accepted; Stage C6 assessed.** 80, 80A and C5 accepted and closed for development at `8af57f0` (run 53022434010). C6, the customer's history, examined: 34 states, 13 journeys, six faults, twelve questions. No code changed. *This row was missing and was added with decision 82.* | Owner, December 31, 2026 | This file ([record](#stage-c5-closed-stage-c6-assessed--december-31-2026)); [decision 81](../ux/audits/decision-81/README.md) | Delivered. **Accepted by 82** |
+| 82. **Decision 81 accepted; Stage C6, the customer's history, authorized in one assignment.** **D01:** one row for each purchase: waiting for payment, completed or cancelled. **D02:** all eight kinds open. **D03:** the amount entered by the shop, only if recorded. **D04:** the shop's time zone, for an earned reward the program's. **D05:** numbers, balance, reason and reward of a return or correction; never staff, refund numbers or money given back. **D06:** the original terms of the version that applied. **D07:** the server extended for reading only; no migration, package or native change. **D08:** *Your history*, all texts for review. **D09:** the clock on Profile, which completes decision 73; no *Claim outage receipt*. **D10:** the way from a notice, and the wrong wording of a correction's notice, in C7. **D11:** today's shop name in the list, the earlier one on the receipt. **D12:** a native reader, real devices and ten real purchases compared with receipts before a pilot. F01 to F06 corrected. C7, C8, stages D, E and F, checkpoint 4 and OPS-DB-01 on hold; OD-06 undecided; no expense | Owner, December 31, 2026 | This file ([record](#stage-c6-history--january-1-2027)); [decision 82](../ux/audits/decision-82/README.md) | Delivered, awaiting independent verification |
 
 ## Phase 01 evidence
 
@@ -3242,6 +3244,23 @@ The full regression of the pushed commit is reported to the owner.
 | **C6**, look | **No**: seven answers of the owner first | 1 of 10 drawn states follows Astra (Past programs, C1); eight have no page | — |
 
 **Found, not corrected:** [six faults](../ux/audits/decision-81/findings.md#1-confirmed-faults). The most serious, C6-F01: an unpaid and a cancelled purchase look like a completed one. **C6 needs** a small read-only extension of the server; no migration, package or native change and no expenditure. **Unchanged:** every requirement before a pilot or production. **Not observed:** iPhone, physical phones, installed builds, screen readers. Production readiness is not granted.
+
+## Stage C6, history · January 1, 2027
+
+**Owner decision 82.** Record: [decision 82](../ux/audits/decision-82/README.md). Baseline `e03d3d3`. App and server; no migration, dependency, native setting, workflow or expense. The website is unchanged.
+
+| | Approved | Implemented | Verified |
+|---|---|---|---|
+| Decision 81: assessment, C5 closed | Yes | — | Accepted by the owner |
+| D01 to D11 | Yes | Yes. D10 in its part for C6 | Tests of server, domain and app; both languages on the emulator |
+| C6-F01 to F06 | Yes | Yes | Each shown on the unchanged code first, then [corrected](../ux/audits/decision-82/findings.md#the-six-faults) |
+| Records of one moment and one number (R08) | Yes | Yes | PostgreSQL: 10 of 28 reached before, 28 now |
+| Function | — | 33 of 34 states, 12 of 13 journeys; one each deferred to C7 | [State by state](../ux/audits/decision-82/coverage.md) |
+| Look: 9 of 10 drawn states built | **No:** [eleven differences](../ux/audits/decision-82/astra.md#to-be-approved) | Yes | Emulator, beside Astra |
+| 74 texts in both languages | **No:** [for review](../ux/audits/decision-82/words.md) | Yes | The Arabic needs a native reader |
+| D12: native reader, real devices, ten real purchases | Required before a pilot | No | **Not done** |
+
+**Stage C6 is not accepted.** The full regression of the pushed commit is reported to the owner. Not observed: iPhone, physical phones, installed builds, screen readers. Production readiness is not granted.
 
 ## External qualification
 

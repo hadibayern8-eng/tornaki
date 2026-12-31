@@ -80,7 +80,9 @@ The shared parts import no feature. A feature gives them an action to run, never
 | Past programs (decision 66) | — | Wallet, where it was left |
 | Program (decision 66) | — | The list it was opened from, where it was left |
 | Participating shops (decision 66) | — | The program |
-| History | Tab | Wallet, or where it was opened: *Past programs*, or a reward that is collected or expired |
+| Your history (decision 82) | Tab | Where it was opened: the wallet, *Past programs*, Profile, or a reward that is collected or expired |
+| Purchase receipt, a change, the list of changes, original terms (decision 82) | — | The page before it, one at a time, and at last the history where it was scrolled to. *Your history* and *Back to receipt* go there at once |
+| A reward or report opened from the history or from a change (decision 82) | — | The history or the change it was opened from |
 | Notices, from the bar | Tab | Wallet |
 | Notices, from Profile (decision 73) | — | Profile. The page has the arrow and no bar; a reward opened from it, and that reward's history, return to it and then to Profile |
 | Profile (decision 73; earlier Account) | Tab | Wallet |
@@ -225,7 +227,7 @@ How is undecided. Opaque operation identifiers, protected storage on the phone a
 
 ## The bottom bar for now
 
-**Wallet · Notices · Profile.** Only destinations that work are shown; staff never see the bar. History opens from the clock in the wallet's header and from *Past programs* (decision 66), *Messages from shops* from its row on Profile; which of its pages is open, `preferences-flow.ts` decides (decision 80). Notices are also a row on Profile (decision 73).
+**Wallet · Notices · Profile.** Only destinations that work are shown; staff never see the bar. History opens from the clock in the header of the wallet and of Profile (decision 82) and from *Past programs* (decision 66); which of its pages is open, [`history-flow.ts`](../../apps/mobile/src/history/history-flow.ts) decides, *Messages from shops* from its row on Profile; which of its pages is open, `preferences-flow.ts` decides (decision 80). Notices are also a row on Profile (decision 73).
 
 This is **temporary**. Decision 19's bar is Home, Discover, Wallet, Profile:
 
