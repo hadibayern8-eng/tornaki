@@ -12,6 +12,7 @@ import { earningOf } from '../loyalty/program-rows.js';
 import { cursorAnchor, listCursor, pageOf } from '../pagination.js';
 import { auditStaffRead } from '../privacy/staff-read.js';
 import { deadlineOf, rewardView, stateOf, type RewardRow } from '../rewards/reward-model.js';
+import { purchaseRecord, purchaseState, type RecordKind } from './purchase-record.js';
 
 /** One wallet row: a program's progress, and its reward with its open review and latest complaint. */
 interface WalletRow {
@@ -151,6 +152,13 @@ const FIRST_SHOPS = 20;
 /** The kinds of purchase change a history shows under their own name. */
 const CHANGE_KINDS = new Set(['return', 'correction', 'return_correction']);
 
+/**
+ * The order of the customer's history among records of one instant and one ID (owner decision 82, R08): an ID
+ * is only unique within its own kind. The first of the row's sources wins; the cursor is unchanged.
+ */
+const SOURCES = ['purchase', 'outage_purchase', 'change', 'reward_earned', 'reward_collected', 'complaint'];
+const sourceOf = (kind: string) => SOURCES.indexOf(CHANGE_KINDS.has(kind) ? 'change' : kind);
+
 /** One merged history row: its kind, ID and time are the keyset (owner decision 53, P05-14). */
 interface HistoryRow {
   kind: string;
@@ -160,13 +168,29 @@ interface HistoryRow {
   reference: string | null;
 }
 
+/** A row of the customer's history with what it opens (owner decision 82, D07). */
+interface CustomerHistoryRow extends HistoryRow {
+  shop: string | null;
+  label: string | null;
+  status: string | null;
+  purchased_at: Date | null;
+  purchase_kind: RecordKind | null;
+  purchase_id: string | null;
+  reward_id: string | null;
+  full_return: boolean | null;
+  time_zone: string;
+}
+
 /**
  * The keyset condition after `anchor` for one source: rows strictly older in (time, id), the anchor's
- * time given back exactly as stored. On a first page, no condition.
+ * time given back exactly as stored. On a first page, no condition. `orSame` keeps a record with the anchor's
+ * own time and ID, for a source that follows the anchor's (`SOURCES`).
  */
 function keysetAfter(anchor: { at: string; id: string } | null) {
-  return (at: ReturnType<typeof sql.ref>, key: ReturnType<typeof sql.ref>) =>
-    anchor ? sql`AND (${at}, ${key}) < (${anchor.at}::timestamptz, ${anchor.id}::uuid)` : sql``;
+  return (at: ReturnType<typeof sql.ref>, key: ReturnType<typeof sql.ref>, orSame = false) =>
+    anchor
+      ? sql`AND (${at}, ${key}) ${sql.raw(orSame ? '<=' : '<')} (${anchor.at}::timestamptz, ${anchor.id}::uuid)`
+      : sql``;
 }
 
 /** `<list>-<kind>.<id>` of the last row shown, when another row follows. */
@@ -457,7 +481,8 @@ export class WalletService {
    * reads `limit + 1` rows in that same order, so the merged page always knows whether another follows,
    * even when every record comes from one source. The cursor names the last record's kind and ID; its
    * exact stored time is read again here (microseconds, never rounded by a client), within this
-   * customer's records only (P05-18). Each branch uses a customer index.
+   * customer's records only (P05-18). Each branch uses a customer index. Records of one instant and one ID
+   * under different kinds follow each other in the order of `SOURCES` (owner decision 82, R08).
    */
   async history(principal: Principal, page: PageQuery) {
     const user = principal.userId;
@@ -482,43 +507,60 @@ export class WalletService {
             : null;
       }
     });
-    const after = keysetAfter(anchor);
+    const older = keysetAfter(anchor);
+    const anchorSource = page.cursor
+      ? sourceOf(page.cursor.slice('history-'.length).split('.')[0] ?? '')
+      : -1;
+    const after = (source: (typeof SOURCES)[number], at: string, id: string) =>
+      older(sql.ref(at), sql.ref(id), sourceOf(source) > anchorSource);
     const take = page.limit + 1;
-    const { rows } = await sql<HistoryRow & { shop: string | null; label: string | null }>`
+    const { rows } = await sql<CustomerHistoryRow>`
       SELECT * FROM (
-        (SELECT 'purchase' AS kind, c.sale_id AS id, c.created_at AS at, sh.name AS shop, NULL::text AS label,
-                c.kind AS detail, s.reference, NULL::text AS quantity
+        (SELECT 0 AS source, 'purchase' AS kind, c.sale_id AS id, c.created_at AS at, sh.name AS shop,
+                NULL::text AS label, c.kind AS detail, s.reference, s.status, s.purchased_at,
+                'sale' AS purchase_kind, c.sale_id AS purchase_id, NULL::uuid AS reward_id,
+                NULL::boolean AS full_return, sh.time_zone
            FROM claims c JOIN sales s ON s.id = c.sale_id JOIN shops sh ON sh.id = s.shop_id
-          WHERE c.customer_id = ${user} ${after(sql.ref('c.created_at'), sql.ref('c.sale_id'))}
+          WHERE c.customer_id = ${user} ${after('purchase', 'c.created_at', 'c.sale_id')}
           ORDER BY c.created_at DESC, c.sale_id DESC LIMIT ${take})
         UNION ALL
-        (SELECT 'outage_purchase', o.id, o.decided_at, sh.name, NULL, o.status, o.receipt_reference, NULL
+        (SELECT 1, 'outage_purchase', o.id, o.decided_at, sh.name, NULL, o.status, o.receipt_reference, NULL,
+                o.purchased_at, 'outage_claim', o.id, NULL, NULL, sh.time_zone
            FROM outage_claims o JOIN shops sh ON sh.id = o.shop_id
-          WHERE o.customer_id = ${user} AND o.status = 'approved' ${after(sql.ref('o.decided_at'), sql.ref('o.id'))}
+          WHERE o.customer_id = ${user} AND o.status = 'approved'
+                ${after('outage_purchase', 'o.decided_at', 'o.id')}
           ORDER BY o.decided_at DESC, o.id DESC LIMIT ${take})
         UNION ALL
-        (SELECT pc.kind, pc.id, pc.recorded_at, sh.name, NULL, pc.reason, s.reference, NULL
+        (SELECT 2, pc.kind, pc.id, pc.recorded_at, sh.name, NULL, pc.reason, s.reference, NULL, NULL,
+                pc.purchase_kind, coalesce(pc.sale_id, pc.outage_claim_id), NULL,
+                CASE WHEN pc.kind <> 'return' THEN NULL WHEN pc.full_return THEN true
+                     WHEN EXISTS (SELECT 1 FROM purchase_change_lines l WHERE l.change_id = pc.id
+                                   AND l.outcome <> 'program_ended' AND l.quantity_after > 0) THEN false END,
+                sh.time_zone
            FROM purchase_changes pc JOIN shops sh ON sh.id = pc.shop_id LEFT JOIN sales s ON s.id = pc.sale_id
-          WHERE pc.customer_id = ${user} ${after(sql.ref('pc.recorded_at'), sql.ref('pc.id'))}
+          WHERE pc.customer_id = ${user} ${after('change', 'pc.recorded_at', 'pc.id')}
           ORDER BY pc.recorded_at DESC, pc.id DESC LIMIT ${take})
         UNION ALL
-        (SELECT 'reward_earned', r.id, r.earned_at, NULL, p.name, p.reward_description, NULL, NULL
+        (SELECT 3, 'reward_earned', r.id, r.earned_at, NULL, p.name, p.reward_description, NULL, NULL, NULL,
+                NULL, NULL, r.id, NULL, p.time_zone
            FROM program_rewards r JOIN programs p ON p.id = r.program_id
-          WHERE r.customer_id = ${user} ${after(sql.ref('r.earned_at'), sql.ref('r.id'))}
+          WHERE r.customer_id = ${user} ${after('reward_earned', 'r.earned_at', 'r.id')}
           ORDER BY r.earned_at DESC, r.id DESC LIMIT ${take})
         UNION ALL
-        (SELECT 'reward_collected', r.collected_attempt_id, r.collected_at, sh.name, p.name, p.reward_description, NULL, NULL
+        (SELECT 4, 'reward_collected', r.collected_attempt_id, r.collected_at, sh.name, p.name,
+                p.reward_description, NULL, NULL, NULL, NULL, NULL, r.id, NULL, sh.time_zone
            FROM program_rewards r JOIN programs p ON p.id = r.program_id JOIN shops sh ON sh.id = r.collected_shop_id
           WHERE r.customer_id = ${user} AND r.status = 'collected'
-                ${after(sql.ref('r.collected_at'), sql.ref('r.collected_attempt_id'))}
+                ${after('reward_collected', 'r.collected_at', 'r.collected_attempt_id')}
           ORDER BY r.collected_at DESC, r.collected_attempt_id DESC LIMIT ${take})
         UNION ALL
-        (SELECT 'complaint', c.id, c.filed_at, sh.name, p.name, c.status, c.reference, NULL
+        (SELECT 5, 'complaint', c.id, c.filed_at, sh.name, p.name, c.status, c.reference, NULL, NULL,
+                NULL, NULL, NULL, NULL, sh.time_zone
            FROM reward_complaints c JOIN shops sh ON sh.id = c.shop_id JOIN programs p ON p.id = c.program_id
-          WHERE c.customer_id = ${user} ${after(sql.ref('c.filed_at'), sql.ref('c.id'))}
+          WHERE c.customer_id = ${user} ${after('complaint', 'c.filed_at', 'c.id')}
           ORDER BY c.filed_at DESC, c.id DESC LIMIT ${take})
       ) AS events
-      ORDER BY at DESC, id DESC
+      ORDER BY at DESC, id DESC, source
       LIMIT ${take}`.execute(this.db);
     const items = rows.slice(0, page.limit);
     return {
@@ -530,9 +572,25 @@ export class WalletService {
         program: row.label,
         detail: row.detail,
         reference: row.reference,
+        // Owner decision 82 (D01, D02, D04 and R07): where the purchase stands, what the row opens, the time
+        // zone its times belong to, and when the purchase was made.
+        state: row.purchased_at === null ? null : purchaseState(row.status),
+        purchase:
+          row.purchase_kind && row.purchase_id ? { kind: row.purchase_kind, id: row.purchase_id } : null,
+        rewardId: row.reward_id,
+        timeZone: row.time_zone,
+        purchasedAt: row.purchased_at?.toISOString() ?? null,
+        // Of the whole purchase as the shop recorded it, or in part when some of it still counts. Null when only
+        // the counted part is known to be gone: the shop may have kept something that never counted.
+        fullReturn: row.full_return,
       })),
       nextCursor: nextHistoryCursor('history', rows, page.limit),
     };
+  }
+
+  /** One purchase of the customer's history with its changes and original terms (owner decision 82, D07). */
+  purchaseRecord(principal: Principal, kind: RecordKind, id: string) {
+    return purchaseRecord(this.db, principal.userId, kind, id, this.clock.now());
   }
 
   /**

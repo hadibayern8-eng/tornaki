@@ -395,6 +395,16 @@ export class RewardsController {
     return this.wallet.history(principal, parseBody(historyQuery, query));
   }
 
+  /** One purchase of the history: how it stands, what it counted, its changes and its original terms. */
+  @Get('me/history/purchases/:kind/:purchaseId')
+  myPurchase(
+    @CurrentPrincipal() principal: Principal,
+    @Param('kind') kind: string,
+    @Param('purchaseId') purchaseId: string,
+  ) {
+    return this.wallet.purchaseRecord(principal, kindOf(kind), requireUuid(purchaseId));
+  }
+
   @Get('me/notices')
   myNotices(@CurrentPrincipal() principal: Principal, @Query() query: unknown) {
     return this.wallet.notices(principal, parseBody(listPageQuery, query));

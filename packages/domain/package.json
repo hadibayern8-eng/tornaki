@@ -24,6 +24,10 @@
       "types": "./dist/rewards/index.d.ts",
       "default": "./dist/rewards/index.js"
     },
+    "./history": {
+      "types": "./dist/history/index.d.ts",
+      "default": "./dist/history/index.js"
+    },
     "./identity": {
       "types": "./dist/identity.d.ts",
       "default": "./dist/identity.js"
