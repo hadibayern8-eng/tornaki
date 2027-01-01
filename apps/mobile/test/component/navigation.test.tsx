@@ -284,7 +284,7 @@ describe('the customer’s area', () => {
 
       await fireEvent.press(await screen.findByText(/Free coffee 1/));
       await press(text('pickup.refusal'));
-      await heading(text('complaint.title'));
+      await heading(text('report.form.title'));
       expect(await phoneBack()).toBe(true);
       await screen.findByRole('button', { name: text('pickup.code.show') });
       expect(await phoneBack()).toBe(true);
@@ -330,7 +330,7 @@ describe('the customer’s area', () => {
     const view = await render(signedIn(<CustomerHome locale="en" call={counted} />));
     await fireEvent.press(await screen.findByText(/Free coffee 1/));
     await press(t('en', 'pickup.refusal'));
-    await fireEvent.changeText(screen.getByLabelText(t('en', 'complaint.description')), 'Refused');
+    await fireEvent.changeText(screen.getByLabelText(t('en', 'report.form.text')), 'Refused');
     const before = requests;
     await view.rerender(signedIn(<CustomerHome locale="ar" call={counted} />));
     expect(screen.getByDisplayValue('Refused')).toBeTruthy();

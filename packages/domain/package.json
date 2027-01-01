@@ -32,6 +32,10 @@
       "types": "./dist/notices/index.d.ts",
       "default": "./dist/notices/index.js"
     },
+    "./reports": {
+      "types": "./dist/reports/index.d.ts",
+      "default": "./dist/reports/index.js"
+    },
     "./identity": {
       "types": "./dist/identity.d.ts",
       "default": "./dist/identity.js"

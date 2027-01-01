@@ -11,11 +11,10 @@ import type { MethodsFlow } from './methods-flow';
 import { PrivacyScreen } from './PrivacyScreen';
 import { ProfileLanguageScreen } from './ProfileLanguageScreen';
 import { ProfileScreen } from './ProfileScreen';
-import { ReportsScreen } from './ReportsScreen';
 import { SignOutQuestion } from './SignOutQuestion';
 
 interface ProfilePagesProps extends ViewProps {
-  page: Exclude<Tab, 'wallet' | 'history' | 'notices' | 'preferences'>;
+  page: Exclude<Tab, 'wallet' | 'history' | 'notices' | 'reports' | 'preferences'>;
   call: CheckoutCall;
   methods: MethodsFlow;
   /** For a change of the messages from shops that nobody confirmed: said here too (decision 80, C5-D08). */
@@ -45,8 +44,6 @@ export function ProfilePages({
       return <PrivacyScreen {...view} openSettings={() => notifications.openSettings()} />;
     case 'deletion':
       return <DeletionPages {...view} call={call} />;
-    case 'reports':
-      return <ReportsScreen {...view} />;
     case 'signOut':
       return (
         <SignOutQuestion

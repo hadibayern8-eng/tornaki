@@ -2,8 +2,9 @@
  * The customer's notices in the app (owner decision 84, Stage C7.1). The website keeps its own `notice.*` texts.
  * Each sentence says only what the server recorded: a correction is never called a return, a cause is never
  * supposed, and an old notice promises nothing that may be over: it tells of its moment, and the page it opens of
- * now (84A). Only a notice that opens something says to open it; `.plain` is for one that does not. Below it
- * stand the program or the report, and the time.
+ * now (84A). A pickup deadline is the one that holds now, so its notice does not say when it was set (85). Only a
+ * notice that opens something says to open it; `.plain` is for one that does not. Below it stand the program or the
+ * report, and the time.
  */
 export const noticesEn = {
   'notified.lead': 'Times are local to each shop or program.',
@@ -20,7 +21,7 @@ export const noticesEn = {
   'notified.reward_ready': 'A reward became available for pickup.',
   'notified.reward_resumed': 'A paused reward became available again.',
   'notified.reward_paused': 'Pickup of a reward was paused.',
-  'notified.pickup_available': 'Your reward’s pickup deadline was set to {date}.',
+  'notified.pickup_available': 'Your reward’s pickup deadline: {date}.',
   'notified.pickup_available.any': 'Your reward became available after your report.',
   'notified.review_resolved': 'A review of your reward was closed.',
   'notified.handover_reported':
@@ -58,7 +59,7 @@ export const noticesAr: Record<keyof typeof noticesEn, string> = {
   'notified.reward_ready': 'أصبحت مكافأة متاحة للاستلام.',
   'notified.reward_resumed': 'أصبحت مكافأة كانت معلّقة متاحة مجددًا.',
   'notified.reward_paused': 'عُلّق استلام مكافأة.',
-  'notified.pickup_available': 'حُدّد الموعد النهائي لاستلام مكافأتك في {date}.',
+  'notified.pickup_available': 'الموعد النهائي لاستلام مكافأتك: {date}.',
   'notified.pickup_available.any': 'أصبحت مكافأتك متاحة للاستلام بعد بلاغك.',
   'notified.review_resolved': 'أُغلقت مراجعة مكافأتك.',
   'notified.handover_reported':

@@ -200,6 +200,7 @@ describe('P05-21: a late escalation answer never undoes a newer complaint', () =
     expect(shownComplaint(flow)).toMatchObject({ status: 'open', handledBy: 'retailer' });
     // 2 and 3. Escalation: the server commits it; its answer is delayed.
     server.hold(is('POST', '/escalation'));
+    flow.askEscalation();
     const escalation = flow.escalate();
     await flush();
     expect(server.world.escalated).toBe(true);
@@ -227,6 +228,7 @@ describe('P05-21: a late escalation answer never undoes a newer complaint', () =
     const flow = createCustomerFlow({ call: server.call, newId: ids() });
     await flow.openComplaint(COMPLAINT);
     server.hold(is('POST', '/escalation'));
+    flow.askEscalation();
     const escalation = flow.escalate();
     await flush();
     server.world.complaint = 'upheld';
@@ -243,6 +245,7 @@ describe('P05-21: a late escalation answer never undoes a newer complaint', () =
     const server = stagedServer();
     const flow = createCustomerFlow({ call: server.call, newId: ids() });
     await flow.openComplaint(COMPLAINT);
+    flow.askEscalation();
     await flow.escalate();
     expect(shownComplaint(flow)).toMatchObject({ handledBy: 'support', escalation: { cause: 'customer' } });
     expect(flow.getState()).toMatchObject({ done: 'escalate', held: [] });
@@ -379,6 +382,7 @@ describe('P05-21: older reads and older commands never replace newer records', (
     const flow = createCustomerFlow({ call: server.call, newId: ids() });
     await flow.openComplaint(COMPLAINT);
     server.hold(is('POST', '/escalation'));
+    flow.askEscalation();
     const escalation = flow.escalate();
     await flush();
     flow.back();
@@ -450,10 +454,13 @@ describe('P05-21: accounts', () => {
     const flow = createCustomerFlow({ call: server.call, newId: ids() });
     await flow.openComplaint(COMPLAINT);
     server.hold(is('POST', '/escalation'));
+    flow.askEscalation();
     const escalation = flow.escalate();
     await flush();
-    const before = flow.getState();
     flow.dispose();
+    // What was shown of the report is gone with the session.
+    const before = flow.getState();
+    expect(before.complaint).toBeNull();
     const next = createCustomerFlow({ call: server.call, newId: ids() });
     await next.openComplaint(COMPLAINT);
     await server.release(is('POST', '/escalation'));
@@ -488,6 +495,7 @@ describe('P05-20 A: an escalation answered with an incomplete complaint', () => 
         at: NOW,
       }) as unknown as Record<string, unknown>;
       server.answerWith(is('POST', '/escalation'), damage(valid));
+      flow.askEscalation();
       await flow.escalate();
       expect(flow.getState()).toMatchObject({ uncertain: 'escalate', busy: null, done: null });
       expect(flow.getState().held).toEqual([{ name: 'escalate', complaintId: COMPLAINT, sending: false }]);

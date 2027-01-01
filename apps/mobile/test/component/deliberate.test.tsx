@@ -8,6 +8,7 @@ import { BACK_REPEAT_MS } from '../../src/ui/back';
 import { usedPhone } from '../support/controls';
 import { FakeApi } from '../support/fake-api';
 import { Finger, screenReaderPress } from '../support/finger';
+import { REPORTS, reportPath, reportsPage, standing } from '../support/reports';
 
 /**
  * Owner decision 73A, C4.1-02: a button that appears where the last one was pressed must not take the rest of that
@@ -31,6 +32,7 @@ jest.mock('../../src/session', () => ({
 }));
 
 const DELETION = '/v1/me/deletion-request';
+const ESCALATE = `POST ${reportPath(90)}/escalation`;
 const ASSIGNMENTS = 'GET /v1/me/assignments';
 const deletion = (request: object | null = null) => ({
   request,
@@ -53,6 +55,9 @@ beforeEach(() => {
   mockDevice.storage.entries.set(LANGUAGE_KEY, 'en');
   api.data.set(`GET ${DELETION}`, () => deletion());
   api.data.set(`POST ${DELETION}`, () => RECEIVED);
+  api.data.set(`GET ${REPORTS}?limit=20`, () => reportsPage([standing('waiting')]));
+  api.data.set(`GET ${reportPath(90)}`, () => standing('waiting'));
+  api.data.set(ESCALATE, () => standing('support'));
 });
 afterEach(() => void jest.useRealTimers());
 
@@ -65,9 +70,9 @@ const pass = async (ms: number) => {
   await act(async () => jest.advanceTimersByTime(ms));
   await settle();
 };
-const named = (name: string) => screen.getByRole('button', { name });
+const named = (name: string | RegExp) => screen.getByRole('button', { name });
 /** An ordinary tap, long after its page appeared. */
-async function tap(name: string) {
+async function tap(name: string | RegExp) {
   await pass(1_000);
   const finger = new Finger(named(name));
   await finger.down();
@@ -118,6 +123,17 @@ const PLACES: Place[] = [
     before: async () => {},
     open: () => tap('Sign out'),
     request: 'DELETE /v1/session',
+  },
+  {
+    // A report is never escalated by the press that opened the question, or by any before it (decision 85, C7-D04).
+    name: 'the escalation of a report',
+    button: 'Yes, escalate',
+    before: async () => {
+      await tap('Your reports');
+      await tap(/^Coffee card/);
+    },
+    open: () => tap('Escalate to support'),
+    request: ESCALATE,
   },
 ];
 

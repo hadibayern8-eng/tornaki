@@ -113,7 +113,13 @@ function fakeServer() {
       return { state: 'released', rewardId: REWARD, reviewId, reward: facts, replayed: false };
     }
     if (path.endsWith('/complaints')) return complaint((body as { shopId: string }).shopId);
-    if (path.endsWith('/escalation')) return complaint(SHOP_A);
+    if (path.endsWith('/escalation'))
+      return {
+        ...complaint(SHOP_A),
+        handledBy: 'support',
+        canEscalate: false,
+        escalation: { cause: 'customer', dueAt: NOW, recorded: true },
+      };
     if (path === '/v1/me/deletion-request')
       return {
         request: { reference: 'D7K2PX9Q', status: 'received', channel: 'app', receivedAt: NOW },
@@ -431,6 +437,7 @@ describe('P05-15 and P05-16: every uncertain outcome keeps the exact operation',
     const flow = createCustomerFlow({ call: server.call, newId: ids() });
     await flow.openComplaint(COMPLAINT);
     server.deliver({ status: 503, code: 'service_unavailable' }, { body: { id: COMPLAINT } });
+    flow.askEscalation();
     await flow.escalate();
     expect(flow.getState().uncertain).toBe('escalate');
     await flow.retry(); // an incomplete complaint: still unknown

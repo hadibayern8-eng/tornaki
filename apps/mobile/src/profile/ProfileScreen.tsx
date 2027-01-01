@@ -41,7 +41,11 @@ export function ProfileScreen({
           onPress={() => flow.selectTab('preferences')}
         />
         <ListRow icon="list" title={ui.text('profile.privacy')} onPress={() => flow.selectTab('privacy')} />
-        <ListRow icon="receipt" title={ui.text('complaint.list')} onPress={() => flow.selectTab('reports')} />
+        <ListRow
+          icon="receipt"
+          title={ui.text('report.list.title')}
+          onPress={() => flow.selectTab('reports')}
+        />
         <ListRow icon="bell" title={ui.text('notices.title')} onPress={flow.openNoticesOverProfile} />
       </View>
     </Page>

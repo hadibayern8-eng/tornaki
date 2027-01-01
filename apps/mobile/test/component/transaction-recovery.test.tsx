@@ -754,7 +754,7 @@ describe('unsaved input (D5)', () => {
     await fireEvent.press(await screen.findByText(/Free coffee/));
     const open = () => press(t('en', 'pickup.refusal'));
     const onReward = () => screen.findByRole('button', { name: t('en', 'pickup.refusal') });
-    const words = t('en', 'complaint.description');
+    const words = t('en', 'report.form.text');
     await open();
     await screen.findByLabelText(words);
     await headerBack();
@@ -764,8 +764,8 @@ describe('unsaved input (D5)', () => {
     await phoneBack();
     await press('Continue editing');
     expect(valueOf(words)).toBe('Refused at the till');
-    await press(t('en', 'complaint.submit'));
-    await screen.findByText(t('en', 'complaint.held'));
+    await press(t('en', 'report.form.send'));
+    await screen.findByText(t('en', 'report.form.held'));
     // Sent and unanswered: it is kept as it was sent, so leaving loses nothing.
     await phoneBack();
     await onReward();

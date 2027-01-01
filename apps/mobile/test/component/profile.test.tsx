@@ -126,7 +126,7 @@ const ROWS: MessageKey[] = [
   'language.title',
   'profile.messages',
   'profile.privacy',
-  'complaint.list',
+  'report.list.title',
   'notices.title',
   'signIn.signOut',
 ];
@@ -147,7 +147,7 @@ describe.each(LOCALES)('Profile (%s)', (l) => {
     ]);
     // Neither reports nor deletion stand on Profile itself, and opening it reads nothing.
     expect(screen.queryByText(text('deletion.intro'))).toBeNull();
-    expect(screen.queryByText(text('complaint.none'))).toBeNull();
+    expect(screen.queryByText(text('report.list.empty.title'))).toBeNull();
     expect(api.count(ME)).toBe(0);
     expect(everything()).not.toMatch(/tk[ar]_|0000-4000/);
   });

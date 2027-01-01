@@ -18,6 +18,9 @@ import { createPageTrail } from './wallet/page-trail';
  *   refuses, is given up: the records stay, under the warning, and the next read starts from the newest one (owner
  *   decisions 66B and 66C).
  * - Only the latest read is applied. A session that is refused clears everything.
+ * - Where records can still change (`isSettled`; owner decision 85), a refresh goes on past the first one it knows
+ *   until no shown record below it can, within the same bounds. A record read by itself brings its own row up to
+ *   date (`put`).
  */
 export type PagedList<T extends { id: string }> = ReturnType<typeof createPagedList<T>>;
 
@@ -50,8 +53,10 @@ export function createPagedList<T extends { id: string }>(input: {
   read: (answer: unknown) => { records: T[]; nextCursor: string | null } | null;
   /** The instant the list is ordered by. */
   at: (record: T) => string;
+  /** Whether nothing of a record changes any more. Without it, none ever does. */
+  isSettled?: (record: T) => boolean;
 }) {
-  const { call, path, field, at } = input;
+  const { call, path, field, at, isSettled = () => true } = input;
   const store = createStore<Paged<T>>(empty());
   const state = store.get;
   let closed = false;
@@ -124,7 +129,8 @@ export function createPagedList<T extends { id: string }>(input: {
         for (const record of records) fresh.set(record.id, record);
         cursor = nextCursor;
         joined = places.get(records.at(-1)?.id ?? '') ?? -1;
-        if (cursor === null || !before.loaded || joined >= 0 || fresh.size >= before.items.length) break;
+        if (cursor === null || !before.loaded) break;
+        if (joined >= 0 ? kept.slice(joined + 1).every(isSettled) : fresh.size >= before.items.length) break;
       }
       // What lies below the records just read is as it was: a record never changes its place.
       const tail =
@@ -180,6 +186,13 @@ export function createPagedList<T extends { id: string }>(input: {
     /** It is read again when it is next in front. */
     markOutdated() {
       outdated = true;
+    },
+    /** A record as read by itself; a list read already on its way may be older, and is read again. */
+    put(record: T) {
+      const { items, loading } = state();
+      if (loading) outdated = true;
+      if (items.some(({ id }) => id === record.id))
+        patch({ items: items.map((row) => (row.id === record.id ? record : row)) });
     },
     /** In front again after another screen: as it was left, unless it is out of date or was never read. */
     resume: () => (outdated || (!state().loaded && !state().loading) ? refresh() : Promise.resolve()),

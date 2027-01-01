@@ -1,24 +1,22 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { AppState, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { AppState } from 'react-native';
 import type { Locale } from '@tornaki/i18n';
-import { roles } from '@tornaki/tokens';
 import { useSession } from './AppScreen';
 import type { CheckoutCall } from './checkout-flow';
-import { cardScreens, createCustomerFlow, reportChanged } from './customer-flow';
-import { Failed, Loading, Page, customerUi, type ViewProps } from './customer-page';
+import { cardScreens, createCustomerFlow } from './customer-flow';
+import { customerUi } from './customer-page';
 import { appNotifications } from './device-setup';
 import { historyLayers } from './history/HistoryPages';
 import { ReceiptPage } from './deletion/ReceiptPage';
-import { useLeaveGuard } from './leave-guard';
 import { createPreferencesFlow } from './preferences-flow';
 import { PreferencesPages } from './preferences/PreferencesPages';
 import { createMethodsFlow } from './profile/methods-flow';
 import { ProfilePages } from './profile/ProfilePages';
-import { complaintStatus } from './profile/ReportsScreen';
+import { ReportForm } from './reports/ReportForm';
+import { ReportScreen } from './reports/ReportScreen';
 import { PickupScreen } from './rewards/PickupScreen';
 import { RewardScreen } from './rewards/RewardScreen';
-import { Banner, Button } from './ui';
-import { CardScreens } from './wallet/CardScreens';
+import { CardScreens, isBase } from './wallet/CardScreens';
 
 /**
  * The customer's area of the app (phase 05; owner decision 51, D14): wallet, reward record and short
@@ -57,8 +55,8 @@ export function CustomerHome({ locale, call }: { locale: Locale; call: CheckoutC
     <>
       {screen.kind === 'reward' && <RewardScreen {...view} />}
       {screen.kind === 'pickup' && <PickupScreen {...view} />}
-      {screen.kind === 'complaintForm' && <ComplaintForm {...view} />}
-      {screen.kind === 'complaint' && <Complaint {...view} />}
+      {screen.kind === 'complaintForm' && <ReportForm {...view} />}
+      {screen.kind === 'complaint' && <ReportScreen {...view} />}
       {screen.kind === 'receipt' && <ReceiptPage {...view} />}
     </>
   );
@@ -66,8 +64,8 @@ export function CustomerHome({ locale, call }: { locale: Locale; call: CheckoutC
     'rewardId' in screen || screen.kind === 'complaint' || screen.kind === 'receipt' ? over : null;
 
   // The first screen and those opened from it stay under what is shown over them, so Back finds each as
-  // it was left: the wallet with its cards, or the notices with the reward one of them opened.
-  if (tab === 'wallet' || tab === 'notices')
+  // it was left: the wallet with its cards, or the notices or the reports with what one of them opened.
+  if (isBase(tab))
     return (
       <CardScreens {...view} base={tab} cards={cards}>
         {front}
@@ -80,7 +78,7 @@ export function CustomerHome({ locale, call }: { locale: Locale; call: CheckoutC
     return (
       <CardScreens
         {...view}
-        base={under.tab === 'wallet' || under.tab === 'notices' ? under.tab : null}
+        base={isBase(under.tab) ? under.tab : null}
         cards={cardScreens(under.screen)}
         history={historyLayers({ ...view, state: own, history })}
         above={cards}
@@ -105,175 +103,3 @@ export function CustomerHome({ locale, call }: { locale: Locale; call: CheckoutC
     />
   );
 }
-
-function ComplaintForm({ flow, state, ui }: ViewProps) {
-  const shops = state.reward?.status === 'ready' ? state.reward.value.shops : [];
-  // A report already sent is shown as it was sent and cannot be edited until it is confirmed (P05-15).
-  const held = state.held.some((item) => item.name === 'complaint');
-  const blocked = held || state.busy !== null || !state.form.shopId || !state.form.description.trim();
-  const { guard, dialog } = useLeaveGuard(ui.locale, !held && state.busy === null && reportChanged(state));
-  return (
-    <>
-      <Page
-        flow={flow}
-        state={state}
-        ui={ui}
-        onBack={guard(flow.back)}
-        title={ui.text('complaint.title')}
-        actions={
-          !held && (
-            <Button
-              label={ui.text('complaint.submit')}
-              busy={state.busy !== null}
-              busyLabel={ui.text('signIn.loading')}
-              disabled={blocked && state.busy === null}
-              onPress={() => void flow.fileComplaint()}
-            />
-          )
-        }
-      >
-        {held && <Text style={[styles.alert, styles.info, ui.align]}>{ui.text('complaint.held')}</Text>}
-        <Text style={[styles.label, ui.align]}>{ui.text('complaint.shop')}</Text>
-        {shops.map((shop) => (
-          <Pressable
-            key={shop.id}
-            accessibilityRole="radio"
-            accessibilityState={{ checked: state.form.shopId === shop.id, disabled: held }}
-            disabled={held}
-            onPress={() => flow.setForm({ shopId: shop.id })}
-            style={[styles.choice, state.form.shopId === shop.id && styles.choiceSelected]}
-          >
-            <Text style={[styles.body, ui.align]}>{shop.name}</Text>
-          </Pressable>
-        ))}
-        <Text style={[styles.label, ui.align]}>{ui.text('complaint.description')}</Text>
-        <TextInput
-          accessibilityLabel={ui.text('complaint.description')}
-          value={state.form.description}
-          editable={!held}
-          onChangeText={(description) => flow.setForm({ description: description.slice(0, 1000) })}
-          multiline
-          style={[styles.input, styles.multiline, ui.align]}
-        />
-        <Text style={[styles.muted, ui.align]}>{ui.text('complaint.textOnly')}</Text>
-      </Page>
-      {dialog}
-    </>
-  );
-}
-
-function Complaint({ flow, state, ui }: ViewProps) {
-  const page = { flow, state, ui };
-  if (!state.complaint || state.complaint.status === 'loading')
-    return (
-      <Page {...page}>
-        <Loading ui={ui} label="wallet.loading" />
-      </Page>
-    );
-  // One that is not the customer's, or not there: trying again changes nothing.
-  if (state.complaint.status === 'error' && state.complaint.error.code === 'complaint_not_found')
-    return (
-      <Page
-        {...page}
-        title={ui.text('notified.gone.report.title')}
-        actions={<Button label={ui.text('reward.back')} onPress={flow.back} />}
-      >
-        <Banner tone="info" message={ui.text('notified.gone.report.body')} />
-      </Page>
-    );
-  if (state.complaint.status === 'error')
-    return (
-      <Page {...page}>
-        <Failed ui={ui} error={state.complaint.error} onRetry={() => void flow.refresh()} />
-      </Page>
-    );
-  const complaint = state.complaint.value;
-  return (
-    <Page
-      {...page}
-      title={ui.text('complaint.reference', { reference: ui.ltr(complaint.reference) })}
-      actions={
-        complaint.canEscalate && (
-          <Button
-            label={ui.text('complaint.escalate')}
-            disabled={state.busy !== null}
-            onPress={() => void flow.escalate()}
-          />
-        )
-      }
-    >
-      {state.done === 'complaint' && (
-        <Text style={[styles.alert, styles.success, ui.align]}>
-          {ui.text('complaint.sent', { reference: ui.ltr(complaint.reference) })}
-        </Text>
-      )}
-      <Text style={[styles.badgeText, ui.align]}>{complaintStatus(complaint, ui)}</Text>
-      <Text style={[styles.muted, ui.align]}>
-        {complaint.reward.programName} · {complaint.shop.name}
-      </Text>
-      {complaint.handledBy === 'retailer' && (
-        <Text style={[styles.body, ui.align]}>
-          {ui.text('complaint.handledBy.retailer', { date: ui.date(complaint.firstResponseDueAt) })}
-        </Text>
-      )}
-      {complaint.handledBy === 'support' && (
-        <Text style={[styles.body, ui.align]}>{ui.text('complaint.handledBy.support')}</Text>
-      )}
-      {complaint.decisionReason && <Text style={[styles.body, ui.align]}>{complaint.decisionReason}</Text>}
-      {complaint.actions.map((action, index) => (
-        <View key={`${action.at}-${index}`} style={styles.card}>
-          <Text style={[styles.cardTitle, ui.align]}>
-            {ui.text(`complaint.action.${action.kind as 'filed'}`)}
-          </Text>
-          <Text style={[styles.muted, ui.align]}>{ui.date(action.at)}</Text>
-          {action.message && <Text style={[styles.body, ui.align]}>{action.message}</Text>}
-        </View>
-      ))}
-      {complaint.canEscalate && complaint.escalationAllowedUntil && (
-        <Text style={[styles.muted, ui.align]}>
-          {ui.text('complaint.escalateUntil', { date: ui.date(complaint.escalationAllowedUntil) })}
-        </Text>
-      )}
-    </Page>
-  );
-}
-
-const styles = StyleSheet.create({
-  label: { fontSize: 16, fontWeight: '600', color: roles['text.primary'] },
-  body: { fontSize: 15, color: roles['text.primary'] },
-  muted: { fontSize: 14, color: roles['text.muted'] },
-  card: {
-    borderWidth: 1,
-    borderColor: roles['border.decorative'],
-    borderRadius: 12,
-    padding: 12,
-    gap: 6,
-    backgroundColor: roles['surface.card'],
-  },
-  cardTitle: { fontSize: 16, fontWeight: '700', color: roles['action.primary.background'] },
-  badgeText: { fontSize: 15, fontWeight: '700', color: roles['action.primary.background'] },
-  input: {
-    minHeight: 48,
-    borderWidth: 1,
-    borderColor: roles['border.control'],
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    fontSize: 16,
-    color: roles['text.primary'],
-    backgroundColor: roles['surface.card'],
-  },
-  multiline: { minHeight: 110, textAlignVertical: 'top', paddingTop: 10 },
-  choice: {
-    minHeight: 48,
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: roles['border.control'],
-    borderRadius: 8,
-    padding: 10,
-    backgroundColor: roles['surface.card'],
-  },
-  choiceSelected: { borderColor: roles['action.primary.background'], borderWidth: 2 },
-  alert: { borderRadius: 8, padding: 12, fontSize: 15 },
-  info: { color: roles['status.info.text'], backgroundColor: roles['status.info.background'] },
-  success: { color: roles['status.success.text'], backgroundColor: roles['status.success.background'] },
-});

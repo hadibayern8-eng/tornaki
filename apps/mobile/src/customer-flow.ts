@@ -1,7 +1,6 @@
 import type { EarningRule, ReturnPolicy, SharingMode } from '@tornaki/domain/programs';
 import {
   continuesWholeWallet,
-  isComplaintAnswer,
   isDeletionAnswer,
   isDeletionStatus,
   isHandoverAnswer,
@@ -16,6 +15,13 @@ import {
 import type { HistoryRecord } from '@tornaki/domain/history';
 import { noticeTarget, type NoticeRecord } from '@tornaki/domain/notices';
 import {
+  REPORT_TEXT_LIMIT,
+  isSameReport,
+  readReport,
+  reportTextLength,
+  type ReportRecord,
+} from '@tornaki/domain/reports';
+import {
   UNREADABLE,
   errorInfo,
   isLasting,
@@ -26,6 +32,7 @@ import {
 import { createHistoryFlow } from './history/history-flow';
 import { createNoticesFlow } from './notices/notices-flow';
 import { newOperationId } from './operation-id';
+import { createReportsFlow } from './reports/reports-flow';
 import { REQUEST_MS, withDeadline } from './request-deadline';
 import { countedFrom, readClocks, timeLeft, type ClockReading, type IssuedCode } from './rewards/code-time';
 import { createStore } from './store';
@@ -90,6 +97,12 @@ import { createPageTrail, type PageTrail } from './wallet/page-trail';
  *   date allows the request to be sent.
  * - A notice opens the one record it names, over the notices, and Back returns to them as they were left (owner
  *   decision 84, Stage C7.1). Opening only reads. The list itself belongs to `notices/notices-flow.ts`.
+ * - A report read again stays on screen, as a reward does (owner decision 85, Stage C7.2). The list of reports belongs
+ *   to `reports/reports-flow.ts`, and Back returns to it as it was left.
+ * - The server keeps one report of a reward at a time and answers a new one with the report it has, whatever shop
+ *   and text were sent. That report is shown, and is never said to have been sent now (`done: 'existing'`).
+ * - A report is escalated only from its own question (`question`). Whatever else opens, sends or reads a report
+ *   sends no escalation; Try again repeats one the customer confirmed.
  * - Operations live in memory for this signed-in session only: nothing about them is stored on the
  *   device, and another account starts with none.
  * - Every list is read page by page to its end (P05-08); every visible Try again does what it says.
@@ -184,24 +197,6 @@ export interface RewardDetail extends RewardSummary {
   serverTime: string;
 }
 
-export interface ComplaintView {
-  id: string;
-  reference: string;
-  status: 'open' | 'rejected' | 'upheld' | 'closed';
-  outcome: string | null;
-  handledBy: 'retailer' | 'support' | null;
-  shop: { id: string; name: string };
-  reward: { id: string; programName: string; description: string; state: string; deadline: string };
-  filedAt: string;
-  firstResponseDueAt: string;
-  firstRespondedAt: string | null;
-  decisionReason: string | null;
-  description: string;
-  canEscalate: boolean;
-  escalationAllowedUntil: string | null;
-  actions: { kind: string; by: string; message: string | null; at: string }[];
-}
-
 /** A list read page by page: what is shown, where the next page starts, and the state of the next read. */
 export interface Paged<T> {
   items: T[];
@@ -221,6 +216,8 @@ export type Cards = Paged<ProgramCardView> & { rewards: RewardSummary[]; serverT
 export type ShownProgram = Loadable<ProgramDetail> & { reading?: boolean; stale?: ErrorInfo };
 /** The reward shown, in the same way. */
 export type ShownReward = Loadable<RewardDetail> & { reading?: boolean; stale?: ErrorInfo };
+/** The report shown, in the same way. */
+export type ShownReport = Loadable<ReportRecord> & { reading?: boolean; stale?: ErrorInfo };
 /** The deletion request, in the same way. */
 export type ShownDeletion = Loadable<DeletionStatus> & { reading?: boolean; stale?: ErrorInfo };
 
@@ -258,11 +255,20 @@ type RewardScreen = { kind: 'reward'; rewardId: string } & RewardOrigin;
 /** The screens over the wallet; `past` in the way back means they were opened from the past programs. */
 export type CardScreen = { kind: 'past' } | ProgramScreen | ({ kind: 'shops' } & OverList);
 
-/** Where a reward was opened: from a program, a notice or the history, or else from the tab under it. */
+/** Where a reward was opened: from a program, a notice, the history or a report, or else from the tab under it. */
 interface RewardOrigin {
   from?: ProgramScreen;
   notice?: true;
   history?: true;
+  report?: ReportScreen;
+}
+/** `rewardId`: opened from that reward, not from the customer's reports, a notice or the history. */
+interface ReportScreen extends RewardOrigin {
+  kind: 'complaint';
+  complaintId: string;
+  rewardId?: string;
+  /** Asking whether to escalate it, over the report itself. */
+  question?: true;
 }
 
 export type Screen =
@@ -272,8 +278,7 @@ export type Screen =
   /** The shops where this reward can be collected. */
   | ({ kind: 'pickup'; rewardId: string } & RewardOrigin)
   | ({ kind: 'complaintForm'; rewardId: string } & RewardOrigin)
-  /** `rewardId`: opened from that reward, not from the customer's reports or the history. */
-  | ({ kind: 'complaint'; complaintId: string; rewardId?: string } & RewardOrigin)
+  | ReportScreen
   /** The receipt of the deletion request, opened from a notice. Nothing can be sent from it. */
   | { kind: 'receipt' };
 
@@ -287,8 +292,13 @@ const rewardUnder = (screen: Screen): string | undefined => {
 const originOf = (screen: Screen): RewardOrigin => {
   if (screen.kind === 'program') return { from: screen };
   if (screen.kind !== 'complaint' && !('rewardId' in screen)) return {};
-  const { from, notice, history } = screen;
-  return { ...(from && { from }), ...(notice && { notice }), ...(history && { history }) };
+  const { from, notice, history, report } = screen;
+  return {
+    ...(from && { from }),
+    ...(notice && { notice }),
+    ...(history && { history }),
+    ...(report && { report }),
+  };
 };
 
 /**
@@ -371,8 +381,7 @@ export interface CustomerState {
     | null;
   /** The app is not in front. */
   away: boolean;
-  complaint: Loadable<ComplaintView> | null;
-  complaints: Paged<ComplaintView>;
+  complaint: ShownReport | null;
   deletion: ShownDeletion;
   /** A command of this screen on its way. */
   busy: CommandName | null;
@@ -381,8 +390,11 @@ export interface CustomerState {
   uncertain: CommandName | null;
   /** The unresolved commands of this screen, as they were sent; their slots accept nothing else. */
   held: HeldRequest[];
-  /** Shown after a command succeeded (a sent report, a released hold, a received request). */
-  done: CommandName | null;
+  /**
+   * Shown after a command succeeded (a sent report, a released hold, a received request). `existing`: the reward
+   * already had the report shown, and nothing was added to it.
+   */
+  done: CommandName | 'existing' | null;
   form: { shopId: string; description: string };
   /** The report form as it opened: only a difference from it can be lost (owner decision 65A). */
   formStart: { shopId: string; description: string };
@@ -393,6 +405,14 @@ export const reportChanged = ({ form, formStart }: CustomerState): boolean =>
   form.shopId !== formStart.shopId || form.description.trim() !== formStart.description.trim();
 
 export type CustomerFlow = ReturnType<typeof createCustomerFlow>;
+
+/** Whether the form can be sent: a shop, and a text that is there and not too long. */
+export const reportReady = ({ form }: CustomerState): boolean => {
+  const length = reportTextLength(form.description);
+  return form.shopId !== '' && length > 0 && length <= REPORT_TEXT_LIMIT;
+};
+
+const NO_FORM = { shopId: '', description: '' };
 
 const emptyPage = <T>(): Paged<T> => ({
   items: [],
@@ -421,6 +441,8 @@ interface Operation {
   readonly held: Omit<HeldRequest, 'sending' | 'resending' | 'notRecorded'>;
   /** The API judged it and recorded nothing. */
   readonly refused?: (error: ErrorInfo) => void;
+  /** It succeeded, wherever the customer is by now: what shows its record elsewhere is read again. */
+  readonly recorded?: () => void;
   /** It failed, whatever the reason: asks the server what it knows. */
   readonly failed?: () => void;
   /** The visit that sent it last: only that visit shows its notice or error. */
@@ -473,6 +495,8 @@ export function createCustomerFlow(input: {
   const history = createHistoryFlow({ call });
   /** The notices (owner decision 84), which it alone owns. */
   const notices = createNoticesFlow({ call });
+  /** The list of reports (owner decision 85), which it alone owns. */
+  const reports = createReportsFlow({ call });
   const store = createStore<CustomerState>({
     tab: 'wallet',
     noticesOverProfile: false,
@@ -486,15 +510,14 @@ export function createCustomerFlow(input: {
     code: null,
     away: false,
     complaint: null,
-    complaints: emptyPage(),
     deletion: { status: 'loading' },
     busy: null,
     error: null,
     uncertain: null,
     held: [],
     done: null,
-    form: { shopId: '', description: '' },
-    formStart: { shopId: '', description: '' },
+    form: NO_FORM,
+    formStart: NO_FORM,
   });
   let closed = false;
   /** Incremented by every read and navigation: a read answered after another one started is dropped. */
@@ -588,54 +611,6 @@ export function createCustomerFlow(input: {
   /** An answer about to be kept, or a failure when it does not agree with what is known by now. */
   const agreed = <T>(read: Loadable<T>, agrees: (value: T) => boolean): Loadable<T> =>
     read.status !== 'ready' || agrees(read.value) ? read : { status: 'error', error: errorInfo(UNREADABLE) };
-
-  /** Read one page of a list (the first one when `fresh`); a failed page keeps what is shown. */
-  async function page<T, K extends 'complaints'>(
-    list: K,
-    path: string,
-    pick: (body: Record<string, unknown>) => {
-      items: T[];
-      nextCursor: string | null;
-      extra?: Partial<CustomerState[K]>;
-    },
-    fresh: boolean,
-  ) {
-    const at = screenGeneration;
-    const current = state()[list] as unknown as Paged<T>;
-    if (!fresh && (current.loading || !current.nextCursor)) return;
-    const cursor = fresh ? null : current.nextCursor;
-    patch({
-      [list]: {
-        ...current,
-        ...(fresh ? { items: [], nextCursor: null, loaded: false } : {}),
-        loading: true,
-        error: null,
-      },
-    } as Partial<CustomerState>);
-    try {
-      const body = await call<Record<string, unknown>>('GET', withCursor(path, cursor));
-      if (at !== screenGeneration) return;
-      const read = pick(body);
-      const before = state()[list] as unknown as Paged<T> & Record<string, unknown>;
-      const kept = fresh ? [] : before.items;
-      const known = new Set(kept.map((item) => (item as { id: string }).id));
-      patch({
-        [list]: {
-          ...before,
-          ...read.extra,
-          items: [...kept, ...read.items.filter((item) => !known.has((item as { id: string }).id))],
-          nextCursor: read.nextCursor,
-          loading: false,
-          error: null,
-          loaded: true,
-        },
-      } as Partial<CustomerState>);
-    } catch (failure) {
-      if (at !== screenGeneration) return;
-      const before = state()[list] as unknown as Paged<T>;
-      patch({ [list]: { ...before, loading: false, error: errorInfo(failure) } } as Partial<CustomerState>);
-    }
-  }
 
   /** The latest read of each card list: only its answer is applied, whatever screen is shown. */
   const cardReads: Record<CardList, number> = { wallet: 0, past: 0 };
@@ -804,22 +779,12 @@ export function createCustomerFlow(input: {
     if (!other && !outdated.has(list)) return Promise.resolve();
     return 'programId' in screen ? readProgram(screen.programId) : cardsPage(list as CardList, true);
   }
-  const complaintsPage = (fresh: boolean) =>
-    page(
-      'complaints',
-      '/v1/me/complaints',
-      (body) => ({
-        items: body.complaints as ComplaintView[],
-        nextCursor: (body.nextCursor as string | null) ?? null,
-      }),
-      fresh,
-    );
 
   async function loadTab(tab: Tab) {
     if (tab === 'wallet') return walletPage(true);
     if (tab === 'history') return history.openList();
     if (tab === 'notices') return notices.refresh();
-    if (tab === 'reports') return complaintsPage(true);
+    if (tab === 'reports') return reports.refresh();
     if (tab === 'deletion') return readDeletion();
   }
 
@@ -898,6 +863,7 @@ export function createCustomerFlow(input: {
       return;
     }
     const { value } = reward;
+    settleReport(value, sent);
     const { code } = state();
     if (value.state !== 'available' || value.handover) patch({ reward, code: null });
     else {
@@ -914,6 +880,17 @@ export function createCustomerFlow(input: {
     if (program?.status === 'ready' && program.value.reward?.id === value.id)
       patch({ program: { ...program, value: { ...program.value, reward: value } } });
   };
+
+  /**
+   * A report whose sending was never confirmed, and a reward read since that has an undecided one: the server would
+   * answer with that report, whoever sent it. The doubt is over, and the reward leads to it.
+   */
+  function settleReport({ id, complaint }: RewardDetail, sent: number) {
+    const slot = `complaint:${id}`;
+    const operation = operations.get(slot);
+    if (!operation || operation.sending || sent < operation.sentAt) return;
+    if (complaint?.status === 'open' || complaint?.status === 'rejected') operations.delete(slot);
+  }
 
   /** A reward, with when it was asked for: in the order of requests, and on the phone's clocks. */
   async function readReward(rewardId: string): Promise<RewardRead> {
@@ -959,44 +936,127 @@ export function createCustomerFlow(input: {
       showReward(rewardId, reward);
   }
 
-  /** A complaint, with when it was asked for. */
-  async function readComplaint(complaintId: string) {
-    const sent = beginRead(`complaint:${complaintId}`);
-    const accept = (value: unknown) => isComplaintAnswer(value, { audience: 'customer', complaintId });
-    return { sent, value: await load<ComplaintView>(`/v1/me/complaints/${complaintId}`, accept) };
+  /** Whether a report read now can be the one this page is about, and the one shown before it. */
+  function believedReport(value: unknown, complaintId: string, rewardId?: string): ReportRecord | null {
+    const report = readReport(value);
+    const { complaint: shown } = state();
+    if (
+      !report ||
+      report.id !== complaintId ||
+      (rewardId !== undefined && report.reward.id !== rewardId) ||
+      (shown?.status === 'ready' && shown.value.id === complaintId && !isSameReport(shown.value, report)) ||
+      !reports.agrees(report)
+    )
+      return null;
+    return report;
   }
 
-  async function openComplaint(complaintId: string, done: CommandName | null = null) {
-    const from = state().screen;
+  /** A report, with when it was asked for. */
+  async function readComplaint({ complaintId, rewardId }: ReportScreen) {
+    const sent = beginRead(`complaint:${complaintId}`);
+    const answer = await load<unknown>(`/v1/me/complaints/${complaintId}`);
+    if (answer.status !== 'ready') return { sent, value: answer };
+    const report = believedReport(answer.value, complaintId, rewardId);
+    const value: Loadable<ReportRecord> = report
+      ? { status: 'ready', value: report }
+      : { status: 'error', error: errorInfo(UNREADABLE) };
+    return { sent, value };
+  }
+
+  /**
+   * Show a report read. A passing failure tells nothing new: what is shown stays, marked. One that can no longer be
+   * escalated ends the question about it, and the doubt about an escalation sent before the read.
+   */
+  function showReport(complaintId: string, read: Loadable<ReportRecord>, sent: number) {
+    const { complaint: shown, screen } = state();
+    // Another read of it was sent since, and is still on its way.
+    const reading = (readAt.get(`complaint:${complaintId}`) ?? 0) > sent;
+    const page = screen.kind === 'complaint' ? screen : null;
+    const closeQuestion = page?.question && { screen: withoutQuestion(page) };
+    if (read.status !== 'ready') {
+      const kept = shown?.status === 'ready' && shown.value.id === complaintId ? shown : null;
+      if (kept && read.status === 'error' && !read.lasting)
+        return patch({ complaint: { ...kept, reading, stale: read.error } });
+      reports.markOutdated();
+      return patch({ complaint: read, ...closeQuestion });
+    }
+    const slot = `escalate:${complaintId}`;
+    const operation = operations.get(slot);
+    const over = !read.value.canEscalate;
+    const settled = over && operation && !operation.sending && sent > operation.sentAt;
+    if (settled) operations.delete(slot);
+    reports.put(read.value);
+    patch({
+      complaint: { ...read, ...(reading && { reading }) },
+      ...(settled && { error: null }),
+      ...(over && !operations.has(slot) && closeQuestion),
+    });
+  }
+  const withoutQuestion = ({ question: _question, ...screen }: ReportScreen): ReportScreen => screen;
+
+  /**
+   * Put a report in front and read it. One that is in front already, or lies under the reward in front, stays
+   * shown meanwhile; so does one a command has just brought (`given`).
+   */
+  async function showReportPage(
+    screen: ReportScreen,
+    { given, done = null }: { given?: ReportRecord; done?: CustomerState['done'] } = {},
+  ) {
+    const { screen: from, complaint: shown, code } = state();
+    const { complaintId } = screen;
+    const again =
+      (from.kind === 'complaint' ? from : 'report' in from ? from.report : undefined)?.complaintId ===
+      complaintId;
+    const kept: ShownReport | null = given
+      ? { status: 'ready', value: given }
+      : again && shown?.status === 'ready' && shown.value.id === complaintId
+        ? shown
+        : null;
+    leave();
+    const at = screenGeneration;
+    patch({
+      screen,
+      complaint: kept ? { ...kept, reading: true } : { status: 'loading' },
+      code: rewardUnder(screen) ? code : null,
+      error: null,
+      done,
+    });
+    const { sent, value } = await readComplaint(screen);
+    if (at === screenGeneration && newer(`complaint:${complaintId}`, sent))
+      showReport(complaintId, value, sent);
+  }
+
+  /** A report from the place in front; the one a reward was opened from is returned to. */
+  function openComplaint(complaintId: string) {
+    const { screen: from, tab } = state();
+    if ('report' in from && from.report?.complaintId === complaintId) return showReportPage(from.report);
     const rewardId = 'rewardId' in from ? from.rewardId : undefined;
-    const { tab } = state();
     const origin: RewardOrigin =
       from.kind === 'tabs' && (tab === 'history' || tab === 'notices')
         ? { [tab === 'history' ? 'history' : 'notice']: true }
         : originOf(from);
-    leave();
-    const at = screenGeneration;
-    patch({
-      screen: { kind: 'complaint', complaintId, ...(rewardId ? { rewardId } : {}), ...origin },
-      complaint: { status: 'loading' },
-      error: null,
-      done,
-    });
-    const complaint = await readComplaint(complaintId);
-    if (at === screenGeneration && newer(`complaint:${complaintId}`, complaint.sent))
-      patch({ complaint: complaint.value });
+    return showReportPage({ kind: 'complaint', complaintId, ...(rewardId ? { rewardId } : {}), ...origin });
   }
 
-  /** Read the complaint on screen again, without a new visit (after a command's late answer). */
+  /** Read the report on screen again, without a new visit (after a command's answer). */
   async function rereadComplaint(complaintId: string) {
+    const { screen, complaint: shown } = state();
+    if (screen.kind !== 'complaint' || screen.complaintId !== complaintId) return;
     const at = screenGeneration;
-    const complaint = await readComplaint(complaintId);
+    if (shown?.status === 'ready') patch({ complaint: { ...shown, reading: true } });
+    const { sent, value } = await readComplaint(screen);
     if (
       at === screenGeneration &&
       screenKey() === `complaint:${complaintId}` &&
-      newer(`complaint:${complaintId}`, complaint.sent)
+      newer(`complaint:${complaintId}`, sent)
     )
-      patch({ complaint: complaint.value });
+      showReport(complaintId, value, sent);
+  }
+
+  /** A report was sent or escalated: the list is read again, now when it is in front. */
+  function reportsChanged() {
+    reports.markOutdated();
+    if (screenKey() === 'tabs:reports') void reports.resume();
   }
 
   /**
@@ -1041,6 +1101,7 @@ export function createCustomerFlow(input: {
       if (!sent.accept(value)) throw { unreadable: true };
       operations.delete(slot);
       if (closed) return;
+      sent.recorded?.();
       // A code cannot be shown again later: it also waits under the pages opened from its reward.
       const here =
         screenKey() === sent.screen ||
@@ -1087,6 +1148,7 @@ export function createCustomerFlow(input: {
   function selectTab(tab: Tab, noticesOverProfile = false) {
     leave();
     notices.leave();
+    reports.leave();
     patch({
       tab,
       noticesOverProfile,
@@ -1110,15 +1172,17 @@ export function createCustomerFlow(input: {
     patch({ tab, noticesOverProfile, historyOver: null });
     if (screen.kind === 'reward') return void openReward(screen.rewardId, originOf(screen));
     if (screen.kind === 'past') return void showCards(screen);
+    if (screen.kind === 'complaint') return void showReportPage(screen);
     showTab();
     if (tab === 'wallet' && outdated.has('wallet')) void walletPage(true);
     if (tab === 'notices') void notices.resume();
   }
 
   const flow = {
-    /** The history's own state and actions, and the notices'. */
+    /** The own state and actions of the history, the notices and the list of reports. */
     history,
     notices,
+    reports,
     getState: store.get,
     subscribe: store.subscribe,
     start: () => loadTab('wallet'),
@@ -1132,6 +1196,7 @@ export function createCustomerFlow(input: {
       // Whatever lies under this screen is read again when the customer returns to it.
       for (const under of ['wallet', 'past', 'program'] as const) outdated.add(under);
       notices.markOutdated();
+      reports.markOutdated();
       if (screen.kind === 'tabs' && state().tab === 'history') return history.refresh();
       history.markOutdated();
       if (screen.kind === 'past') return cardsPage('past', true);
@@ -1139,7 +1204,7 @@ export function createCustomerFlow(input: {
       if (screen.kind === 'shops' || screen.kind === 'pickup') return Promise.resolve();
       if (screen.kind === 'program') return readProgram(screen.programId);
       if (screen.kind === 'reward') return openReward(screen.rewardId);
-      if (screen.kind === 'complaint') return openComplaint(screen.complaintId);
+      if (screen.kind === 'complaint') return showReportPage(screen);
       if (screen.kind === 'receipt') return readDeletion();
       if (screen.kind === 'tabs') {
         leave();
@@ -1159,6 +1224,9 @@ export function createCustomerFlow(input: {
       const { screen, tab } = state();
       if (screen.kind === 'complaintForm' || screen.kind === 'pickup')
         return void openReward(screen.rewardId);
+      if (screen.kind === 'complaint' && screen.question)
+        return patch({ screen: withoutQuestion(screen), error: null });
+      if (screen.kind === 'reward' && screen.report) return void showReportPage(screen.report);
       if (screen.kind === 'complaint' && screen.rewardId) return void openReward(screen.rewardId);
       if (screen.kind === 'shops') return void showCards({ ...screen, kind: 'program' });
       if (screen.kind === 'program' && screen.reward) return void openReward(screen.reward.rewardId);
@@ -1175,6 +1243,11 @@ export function createCustomerFlow(input: {
         showTab();
         return void history.resume();
       }
+      if (screen.kind !== 'tabs' && tab === 'reports') {
+        // The reports as they were left.
+        showTab();
+        return void reports.resume();
+      }
       if (screen.kind === 'tabs' && tab === 'history') {
         if (history.back()) return;
         leaveHistory(state().historyOver ?? WALLET);
@@ -1186,6 +1259,13 @@ export function createCustomerFlow(input: {
     },
     openReward: (rewardId: string) => openReward(rewardId),
     openComplaint,
+    /** The reward the report on screen is about: the one it was opened from, or else over the report. */
+    openReportedReward() {
+      const { screen, complaint } = state();
+      if (screen.kind !== 'complaint' || complaint?.status !== 'ready') return Promise.resolve();
+      if (screen.rewardId) return openReward(screen.rewardId);
+      return openReward(complaint.value.reward.id, { report: withoutQuestion(screen) });
+    },
     /**
      * The record a notice names, over the notices (owner decision 84, C7-D01). It only reads. A second tap, when
      * the list is no longer in front, opens nothing.
@@ -1266,12 +1346,9 @@ export function createCustomerFlow(input: {
     moreWallet: () => walletPage(false),
     morePast: () => cardsPage('past', false),
     moreShops,
-    moreComplaints: () => complaintsPage(false),
     /** Try a failed page of a list again (the first page when nothing was shown). */
-    retryList(list: CardList | 'complaints') {
-      const fresh = !state()[list].loaded || state()[list].stale === true;
-      if (list === 'wallet' || list === 'past') return cardsPage(list, fresh);
-      return complaintsPage(fresh);
+    retryList(list: CardList) {
+      return cardsPage(list, !state()[list].loaded || state()[list].stale === true);
     },
     /**
      * A short code for the reward on screen. One operation per deliberate press: while a request's outcome
@@ -1376,10 +1453,11 @@ export function createCustomerFlow(input: {
       if (screen.kind !== 'complaintForm') return Promise.resolve();
       const rewardId = screen.rewardId;
       const slot = `complaint:${rewardId}`;
-      const form = state().form;
-      const shopId = form.shopId;
-      const description = form.description.trim();
-      if (!operations.has(slot) && (!shopId || !description)) return Promise.resolve();
+      const { shopId, description: typed } = state().form;
+      const description = typed.trim();
+      if (!operations.has(slot) && !reportReady(state())) return Promise.resolve();
+      // Whether an earlier sending of this report may have been recorded.
+      const doubted = operations.get(slot)?.unknown === true;
       return send(
         slot,
         () => ({
@@ -1388,34 +1466,73 @@ export function createCustomerFlow(input: {
           method: 'POST',
           path: `/v1/me/rewards/${rewardId}/complaints`,
           body: { shopId, description },
-          accept: (value) => isComplaintAnswer(value, { audience: 'customer', rewardId, shopId }),
+          // The report the server has of this reward, which may name another shop than the one sent.
+          accept: (value) => readReport(value)?.reward.id === rewardId,
           held: { name: 'complaint', rewardId, shopId, description },
+          recorded: () => {
+            reportsChanged();
+            if (screenKey() === `reward:${rewardId}`) void rereadReward(rewardId);
+          },
         }),
-        // From its own form only (`send`): the complaint is then read afresh.
-        (value) => void openComplaint((value as { id: string }).id, 'complaint'),
+        // From its own form only (`send`): the report is shown as answered, and then read afresh.
+        (value, { held }) => {
+          const report = readReport(value);
+          const from = state().screen;
+          if (!report || from.kind !== 'complaintForm') return;
+          const own = report.shop.id === held.shopId && report.description === held.description;
+          // One the server has just created carries the time of its answer.
+          const created = own && (doubted || report.filedAt === report.serverTime);
+          const screen = { kind: 'complaint', complaintId: report.id, rewardId, ...originOf(from) } as const;
+          void showReportPage(screen, { given: report, done: created ? 'complaint' : 'existing' });
+        },
       );
     },
+    /** Ask whether to escalate the report on screen. Nothing is sent. */
+    askEscalation() {
+      const { screen, complaint } = state();
+      if (screen.kind !== 'complaint' || complaint?.status !== 'ready' || !complaint.value.canEscalate)
+        return;
+      if (operations.has(`escalate:${screen.complaintId}`)) return;
+      patch({ screen: { ...screen, question: true }, error: null, done: null });
+    },
+    /** Confirm the question, or send again the escalation that was confirmed (`retry`). */
     escalate() {
       const screen = state().screen;
       if (screen.kind !== 'complaint') return Promise.resolve();
-      const complaintId = screen.complaintId;
+      const { complaintId, rewardId } = screen;
+      const slot = `escalate:${complaintId}`;
+      if (!screen.question && !operations.has(slot)) return Promise.resolve();
+      /** The answer stands on the report, not on the question. */
+      const closeQuestion = () => {
+        const { screen: now } = state();
+        if (now.kind === 'complaint' && now.complaintId === complaintId)
+          patch({ screen: withoutQuestion(now) });
+      };
       return send(
-        `escalate:${complaintId}`,
+        slot,
         () => ({
           name: 'escalate',
           screen: `complaint:${complaintId}`,
           method: 'POST',
           path: `/v1/me/complaints/${complaintId}/escalation`,
           body: undefined,
-          accept: (value) => isComplaintAnswer(value, { audience: 'customer', complaintId }),
+          // An escalation is recorded, or support has it already: never still with the shop.
+          accept: (value) => believedReport(value, complaintId, rewardId)?.canEscalate === false,
           held: { name: 'escalate', complaintId },
+          recorded: reportsChanged,
+          // The server says it can no longer be escalated: what is shown is out of date.
+          refused: () => void rereadComplaint(complaintId),
+          failed: closeQuestion,
         }),
         (value, operation) => {
-          // A newer read of this complaint (for example after support resolved it) is never undone by a
-          // late answer: the complaint is read again instead (P05-21).
-          if (answerIsNewest(`complaint:${complaintId}`, operation))
-            patch({ complaint: { status: 'ready', value: value as ComplaintView } });
-          else void rereadComplaint(complaintId);
+          closeQuestion();
+          const report = readReport(value);
+          // A newer read of this report (for example after support resolved it) is never undone by a
+          // late answer: the report is read again instead (P05-21).
+          if (report && answerIsNewest(`complaint:${complaintId}`, operation)) {
+            reports.put(report);
+            patch({ complaint: { status: 'ready', value: report } });
+          } else void rereadComplaint(complaintId);
         },
       );
     },
@@ -1491,11 +1608,14 @@ export function createCustomerFlow(input: {
       checkCode();
       return active;
     },
-    /** The session ended or changed: drop the code, and every answer still on its way. */
+    /** The session ended or changed: drop the code, the report and the form, and every answer still on its way. */
     dispose() {
-      if (state().code) patch({ code: null });
+      const { code, complaint, form } = state();
+      if (code || complaint || form !== NO_FORM)
+        patch({ code: null, complaint: null, form: NO_FORM, formStart: NO_FORM });
       history.dispose();
       notices.dispose();
+      reports.dispose();
       closed = true;
     },
   };

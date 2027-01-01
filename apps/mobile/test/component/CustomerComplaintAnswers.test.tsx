@@ -1,7 +1,8 @@
 import { describe, expect, it, jest } from '@jest/globals';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { CustomerHome } from '../../src/CustomerHome';
 import type { CheckoutCall } from '../../src/checkout-flow';
+import { BACK_REPEAT_MS } from '../../src/ui/back';
 import { customerComplaintView } from '../support/complaint-view';
 import { walletOf } from '../support/cards';
 
@@ -79,20 +80,22 @@ const LOCALES = [
   {
     locale: 'en' as const,
     report: 'Report KQ7MZP2A',
-    escalate: 'Escalate to Tornaki support',
+    escalate: 'Escalate to support',
+    confirm: 'Yes, escalate',
     uncertain: /We could not confirm the answer/,
     retry: 'Try again',
     escalated: 'You escalated it to Tornaki support',
-    support: 'With Tornaki support.',
+    support: 'Support review',
   },
   {
     locale: 'ar' as const,
     report: /KQ7MZP2A/,
-    escalate: 'التصعيد إلى دعم Tornaki',
+    escalate: 'التصعيد إلى الدعم',
+    confirm: 'نعم، صعّد البلاغ',
     uncertain: /تعذّر تأكيد الإجابة/,
     retry: 'حاول مجددًا',
     escalated: 'صعّدته إلى دعم Tornaki',
-    support: 'لدى دعم Tornaki.',
+    support: 'مراجعة الدعم',
   },
 ];
 
@@ -110,7 +113,12 @@ describe('CustomerHome: an incomplete escalation answer (decision 54, P05-20 A)'
         fireEvent.press(await screen.findByText(/Free coffee/, {}, { timeout: 5000 }));
         const report = await screen.findAllByText(words.report);
         fireEvent.press(report[report.length - 1] as never);
-        fireEvent.press(await screen.findByText(words.escalate));
+        await fireEvent.press(await screen.findByText(words.escalate));
+        // The question is asked first; its button waits until the press that opened it is over.
+        await screen.findByText(words.confirm);
+        expect(posts).toEqual([]);
+        await act(async () => new Promise((resolve) => setTimeout(resolve, BACK_REPEAT_MS + 20)));
+        await fireEvent.press(screen.getByText(words.confirm));
         // No exception: the screen shows the uncertain notice over the last whole complaint.
         expect(await screen.findByText(words.uncertain)).toBeTruthy();
         expect(screen.getAllByText(/KQ7MZP2A/).length).toBeGreaterThan(0);

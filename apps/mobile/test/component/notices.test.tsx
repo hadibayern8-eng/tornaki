@@ -74,13 +74,13 @@ const PAST = {
   en: [
     'A reward became available for pickup.',
     'A paused reward became available again.',
-    'Your reward’s pickup deadline was set to 30 Nov 2026, 22:00.',
+    'Your reward’s pickup deadline: 30 Nov 2026, 22:00.',
     'Your reward became available after your report.',
   ],
   ar: [
     'أصبحت مكافأة متاحة للاستلام.',
     'أصبحت مكافأة كانت معلّقة متاحة مجددًا.',
-    'حُدّد الموعد النهائي لاستلام مكافأتك في 30 تشرين الثاني 2026 في 10:00 م.',
+    'الموعد النهائي لاستلام مكافأتك: 30 تشرين الثاني 2026 في 10:00 م.',
     'أصبحت مكافأتك متاحة للاستلام بعد بلاغك.',
   ],
 };
@@ -159,7 +159,7 @@ describe.each(LOCALES)('the notices (%s)', (locale) => {
       text('notified.review_resolved'),
       text('notified.handover_reported'),
       `${report} · Coffee card · `,
-      locale === 'en' ? 'was set to 31 Dec 2026, 22:00.' : 'في 31 كانون الأول 2026',
+      locale === 'en' ? 'pickup deadline: 31 Dec 2026, 22:00.' : 'لاستلام مكافأتك: 31 كانون الأول 2026',
     ])
       expect(shown).toContain(sentence);
     expect(shown).toMatch(day);
