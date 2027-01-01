@@ -2,19 +2,19 @@
 
 Every purchase, return, correction, reward and report in the app now opens and says what was recorded, in the words, numbers and terms of its time. The six faults of the [assessment](../decision-81/README.md) are corrected.
 
-**State (January 1, 2027):** Decision 81 is **accepted.** Stage C6 is **implemented, corrected by decisions [82A](decision-82a.md), [82B](decision-82b.md) and [82C](decision-82c.md), and awaits independent verification; it is not accepted.** C7, C8, stages D, E and F, phase 06 checkpoint 4 and OPS-DB-01 are on hold. OD-06 is undecided. Nothing here releases a pilot or production.
+**State (January 1, 2027):** Decision 81 is **accepted.** Stage C6 is implemented, corrected by decisions [82A](decision-82a.md), [82B](decision-82b.md) and [82C](decision-82c.md), and **accepted and closed for development by [decision 83](../decision-83/README.md) at `5f6baba`.** C7 is assessed there, its implementation not authorized. C8, stages D, E and F, phase 06 checkpoint 4 and OPS-DB-01 are on hold. OD-06 is undecided. Nothing here releases a pilot or production.
 
 | Document | Answers |
 |---|---|
 | This page | What was decided and built, tests, limits, what the owner is asked |
 | [Decision 82A](decision-82a.md) | The four findings of the review, their corrections, the owner's approvals, the coverage counted again. Accepted by 82B |
 | [Decision 82B](decision-82b.md) | Changes, rewards and reviews that contradict themselves; why a payment is never dated before its claim; the last approvals. Accepted by 82C |
-| [Decision 82C](decision-82c.md) | Several rewards touched by one change, each opened from its own program; no reward under two programs |
+| [Decision 82C](decision-82c.md) | Several rewards touched by one change, each opened from its own program; no reward under two programs. Accepted by 83 |
 | [Corrections and risks](findings.md) | F01 to F06 and R01 to R09: before, now, and what holds them |
 | [Records, server and data](data.md) | The eight kinds, the two addresses, what was true then, what is not kept, speed |
 | [Coverage](coverage.md) | 34 states and 13 journeys, before and now; [the full table](traceability-matrix.csv) |
 | [Words](words.md) | 76 texts in both languages, **approved for development by 82A and 82B** |
-| [Astra](astra.md) | Every difference; **eleven approved for development by 82A, one submitted by 82C** |
+| [Astra](astra.md) | Every difference; **all twelve approved for development: eleven by 82A, one by 83** |
 | [Index of pictures](evidence/index.csv) | Every picture with its state, size, language and what of it is simulated |
 
 **Boards.** Astra and the app: [English](evidence/comparisons/astra-411-en.png), [Arabic](evidence/comparisons/astra-411-ar.png) · [small phone, large text](evidence/comparisons/small-360x15.png) · [before and after the corrections](evidence/comparisons/findings-411.png) · [several rewards (82C)](evidence/comparisons/several-rewards.png)
@@ -98,4 +98,4 @@ The API process ended when its database was removed from under it (`terminating 
 
 ## 7. Questions for the owner
 
-Decision 82A approved the [74 texts](words.md), two of them replaced, and the [eleven visual differences](astra.md#approved-by-decision-82a) for development. Decision 82B approved the two texts added since. Open: the [visual difference 12](astra.md#submitted-by-decision-82c) of decision 82C, and **the acceptance of Stage C6.** The Arabic still needs a native reader before a pilot.
+Decision 82A approved the [74 texts](words.md), two of them replaced, and the [eleven visual differences](astra.md#approved-by-decision-82a) for development. Decision 82B approved the two texts added since. [Decision 83](../decision-83/README.md) approved the [visual difference 12](astra.md#approved-by-decision-83) and **accepted Stage C6 for development. Nothing is open here.** The Arabic still needs a native reader before a pilot.

@@ -2,7 +2,7 @@
 
 The final corrective pass of Stage C6, after the independent review of `01ced1f`. Back to the [record of decision 82](README.md).
 
-**State (January 1, 2027):** the four corrections and texts 75 and 76 are **accepted for development by [decision 82B](decision-82b.md). Stage C6 is not accepted.** C7, C8, stages D, E and F, phase 06 checkpoint 4 and OPS-DB-01 stay on hold; OD-06 is undecided. Every pilot and production requirement stays as it was.
+**State (January 1, 2027):** the four corrections and texts 75 and 76 are **accepted for development by [decision 82B](decision-82b.md)**, and Stage C6 as a whole by [decision 83](../decision-83/README.md). The implementation of C7, C8, stages D, E and F, phase 06 checkpoint 4 and OPS-DB-01 stay on hold; OD-06 is undecided. Every pilot and production requirement stays as it was.
 
 **C6-01 to C6-04** are the findings of this review. They are not C6-F01 to C6-F06, the [faults of decision 81](../decision-81/findings.md#1-confirmed-faults).
 

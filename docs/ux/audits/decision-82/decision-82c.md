@@ -2,7 +2,7 @@
 
 The last two findings of the independent review of Stage C6, made on `304e197`. Back to the [record of decision 82](README.md).
 
-**State (January 1, 2027):** implemented, awaiting independent verification. **Stage C6 is not accepted.** Decision 83, C7, C8, stages D, E and F, phase 06 checkpoint 4 and OPS-DB-01 stay on hold; OD-06 is undecided. Every pilot and production requirement stays as it was.
+**State (January 1, 2027):** C6-06, C6-07 and the visual difference 12 are **accepted for development by [decision 83](../decision-83/README.md), which closes Stage C6** at `5f6baba`. The implementation of C7, C8, stages D, E and F, phase 06 checkpoint 4 and OPS-DB-01 stay on hold; OD-06 is undecided. Every pilot and production requirement stays as it was.
 
 The corrections of [decision 82B](decision-82b.md), C6-05 and C6-R10, are **accepted for development** at `304e197`. This is not the acceptance of C6.
 
@@ -55,7 +55,7 @@ The title was *Collected reward in review*, which is about the muffin. The only 
 ## 3. Words and look
 
 - **No new text.** *Review reward* · مراجعة المكافأة is text 68, approved by 82A. Read aloud, the name of the program follows it.
-- **One visual difference, for the owner's review:** number 12 in [Astra and the pages as built](astra.md#submitted-by-decision-82c). Astra drew a change with one reward only. The action inside a field is the one already used on *Account access*.
+- **One visual difference, for the owner's review:** number 12 in [Astra and the pages as built](astra.md#approved-by-decision-83). Astra drew a change with one reward only. The action inside a field is the one already used on *Account access*.
 
 **Pictures,** all from the Android emulator with the local server and synthetic data: [before, after, Arabic](evidence/comparisons/several-rewards.png) · [360 × 640 with text size 1.5, both languages](evidence/comparisons/several-rewards-small.png).
 
@@ -89,4 +89,4 @@ Targeted, by the [policy](../../../testing/test-strategy.md#local-testing-policy
 1. Is the visual difference 12 approved for development?
 2. Is Stage C6 accepted for development, after independent verification?
 
-Nothing else is open.
+**Both answered yes by [decision 83](../decision-83/README.md).** Nothing else is open.

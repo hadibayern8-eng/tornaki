@@ -1,6 +1,6 @@
 # Words of Stage C6
 
-The texts written for the history, in both languages. **All 76 are approved for development:** 1 to 74 by [decision 82A](decision-82a.md#4-texts), which replaced 34 and 55, and 75 and 76 by [decision 82B](decision-82b.md). [Decision 82C](decision-82c.md#3-words-and-look) added none. Back to the [record](README.md).
+The texts written for the history, in both languages. **All 76 are approved for development:** 1 to 74 by [decision 82A](decision-82a.md#4-texts), which replaced 34 and 55, and 75 and 76 by [decision 82B](decision-82b.md). [Decision 82C](decision-82c.md#3-words-and-look) added none, and [decision 83](../decision-83/README.md) keeps all of them. Back to the [record](README.md).
 
 - **The Arabic was not read by a native reader.** The owner requires that before a pilot (D12).
 - **The website is unchanged** and keeps its own sentences (`history.*`), *History* as its title included.

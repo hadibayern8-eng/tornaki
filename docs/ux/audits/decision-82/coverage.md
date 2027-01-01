@@ -1,6 +1,6 @@
 # Coverage of Stage C6
 
-The 34 states and 13 journeys of the [assessment](../decision-81/matrix.md), counted the same way after decision 82. Back to the [record](README.md). The [full table](traceability-matrix.csv) adds the drawing, code and address of each.
+The 34 states and 13 journeys of the [assessment](../decision-81/matrix.md), counted the same way after decision 82. **Accepted as final by [decision 83](../decision-83/README.md).** State 9 and journey 11 are left to C7 on purpose, and [examined there](../decision-83/data.md). Back to the [record](README.md). The [full table](traceability-matrix.csv) adds the drawing, code and address of each.
 
 **Function and look are separate.** That a page works does not say that its look is approved.
 

@@ -45,9 +45,9 @@ All eleven, on January 1, 2027, for development.
 | 10 | The original terms are a list of sentences for each program, with its version, and a line that they may have changed since | Several programs; the same sentences as in the published terms | Astra's paragraph |
 | 11 | States that Astra did not draw: waiting, cancelled, list of several changes, loading, failure, old data, a purchase that cannot be shown | They occur. Built from the existing parts | — |
 
-## Submitted by decision 82C
+## Approved by decision 83
 
-For the owner's review.
+Submitted by [decision 82C](decision-82c.md), approved on January 1, 2027, for development.
 
 | No. | Difference | Why | Alternative |
 |---|---|---|---|
