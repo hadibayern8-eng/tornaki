@@ -59,6 +59,7 @@ The rule stands in [screens](../../screens.md). In short: one shop is chosen alr
 | New and corrected tests of the flow, on the unchanged app | 16 of 57 failed, among them both findings |
 | Unit: reports, and every flow that files a report or shares the list (history, notices), texts | 549 tests; one failed by a mistake in its own test data, corrected, passed |
 | Component: reports, navigation, recovery of operations | 117 tests; five failed because the new checks did not expect the invisible marks around a shop's name, corrected, passed |
+| First full run on GitHub, `57b5913` | One of 726 component tests failed: `CustomerOperations.test.tsx` still expected the old text 9 word for word, and was not among the files run here. Corrected, passed; no change of the app |
 | Types, lint, format, documentation links | Successful |
 | Selectors of the changed Maestro journeys against the real texts | All match |
 

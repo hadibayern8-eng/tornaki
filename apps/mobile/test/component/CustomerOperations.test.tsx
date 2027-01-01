@@ -104,7 +104,7 @@ describe('CustomerHome: unresolved commands (decision 53, P05-15)', () => {
     );
     fireEvent.press(screen.getByText('Send report'));
     expect(await screen.findByText(/We could not confirm the answer/)).toBeTruthy();
-    expect(screen.getByText(/This report was sent as shown/)).toBeTruthy();
+    expect(screen.getByText(/We couldn’t confirm whether your report was received/)).toBeTruthy();
     // Held: the text cannot be edited, the other shop cannot be chosen, and there is no Send button.
     expect(screen.getByLabelText('What happened?').props.editable).toBe(false);
     fireEvent.press(screen.getByText('Shop B'));
