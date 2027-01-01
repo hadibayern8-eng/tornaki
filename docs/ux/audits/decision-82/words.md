@@ -1,6 +1,6 @@
 # Words of Stage C6
 
-The texts written for the history, in both languages. **1 to 74 are approved for development** by [decision 82A](decision-82a.md#4-texts), which replaced 34 and 55. **75 and 76 are new and wait for the owner's review.** Back to the [record](README.md).
+The texts written for the history, in both languages. **All 76 are approved for development:** 1 to 74 by [decision 82A](decision-82a.md#4-texts), which replaced 34 and 55, and 75 and 76 by [decision 82B](decision-82b.md). Back to the [record](README.md).
 
 - **The Arabic was not read by a native reader.** The owner requires that before a pilot (D12).
 - **The website is unchanged** and keeps its own sentences (`history.*`), *History* as its title included.
@@ -86,8 +86,8 @@ The texts written for the history, in both languages. **1 to 74 are approved for
 | 72 | `record.loading` | Loading the purchase… | جارٍ تحميل الشراء… | Receipt, while it loads | New |
 | 73 | `record.gone.title` | This purchase cannot be shown | لا يمكن عرض هذا الشراء | Purchase that cannot be shown | New |
 | 74 | `record.gone.body` | It is not in your history. | ليس في سجلّك. | Purchase that cannot be shown | New |
-| 75 | `record.balance.plain` | Your balance moved from {before} to {after}. | انتقل رصيدك من {before} إلى {after}. | Change, when the terms are missing | **New, for review** |
-| 76 | `record.balance.unknown` | The balance after this change is not available. | الرصيد بعد هذا التعديل غير متوفّر. | Change, when the balance is missing | **New, for review** |
+| 75 | `record.balance.plain` | Your balance moved from {before} to {after}. | انتقل رصيدك من {before} إلى {after}. | Change, when the terms are missing | 82A |
+| 76 | `record.balance.unknown` | The balance after this change is not available. | الرصيد بعد هذا التعديل غير متوفّر. | Change, when the balance is missing | 82A |
 
 ## To look at with care
 

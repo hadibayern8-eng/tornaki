@@ -2,7 +2,7 @@
 
 The final corrective pass of Stage C6, after the independent review of `01ced1f`. Back to the [record of decision 82](README.md).
 
-**State (January 1, 2027):** implemented, awaiting independent verification and the owner's formal acceptance. **Neither decision 82A nor Stage C6 is accepted.** C7, C8, stages D, E and F, phase 06 checkpoint 4 and OPS-DB-01 stay on hold; OD-06 is undecided. Every pilot and production requirement stays as it was.
+**State (January 1, 2027):** the four corrections and texts 75 and 76 are **accepted for development by [decision 82B](decision-82b.md). Stage C6 is not accepted.** C7, C8, stages D, E and F, phase 06 checkpoint 4 and OPS-DB-01 stay on hold; OD-06 is undecided. Every pilot and production requirement stays as it was.
 
 **C6-01 to C6-04** are the findings of this review. They are not C6-F01 to C6-F06, the [faults of decision 81](../decision-81/findings.md#1-confirmed-faults).
 
@@ -46,7 +46,7 @@ In the app and its checks only: [`answers.ts`](../../../../packages/domain/src/h
 
 **Two limits of the checks, on purpose**
 
-- **Up to 60 seconds.** The server dates a payment or cancellation when it arrives, and it may then wait for the claim being written. So either may be dated up to 60 seconds before the claim. Before the *purchase* neither ever can be.
+- **Up to 60 seconds. Withdrawn by [decision 82B](decision-82b.md#3-c6-r10--the-60-seconds): the reason given here was wrong.** The server dates a payment or cancellation when it arrives, and it may then wait for the claim being written. So either may be dated up to 60 seconds before the claim. Before the *purchase* neither ever can be.
 - **One moment.** Nobody recorded the order of two changes of one moment; they are accepted if any order fits.
 
 **Architecture.** Nothing moved: `history-flow.ts` stays the only owner of the history, and sign-in stays the only owner of the session. No server code, address, contract, migration, package, native setting, workflow or website change, and no change of ledger or checkout.

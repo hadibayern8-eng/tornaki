@@ -393,6 +393,26 @@ interface Movement {
 }
 
 /**
+ * The reward a program's changes touched is the one its customer has there, once and for good, under terms that
+ * never change after publication (owner decision 82B, C6-05): it resumes at their threshold, every other effect
+ * is below it, and only their own policy honors or pauses it.
+ */
+function rewardAgrees({ programId, rewardId, terms }: RecordProgram, changes: PurchaseChange[]): boolean {
+  const touched = changes
+    .flatMap(({ lines }) => lines)
+    .filter((line) => line.programId === programId && line.rewardEffect !== 'none');
+  const rewards = new Set([rewardId, ...touched.map((line) => line.rewardId)].filter((id) => id !== null));
+  if (rewards.size > 1) return false;
+  if (terms === null) return true;
+  return touched.every(({ rewardEffect, balanceAfter }) => {
+    const full = balanceAfter === null ? null : balanceAfter >= terms.earning.threshold;
+    if (full !== null && full !== (rewardEffect === 'resumed')) return false;
+    if (rewardEffect === 'review_opened') return true;
+    return (rewardEffect === 'honored') === (terms.returnPolicy === 'honor_until_deadline');
+  });
+}
+
+/**
  * Where a count ends after the movements of one instant, whose order nobody recorded; null when they do not lead
  * from one to the next. One that moves nothing is taken where it fits, which never closes another way.
  */
@@ -438,7 +458,35 @@ const isReview = (value: unknown): boolean =>
     isNullableText(value.outcome) &&
     isNullableText(value.reason) &&
     isNullableInstant(value.resolvedAt) &&
-    (value.status === 'open') === (value.resolvedAt === null));
+    // A resolution is recorded whole and once: when, with what outcome, and why.
+    [value.outcome, value.reason, value.resolvedAt].every(
+      (fact) => (fact === null) === (value.status === 'open'),
+    ));
+
+/** What happened to the reward names it, in the direction that can do it; a review says how it stands. */
+const isEffect = ({ rewardEffect, rewardId, review, quantityBefore, quantityAfter }: ChangeLine): boolean =>
+  rewardEffect === 'none'
+    ? rewardId === null && review === null
+    : rewardId !== null &&
+      quantityAfter !== quantityBefore &&
+      quantityAfter > quantityBefore === (rewardEffect === 'resumed') &&
+      (review !== null) === (rewardEffect === 'review_opened');
+
+/**
+ * Whether the credit moved the way the change can move it (owner decision 82B, C6-05). More returned never adds,
+ * more bought never takes away. Either may leave it as it was: what counts has thresholds and whole units.
+ */
+function movesItsWay({ kind, fullReturn }: PurchaseChange, line: ChangeLine): boolean {
+  const { delta, quantityBefore, quantityAfter, outcome } = line;
+  const moved = quantityAfter - quantityBefore;
+  // A return takes back; only a correction has a direction.
+  if (kind === 'return' && (moved > 0 || (delta !== null && delta < 0))) return false;
+  // An ended program is never recalculated, and a purchase is not corrected in it.
+  if (outcome === 'program_ended') return kind !== 'correction';
+  if (fullReturn && quantityAfter !== 0) return false;
+  if (delta === null || moved === 0) return true;
+  return Math.sign(moved) === Math.sign(kind === 'correction' ? delta : -delta);
+}
 
 const isLine = (value: unknown): boolean =>
   isObject(value) &&
@@ -452,25 +500,23 @@ const isLine = (value: unknown): boolean =>
   (value.outcome === 'recalculated') === (value.quantityBefore !== value.quantityAfter) &&
   (value.outcome !== 'program_ended' || value.balanceAfter === null) &&
   oneOf(value.rewardEffect, REWARD_EFFECTS) &&
-  // Only a movement touches the reward.
-  (value.rewardEffect === 'none' || value.outcome === 'recalculated') &&
   (value.rewardId === null || isUuid(value.rewardId)) &&
-  isReview(value.review);
+  isReview(value.review) &&
+  isEffect(value as unknown as ChangeLine);
 
 /** What one change did, in each program once. */
 function areLines(change: Json, programs: ReadonlySet<unknown>): boolean {
-  const { kind, recordedAt, lines } = change;
+  const { recordedAt, lines } = change;
   if (!isListOf(lines, isLine)) return false;
   const named = new Set((lines as Json[]).map(({ programId }) => programId));
   return (
     named.size === lines.length &&
     (lines as unknown as ChangeLine[]).every(
-      ({ programId, delta, review }) =>
-        programs.has(programId) &&
-        // A return takes back; only a correction has a direction.
-        (kind !== 'return' || delta === null || delta >= 0) &&
-        // A review opens with its return, and closes after it.
-        (!review?.resolvedAt || time(review.resolvedAt) >= time(recordedAt)),
+      (line) =>
+        programs.has(line.programId) &&
+        movesItsWay(change as unknown as PurchaseChange, line) &&
+        // A review opens with its change, and closes after it.
+        (!line.review?.resolvedAt || time(line.review.resolvedAt) >= time(recordedAt)),
     )
   );
 }
@@ -505,12 +551,10 @@ function areChanges(value: unknown, programs: ReadonlySet<unknown>, final: numbe
 }
 
 /**
- * A till's command is dated when it arrives and waits for the claim being written, which may be dated a moment
- * later: a payment or a cancellation can so be recorded up to this long before its claim, never more.
+ * The times of a purchase agree with its state and with each other. A payment or a cancellation names the version
+ * of the sale that the claim's own commit made, so it is sent, and dated, after the claim: one that was already
+ * waiting names an older version and is refused (owner decision 82B, C6-R10).
  */
-const COMMAND_WAIT_MS = 60_000;
-
-/** The times of a purchase agree with its state and with each other. */
 function timesAgree(value: Json): boolean {
   const { kind, state, purchasedAt, claimedAt, settledAt, cancelledAt, approvedAt } = value;
   if (![purchasedAt, claimedAt].every(isInstant)) return false;
@@ -518,8 +562,7 @@ function timesAgree(value: Json): boolean {
   if (time(claimedAt) < time(purchasedAt)) return false;
   if ((state === 'cancelled') !== (cancelledAt !== null)) return false;
   if (state !== 'complete' && settledAt !== null) return false;
-  const earliest = Math.max(time(purchasedAt), time(claimedAt) - COMMAND_WAIT_MS);
-  if ([settledAt, cancelledAt].some((ending) => ending !== null && time(ending) < earliest)) return false;
+  if ([settledAt, cancelledAt].some((end) => end !== null && time(end) < time(claimedAt))) return false;
   return kind === 'outage_claim'
     ? state === 'complete' && settledAt === null && approvedAt !== null && time(approvedAt) >= time(claimedAt)
     : approvedAt === null;
@@ -558,7 +601,9 @@ export function readPurchaseRecord(value: unknown, asked: PurchaseRef): Purchase
   if (!areChanges(changes, ids, final) || (state !== 'complete' && (changes as unknown[]).length > 0))
     return null;
   const record = { ...(purchase as unknown as PurchaseRecord), programs, changes } as PurchaseRecord;
-  return record.programs.every((program) => countsFollow(program, record.changes)) ? record : null;
+  const agrees = (program: RecordProgram) =>
+    countsFollow(program, record.changes) && rewardAgrees(program, record.changes);
+  return record.programs.every(agrees) ? record : null;
 }
 
 const sameTime = (a: string, b: string) => time(a) === time(b);

@@ -7,6 +7,7 @@ import { ControlledStorage, ManualDeadline } from './support/controls';
 import { Answer, FakeApi } from './support/fake-api';
 import {
   HISTORY,
+  PAUSING,
   cancelled,
   change,
   changed,
@@ -16,6 +17,7 @@ import {
   line,
   minutesAgo,
   numberOf,
+  program,
   purchase,
   purchasePath,
   report,
@@ -365,7 +367,10 @@ describe('D02: rewards and reports open over the history and lead back to it', (
     [purchasePath(1)]: purchase(
       1,
       {},
-      { changes: [changed(20, { lines: [line({ rewardEffect: 'paused', rewardId: A })] })] },
+      {
+        programs: [program({ rewardId: A, terms: PAUSING })],
+        changes: [changed(20, { lines: [line({ rewardEffect: 'paused', rewardId: A })] })],
+      },
     ),
   };
   const front = (flow: ReturnType<typeof createCustomerFlow>) => {

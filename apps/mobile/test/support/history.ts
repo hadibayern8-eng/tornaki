@@ -95,6 +95,8 @@ export const TERMS = {
   shops: ['Cedar Cup', 'Olive Table'],
   shopCount: 2,
 };
+/** The same terms, under which a return pauses the reward. */
+export const PAUSING = { ...TERMS, returnPolicy: 'pause_until_requalified' };
 export const program = (over: Record<string, unknown> = {}) => ({
   programId: COFFEE,
   name: 'Coffee card',

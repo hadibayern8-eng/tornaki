@@ -14,6 +14,7 @@ import {
 } from '../src/history/history-text';
 import { publishedTerms } from '../src/wallet/program-text';
 import {
+  PAUSING,
   TERMS,
   changed,
   collected,
@@ -235,7 +236,7 @@ describe('returns and corrections', () => {
   };
 
   it('what came back, the balance around it, and the reward', () => {
-    expect(told({}, { rewardEffect: 'paused' })).toEqual({
+    expect(told({}, { rewardEffect: 'paused', rewardId: uuid(9100) }, 'en', PAUSING)).toEqual({
       title: 'Partial return',
       lines: [
         'Items returned: 1',
@@ -296,7 +297,8 @@ describe('returns and corrections', () => {
 
   it('the review of a collected reward is the title, open and closed, with the shop’s own words', () => {
     const open = { status: 'open', outcome: null, reason: null, resolvedAt: null };
-    expect(told({}, { rewardEffect: 'review_opened', review: open })).toMatchObject({
+    const effect = { rewardEffect: 'review_opened', rewardId: uuid(9100) };
+    expect(told({}, { ...effect, review: open })).toMatchObject({
       title: 'Collected reward in review',
     });
     const closed = {
@@ -305,7 +307,7 @@ describe('returns and corrections', () => {
       reason: 'أبقي عليها',
       resolvedAt: '2026-12-15T08:00:00.000Z',
     };
-    const read = told({}, { rewardEffect: 'review_opened', review: closed });
+    const read = told({}, { ...effect, review: closed });
     expect(read.title).toBe('Manager review closed');
     expect(read.lines.at(-1)).toBe('Return reviewed by the shop. أبقي عليها');
   });

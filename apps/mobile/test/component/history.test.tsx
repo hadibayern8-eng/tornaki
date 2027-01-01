@@ -7,6 +7,7 @@ import { BACK_REPEAT_MS } from '../../src/ui/back';
 import { CURRENT, card, cardsApi, detail, earned as reward, rewardPage, wallet } from '../support/cards';
 import {
   HISTORY,
+  PAUSING,
   TERMS,
   VISITS,
   cancelled,
@@ -185,7 +186,10 @@ describe.each(LOCALES)('Your history (%s)', (locale) => {
     const answer = purchase(
       1,
       {},
-      { programs: [program(), visits], changes: [changed(20, { reason, lines })] },
+      {
+        programs: [program({ rewardId: A, terms: PAUSING }), visits],
+        changes: [changed(20, { reason, lines })],
+      },
     );
     await open({ [HISTORY]: ALL, [purchasePath(1)]: answer }, locale);
     await press(new RegExp(`^${text('record.return.partial')}`));

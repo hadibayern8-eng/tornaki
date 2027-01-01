@@ -1,7 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { readHistoryPage, readPurchaseRecord } from '../src/history/index.js';
+import type { EarningInputs, EarningRule } from '../src/programs/terms.js';
+import {
+  applyCorrection,
+  applyFullReturn,
+  applyReturn,
+  applyReturnCorrection,
+  creditField,
+  targetQuantity,
+  type ChangeResult,
+} from '../src/rewards/returns.js';
 import {
   COFFEE,
+  PAUSING,
   cancelled,
   change,
   changed,
@@ -302,7 +313,18 @@ describe('decision 82A, C6-02: quantities and balances that contradict each othe
     ['a correction upwards', [step(20, 3, 5, correction)], 5],
     [
       'a return and its correction',
-      [step(20, 3, 2), step(21, 2, 3, { kind: 'return_correction', fullReturn: null, corrects: uuid(20) })],
+      [
+        step(20, 3, 2),
+        changed(21, {
+          recordedAt: minutesAgo(-21),
+          kind: 'return_correction',
+          fullReturn: null,
+          corrects: uuid(20),
+          lines: [
+            line({ delta: -1, quantityBefore: 2, quantityAfter: 3, balanceBefore: 9, balanceAfter: 10 }),
+          ],
+        }),
+      ],
       3,
     ],
     ['a return that changed nothing', [step(20, 3, 3)], 3],
@@ -371,6 +393,7 @@ describe('decision 82A, C6-03: times that cannot be', () => {
       lines: [
         line({
           rewardEffect: 'review_opened',
+          rewardId: uuid(9100),
           review: { status: 'resolved', outcome: 'other', reason: 'x', resolvedAt },
         }),
       ],
@@ -405,10 +428,253 @@ describe('decision 82A, C6-03: times that cannot be', () => {
     expect(read({}, [reviewed(later(20))])).not.toBeNull();
   });
 
-  it('keeps a till’s command sent while the claim was still being written', () => {
-    const claimedAt = '2026-12-14T09:05:00.400Z';
-    const sent = '2026-12-14T09:05:00.000Z';
-    expect(read({ claimedAt, settledAt: sent })).not.toBeNull();
-    expect(cancel({ claimedAt, cancelledAt: sent })).not.toBeNull();
+  // Decision 82B, C6-R10: a payment or cancellation needs the version that the claim's own commit made.
+  it.each([-60_001, -60_000, -59_999, -400, -1, 0, 1])(
+    'a payment or cancellation %i ms from the claim is kept from the claim on, never before it',
+    (ms) => {
+      const claimedAt = later(5);
+      const ending = new Date(Date.parse(claimedAt) + ms).toISOString();
+      expect(read({ claimedAt, settledAt: ending }) !== null).toBe(ms >= 0);
+      expect(cancel({ claimedAt, cancelledAt: ending }) !== null).toBe(ms >= 0);
+    },
+  );
+});
+
+describe('decision 82B, C6-05: movements, rewards and reviews the server cannot have recorded', () => {
+  const REWARD = uuid(9100);
+  const OPEN = { status: 'open', outcome: null, reason: null, resolvedAt: null };
+  const CLOSED = {
+    status: 'resolved',
+    outcome: 'kept_by_customer',
+    reason: 'Nothing to give back',
+    resolvedAt: minutesAgo(-90),
+  };
+  const CORRECTION = { kind: 'correction', fullReturn: null };
+  const RESTATED = { kind: 'return_correction', fullReturn: null, corrects: uuid(19) };
+  const still = { outcome: 'unchanged', balanceBefore: null, balanceAfter: null };
+  /** A line from `from` to `to` around a balance of ten. */
+  const moved = (from: number, to: number, delta: number | null, over: Record<string, unknown> = {}) =>
+    line({
+      delta,
+      quantityBefore: from,
+      quantityAfter: to,
+      balanceBefore: 10,
+      balanceAfter: 10 + to - from,
+      ...(from === to && still),
+      ...over,
+    });
+  /** The purchase with one change; a corrected return follows a return that left everything as it was. */
+  const read = (
+    told: Record<string, unknown>,
+    only: Record<string, unknown>,
+    over: Record<string, unknown> = {},
+  ) => {
+    const from = only.quantityBefore as number;
+    const earlier = changed(19, { recordedAt: minutesAgo(-50), lines: [moved(from, from, 1)] });
+    const changes = [...(told.corrects ? [earlier] : []), changed(20, { ...told, lines: [only] })];
+    const first = { quantity: from, balanceBefore: 10 - from, ...over };
+    return readPurchaseRecord(purchase(1, {}, { programs: [program(first)], changes }), ref());
+  };
+
+  describe('the direction of the credit', () => {
+    it.each<[string, Record<string, unknown>, Record<string, unknown>]>([
+      ['scenario A: a return that adds progress', {}, moved(3, 4, 1)],
+      ['such a return without its amount', {}, moved(3, 4, null)],
+      ['a return of nothing that took progress', {}, moved(3, 2, 0)],
+      ['a full return that leaves progress', { fullReturn: true }, moved(3, 1, 3)],
+      ['a full return that changed nothing of what counted', { fullReturn: true }, moved(3, 3, 3)],
+      ['a correction upwards that took progress', CORRECTION, moved(3, 2, 1)],
+      ['a correction downwards that added progress', CORRECTION, moved(3, 4, -1)],
+      ['a corrected return that took back more and added progress', RESTATED, moved(2, 3, 1)],
+      ['a corrected return that took back less and took progress', RESTATED, moved(3, 2, -1)],
+      ['a correction in an ended program', CORRECTION, moved(3, 3, 1, { outcome: 'program_ended' })],
+    ])('refuses %s', (_, told, only) => {
+      expect(read(told, only)).toBeNull();
+    });
+
+    it.each<[string, Record<string, unknown>, Record<string, unknown>]>([
+      ['a return that takes progress', {}, moved(3, 2, 1)],
+      ['a return that leaves it', {}, moved(1, 1, 500)],
+      ['a full return', { fullReturn: true }, moved(3, 0, 3)],
+      ['a full return when nothing counted any more', { fullReturn: true }, moved(0, 0, 0)],
+      [
+        'a full return of an ended program',
+        { fullReturn: true },
+        moved(3, 3, 3, { outcome: 'program_ended' }),
+      ],
+      ['a return of an ended program', {}, moved(3, 3, 1, { outcome: 'program_ended' })],
+      ['a return below nothing', {}, moved(3, 2, 1, { balanceBefore: 0, balanceAfter: -1 })],
+      ['a correction upwards', CORRECTION, moved(3, 5, 2)],
+      ['a correction downwards', CORRECTION, moved(3, 1, -2)],
+      ['a correction that leaves progress', CORRECTION, moved(1, 1, -300)],
+      ['a corrected return that took back less', RESTATED, moved(2, 3, -1)],
+      ['a corrected return that took back more', RESTATED, moved(3, 2, 1)],
+      ['a corrected return that leaves progress', RESTATED, moved(1, 1, 300)],
+      ['a corrected return of an ended program', RESTATED, moved(3, 3, -1, { outcome: 'program_ended' })],
+      ['a correction whose amount is not known', CORRECTION, moved(3, 4, null)],
+    ])('keeps %s', (_, told, only) => {
+      // A purchase that never counted is none: the first number is what an earlier change left.
+      const answer =
+        only.quantityBefore === 0
+          ? readPurchaseRecord(
+              purchase(
+                1,
+                {},
+                {
+                  changes: [
+                    changed(18, { recordedAt: minutesAgo(-40), lines: [moved(3, 0, 3)] }),
+                    changed(20, { ...told, lines: [only] }),
+                  ],
+                },
+              ),
+              ref(),
+            )
+          : read(told, only);
+      expect(answer).not.toBeNull();
+    });
+  });
+
+  /** What the domain itself works out is what the history must take: every rule, across its thresholds. */
+  describe('the arithmetic of returns and corrections', () => {
+    const rules: [EarningRule, number[]][] = [
+      [{ mechanic: 'stamps', threshold: 10, stampsPerItem: 2 }, [0, 1, 2, 3, 5]],
+      [{ mechanic: 'visits', threshold: 5, currency: 'USD', minSpendMinor: 500 }, [0, 1, 499, 500, 501, 900]],
+      [
+        { mechanic: 'points', threshold: 100, currency: 'USD', unitMinor: 100, pointsPerUnit: 3 },
+        [0, 1, 99, 100, 199, 200, 750],
+      ],
+    ];
+    it.each(rules)('of %o', (rule, values) => {
+      const inputs = (value: number): EarningInputs => ({
+        [creditField(rule)]: value,
+        ...(rule.mechanic !== 'stamps' && { currency: rule.currency }),
+      });
+      const kept = (told: Record<string, unknown>, result: ChangeResult) => {
+        if (!result.ok || result.quantityBefore === 0) return 0;
+        const { fieldDelta, quantityBefore, quantityAfter } = result;
+        const answer = read(told, moved(quantityBefore, quantityAfter, fieldDelta));
+        expect(answer, JSON.stringify({ told, result })).not.toBeNull();
+        return 1;
+      };
+      let seen = 0;
+      for (const corrected of values)
+        for (const returned of values.filter((value) => value <= corrected)) {
+          const state = {
+            rule,
+            corrected: inputs(corrected),
+            returned: inputs(returned),
+            credited: targetQuantity(rule, inputs(corrected - returned)),
+          };
+          seen += kept({ fullReturn: true }, applyFullReturn(state));
+          for (const value of values) {
+            seen += kept({}, applyReturn(state, value));
+            if (value !== corrected) seen += kept(CORRECTION, applyCorrection(state, value));
+            if (value !== returned) seen += kept(RESTATED, applyReturnCorrection(state, returned, value));
+          }
+        }
+      expect(seen).toBeGreaterThan(20);
+    });
+  });
+
+  describe('the reward', () => {
+    const down = (rewardEffect: string, over: Record<string, unknown> = {}) =>
+      moved(3, 2, 1, { rewardEffect, rewardId: REWARD, ...over });
+    /** From nine to ten, where the reward is earned. */
+    const up = (over: Record<string, unknown> = {}) =>
+      moved(3, 4, 1, {
+        balanceBefore: 9,
+        balanceAfter: 10,
+        rewardEffect: 'resumed',
+        rewardId: REWARD,
+        ...over,
+      });
+
+    it.each<[string, Record<string, unknown>, Record<string, unknown>, Record<string, unknown>]>([
+      ['scenario B: a return that made it available again', {}, down('resumed'), { terms: PAUSING }],
+      ['an increase that paused it', CORRECTION, up({ rewardEffect: 'paused' }), { terms: PAUSING }],
+      ['an increase that honored it', CORRECTION, up({ rewardEffect: 'honored' }), {}],
+      [
+        'an increase that opened a review',
+        CORRECTION,
+        up({ rewardEffect: 'review_opened', review: OPEN }),
+        {},
+      ],
+      ['an effect on no reward', {}, down('honored', { rewardId: null }), {}],
+      ['a reward without an effect', {}, down('none'), {}],
+      ['an effect on another reward than the one earned', {}, down('honored', { rewardId: uuid(9101) }), {}],
+      [
+        'a reward resumed below its threshold',
+        CORRECTION,
+        up({ balanceBefore: 8, balanceAfter: 9 }),
+        { terms: PAUSING },
+      ],
+      [
+        'a reward honored while the card is still full',
+        {},
+        down('honored', { balanceBefore: 11, balanceAfter: 10 }),
+        {},
+      ],
+      ['a pause against its own terms', {}, down('paused'), {}],
+      ['a reward honored against its own terms', {}, down('honored'), { terms: PAUSING }],
+      ['a reward resumed that could never pause', CORRECTION, up(), {}],
+      ['scenario C: a review without its information', {}, down('review_opened'), {}],
+      ['a review without its reward', {}, down('review_opened', { review: OPEN, rewardId: null }), {}],
+      ['a review of a reward that was paused', {}, down('paused', { review: OPEN }), { terms: PAUSING }],
+      ['a review where nothing touched the reward', {}, down('none', { review: OPEN, rewardId: null }), {}],
+      [
+        'an open review with an outcome',
+        {},
+        down('review_opened', { review: { ...OPEN, outcome: 'other' } }),
+        {},
+      ],
+      [
+        'an open review with the reason of its end',
+        {},
+        down('review_opened', { review: { ...OPEN, reason: 'x' } }),
+        {},
+      ],
+      [
+        'a closed review without its outcome',
+        {},
+        down('review_opened', { review: { ...CLOSED, outcome: null } }),
+        {},
+      ],
+      [
+        'a closed review without its reason',
+        {},
+        down('review_opened', { review: { ...CLOSED, reason: null } }),
+        {},
+      ],
+    ])('refuses %s', (_, told, only, over) => {
+      expect(read(told, only, over)).toBeNull();
+    });
+
+    it.each<[string, Record<string, unknown>, Record<string, unknown>, Record<string, unknown>]>([
+      ['no effect', {}, moved(3, 2, 1), {}],
+      ['honored', {}, down('honored'), {}],
+      ['paused', {}, down('paused'), { terms: PAUSING }],
+      ['paused by a correction downwards', CORRECTION, down('paused', { delta: -1 }), { terms: PAUSING }],
+      ['resumed by a correction upwards', CORRECTION, up(), { terms: PAUSING }],
+      ['resumed by a corrected return', RESTATED, up({ delta: -1 }), { terms: PAUSING }],
+      ['a reward another purchase earned', {}, down('honored'), { rewardId: null, completedNow: false }],
+      ['an open review', {}, down('review_opened', { review: OPEN }), {}],
+      ['a closed review', {}, down('review_opened', { review: CLOSED }), {}],
+      [
+        'a closed review with an outcome of the future',
+        {},
+        down('review_opened', { review: { ...CLOSED, outcome: 'new' } }),
+        {},
+      ],
+      ['a review under the other policy', {}, down('review_opened', { review: OPEN }), { terms: PAUSING }],
+      ['an effect whose terms can no longer be read', {}, down('paused', { delta: null }), { terms: null }],
+      [
+        'an effect whose balance was not recorded',
+        {},
+        down('honored', { balanceBefore: null, balanceAfter: null }),
+        {},
+      ],
+    ])('keeps %s', (_, told, only, over) => {
+      expect(read(told, only, over)).not.toBeNull();
+    });
   });
 });
