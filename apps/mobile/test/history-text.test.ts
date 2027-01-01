@@ -14,6 +14,7 @@ import {
 } from '../src/history/history-text';
 import { publishedTerms } from '../src/wallet/program-text';
 import {
+  TERMS,
   changed,
   collected,
   earned,
@@ -109,9 +110,14 @@ describe('R07: which time it is', () => {
       'Cedar Cup · 14 Dec 2026, 10:19',
       'Approved by the shop: 16 Dec 2026, 11:00',
     ]);
-    const answer = purchase(1, { kind: 'outage_claim', approvedAt: at, shopName: null });
+    const answer = purchase(1, {
+      kind: 'outage_claim',
+      approvedAt: at,
+      shopName: null,
+      claimedAt: '2026-12-14T08:22:00.000Z',
+    });
     expect(purchaseTimes(of(answer, 'outage_claim'), ui()).map(plain)).toEqual([
-      'Bought: 14 Dec 2026, 10:20',
+      'Bought: 14 Dec 2026, 10:19',
       'Receipt sent: 14 Dec 2026, 10:22',
       'Approved by the shop: 16 Dec 2026, 11:00',
       'All times are in Asia/Beirut.',
@@ -127,7 +133,7 @@ describe('R07: which time it is', () => {
     expect(times({ settledAt: '2026-12-14T08:40:00.000Z' })).toContain(
       'Payment confirmed: 14 Dec 2026, 10:40',
     );
-    expect(times({ businessDate: '2026-12-13' })).toContain('Counted by the shop for: 13 Dec 2026');
+    expect(times({ businessDate: '2026-12-13' })).toContain('Shop business date: 13 Dec 2026');
   });
 
   it('from an API that names no zone, no date is guessed', () => {
@@ -179,8 +185,14 @@ describe('amounts and balances are what was recorded', () => {
   });
 
   it('what it counts now stands beside what it counted then', () => {
-    expect(counted({ countsNow: 1 })).toContain('Counts now, after changes: 1 stamp');
-    expect(counted({ countsNow: 3 }).join()).not.toContain('Counts now');
+    const since = (...changes: unknown[]) => {
+      const read = of(purchase(1, {}, { changes })).programs[0];
+      return read ? programLines(read, ui()).map(plain) : [];
+    };
+    const two = line({ delta: 2, quantityAfter: 1, balanceAfter: 8 });
+    expect(since(changed(20, { lines: [two] }))).toContain('Counts now, after changes: 1 stamp');
+    const none = { outcome: 'unchanged', quantityAfter: 3, balanceBefore: null, balanceAfter: null };
+    expect(since(changed(20, { lines: [line(none)] })).join()).not.toContain('Counts now');
   });
 
   it('spend is money of its own currency; without the terms a number says nothing', () => {
@@ -205,8 +217,14 @@ describe('amounts and balances are what was recorded', () => {
 });
 
 describe('returns and corrections', () => {
-  const told = (change: Record<string, unknown>, over: Record<string, unknown>, locale: Locale = 'en') => {
-    const read = of(purchase(1, {}, { changes: [changed(20, { ...change, lines: [line(over)] })] }));
+  const told = (
+    change: Record<string, unknown>,
+    over: Record<string, unknown>,
+    locale: Locale = 'en',
+    terms: unknown = TERMS,
+  ) => {
+    const changes = [changed(20, { ...change, lines: [line(over)] })];
+    const read = of(purchase(1, {}, { programs: [program({ terms })], changes }));
     const [first] = read.changes;
     if (!first?.lines[0]) throw new Error('no change');
     const rule = read.programs[0]?.terms?.earning ?? null;
@@ -242,6 +260,30 @@ describe('returns and corrections', () => {
       told({ kind: 'correction' }, { delta: 2, quantityBefore: 3, quantityAfter: 5, balanceAfter: 12 })
         .lines[0],
     ).toBe('Items corrected by: +2');
+  });
+
+  it('decision 82A, C6-02: an unchanged balance is only said when it is known', () => {
+    const SAME = { en: 'Your balance did not change.', ar: 'لم يتغيّر رصيدك.' };
+    const unchanged = { outcome: 'unchanged', quantityAfter: 3, balanceBefore: null, balanceAfter: null };
+    const unknown = { balanceBefore: null, balanceAfter: null };
+    for (const locale of LOCALES) {
+      expect(told({}, unchanged, locale).lines[1]).toBe(SAME[locale]);
+      expect(told({}, unknown, locale).lines).not.toContain(SAME[locale]);
+      expect(told({}, {}, locale, null).lines).not.toContain(SAME[locale]);
+    }
+    expect(told({}, unknown).lines).toEqual([
+      'Items returned: 1',
+      'The balance after this change is not available.',
+      'After this, the purchase counted for: 2 stamps',
+    ]);
+    expect(told({}, unknown, 'ar').lines[1]).toBe('الرصيد بعد هذا التعديل غير متوفّر.');
+    // Without the terms a number has no unit; the numbers themselves were recorded.
+    expect(told({}, {}, 'en', null).lines).toEqual(['Your balance moved from 10 to 9.']);
+    expect(told({}, { balanceBefore: 0, balanceAfter: -1 }, 'en', null).lines).toEqual([
+      'Your balance moved from 0 to -1.',
+    ]);
+    expect(told({}, {}, 'ar', null).lines).toEqual(['انتقل رصيدك من 10 إلى 9.']);
+    expect(told({}, unchanged, 'en', null).lines).toEqual([SAME.en]);
   });
 
   it('an ended program says that nothing changed in it', () => {

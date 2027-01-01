@@ -180,7 +180,7 @@ describe('one purchase', () => {
     ['a payment confirmed while it waits', { state: 'waiting', settledAt: '2026-12-14T08:40:00.000Z' }],
     ['a cancelled one without its time', { state: 'cancelled' }],
     ['a completed one with a cancellation', { cancelledAt: '2026-12-14T08:40:00.000Z' }],
-    ['claimed before it was bought', { claimedAt: '2026-12-14T08:19:00.000Z' }],
+    ['claimed before it was bought', { claimedAt: minutesAgo(2) }],
     ['a day that does not exist', { businessDate: '2026-02-30' }],
     ['an amount without its currency', { amount: { minor: 900 } }],
     ['a currency nobody knows', { amount: { minor: 900, currency: 'EUR' } }],
@@ -235,5 +235,180 @@ describe('one purchase', () => {
 
   it('refuses a change of a purchase that never became final', () => {
     expect(read({ ...waiting(1), changes: [changed(20)] })).toBeNull();
+  });
+});
+
+describe('decision 82A, C6-02: quantities and balances that contradict each other', () => {
+  const read = (changes: unknown[], over: Record<string, unknown> = {}) =>
+    readPurchaseRecord(purchase(1, {}, { programs: [program(over)], changes }), ref());
+  const step = (n: number, from: number, to: number, over: Record<string, unknown> = {}) =>
+    changed(n, {
+      recordedAt: minutesAgo(-n),
+      lines: [
+        line({
+          quantityBefore: from,
+          quantityAfter: to,
+          balanceBefore: 10,
+          balanceAfter: 10 + to - from,
+          ...(from === to && { outcome: 'unchanged', balanceBefore: null, balanceAfter: null }),
+        }),
+      ],
+      ...over,
+    });
+  const correction = { kind: 'correction', fullReturn: null };
+
+  it.each<[string, unknown[], Record<string, unknown>]>([
+    ['case C: 42 now, after a change that left 2', [step(20, 3, 2)], { countsNow: 42 }],
+    ['a first change that starts from another number', [step(20, 5, 4)], {}],
+    ['a change that does not follow the one before it', [step(20, 3, 2), step(21, 1, 0)], {}],
+    ['another number now although nothing changed it', [], { countsNow: 1 }],
+    ['one program told twice in one change', [changed(20, { lines: [line(), line()] })], {}],
+    ['a movement called unchanged', [changed(20, { lines: [line({ outcome: 'unchanged' })] })], {}],
+    [
+      'a recalculation that moved nothing',
+      [changed(20, { lines: [line({ quantityAfter: 3, balanceAfter: 10 })] })],
+      {},
+    ],
+    ['a return of less than nothing', [changed(20, { lines: [line({ delta: -1 })] })], {}],
+    [
+      'an effect on the reward without a movement',
+      [
+        changed(20, {
+          lines: [
+            line({
+              outcome: 'unchanged',
+              quantityAfter: 3,
+              balanceBefore: null,
+              balanceAfter: null,
+              rewardEffect: 'paused',
+            }),
+          ],
+        }),
+      ],
+      {},
+    ],
+  ])('refuses %s', (_, changes, over) => {
+    expect(read(changes, over)).toBeNull();
+  });
+
+  it('refuses a changed purchase that says nothing changed it', () => {
+    const answer = purchase(1, {}, { changes: [step(20, 3, 2)] });
+    const programs = [{ ...answer.programs[0], countsNow: null }];
+    expect(readPurchaseRecord({ ...answer, programs }, ref())).toBeNull();
+  });
+
+  it.each<[string, unknown[], number]>([
+    ['a partial and then a full return', [step(20, 3, 2), step(21, 2, 0, { fullReturn: true })], 0],
+    ['a correction upwards', [step(20, 3, 5, correction)], 5],
+    [
+      'a return and its correction',
+      [step(20, 3, 2), step(21, 2, 3, { kind: 'return_correction', fullReturn: null, corrects: uuid(20) })],
+      3,
+    ],
+    ['a return that changed nothing', [step(20, 3, 3)], 3],
+    // Recorded in one instant, their order is not known.
+    [
+      'two changes of one instant, told the other way round',
+      [step(20, 2, 1), step(21, 3, 2, { recordedAt: minutesAgo(-20) })],
+      1,
+    ],
+  ])('keeps %s', (_, changes, now) => {
+    expect(read(changes, { countsNow: now })?.programs[0]?.countsNow).toBe(now);
+  });
+
+  it('keeps an ended program between two others, and balances that other purchases moved meanwhile', () => {
+    const ended = changed(21, {
+      recordedAt: minutesAgo(-21),
+      lines: [
+        line({
+          outcome: 'program_ended',
+          quantityBefore: 2,
+          quantityAfter: 2,
+          balanceBefore: null,
+          balanceAfter: null,
+        }),
+      ],
+    });
+    expect(read([step(20, 3, 2), ended])?.changes).toHaveLength(2);
+    const later = changed(21, {
+      recordedAt: minutesAgo(-21),
+      lines: [line({ quantityBefore: 2, quantityAfter: 1, balanceBefore: 31, balanceAfter: 30 })],
+    });
+    expect(read([step(20, 3, 2), later])?.changes).toHaveLength(2);
+  });
+
+  it('keeps a recalculation whose balances were not recorded', () => {
+    const unknown = line({ balanceBefore: null, balanceAfter: null });
+    expect(read([changed(20, { lines: [unknown] })])?.changes).toHaveLength(1);
+  });
+
+  it('a program the changes do not name counts for what it did', () => {
+    const answer = purchase(1, {}, { changes: [changed(20, { lines: [] })] });
+    const programs = [{ ...answer.programs[0], countsNow: 3 }];
+    expect(readPurchaseRecord({ ...answer, programs }, ref())?.programs[0]?.countsNow).toBe(3);
+  });
+});
+
+describe('decision 82A, C6-03: times that cannot be', () => {
+  const AT = '2026-12-14T09:00:00.000Z';
+  const read = (over: Record<string, unknown>, changes: unknown[] = []) =>
+    readPurchaseRecord(
+      purchase(1, { purchasedAt: AT, claimedAt: AT, ...over }, { changes }),
+      ref(1, (over.kind as 'sale' | undefined) ?? 'sale'),
+    );
+  const later = (minutes: number) => new Date(Date.parse(AT) + minutes * 60_000).toISOString();
+  const cancel = (over: Record<string, unknown>) => {
+    const answer = cancelled(1);
+    return readPurchaseRecord(
+      { ...answer, purchase: { ...answer.purchase, purchasedAt: AT, claimedAt: AT, ...over } },
+      ref(),
+    );
+  };
+  const outageFacts = { kind: 'outage_claim', claimedAt: later(5), approvedAt: later(10) };
+  const reviewed = (resolvedAt: string) =>
+    changed(20, {
+      recordedAt: later(20),
+      lines: [
+        line({
+          rewardEffect: 'review_opened',
+          review: { status: 'resolved', outcome: 'other', reason: 'x', resolvedAt },
+        }),
+      ],
+    });
+
+  it.each<[string, () => unknown]>([
+    ['a payment confirmed before the purchase', () => read({ settledAt: later(-1) })],
+    ['a payment confirmed long before the claim', () => read({ claimedAt: later(30), settledAt: later(5) })],
+    ['a cancellation before the purchase', () => cancel({ cancelledAt: later(-1) })],
+    ['a cancellation long before the claim', () => cancel({ claimedAt: later(30), cancelledAt: later(5) })],
+    ['an approval before the receipt was sent', () => read({ ...outageFacts, approvedAt: later(4) })],
+    [
+      'a return before the claim',
+      () => read({ claimedAt: later(5) }, [changed(20, { recordedAt: later(4) })]),
+    ],
+    [
+      'a return before the payment',
+      () => read({ settledAt: later(5) }, [changed(20, { recordedAt: later(4) })]),
+    ],
+    ['a return before the approval', () => read(outageFacts, [changed(20, { recordedAt: later(9) })])],
+    ['a review closed before its return', () => read({}, [reviewed(later(19))])],
+  ])('refuses %s', (_, answer) => {
+    expect(answer()).toBeNull();
+  });
+
+  it('keeps everything of one instant', () => {
+    expect(read({ settledAt: AT }, [changed(20, { recordedAt: AT })])).not.toBeNull();
+    expect(cancel({ cancelledAt: AT })).not.toBeNull();
+    expect(
+      read({ ...outageFacts, claimedAt: AT, approvedAt: AT }, [changed(20, { recordedAt: AT })]),
+    ).not.toBeNull();
+    expect(read({}, [reviewed(later(20))])).not.toBeNull();
+  });
+
+  it('keeps a till’s command sent while the claim was still being written', () => {
+    const claimedAt = '2026-12-14T09:05:00.400Z';
+    const sent = '2026-12-14T09:05:00.000Z';
+    expect(read({ claimedAt, settledAt: sent })).not.toBeNull();
+    expect(cancel({ claimedAt, cancelledAt: sent })).not.toBeNull();
   });
 });

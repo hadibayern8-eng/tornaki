@@ -107,7 +107,7 @@ export const program = (over: Record<string, unknown> = {}) => ({
   balanceAfter: 10,
   completedNow: true,
   rewardId: uuid(9100),
-  countsNow: null,
+  countsNow: null as number | null,
   terms: TERMS,
   ...over,
 });
@@ -135,6 +135,14 @@ export const changed = (n: number, over: Record<string, unknown> = {}) => ({
   ...over,
 });
 export const purchasePath = (n: number, kind = 'sale') => `${HISTORY}/purchases/${kind}/${uuid(n)}`;
+type Line = { programId: string; quantityAfter: number };
+/** A program after the changes of its purchase, as the API says it: what the last of them left. */
+const since = (entry: ReturnType<typeof program>, changes: unknown[]) => {
+  const lines = changes.flatMap((change) => (change as { lines: Line[] }).lines);
+  const last = lines.filter(({ programId }) => programId === entry.programId).at(-1);
+  return { ...entry, countsNow: entry.countsNow ?? last?.quantityAfter ?? null };
+};
+/** The purchase of `row(n)`: made and claimed at the same times. */
 export const purchase = (
   n: number,
   over: Record<string, unknown> = {},
@@ -150,8 +158,8 @@ export const purchase = (
     reference: 'CC-1042',
     receiptReference: 'G-042',
     businessDate: '2026-12-14',
-    purchasedAt: '2026-12-14T08:20:00.000Z',
-    claimedAt: '2026-12-14T08:22:00.000Z',
+    purchasedAt: minutesAgo(n),
+    claimedAt: minutesAgo(n),
     settledAt: null,
     cancelledAt: null,
     approvedAt: null,
@@ -159,7 +167,7 @@ export const purchase = (
     offer: null,
     ...over,
   },
-  programs,
+  programs: programs.map((entry) => since(entry as ReturnType<typeof program>, changes)),
   changes,
   serverTime: '2026-12-14T09:20:00.000Z',
 });

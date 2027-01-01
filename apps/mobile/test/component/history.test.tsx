@@ -7,6 +7,7 @@ import { BACK_REPEAT_MS } from '../../src/ui/back';
 import { CURRENT, card, cardsApi, detail, earned as reward, rewardPage, wallet } from '../support/cards';
 import {
   HISTORY,
+  TERMS,
   VISITS,
   cancelled,
   change,
@@ -197,6 +198,39 @@ describe.each(LOCALES)('Your history (%s)', (locale) => {
     expect(texts()).toContain(text('record.effect.paused'));
     await press(text('record.list.title'));
     expect(texts()).toContain(text('record.list.body'));
+  });
+
+  it('decision 82A: the two corrected texts, in place, with their numbers left to right', async () => {
+    const spend = { mechanic: 'points', threshold: 100, currency: 'USD', unitMinor: 100, pointsPerUnit: 1 };
+    const points = program({ terms: { ...TERMS, earning: spend } });
+    const less = { recordedAt: minutesAgo(-61), kind: 'return_correction', fullReturn: null };
+    const fixed = changed(21, {
+      ...less,
+      corrects: uuid(20),
+      lines: [line({ delta: -50, quantityBefore: 2, quantityAfter: 3, balanceBefore: 9, balanceAfter: 10 })],
+    });
+    const answer = purchase(
+      1,
+      { businessDate: '2026-12-13' },
+      { programs: [points], changes: [changed(20), fixed] },
+    );
+    await open(
+      {
+        [HISTORY]: historyPage([change(21, 1, { ...less, at: minutesAgo(-61) }), row(1)]),
+        [purchasePath(1)]: answer,
+      },
+      locale,
+    );
+    await press(new RegExp(`^${text('record.return_correction')}`));
+    const ar = locale === 'ar';
+    // Arabic text isolates a number, its sign included; English needs no marks.
+    const amount = ar ? '\u2066−\u20660,50 US$\u2069\u2069' : '−$0.50';
+    const label = ar ? 'التعديل على قيمة الإنفاق المؤهّل المُرجع' : 'Adjustment to returned eligible spend';
+    const shown = screen.getByText(new RegExp(`^${label}: `)).props.children as string;
+    expect(shown.replace(/\u00a0/g, ' ').replace(/\u200f/g, '')).toBe(`${label}: ${amount}`);
+    await press(new RegExp(`^${text('record.purchase')}, .*G-042`));
+    const day = ar ? 'تاريخ يوم العمل لدى المتجر: 13' : 'Shop business date: 13 Dec 2026';
+    expect(texts()).toContain(day);
   });
 
   it('a purchase that is not the customer’s: said once, without a way to try again', async () => {

@@ -33,6 +33,9 @@ import { isLocalDate, isValidTimeZone } from '../programs/zoned-time.js';
  * The server decides: no balance, credit or state is worked out here. An answer that contradicts itself is
  * refused, so that a wrong record never replaces a good one. A kind this app does not know is kept as a plain
  * row that opens nothing; an answer from before owner decision 82 says less, and nothing is guessed for it.
+ *
+ * What contradicts itself is what the server can never have recorded (owner decision 82A): the order of its own
+ * steps, and what its tables and the one transaction of each return or correction guarantee.
  */
 
 export const PURCHASE_STATES = ['waiting', 'complete', 'cancelled'] as const;
@@ -98,6 +101,18 @@ const isRef = (value: unknown): value is PurchaseRef & Json =>
 const known = <T>(value: T | undefined | null): T | null => value ?? null;
 
 const isPurchaseRow = (kind: unknown) => kind === 'purchase' || kind === 'outage_purchase';
+
+/** How what is said of a purchase stands to what is known: news or the same, an old answer, or impossible. */
+export type Standing = 'current' | 'outdated' | 'contradiction';
+
+/**
+ * The one rule for how a purchase stands (owner decision 82A, C6-01): waiting ends once, in complete or in
+ * cancelled, and both are final. So a waiting one told after that is an old answer, and the other end cannot be.
+ */
+export function standingOf(known: PurchaseState | null | undefined, said: PurchaseState): Standing {
+  if (!known || known === 'waiting' || known === said) return 'current';
+  return said === 'waiting' ? 'outdated' : 'contradiction';
+}
 
 /** What a row of each kind must say to be believed, beyond the facts of every row. */
 function agreesWithItsKind(row: HistoryRecord): boolean {
@@ -372,6 +387,50 @@ const isProgram = (value: unknown): boolean =>
   isNullableCount(value.countsNow) &&
   isTerms(value.terms);
 
+interface Movement {
+  from: number;
+  to: number;
+}
+
+/**
+ * Where a count ends after the movements of one instant, whose order nobody recorded; null when they do not lead
+ * from one to the next. One that moves nothing is taken where it fits, which never closes another way.
+ */
+function countAfter(count: number, movements: Movement[]): number | null {
+  if (movements.length === 0) return count;
+  const without = (index: number) => movements.filter((_, other) => other !== index);
+  const still = movements.findIndex(({ from, to }) => from === count && to === count);
+  if (still >= 0) return countAfter(count, without(still));
+  for (const [index, { from, to }] of movements.entries()) {
+    const end = from === count ? countAfter(to, without(index)) : null;
+    if (end !== null) return end;
+  }
+  return null;
+}
+
+/**
+ * What the purchase counts for in a program follows from its changes: the first starts from what it was credited
+ * with, each goes on from the one before, and the last leaves what it counts now. The customer's balances do not
+ * follow each other like this: other purchases move them in between.
+ */
+function countsFollow(program: RecordProgram, changes: PurchaseChange[]): boolean {
+  const instants = new Map<number, Movement[]>();
+  for (const { recordedAt, lines } of changes) {
+    for (const { programId, quantityBefore, quantityAfter } of lines) {
+      if (programId !== program.programId) continue;
+      const movements = instants.get(time(recordedAt)) ?? [];
+      instants.set(time(recordedAt), [...movements, { from: quantityBefore, to: quantityAfter }]);
+    }
+  }
+  let count: number | null = program.quantity;
+  for (const movements of instants.values()) {
+    count = countAfter(count, movements);
+    if (count === null) return false;
+  }
+  // Without a number for now nothing changed it. One may stand there when only other programs were changed.
+  return program.countsNow === null ? instants.size === 0 : program.countsNow === count;
+}
+
 const isReview = (value: unknown): boolean =>
   value === null ||
   (isObject(value) &&
@@ -389,20 +448,42 @@ const isLine = (value: unknown): boolean =>
   isCount(value.quantityAfter) &&
   movesBy(value.balanceBefore, value.balanceAfter, value.quantityAfter - value.quantityBefore) &&
   oneOf(value.outcome, CHANGE_OUTCOMES) &&
-  // An ended program is never recalculated.
-  (value.outcome !== 'program_ended' ||
-    (value.quantityBefore === value.quantityAfter && value.balanceAfter === null)) &&
+  // Recalculated is what moved, and nothing else is (a rule of the table). An ended program never is.
+  (value.outcome === 'recalculated') === (value.quantityBefore !== value.quantityAfter) &&
+  (value.outcome !== 'program_ended' || value.balanceAfter === null) &&
   oneOf(value.rewardEffect, REWARD_EFFECTS) &&
+  // Only a movement touches the reward.
+  (value.rewardEffect === 'none' || value.outcome === 'recalculated') &&
   (value.rewardId === null || isUuid(value.rewardId)) &&
   isReview(value.review);
 
-function areChanges(value: unknown, programs: ReadonlySet<unknown>): boolean {
+/** What one change did, in each program once. */
+function areLines(change: Json, programs: ReadonlySet<unknown>): boolean {
+  const { kind, recordedAt, lines } = change;
+  if (!isListOf(lines, isLine)) return false;
+  const named = new Set((lines as Json[]).map(({ programId }) => programId));
+  return (
+    named.size === lines.length &&
+    (lines as unknown as ChangeLine[]).every(
+      ({ programId, delta, review }) =>
+        programs.has(programId) &&
+        // A return takes back; only a correction has a direction.
+        (kind !== 'return' || delta === null || delta >= 0) &&
+        // A review opens with its return, and closes after it.
+        (!review?.resolvedAt || time(review.resolvedAt) >= time(recordedAt)),
+    )
+  );
+}
+
+/** The changes in their order. `final` is when the purchase itself had become final. */
+function areChanges(value: unknown, programs: ReadonlySet<unknown>, final: number): boolean {
   if (!isListOf(value, isObject)) return false;
   const returns = new Set<unknown>();
   const seen = new Set<unknown>();
-  let before = -Infinity;
+  // Only a final purchase is returned or corrected.
+  let before = final;
   return (value as Json[]).every((change) => {
-    const { id, kind, corrects, lines } = change;
+    const { id, kind, corrects } = change;
     const whole =
       isUuid(id) &&
       !seen.has(id) &&
@@ -414,7 +495,7 @@ function areChanges(value: unknown, programs: ReadonlySet<unknown>): boolean {
       isText(change.reason) &&
       isInstant(change.recordedAt) &&
       time(change.recordedAt) >= before &&
-      isListOf(lines, (line) => isLine(line) && programs.has((line as Json).programId));
+      areLines(change, programs);
     if (!whole) return false;
     seen.add(id);
     if (kind === 'return') returns.add(id);
@@ -422,6 +503,12 @@ function areChanges(value: unknown, programs: ReadonlySet<unknown>): boolean {
     return true;
   });
 }
+
+/**
+ * A till's command is dated when it arrives and waits for the claim being written, which may be dated a moment
+ * later: a payment or a cancellation can so be recorded up to this long before its claim, never more.
+ */
+const COMMAND_WAIT_MS = 60_000;
 
 /** The times of a purchase agree with its state and with each other. */
 function timesAgree(value: Json): boolean {
@@ -431,6 +518,8 @@ function timesAgree(value: Json): boolean {
   if (time(claimedAt) < time(purchasedAt)) return false;
   if ((state === 'cancelled') !== (cancelledAt !== null)) return false;
   if (state !== 'complete' && settledAt !== null) return false;
+  const earliest = Math.max(time(purchasedAt), time(claimedAt) - COMMAND_WAIT_MS);
+  if ([settledAt, cancelledAt].some((ending) => ending !== null && time(ending) < earliest)) return false;
   return kind === 'outage_claim'
     ? state === 'complete' && settledAt === null && approvedAt !== null && time(approvedAt) >= time(claimedAt)
     : approvedAt === null;
@@ -464,7 +553,46 @@ export function readPurchaseRecord(value: unknown, asked: PurchaseRef): Purchase
   const expected = statuses[state as PurchaseState];
   if (ids.size !== programs.length || (programs as Json[]).some((program) => program.status !== expected))
     return null;
-  // Only a final purchase is ever returned or corrected.
-  if (!areChanges(changes, ids) || (state !== 'complete' && (changes as unknown[]).length > 0)) return null;
-  return { ...(purchase as unknown as PurchaseRecord), programs, changes } as PurchaseRecord;
+  const { claimedAt, settledAt, approvedAt } = purchase;
+  const final = Math.max(...[claimedAt, settledAt, approvedAt].map((at) => (at === null ? 0 : time(at))));
+  if (!areChanges(changes, ids, final) || (state !== 'complete' && (changes as unknown[]).length > 0))
+    return null;
+  const record = { ...(purchase as unknown as PurchaseRecord), programs, changes } as PurchaseRecord;
+  return record.programs.every((program) => countsFollow(program, record.changes)) ? record : null;
+}
+
+const sameTime = (a: string, b: string) => time(a) === time(b);
+
+/**
+ * Whether a purchase is what its row in the list is about (owner decision 82A, C6-03). Only what can never change
+ * is compared, and only what the row says; how a purchase stands is `standingOf`.
+ */
+export function isAbout(record: PurchaseRecord, row: HistoryRecord): boolean {
+  if (row.purchase?.kind !== record.kind || row.purchase.id !== record.id) return false;
+  if (isPurchaseRow(row.kind)) {
+    return (
+      sameTime(row.at, record.approvedAt ?? record.claimedAt) &&
+      (row.purchasedAt === null || sameTime(row.purchasedAt, record.purchasedAt))
+    );
+  }
+  const change = record.changes.find(({ id }) => id === row.id);
+  return (
+    change?.kind === row.kind &&
+    sameTime(change.recordedAt, row.at) &&
+    (row.fullReturn === null || row.fullReturn === change.fullReturn)
+  );
+}
+
+/** Whether a newer answer about a purchase keeps what an earlier one said and nobody can change. */
+export function continues(record: PurchaseRecord, before: PurchaseRecord): boolean {
+  return (
+    sameTime(record.purchasedAt, before.purchasedAt) &&
+    sameTime(record.claimedAt, before.claimedAt) &&
+    // Returns and corrections are only ever added.
+    before.changes.every(({ id, kind, recordedAt }) =>
+      record.changes.some(
+        (change) => change.id === id && change.kind === kind && sameTime(change.recordedAt, recordedAt),
+      ),
+    )
+  );
 }

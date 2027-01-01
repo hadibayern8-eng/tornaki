@@ -1,6 +1,9 @@
 import {
+  continues,
+  isAbout,
   readHistoryPage,
   readPurchaseRecord,
+  standingOf,
   type HistoryPage,
   type HistoryRecord,
   type PurchaseRecord,
@@ -22,8 +25,13 @@ import { createPageTrail } from '../wallet/page-trail';
  * - Every answer is checked whole (`@tornaki/domain/history`). One that cannot be used is a failed read.
  * - A place that leads back twice, or that the API refuses, is given up: the records stay, under a warning, and
  *   the next read starts from the newest one (as the wallet does; owner decisions 66B and 66C).
- * - A record is its kind and its ID together. A purchase once completed or cancelled never waits again, whatever
- *   a late answer says.
+ * - A record is its kind and its ID together. How a purchase stands has one rule (`standingOf`; owner decision
+ *   82A, C6-01) and one memory, `settled`, for the list and the page alike: once completed or cancelled it never
+ *   waits again, and never turns into the other. An old page of it is asked for once more, and is then a failed
+ *   read; it is never shown under a newer state.
+ * - A page is about the record it was opened from (`isAbout`), and a newer answer keeps what nobody can change
+ *   (`continues`; C6-03). One that does not is a failed read.
+ * - A session that is refused clears everything, and what was asked for before it brings nothing back (C6-04).
  * - One purchase serves its own page, its changes and its original terms. A page that fails to be read again keeps
  *   what it showed.
  */
@@ -90,25 +98,37 @@ export function createHistoryFlow({ call }: { call: CheckoutCall }) {
   let placeless = false;
   /** Purchases known to be completed or cancelled. */
   const settled = new Map<string, HistoryRecord['state']>();
+  /** The record the pages were opened from. */
+  let opened: HistoryRecord | null = null;
 
   const patch = (next: Partial<HistoryState>) => {
     if (!closed) store.set({ ...state(), ...next });
   };
   const patchList = (next: Partial<HistoryState['list']>) => patch({ list: { ...state().list, ...next } });
 
-  /** The records with every purchase at least as far as it was known to be. */
-  const upToDate = (records: HistoryRecord[]) =>
-    records.map((record) => {
-      if (record.state === null) return record;
-      const known = settled.get(record.identity);
-      if (record.state !== 'waiting') settled.set(record.identity, record.state);
-      return record.state === 'waiting' && known ? { ...record, state: known } : record;
+  /** The records with every purchase at least as far as it was known to be; refused when one cannot be. */
+  function upToDate(records: HistoryRecord[]): HistoryRecord[] {
+    const standing = ({ identity, state: said }: HistoryRecord) =>
+      said === null ? 'current' : standingOf(settled.get(identity), said);
+    // Before anything of them is kept.
+    if (records.some((record) => standing(record) === 'contradiction')) throw UNREADABLE;
+    return records.map((record) => {
+      if (standing(record) === 'outdated') return { ...record, state: settled.get(record.identity) ?? null };
+      if (record.state !== null && record.state !== 'waiting') settled.set(record.identity, record.state);
+      return record;
     });
+  }
 
   /** The session is no longer accepted: nothing private stays on screen. */
   const signedOut = (failure: unknown) => (failure as { status?: unknown } | null)?.status === 401;
   function forget(error: ErrorInfo) {
+    listRead += 1;
+    purchaseRead += 1;
     settled.clear();
+    opened = null;
+    placeless = false;
+    outdated.list = false;
+    outdated.purchase = false;
     trail = createPageTrail();
     patch({ ...EMPTY, list: { ...EMPTY.list, error } });
   }
@@ -121,10 +141,14 @@ export function createHistoryFlow({ call }: { call: CheckoutCall }) {
     return page;
   }
 
-  /** A purchase on screen that the list now knows to be further is read again. */
+  /**
+   * A purchase on screen that the list now knows to be further is read again. One on its way is not asked for
+   * twice: its answer is held against what the list said.
+   */
   function agreeWithList() {
     const { purchase, open } = state();
-    if (purchase?.status !== 'ready' || purchase.value.state !== 'waiting' || !open) return;
+    if (purchase?.status !== 'ready' || purchase.reading || purchase.value.state !== 'waiting' || !open)
+      return;
     if (settled.has(`purchase:${open.id}`)) void readPurchase();
   }
 
@@ -202,7 +226,10 @@ export function createHistoryFlow({ call }: { call: CheckoutCall }) {
       trail.follow({ rows: rowsOf(page.records), nextCursor: page.nextCursor });
       const known = new Set(items.map(({ identity }) => identity));
       const added = upToDate(page.records).filter(({ identity }) => !known.has(identity));
-      patchList({ items: [...items, ...added], nextCursor: page.nextCursor, loading: false });
+      // A record told again may have brought one above it up to date.
+      const all = [...upToDate(items), ...added];
+      patchList({ items: all, nextCursor: page.nextCursor, loading: false });
+      agreeWithList();
     } catch (failure) {
       if (read !== listRead) return;
       if (signedOut(failure)) return forget(errorInfo(failure));
@@ -213,8 +240,11 @@ export function createHistoryFlow({ call }: { call: CheckoutCall }) {
     }
   }
 
-  /** Read the purchase of the pages shown; what was shown of it stays meanwhile. */
-  async function readPurchase() {
+  /**
+   * Read the purchase of the pages shown; what was shown of it stays meanwhile. `again`: the answer before this
+   * one was older than the list.
+   */
+  async function readPurchase(again = false): Promise<void> {
     const { open, purchase: before } = state();
     if (!open) return;
     outdated.purchase = false;
@@ -225,10 +255,19 @@ export function createHistoryFlow({ call }: { call: CheckoutCall }) {
       if (read !== purchaseRead || closed) return;
       const value = readPurchaseRecord(answer, open);
       const changes = new Set(value?.changes.map(({ id }) => id));
+      const { purchase: shown, pages } = state();
       // The change a page is about belongs to its purchase, or the two answers contradict each other.
-      if (!value || state().pages.some((page) => page.kind === 'change' && !changes.has(page.changeId)))
+      if (
+        !value ||
+        pages.some((page) => page.kind === 'change' && !changes.has(page.changeId)) ||
+        (opened && !isAbout(value, opened)) ||
+        (shown?.status === 'ready' && !continues(value, shown.value))
+      )
         throw UNREADABLE;
       const identity = `${open.kind === 'sale' ? 'purchase' : 'outage_purchase'}:${open.id}`;
+      const standing = standingOf(settled.get(identity), value.state);
+      if (standing === 'outdated' && !again) return readPurchase(true);
+      if (standing !== 'current') throw UNREADABLE;
       if (value.state !== 'waiting') settled.set(identity, value.state);
       const { list } = state();
       const items = list.items.map((row) =>
@@ -252,10 +291,14 @@ export function createHistoryFlow({ call }: { call: CheckoutCall }) {
     const at = pages.findIndex((entry) => isPage(entry, page));
     patch({ pages: at < 0 ? [...pages, page] : pages.slice(0, at + 1) });
   }
+  function leavePages() {
+    purchaseRead += 1;
+    opened = null;
+    patch({ pages: [], open: null, purchase: null });
+  }
   /** The list in front, as it was left. */
   function closePages() {
-    purchaseRead += 1;
-    patch({ pages: [], open: null, purchase: null });
+    leavePages();
     if (outdated.list) void refreshList();
   }
   const ready = () => {
@@ -268,8 +311,7 @@ export function createHistoryFlow({ call }: { call: CheckoutCall }) {
     subscribe: store.subscribe,
     /** The list in front, read again. */
     openList() {
-      purchaseRead += 1;
-      patch({ pages: [], open: null, purchase: null });
+      leavePages();
       return refreshList();
     },
     /** Read what is in front again. */
@@ -291,8 +333,10 @@ export function createHistoryFlow({ call }: { call: CheckoutCall }) {
       outdated.purchase = true;
     },
     /** The purchase of a row, or the change a row is about. */
-    openRecord({ kind, id, purchase }: HistoryRecord) {
+    openRecord(record: HistoryRecord) {
+      const { kind, id, purchase } = record;
       if (!purchase) return Promise.resolve();
+      opened = record;
       const change = kind === 'return' || kind === 'correction' || kind === 'return_correction';
       const { purchase: shown, open } = state();
       const kept = isSame(open, purchase) && shown?.status === 'ready' ? shown : null;

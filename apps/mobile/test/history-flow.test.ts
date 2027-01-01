@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { createCustomerFlow } from '../src/customer-flow';
+import { createSessionRefresher } from '../src/refresh';
+import { createSignInFlow } from '../src/sign-in-flow';
 import { CURRENT, PAST, card, cardsApi, detail, earned as reward, rewardPage, wallet } from './support/cards';
+import { ControlledStorage, ManualDeadline } from './support/controls';
+import { Answer, FakeApi } from './support/fake-api';
 import {
   HISTORY,
   cancelled,
@@ -348,7 +352,13 @@ describe('a purchase and its changes', () => {
 describe('D02: rewards and reports open over the history and lead back to it', () => {
   const A = uuid(5);
   const answers = {
-    [HISTORY]: historyPage([collected(3, 5), report(4), earned(5), change(20, 1), row(21)]),
+    [HISTORY]: historyPage([
+      change(20, 1, { at: minutesAgo(-60) }),
+      collected(3, 5),
+      report(4),
+      earned(5),
+      row(21),
+    ]),
     [`/v1/me/rewards/${A}`]: rewardPage(reward('coffee', { id: A })),
     '/v1/me/programs/coffee': detail(card('coffee')),
     [`/v1/me/complaints/${uuid(4)}`]: { id: uuid(4) },
@@ -454,5 +464,383 @@ describe('nothing of it outlives the session', () => {
     api.answers[purchasePath(1)] = { fail: { code: 'unauthenticated', status: 401 } };
     await flow.refresh();
     expect(history()).toMatchObject({ list: { items: [], loaded: false }, purchase: null });
+  });
+});
+
+describe('decision 82A, C6-01: one rule says how a purchase stands', () => {
+  const ANSWER = { waiting, complete: (n: number) => purchase(n), cancelled };
+  type State = keyof typeof ANSWER;
+  const FINAL = ['complete', 'cancelled'] as const;
+  const list = (state: State) => historyPage([row(1), row(2, { state })]);
+  const at = (state: State) => opened({ [HISTORY]: list(state), [purchasePath(2)]: ANSWER[state](2) });
+  const told = ({ history }: Awaited<ReturnType<typeof opened>>) => {
+    const { purchase: shown, list: rowsShown } = history();
+    return [rowsShown.items[1]?.state, shown?.status === 'ready' ? shown.value.state : shown?.status];
+  };
+
+  it.each(FINAL)('waiting becomes %s, from the list and from the page', async (state) => {
+    const view = await at('waiting');
+    view.api.answers[purchasePath(2)] = ANSWER[state](2);
+    await view.open(2);
+    expect(told(view)).toEqual([state, state]);
+    const other = await at('waiting');
+    other.api.answers[HISTORY] = list(state);
+    await other.flow.refresh();
+    expect(told(other)[0]).toBe(state);
+  });
+
+  it.each(FINAL)(
+    'scenario A: a page asked for before the list said %s never makes it wait again',
+    async (state) => {
+      const view = await at('waiting');
+      const { api, flow, open, asked } = view;
+      const releaseList = api.hold(HISTORY);
+      api.answers[HISTORY] = list(state);
+      const reading = flow.refresh();
+      const releasePage = api.hold(purchasePath(2));
+      const opening = open(2);
+      releaseList();
+      await reading;
+      expect(told(view)).toEqual([state, 'loading']);
+      api.answers[purchasePath(2)] = ANSWER[state](2);
+      releasePage();
+      await opening;
+      expect(told(view)).toEqual([state, state]);
+      // Asked once more, for the one answer that was out of date.
+      expect(asked()).toEqual([HISTORY, purchasePath(2), purchasePath(2)]);
+    },
+  );
+
+  it.each(FINAL)(
+    'an old answer that stays old after %s is a failed read, asked for twice and no more',
+    async (state) => {
+      const view = await at('waiting');
+      view.api.answers[HISTORY] = list(state);
+      await view.flow.refresh();
+      view.api.sent.length = 0;
+      await view.open(2);
+      await flush();
+      expect(told(view)).toEqual([state, 'error']);
+      expect(view.asked()).toHaveLength(2);
+      // Left and opened again: still never waiting; and right as soon as the server is.
+      view.flow.back();
+      await view.open(2);
+      expect(told(view)).toEqual([state, 'error']);
+      view.api.answers[purchasePath(2)] = ANSWER[state](2);
+      await view.flow.history.retry();
+      expect(told(view)).toEqual([state, state]);
+    },
+  );
+
+  it('a page shown as waiting is not relabelled: it stays whole, under a warning, until it is read', async () => {
+    const view = await at('waiting');
+    const { api, flow, open, history } = view;
+    const release = api.hold(HISTORY);
+    api.answers[HISTORY] = list('cancelled');
+    const reading = flow.refresh();
+    await open(2);
+    api.answers[purchasePath(2)] = OFFLINE;
+    release();
+    await reading;
+    await flush();
+    expect(history().purchase).toMatchObject({
+      value: { state: 'waiting', programs: [{ status: 'provisional' }] },
+      stale: { code: 'network' },
+      reading: false,
+    });
+    expect(told(view)[0]).toBe('cancelled');
+    api.answers[purchasePath(2)] = cancelled(2);
+    await flow.history.retry();
+    expect(told(view)).toEqual(['cancelled', 'cancelled']);
+    expect(history().purchase).not.toHaveProperty('stale');
+  });
+
+  it.each([
+    ['complete', 'cancelled'],
+    ['cancelled', 'complete'],
+  ] as const)('scenario B: %s is never replaced by a page that says %s', async (known, said) => {
+    const view = await at(known);
+    view.api.answers[purchasePath(2)] = ANSWER[said](2);
+    await view.open(2);
+    expect(told(view)).toEqual([known, 'error']);
+    // Nor over a page that was read before.
+    const other = await at(known);
+    await other.open(2);
+    other.api.answers[purchasePath(2)] = ANSWER[said](2);
+    await other.flow.refresh();
+    expect(told(other)).toEqual([known, known]);
+    expect(other.history().purchase).toMatchObject({ stale: {}, reading: false });
+  });
+
+  it.each([
+    ['complete', 'cancelled'],
+    ['cancelled', 'complete'],
+  ] as const)('a list that turns %s into %s is a failed read: nothing of it is kept', async (known, said) => {
+    const view = await at(known);
+    view.api.answers[HISTORY] = historyPage([row(0), row(1), row(2, { state: said })]);
+    await view.flow.refresh();
+    expect(view.shown()).toEqual([1, 2]);
+    expect(told(view)[0]).toBe(known);
+    expect(view.list()).toMatchObject({ stale: true, loading: false });
+  });
+
+  it.each(FINAL)('a late list that still waits changes nothing after the page said %s', async (state) => {
+    const view = await at('waiting');
+    const release = view.api.hold(HISTORY);
+    const late = view.flow.refresh();
+    view.api.answers[purchasePath(2)] = ANSWER[state](2);
+    await view.open(2);
+    release();
+    await late;
+    await flush();
+    expect(told(view)).toEqual([state, state]);
+    expect(view.asked()).toEqual([HISTORY, purchasePath(2)]);
+  });
+
+  it('another customer starts without what was known of this one', async () => {
+    const first = await at('cancelled');
+    first.flow.dispose();
+    const second = await at('waiting');
+    await second.open(2);
+    expect(told(second)).toEqual(['waiting', 'waiting']);
+  });
+});
+
+describe('decision 82A, C6-03: a page is about the record it was opened from', () => {
+  const AT = minutesAgo(-60);
+  const item = change(20, 1, { at: AT });
+  const withChange = (over: Record<string, unknown>, facts = {}) =>
+    purchase(1, facts, { changes: [changed(20, over)] });
+  const at = (answer: unknown, first: ReturnType<typeof row> = item) =>
+    opened({ [HISTORY]: historyPage([first, row(1)]), [purchasePath(1)]: answer });
+
+  it.each<[string, unknown]>([
+    ['a correction under the ID of a return', withChange({ kind: 'correction', fullReturn: null })],
+    ['a full return that the list calls partial', withChange({ fullReturn: true })],
+    ['a return of another time', withChange({ recordedAt: minutesAgo(-61) })],
+    ['a purchase without the return', purchase(1)],
+    ['another purchase', { ...withChange({}), purchase: purchase(3).purchase }],
+  ])('refuses %s', async (_, answer) => {
+    const view = await at(answer);
+    await view.open(20);
+    expect(view.history().purchase).toMatchObject({ status: 'error' });
+    expect(view.shown()).toEqual([20, 1]);
+    view.api.answers[purchasePath(1)] = withChange({});
+    await view.flow.history.retry();
+    expect(view.history().purchase).toMatchObject({ status: 'ready' });
+  });
+
+  it.each([
+    ['bought at another time', { purchasedAt: minutesAgo(9) }],
+    ['claimed at another time', { claimedAt: minutesAgo(-5) }],
+  ])('refuses a purchase %s than its row says', async (_, facts) => {
+    const view = await at(purchase(1, facts));
+    await view.open(1);
+    expect(view.history().purchase).toMatchObject({ status: 'error' });
+  });
+
+  it.each<[string, unknown]>([
+    ['loses a change', purchase(1)],
+    ['gives a change another kind', withChange({ kind: 'correction', fullReturn: null })],
+    ['moves the purchase to another time', withChange({}, { purchasedAt: minutesAgo(9) })],
+  ])('a newer answer that %s leaves what was shown, under a warning', async (_, answer) => {
+    const view = await at(withChange({}));
+    await view.open(1);
+    view.api.answers[purchasePath(1)] = answer;
+    await view.flow.refresh();
+    expect(view.history().purchase).toMatchObject({
+      status: 'ready',
+      value: { changes: [{ kind: 'return' }] },
+      stale: {},
+    });
+  });
+
+  it('what may change does: names, the receipt number, a review that closes, a new change', async () => {
+    const view = await at(withChange({}));
+    await view.open(1);
+    const fixed = changed(21, {
+      kind: 'correction',
+      fullReturn: null,
+      recordedAt: minutesAgo(-70),
+      lines: [],
+    });
+    view.api.answers[purchasePath(1)] = purchase(
+      1,
+      { currentShopName: 'Cedar', receiptReference: 'G-099' },
+      { changes: [changed(20), fixed] },
+    );
+    await view.flow.refresh();
+    expect(view.history().purchase).toMatchObject({
+      value: { currentShopName: 'Cedar', changes: [{}, {}] },
+    });
+    expect(view.history().purchase).not.toHaveProperty('stale');
+  });
+});
+
+describe('decision 82A, C6-04: what was cleared stays cleared', () => {
+  const REFUSAL = { fail: { code: 'session_expired', status: 401 } };
+  const answers = { ...THREE, [purchasePath(3)]: purchase(3) };
+  const CLEARED = {
+    list: { items: [], nextCursor: null, loading: false, loaded: false },
+    pages: [],
+    purchase: null,
+  };
+
+  it.each([
+    ['an answer', null],
+    ['a failure', OFFLINE],
+  ])('a purchase is refused while the list is read: %s of the list changes nothing', async (_, late) => {
+    const view = await twoPages(answers);
+    if (late) view.api.answers[HISTORY] = late;
+    const release = view.api.hold(HISTORY);
+    const reading = view.flow.refresh();
+    view.api.answers[purchasePath(3)] = REFUSAL;
+    await view.open(3);
+    expect(view.history()).toMatchObject(CLEARED);
+    release();
+    await reading;
+    expect(view.history()).toMatchObject(CLEARED);
+    expect(view.list().error).toEqual({ code: 'session_expired' });
+  });
+
+  it('the same while the next page is read', async () => {
+    const view = await twoPages({ ...answers, [purchasePath(3)]: REFUSAL });
+    const release = view.api.hold(after(40));
+    const reading = view.flow.history.more();
+    await view.open(3);
+    release();
+    await reading;
+    expect(view.history()).toMatchObject(CLEARED);
+  });
+
+  it.each([
+    ['an answer', null],
+    ['a failure', OFFLINE],
+  ])('the list is refused while a purchase is read: %s of the purchase changes nothing', async (_, late) => {
+    const view = await twoPages({ ...answers, ...(late && { [purchasePath(3)]: late }) });
+    const releaseList = view.api.hold(HISTORY);
+    view.api.answers[HISTORY] = REFUSAL;
+    const reading = view.flow.refresh();
+    const releasePage = view.api.hold(purchasePath(3));
+    const opening = view.open(3);
+    releaseList();
+    await reading;
+    expect(view.history()).toMatchObject(CLEARED);
+    releasePage();
+    await opening;
+    expect(view.history()).toMatchObject(CLEARED);
+  });
+
+  it('a new read after it shows the records again, with nothing known from before', async () => {
+    const view = await twoPages({ ...answers, [purchasePath(3)]: REFUSAL });
+    await view.open(3);
+    await view.flow.history.retry();
+    expect(view.shown()).toEqual(range(1, 20));
+    expect(view.list().error).toBeNull();
+    view.api.answers[purchasePath(3)] = purchase(3);
+    await view.open(3);
+    expect(view.history().purchase?.status).toBe('ready');
+  });
+});
+
+/** The app around it: the real sign-in flow, its renewal of tokens, and the customer's area of one session. */
+describe('decision 82A, C6-04: in the whole app', () => {
+  const LIST = `GET ${HISTORY}?limit=20`;
+  const ONE = `GET ${purchasePath(1)}`;
+  const REFRESH = 'POST /v1/auth/sessions/refresh';
+  async function app() {
+    const api = new FakeApi();
+    const storage = new ControlledStorage();
+    storage.value = FakeApi.stored(api.issue());
+    for (const view of ['current', 'past'])
+      api.data.set(`GET /v1/me/wallet?view=${view}&limit=20`, () => wallet([]));
+    api.data.set(LIST, () => historyPage([row(1)]));
+    api.data.set(ONE, () => purchase(1));
+    const http = api.http;
+    const refresher = createSessionRefresher({ http, storage, signOutDeadline: new ManualDeadline().start });
+    // As transport.ts throws a refusal: with its status.
+    const call: typeof api.call = async (...request) => {
+      try {
+        return await api.call(...request);
+      } catch (failure) {
+        const { code } = failure as { code?: string };
+        throw code === 'session_expired' || code === 'unauthenticated'
+          ? { ...(failure as object), status: 401 }
+          : failure;
+      }
+    };
+    const signIn = createSignInFlow({ call, refresher });
+    await signIn.start();
+    const flow = createCustomerFlow({
+      call: signIn.authed,
+    });
+    // The signed-in area goes with its session, as SignInScreen renders it.
+    signIn.subscribe(() => {
+      if (signIn.getState().step.kind !== 'done') flow.dispose();
+    });
+    await flow.start();
+    flow.openHistory();
+    await flush();
+    const items = () => flow.history.getState().list.items;
+    expect(items()).toHaveLength(1);
+    const openFirst = async () => {
+      const [record] = items();
+      if (record) await flow.openRecord(record);
+    };
+    return { api, signIn, flow, items, openFirst };
+  }
+
+  it('the renewal fails for a passing reason: still signed in, and a late list brings nothing back', async () => {
+    const { api, signIn, flow, items, openFirst } = await app();
+    const held = api.hold(LIST, 'after');
+    const reading = flow.refresh();
+    await held.reached;
+    api.latest.accessExpired = true;
+    // The refresher tries twice before it gives up for now.
+    api.answer(REFRESH, 503);
+    api.answer(REFRESH, 503);
+    await openFirst();
+    expect(items()).toEqual([]);
+    held.release();
+    await reading;
+    expect(items()).toEqual([]);
+    expect(signIn.getState().step.kind).toBe('done');
+    await flow.history.retry();
+    expect(items()).toHaveLength(1);
+  });
+
+  it('an access token that only ran out is renewed: nothing is cleared, and nobody is signed out', async () => {
+    const { api, signIn, flow, items, openFirst } = await app();
+    api.latest.accessExpired = true;
+    await openFirst();
+    expect(items()).toHaveLength(1);
+    expect(flow.history.getState().purchase?.status).toBe('ready');
+    expect(signIn.getState().step.kind).toBe('done');
+  });
+
+  it.each(['the session ended', 'the customer signed out'])(
+    '%s: a late list brings nothing back',
+    async (how) => {
+      const { api, signIn, flow, items, openFirst } = await app();
+      const held = api.hold(LIST, 'after');
+      const reading = flow.refresh();
+      await held.reached;
+      if (how === 'the session ended') {
+        api.latest.revoked = 'sign_out';
+        await openFirst();
+      } else await signIn.signOut();
+      held.release();
+      await reading;
+      expect(items()).toEqual([]);
+      expect(signIn.getState().step.kind).toBe('start');
+    },
+  );
+
+  it('a refusal that belongs to an operation clears nothing and ends no session', async () => {
+    const { api, signIn, items, openFirst } = await app();
+    api.data.set(ONE, () => new Answer(403, { code: 'forbidden' }));
+    await openFirst();
+    expect(items()).toHaveLength(1);
+    expect(signIn.getState().step.kind).toBe('done');
   });
 });

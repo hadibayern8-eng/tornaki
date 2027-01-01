@@ -101,10 +101,13 @@ function countedText(rule: EarningRule, value: number, ui: Ui): string {
     : ui.text('record.counted.spend', { amount: amountText({ minor: value, currency: rule.currency }, ui) });
 }
 
-/** The words after a balance: "10 stamps". */
-const balanceParts = (rule: EarningRule, before: number, after: number, ui: Ui) => ({
+const numbersOf = (before: number, after: number, ui: Ui) => ({
   before: ui.ltr(digits(ui, before)),
   after: ui.ltr(digits(ui, after)),
+});
+/** The words after a balance: "10 stamps". */
+const balanceParts = (rule: EarningRule, before: number, after: number, ui: Ui) => ({
+  ...numbersOf(before, after, ui),
   unit: ui.text(`card.unit.${rule.mechanic}.${countForm(ui.locale, Math.abs(after))}`),
 });
 
@@ -172,9 +175,12 @@ export function changeLines(
   };
   const balance = () => {
     if (outcome === 'program_ended') return ui.text('record.balance.ended');
-    if (rule && balanceBefore !== null && balanceAfter !== null)
-      return ui.text('record.balance', balanceParts(rule, balanceBefore, balanceAfter, ui));
-    return ui.text('record.balance.same');
+    // Only the server's own word says that nothing moved; what is missing says nothing (owner decision 82A, C6-02).
+    if (outcome === 'unchanged') return ui.text('record.balance.same');
+    if (balanceBefore === null || balanceAfter === null) return ui.text('record.balance.unknown');
+    return rule
+      ? ui.text('record.balance', balanceParts(rule, balanceBefore, balanceAfter, ui))
+      : ui.text('record.balance.plain', numbersOf(balanceBefore, balanceAfter, ui));
   };
   return [
     ...affected(),
