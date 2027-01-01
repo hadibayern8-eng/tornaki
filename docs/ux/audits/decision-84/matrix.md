@@ -51,7 +51,7 @@ Two more are shared with the reports and **half done**: the time zone (S60) and 
 | S38 | No notices | Full | **Full** | Seen | New words, accepted empty page |
 | S39 | Notices load for the first time | Full | **Full** | Tests | Unchanged |
 | S40 | The first read of the notices fails | Full | **Full** | Seen | Unchanged |
-| S41 | Notices read again, or that read fails | Partly | **Full** | Seen | Loaded notices and place stay |
+| S41 | Notices read again, or that read fails | Partly | **Full** | Seen | The rows stay while it is read, and when it fails; [what a refresh keeps](architecture.md#what-a-refresh-keeps) |
 | S42 | More than 20 notices | Full | **Full** | Seen | A failed next page keeps the rows |
 | S43 | Notices: the place in the list is refused or goes in a circle | Partly | **Full** | Tests | Given up after the second time; the rows stay |
 | S44 | Damaged answer or unknown kind of notice | Missing | **Full** | Seen; Tests | Unknown kind: a plain row. Damaged: a failed read |

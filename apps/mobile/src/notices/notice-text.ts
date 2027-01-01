@@ -1,4 +1,4 @@
-import type { NoticeRecord } from '@tornaki/domain/notices';
+import { noticeTarget, type NoticeRecord } from '@tornaki/domain/notices';
 import { localDateOf } from '@tornaki/domain/programs';
 import type { MessageKey } from '@tornaki/i18n';
 import type { Ui } from '../customer-ui';
@@ -6,9 +6,10 @@ import type { IconName } from '../ui/icon-paths';
 
 /**
  * What a notice says (owner decision 84, C7-D02), from the facts the API sent. A cause or an extent that is not
- * known is not told.
+ * known is not told, and only a notice that opens something says to open it (84A).
  */
-export function noticeTitle({ kind, change, shop, pickupUntil, timeZone }: NoticeRecord, ui: Ui): string {
+export function noticeTitle(notice: NoticeRecord, ui: Ui): string {
+  const { kind, change, shop, pickupUntil, timeZone } = notice;
   if (kind === 'return_recorded') {
     if (!change || shop === null) return ui.text('notified.change');
     const extent = {
@@ -19,6 +20,8 @@ export function noticeTitle({ kind, change, shop, pickupUntil, timeZone }: Notic
     const key = change.kind === 'return' ? extent[`${change.fullReturn}`] : `notified.${change.kind}`;
     return ui.text(key as MessageKey, { shop: ui.name(shop) });
   }
+  if ((kind === 'handover_reported' || kind === 'complaint_rejected') && !noticeTarget(notice))
+    return ui.text(`notified.${kind}.plain`);
   if (kind !== 'pickup_available') return ui.text(`notified.${kind}`);
   // The reward's effective deadline now, in the program's zone (P05-10).
   return pickupUntil === null || timeZone === null

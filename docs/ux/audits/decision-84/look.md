@@ -2,7 +2,9 @@
 
 **Astra has no drawing of a list of notices.** The list is built from parts the owner has accepted: the rows of the history and the cards, the empty page, the warnings. Nothing is copied from another app. Back to the [record](README.md).
 
-## For the owner to approve
+## Approved by decision 84A
+
+All six points, for development ([record](decision-84a.md#1-approved-for-development)).
 
 | No. | What | Why |
 |---|---|---|

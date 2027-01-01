@@ -1,8 +1,9 @@
 /**
  * The customer's notices in the app (owner decision 84, Stage C7.1). The website keeps its own `notice.*` texts.
  * Each sentence says only what the server recorded: a correction is never called a return, a cause is never
- * supposed, and an old notice promises nothing that may be over. Below it stand the program or the report, and
- * the time.
+ * supposed, and an old notice promises nothing that may be over: it tells of its moment, and the page it opens of
+ * now (84A). Only a notice that opens something says to open it; `.plain` is for one that does not. Below it
+ * stand the program or the report, and the time.
  */
 export const noticesEn = {
   'notified.lead': 'Times are local to each shop or program.',
@@ -16,18 +17,20 @@ export const noticesEn = {
   'notified.return_correction': 'A return at {shop} was corrected.',
   'notified.change': 'One of your purchases was changed.',
 
-  'notified.reward_ready': 'A reward is ready to collect.',
-  'notified.reward_resumed': 'A paused reward can be collected again.',
+  'notified.reward_ready': 'A reward became available for pickup.',
+  'notified.reward_resumed': 'A paused reward became available again.',
   'notified.reward_paused': 'Pickup of a reward was paused.',
-  'notified.pickup_available': 'You can collect your reward until {date}.',
-  'notified.pickup_available.any': 'You can collect your reward after your report.',
+  'notified.pickup_available': 'Your reward’s pickup deadline was set to {date}.',
+  'notified.pickup_available.any': 'Your reward became available after your report.',
   'notified.review_resolved': 'A review of your reward was closed.',
   'notified.handover_reported':
     'A cashier reported handing you a reward. Open it to see if your answer is still needed.',
+  'notified.handover_reported.plain': 'A cashier reported handing you a reward.',
 
   'notified.complaint_response': 'The shop responded to your report.',
   'notified.complaint_escalated': 'Your report was sent to Tornaki support.',
   'notified.complaint_rejected': 'Your report was rejected. Open it to see the reason.',
+  'notified.complaint_rejected.plain': 'Your report was rejected.',
   'notified.report': 'Report {reference}',
 
   'notified.deletion_received': 'We received your request to delete your account.',
@@ -52,18 +55,20 @@ export const noticesAr: Record<keyof typeof noticesEn, string> = {
   'notified.return_correction': 'صُحّح إرجاع في {shop}.',
   'notified.change': 'تغيّرت إحدى عمليات شرائك.',
 
-  'notified.reward_ready': 'مكافأة جاهزة للاستلام.',
-  'notified.reward_resumed': 'أصبح بإمكانك مجددًا استلام مكافأة كانت معلّقة.',
+  'notified.reward_ready': 'أصبحت مكافأة متاحة للاستلام.',
+  'notified.reward_resumed': 'أصبحت مكافأة كانت معلّقة متاحة مجددًا.',
   'notified.reward_paused': 'عُلّق استلام مكافأة.',
-  'notified.pickup_available': 'يمكنك استلام مكافأتك حتى {date}.',
-  'notified.pickup_available.any': 'يمكنك استلام مكافأتك بعد بلاغك.',
+  'notified.pickup_available': 'حُدّد الموعد النهائي لاستلام مكافأتك في {date}.',
+  'notified.pickup_available.any': 'أصبحت مكافأتك متاحة للاستلام بعد بلاغك.',
   'notified.review_resolved': 'أُغلقت مراجعة مكافأتك.',
   'notified.handover_reported':
     'أفاد أمين صندوق بأنه سلّمك مكافأة. افتحها لمعرفة ما إذا كان جوابك لا يزال مطلوبًا.',
+  'notified.handover_reported.plain': 'أفاد أمين صندوق بأنه سلّمك مكافأة.',
 
   'notified.complaint_response': 'ردّ المتجر على بلاغك.',
   'notified.complaint_escalated': 'أُرسل بلاغك إلى دعم Tornaki.',
   'notified.complaint_rejected': 'رُفض بلاغك. افتحه لمعرفة السبب.',
+  'notified.complaint_rejected.plain': 'رُفض بلاغك.',
   'notified.report': 'البلاغ {reference}',
 
   'notified.deletion_received': 'تلقّينا طلبك لحذف حسابك.',

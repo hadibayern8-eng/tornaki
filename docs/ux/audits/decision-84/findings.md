@@ -11,7 +11,7 @@ The faults of [decision 83](../decision-83/findings.md) that belong to the notic
 | **C7-F03** | Eight of eleven kinds opened nothing | All eleven open their record | Flow, for each kind, its one read and Back; seen for rewards, changes, a report and the deletion request |
 | **C7-F04** | *Paused after a return*, also after a correction | *Pickup of a reward was paused.* No cause is supposed | Texts; seen |
 | **C7-F05** | The end of a question about a handover was called a return review | *A review of your reward was closed.* | Texts; seen |
-| **C7-F06**, notices | Coming back emptied the list, or cut it to 20 | Loaded pages and the place stay; a failed read marks them as possibly old | Flow; seen |
+| **C7-F06**, notices | Coming back emptied the list, or cut it to 20 | The list is no longer emptied or cut to 20. [What a refresh keeps](architecture.md#what-a-refresh-keeps); a failed one marks the rows as possibly old | Flow; seen |
 | **C7-F07**, notices | A refused place in the list was asked for without end | The notices stay under a warning, and the next read begins at the newest. A place that leads back a second time is given up | Flow, simulated answers |
 | **C7-F08**, notices | An unknown kind or a damaged date broke the page | Every answer is checked as a whole. An unknown kind is a plain row; a damaged answer is a failed read and never replaces what is shown | Domain, flow; unknown kind seen |
 | **C7-F12**, notices | Rows looked alike | Each names its shop, program or report | Component; seen |
@@ -33,6 +33,8 @@ F03, F06 and F07 were reproduced again on the unchanged code of `f7244fe` before
 |---|---|
 | **Slow part of the query** | The rule for how much was returned made PostgreSQL read the change lines of **all** customers. It now reads only those of the change. The history uses the same rule and gains too. A test refuses a full read of these tables |
 | **The answer about a report** was not checked when one was opened | It is now, because notices open reports. The list of reports is not, and stays with C7.2 |
+
+The independent review found two more, C7.1-01 and C7.1-02: [decision 84A](decision-84a.md).
 
 ## 4. Left to C7.2
 

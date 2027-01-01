@@ -95,7 +95,7 @@ describe('CustomerHome (decision 52)', () => {
     await render(<CustomerHome locale="en" call={call} />);
     fireEvent.press(await screen.findByText('Notices'));
     fireEvent.press(await screen.findByText('Try again'));
-    const shown = await screen.findAllByText(/You can collect your reward until 31 Dec 2027, 22:00\./);
+    const shown = await screen.findAllByText(/Your reward’s pickup deadline was set to 31 Dec 2027, 22:00\./);
     expect(shown).toHaveLength(20);
     fireEvent.press(screen.getByText('Show more'));
     expect(await screen.findByText('That is everything.')).toBeTruthy();
@@ -110,7 +110,7 @@ describe('CustomerHome (decision 52)', () => {
       },
     });
     await waitFor(() =>
-      expect(screen.getAllByText(/collect your reward until 31 Dec 2027/).length).toBeGreaterThan(20),
+      expect(screen.getAllByText(/pickup deadline was set to 31 Dec 2027/).length).toBeGreaterThan(20),
     );
     expect(sent.filter((entry) => entry.startsWith('GET /v1/me/notices'))).toEqual([
       'GET /v1/me/notices?limit=20',

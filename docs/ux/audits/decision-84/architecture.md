@@ -17,8 +17,21 @@ Back to the [record](README.md). The contract is in [data and API](../../../arch
 
 - **Late answers** of another page, visit or person change nothing. Signing out and an ended session clear the notices.
 - **A second tap** while a record opens does nothing.
-- **Refreshing** reads from the newest notice until it meets those already shown; the older ones stay. If it fails, nothing changes but a warning.
 - Nothing depends on *Messages from shops* or on the phone's permission for notifications.
+
+### What a refresh keeps
+
+Clarified by [decision 84A](decision-84a.md); the behavior is that of decision 84. A refresh reads 20 notices from the newest, then 50 at a time.
+
+| Case | What is shown afterwards |
+|---|---|
+| A page ends with a notice already shown | The new ones on top, **all older loaded ones below**, and the place to continue as before |
+| So many are new that as many were read as were shown, without such a page | **The newer ones instead of the earlier ones,** at least as many as before when the server has them. The earlier ones are not in the app's list any more, but on the server: *Show more* reads them again |
+| The server has no more | Exactly what it sent |
+| The place in the list had been given up (refused or circular) | The list read anew from the newest; older ones by *Show more* |
+| The refresh fails, also halfway | What was shown, its order and its place, under a warning. *Try again* starts from the newest. Only an ended session clears the list |
+
+**The bound:** at most four pages, or one more than the loaded notices fill at 50 a page. Coming back from a record does not refresh by itself, unless the list is out of date.
 
 ## 2. The server
 

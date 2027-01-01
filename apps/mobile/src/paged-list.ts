@@ -8,9 +8,11 @@ import { createPageTrail } from './wallet/page-trail';
  * A list of the customer's own records, newest first, read page by page (owner decision 84, Stage C7.1), free of
  * React Native so it runs in unit tests. It knows nothing of what a record is about.
  *
- * - What is shown stays while it is read again. A refresh reads from the newest record until it meets what was read
- *   before, or as many records as were shown, so nothing loaded is lost. One that fails changes nothing but a
- *   warning (`stale`).
+ * - What is shown stays while it is read again. A refresh reads from the newest record, page by page, until a page
+ *   ends with a record that is shown: the older ones then stay below it. When so many are new that it has read as
+ *   many records as were shown without that, or reaches its bound (`REFRESH_PAGES`), the newer records replace the
+ *   ones shown. Those are not lost: Show more reads them again from the server. A refresh that fails replaces
+ *   nothing, and leaves a warning (`stale`).
  * - Every answer is checked whole (`read`). One that cannot be used is a failed read.
  * - Try again asks for the page that failed from the same place. A place that leads back twice, or that the API
  *   refuses, is given up: the records stay, under the warning, and the next read starts from the newest one (owner

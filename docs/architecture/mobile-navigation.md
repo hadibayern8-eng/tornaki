@@ -85,7 +85,7 @@ The shared parts import no feature. A feature gives them an action to run, never
 | A reward or report opened from the history or from a change (decision 82) | — | The history or the change it was opened from |
 | Notices, from the bar | Tab | Wallet |
 | Notices, from Profile (decision 73) | — | Profile. The page has the arrow and no bar; whatever is opened from it returns to it and then to Profile |
-| What a notice opens (decision 84): a reward, a report, the receipt of the deletion request | — | The notices, where they were scrolled to, with the pages already loaded |
+| What a notice opens (decision 84): a reward, a report, the receipt of the deletion request | — | The notices, where they were scrolled to, with the pages already loaded; [what a refresh keeps](../ux/audits/decision-84/architecture.md#what-a-refresh-keeps) |
 | A change of a purchase opened from a notice (decision 84) | — | The notices. Its purchase, terms and rewards return to the change first. The history's list is not read and does not lie under it; *Your history* opens that list, and Back from there returns to the notices |
 | Profile (decision 73; earlier Account) | Tab | Wallet |
 | Account access, Language, Privacy & permissions, Your reports (decision 73) | — | Profile. Language changes nothing without *Save*; *Save* returns there too |

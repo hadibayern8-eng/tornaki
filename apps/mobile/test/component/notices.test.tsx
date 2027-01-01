@@ -28,7 +28,7 @@ import {
   reportNotice,
 } from '../support/notices';
 
-/** The notices as rendered (owner decision 84, Stage C7.1), in both languages. Synthetic data only. */
+/** The notices as rendered (owner decisions 84 and 84A, Stage C7.1), in both languages. Synthetic data only. */
 const plain = (text: string) =>
   text.replace(/[\u2060\u2066-\u2069\u200e\u200f]/g, '').replace(/[\u00a0\u202f]/g, ' ');
 /** The texts of the front screen. */
@@ -69,6 +69,37 @@ const RETURNED = purchase(
     ],
   },
 );
+/** The approved sentences, as the customer reads them (owner decision 84A). */
+const PAST = {
+  en: [
+    'A reward became available for pickup.',
+    'A paused reward became available again.',
+    'Your reward’s pickup deadline was set to 30 Nov 2026, 22:00.',
+    'Your reward became available after your report.',
+  ],
+  ar: [
+    'أصبحت مكافأة متاحة للاستلام.',
+    'أصبحت مكافأة كانت معلّقة متاحة مجددًا.',
+    'حُدّد الموعد النهائي لاستلام مكافأتك في 30 تشرين الثاني 2026 في 10:00 م.',
+    'أصبحت مكافأتك متاحة للاستلام بعد بلاغك.',
+  ],
+};
+const OPENING = {
+  en: {
+    handover_reported: {
+      said: 'A cashier reported handing you a reward.',
+      open: 'Open it to see if your answer is still needed.',
+    },
+    complaint_rejected: { said: 'Your report was rejected.', open: 'Open it to see the reason.' },
+  },
+  ar: {
+    handover_reported: {
+      said: 'أفاد أمين صندوق بأنه سلّمك مكافأة.',
+      open: 'افتحها لمعرفة ما إذا كان جوابك لا يزال مطلوبًا.',
+    },
+    complaint_rejected: { said: 'رُفض بلاغك.', open: 'افتحه لمعرفة السبب.' },
+  },
+};
 const gone = (code: string) => ({ fail: { code, status: 404 } });
 
 async function open(answers: Record<string, unknown>, locale: Locale = 'en') {
@@ -128,7 +159,7 @@ describe.each(LOCALES)('the notices (%s)', (locale) => {
       text('notified.review_resolved'),
       text('notified.handover_reported'),
       `${report} · Coffee card · `,
-      locale === 'en' ? 'until 31 Dec 2026, 22:00.' : 'حتى 31 كانون الأول 2026',
+      locale === 'en' ? 'was set to 31 Dec 2026, 22:00.' : 'في 31 كانون الأول 2026',
     ])
       expect(shown).toContain(sentence);
     expect(shown).toMatch(day);
@@ -158,6 +189,63 @@ describe.each(LOCALES)('the notices (%s)', (locale) => {
     // Without a shop or a program the time is the phone's, and says so.
     expect(shown).toContain(locale === 'en' ? 'your phone’s time' : 'بتوقيت هاتفك');
   });
+
+  it('an old notice tells of its moment, never of what can be collected now (84A, C7.1-01)', async () => {
+    await open(
+      {
+        [NOTICES]: noticesPage([
+          notice(1),
+          notice(2, { kind: 'reward_resumed' }),
+          notice(3, { kind: 'pickup_available', pickupUntil: '2026-11-30T20:00:00.000Z' }),
+          notice(4, { kind: 'pickup_available' }),
+        ]),
+      },
+      locale,
+    );
+    const lines = texts().split('\n');
+    for (const sentence of PAST[locale]) {
+      expect(lines).toContain(sentence);
+      expect(screen.getByRole('button', { name: new RegExp(sentence) })).toBeTruthy();
+    }
+  });
+
+  it.each([
+    [
+      'handover_reported',
+      notice(1, { kind: 'handover_reported' }),
+      { rewardId: null },
+      'pickup.notice.title',
+    ],
+    [
+      'complaint_rejected',
+      reportNotice(1, 30, { kind: 'complaint_rejected' }),
+      { complaintId: null },
+      undefined,
+    ],
+  ] as const)(
+    '%s says to open it only when it opens something (84A, C7.1-02)',
+    async (kind, named, nameless, title) => {
+      const { said, open: toOpen } = OPENING[locale][kind];
+      const api = await open(
+        { [NOTICES]: noticesPage([named, { ...named, ...nameless, id: uuid(2) }]) },
+        locale,
+      );
+      const lines = texts().split('\n');
+      expect(lines.filter((line) => line.startsWith(said))).toEqual([`${said} ${toOpen}`, said]);
+      expect(screen.getAllByRole('button', { name: new RegExp(said) })).toHaveLength(1);
+      const sent = api.sent.length;
+      await fireEvent.press(screen.getByText(said));
+      await act(async () => {});
+      expect(screen.getByRole('header', { name: text('notices.title') })).toBeTruthy();
+      expect(api.sent).toHaveLength(sent);
+      await press(new RegExp(toOpen));
+      expect(screen.queryByRole('header', { name: text('notices.title') })).toBeNull();
+      if (title) expect(screen.getByRole('header', { name: text(title) })).toBeTruthy();
+      expect(api.sent.slice(sent)).toEqual([
+        kind === 'handover_reported' ? `/v1/me/rewards/${A}` : `/v1/me/complaints/${REPORT}`,
+      ]);
+    },
+  );
 
   it('a change recorded on an earlier day says when', async () => {
     await open(

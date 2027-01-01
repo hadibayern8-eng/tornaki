@@ -39,7 +39,7 @@ C7-S37,Not drawn by Astra,List of notices,C7.1,Partly,Full,Not drawn,Not drawn,S
 C7-S38,Not drawn by Astra,No notices,C7.1,Full,Full,Not drawn,Not drawn,Seen,"New words, accepted empty page",apps/mobile/src/notices/; packages/domain/src/notices/
 C7-S39,Not drawn by Astra,Notices load for the first time,C7.1,Full,Full,Not drawn,Not drawn,Tests,Unchanged,apps/mobile/src/notices/; packages/domain/src/notices/
 C7-S40,Not drawn by Astra,The first read of the notices fails,C7.1,Full,Full,Not drawn,Not drawn,Seen,Unchanged,apps/mobile/src/notices/; packages/domain/src/notices/
-C7-S41,Not drawn by Astra,"Notices read again, or that read fails",C7.1,Partly,Full,Not drawn,Not drawn,Seen,Loaded notices and place stay,apps/mobile/src/notices/; packages/domain/src/notices/
+C7-S41,Not drawn by Astra,"Notices read again, or that read fails",C7.1,Partly,Full,Not drawn,Not drawn,Seen,The rows stay while it is read and when it fails; what a refresh keeps: architecture.md,apps/mobile/src/notices/; packages/domain/src/notices/
 C7-S42,Not drawn by Astra,More than 20 notices,C7.1,Full,Full,Not drawn,Not drawn,Seen,A failed next page keeps the rows,apps/mobile/src/notices/; packages/domain/src/notices/
 C7-S43,Not drawn by Astra,Notices: the place in the list is refused or goes in a circle,C7.1,Partly,Full,Not drawn,Not drawn,Tests,Given up after the second time; the rows stay,apps/mobile/src/notices/; packages/domain/src/notices/
 C7-S44,Not drawn by Astra,Damaged answer or unknown kind of notice,C7.1,Missing,Full,Not drawn,Not drawn,Seen; Tests,Unknown kind: a plain row. Damaged: a failed read,apps/mobile/src/notices/; packages/domain/src/notices/

@@ -2,16 +2,17 @@
 
 Every notice in the app now says what was recorded and opens the record it is about. A correction is no longer called a return.
 
-**State (January 1, 2027):** Decision 83 is **accepted** as a completed assessment. C7.1 is **implemented and tested; not accepted.** It waits for an independent review and the owner. C7.2 (reports), C8, stages D, E and F, phase 06 checkpoint 4 and OPS-DB-01 are on hold. OD-06 is undecided. Nothing here releases a pilot or production.
+**State (January 1, 2027):** Decision 83 is **accepted** as a completed assessment. C7.1 is **implemented, corrected by [decision 84A](decision-84a.md), and not accepted.** It waits for the independent verification and the owner. C7.2 (reports), C8, stages D, E and F, phase 06 checkpoint 4 and OPS-DB-01 are on hold. OD-06 is undecided. Nothing here releases a pilot or production.
 
 | Document | Answers |
 |---|---|
 | This page | What was decided and built, tests, limits, what the owner is asked |
+| [Decision 84A](decision-84a.md) | The two findings of the review, their corrections, the owner's approvals, **one question about text 13** |
 | [Findings](findings.md) | Each fault and risk: before, now, and what holds it |
 | [Structure and server](architecture.md) | Parts of the app, the extended answer, speed, compatibility, ways back |
 | [Matrix](matrix.md) | C7.1 and C7 counted separately, next to decision 83; [the full table](traceability-matrix.csv) |
-| [Words](words.md) | 27 texts in both languages, **waiting for the owner** |
-| [Look](look.md) | The differences, **waiting for the owner** |
+| [Words](words.md) | The texts in both languages, **approved for development by 84A** |
+| [Look](look.md) | Six points, **approved for development by 84A** |
 | [Index of pictures](evidence/index.csv) | Every picture with its state, size, language and what of it is simulated |
 
 **Boards.** The notices and what they open: [English](evidence/comparisons/journey-411-en.png), [Arabic](evidence/comparisons/journey-411-ar.png) · their states: [English](evidence/comparisons/states-411-en.png), [Arabic](evidence/comparisons/states-411-ar.png) · [small phone, large text](evidence/comparisons/small-360x15.png) · [before and after](evidence/comparisons/before-after-411.png) · [Astra 062](evidence/comparisons/astra-062-411.png)
@@ -21,7 +22,7 @@ Every notice in the app now says what was recorded and opens the record it is ab
 | | Decision | State |
 |---|---|---|
 | C7-D01 | Every supported notice opens its record, when there is one | Built |
-| C7-D02 | The direction of the wording of decision 83, and a neutral sentence when it is not known how much was returned | Built; the final texts wait for the owner |
+| C7-D02 | The direction of the wording of decision 83, and a neutral sentence when it is not known how much was returned | Built; the texts approved by 84A |
 | C7-D03 | `GET /v1/me/notices` extended for reading only | Built |
 | C7-D04 | A deliberate confirmation before a report goes to support. The right to escalate at any time stays | **Recorded, C7.2** |
 | C7-D05 | One page for a report | **Recorded, C7.2** |
@@ -78,7 +79,6 @@ Targeted, by the [policy](../../../testing/test-strategy.md#local-testing-policy
 
 ## 5. What the owner is asked
 
-1. The 27 [texts](words.md), above all the four that differ from the direction of decision 83.
-2. The [six points of the look](look.md).
-3. Whether C7.1 is accepted for development, after the independent review.
-4. Whether C7.2 is authorized.
+1. The [texts](words.md) and the [look](look.md): **answered by [84A](decision-84a.md)**, which leaves one question, the [date in text 13](decision-84a.md#open-the-date-in-text-13).
+2. Whether C7.1 is accepted for development, after the independent review.
+3. Whether C7.2 is authorized.
