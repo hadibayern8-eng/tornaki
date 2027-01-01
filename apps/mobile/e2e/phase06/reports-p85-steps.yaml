@@ -2,7 +2,8 @@
 # Starts on the wallet of Synthetic Customer 1.
 appId: ${APP_ID}
 ---
-# A new report, for the shop the customer chooses; nothing is escalated before the question is answered.
+# A new report, for the shop the customer chooses: of two, none is chosen beforehand (decision 85A). Nothing is
+# escalated before the question is answered.
 - scrollUntilVisible:
     element: ${NEW}.*
     timeout: 90000
@@ -79,6 +80,7 @@ appId: ${APP_ID}
     index: 1
 - inputText: Refused again
 - tapOn: ${SHOP}
+- tapOn: .*Shop 1.*
 - tapOn: ${SEND}
 - extendedWaitUntil:
     visible: ${EXISTING}
@@ -93,7 +95,7 @@ appId: ${APP_ID}
 - extendedWaitUntil:
     notVisible: ${YOUR_REPORT}.*
     timeout: 30000
-# A lost answer: the report is held as sent, and the same request confirms it.
+# A lost answer: the report is held as sent. The same request finds it on file; who created it is not claimed.
 - scrollUntilVisible:
     element: ${LOST}.*
     direction: UP
@@ -111,6 +113,7 @@ appId: ${APP_ID}
     index: 1
 - inputText: Refused on Friday
 - tapOn: ${SHOP}
+- tapOn: .*Shop 1.*
 - tapOn: ${SEND}
 - extendedWaitUntil:
     visible: ${HELD}
@@ -119,8 +122,9 @@ appId: ${APP_ID}
 - takeScreenshot: p85-6-held-${LANGUAGE}
 - tapOn: ${RETRY}
 - extendedWaitUntil:
-    visible: ${SENT}
+    visible: ${ON_FILE}
     timeout: 30000
+- assertNotVisible: ${SENT}
 - assertVisible: ${WAITING}
 - back
 - extendedWaitUntil:

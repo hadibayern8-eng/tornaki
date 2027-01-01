@@ -86,6 +86,10 @@ const openForm = async (locale: Locale) => {
   await act(async () => {});
   await press(t(locale, 'pickup.refusal'));
 };
+/** A shop of the form: its name stands between marks of its direction. */
+const choose = (name: string) => press(new RegExp(name));
+const stateOf = (name: string) =>
+  screen.getByRole('button', { name: new RegExp(name) }).props.accessibilityState;
 const field = (locale: Locale) => screen.getByLabelText(t(locale, 'report.form.text'));
 
 describe.each(LOCALES)('the reports (%s)', (locale) => {
@@ -185,6 +189,13 @@ describe.each(LOCALES)('the reports (%s)', (locale) => {
     expect(send().props.accessibilityState).toMatchObject({ disabled: true });
     await fireEvent.changeText(field(locale), 'x');
     expect(texts()).toContain(left(999));
+    // Two shops: none is chosen for the customer, and nothing is sent without one (C7-R02).
+    const chosen = () => shops.map(({ name }) => stateOf(name).selected);
+    expect(chosen()).toEqual([false, false]);
+    expect(send().props.accessibilityState).toMatchObject({ disabled: true });
+    await choose('Hamra');
+    expect(chosen()).toEqual([true, false]);
+    expect(send().props.accessibilityState).toMatchObject({ disabled: false });
     await press(t(locale, 'report.form.send'));
     expect(api.posts).toEqual([{ shopId: HAMRA, description: 'x' }]);
     expect(texts()).toContain(text('report.sent', { reference: '4D69X9YJ' }));
@@ -195,6 +206,7 @@ describe.each(LOCALES)('the reports (%s)', (locale) => {
     await open({ [FILE]: view, [ONE]: view }, locale);
     await openForm(locale);
     await fireEvent.changeText(field(locale), 'Refused again');
+    await choose('Hamra');
     await press(t(locale, 'report.form.send'));
     const shown = texts();
     expect(shown).toContain(text('report.existing', { shop: 'Gemmayzeh' }));
@@ -206,6 +218,7 @@ describe.each(LOCALES)('the reports (%s)', (locale) => {
     const api = await open({ [FILE]: NETWORK }, locale);
     await openForm(locale);
     await fireEvent.changeText(field(locale), 'Refused');
+    await choose('Gemmayzeh');
     const release = api.hold(FILE);
     await press(t(locale, 'report.form.send'));
     const send = screen.getByRole('button', { name: t(locale, 'report.form.send') });
@@ -213,10 +226,36 @@ describe.each(LOCALES)('the reports (%s)', (locale) => {
     expect(texts()).not.toContain(text('report.form.held'));
     await act(async () => release());
     expect(texts()).toContain(text('report.form.held'));
+    // It names the button that stands on the page.
+    expect(text('report.form.held')).toContain(text('signIn.retry'));
     expect(texts()).toContain(text('collect.uncertain'));
     expect(field(locale).props.editable).toBe(false);
     expect(named('report.form.send')).toBeNull();
     expect(api.posts).toHaveLength(1);
+    // The same request again, and an older report: on file, and not said to be sent, nor to be someone else's.
+    const view = report(90, { shop: { id: GEMMAYZEH, name: 'Gemmayzeh' }, description: 'Refused' });
+    api.answers[FILE] = view;
+    api.answers[ONE] = view;
+    await press(t(locale, 'signIn.retry'));
+    expect(api.posts).toEqual(Array(2).fill({ shopId: GEMMAYZEH, description: 'Refused' }));
+    expect(texts()).toContain(text('report.onFile', { reference: '4D69X9YJ' }));
+    expect(texts()).not.toContain(text('report.sent', { reference: '4D69X9YJ' }));
+    expect(texts()).not.toContain(text('report.existing', { shop: 'Gemmayzeh' }));
+  });
+
+  it('the only shop is chosen already; without one the form says why nothing can be sent', async () => {
+    await open({ [REWARD_PATH]: rewardPage({ ...mine, shops: shops.slice(0, 1) }) }, locale);
+    await openForm(locale);
+    await fireEvent.changeText(field(locale), 'Refused');
+    expect(stateOf('Hamra')).toMatchObject({ selected: true });
+    expect(stateOf(t(locale, 'report.form.send'))).toMatchObject({ disabled: false });
+    expect(texts()).not.toContain(text('report.form.noShop'));
+    await screen.unmount();
+    await open({ [REWARD_PATH]: rewardPage({ ...mine, shops: [] }) }, locale);
+    await openForm(locale);
+    await fireEvent.changeText(field(locale), 'Refused');
+    expect(texts()).toContain(text('report.form.noShop'));
+    expect(stateOf(t(locale, 'report.form.send'))).toMatchObject({ disabled: true });
   });
 
   it('escalating asks first, says what follows, and Cancel sends nothing', async () => {
@@ -265,11 +304,25 @@ it('a report that cannot be read again stays in sight, under a warning with a wa
   expect(texts()).not.toContain('Last saved progress');
 });
 
+it('a change of language keeps the chosen shop and the words of a draft', async () => {
+  const api = await open({});
+  await openForm('en');
+  await choose('Gemmayzeh');
+  await fireEvent.changeText(field('en'), 'Refused');
+  await api.speak('ar');
+  expect(stateOf('Gemmayzeh')).toMatchObject({ selected: true });
+  expect(stateOf('Hamra')).toMatchObject({ selected: false });
+  expect(field('ar').props.value).toBe('Refused');
+  expect(stateOf(t('ar', 'report.form.send'))).toMatchObject({ disabled: false });
+  expect(api.posts).toEqual([]);
+});
+
 it('a change of language while a report is sent changes the words, not the sending', async () => {
   const view = report(90, { serverTime: report(90).filedAt, description: 'Refused' });
   const api = await open({ [FILE]: view, [ONE]: view });
   await openForm('en');
   await fireEvent.changeText(field('en'), 'Refused');
+  await choose('Hamra');
   const release = api.hold(FILE);
   await press('Send report');
   await api.speak('ar');

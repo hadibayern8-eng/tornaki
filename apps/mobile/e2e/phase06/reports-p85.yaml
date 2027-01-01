@@ -43,7 +43,8 @@ name: Decision 85 reports in English
       SENT: "Report .* sent\\."
       WAITING: Waiting for manager
       EXISTING: A report about this reward already exists.*
-      HELD: This report was sent as shown.*
+      ON_FILE: "Your report is on file\\. Reference: .*"
+      HELD: We couldn’t confirm whether your report was received.*
       RETRY: Try again
       UNCONFIRMED: We could not confirm the answer.*
       ESCALATE: Escalate to support

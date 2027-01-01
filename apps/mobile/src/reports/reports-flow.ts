@@ -8,8 +8,13 @@ import { createPagedList } from '../paged-list';
  */
 export type ReportsFlow = ReturnType<typeof createReportsFlow>;
 
-/** Nothing can change any more about where it stands; the others are read again with the list. */
-const isSettled = ({ status }: ReportRecord) => status === 'upheld' || status === 'closed';
+/**
+ * Nothing of its row can change any more; the others are read again with the list. Upheld is the end of the decision,
+ * not of the pickup (owner decision 85A, C7.2-02): it is arranged, paused, moved or expired after it, and a pickup
+ * notice can open an expired one again. Only a collected reward stays as it is.
+ */
+const isSettled = ({ status, reward }: ReportRecord) =>
+  status === 'closed' || (status === 'upheld' && reward.state === 'collected');
 
 export function createReportsFlow({ call }: { call: CheckoutCall }) {
   const list = createPagedList<ReportRecord>({

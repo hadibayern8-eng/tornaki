@@ -124,6 +124,14 @@ function Outcome({ report, done, ui }: { report: ReportRecord; done: string | nu
     return (
       <Banner tone="success" message={ui.text('report.sent', { reference: ui.ltr(report.reference) })} />
     );
+  if (done === 'onFile')
+    return (
+      <Banner
+        tone="info"
+        icon="receipt"
+        message={ui.text('report.onFile', { reference: ui.ltr(report.reference) })}
+      />
+    );
   if (done === 'existing')
     return (
       <Banner

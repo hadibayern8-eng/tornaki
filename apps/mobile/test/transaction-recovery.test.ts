@@ -514,7 +514,7 @@ describe('what counts as unsaved input', () => {
     expect(purchaseFormChanged(form())).toBe(false);
   });
 
-  it('a report starts from its first shop and no words', async () => {
+  it('a report starts without a shop, when there are several, and without words', async () => {
     const shops = [
       { id: 'a', name: 'A' },
       { id: 'b', name: 'B' },
@@ -528,7 +528,7 @@ describe('what counts as unsaved input', () => {
     expect(changed()).toBe(false);
     flow.setForm({ shopId: 'b' });
     expect(changed()).toBe(true);
-    flow.setForm({ shopId: 'a', description: '  ' });
+    flow.setForm({ shopId: '', description: '  ' });
     expect(changed()).toBe(false);
     flow.setForm({ description: 'Refused' });
     expect(changed()).toBe(true);

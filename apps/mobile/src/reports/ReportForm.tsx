@@ -9,7 +9,8 @@ import { space } from '../ui/theme';
 
 /**
  * A refused pickup, in the customer's words (CUS-05-063). The server records when it was sent, so no time is asked
- * for (C7-D06). A text that is too long is kept as written, and is never cut: it cannot be sent before it fits.
+ * for (C7-D06). With several shops none is chosen beforehand (C7-R02). A text that is too long is kept as written, and
+ * is never cut: it cannot be sent before it fits.
  */
 export function ReportForm(view: ViewProps) {
   const { flow, state, ui } = view;
@@ -49,6 +50,7 @@ export function ReportForm(view: ViewProps) {
           <AppText variant="section" accessibilityRole="header">
             {ui.text('report.form.shop')}
           </AppText>
+          {shops.length === 0 && <Banner tone="info" icon="store" message={ui.text('report.form.noShop')} />}
           {shops.map((shop) => (
             <ListRow
               key={shop.id}

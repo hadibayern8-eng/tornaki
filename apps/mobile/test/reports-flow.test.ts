@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { createCustomerFlow, customerCanGoBack, type CustomerFlow } from '../src/customer-flow';
+import {
+  createCustomerFlow,
+  customerCanGoBack,
+  reportChanged,
+  reportReady,
+  type CustomerFlow,
+} from '../src/customer-flow';
+import { standingOf } from '../src/reports/report-text';
 import { CURRENT, cardsApi, earned, rewardPage, wallet } from './support/cards';
 import { HISTORY, historyPage, minutesAgo, uuid } from './support/history';
 import { NOTICES, noticesPage, record, reportNotice } from './support/notices';
@@ -143,6 +150,109 @@ describe('the list (C7-F06, F07, F08)', () => {
     await flow.refresh();
     expect(api.reads(reportsAfter(20))).toBe(before);
     expect(list().items).toHaveLength(25);
+  });
+
+  /** The report `n` of the list, about its own reward, in one of the states of the server. */
+  const row = (n: number, name: string, over: Record<string, unknown> = {}) => {
+    const view = standing(name, n);
+    return { ...view, reward: { ...view.reward, id: uuid(5000 + n), ...over } };
+  };
+  const rows = (from: number, to: number, name: string) =>
+    Array.from({ length: to - from + 1 }, (_, index) => row(from + index, name));
+  /** 25 reports on two pages: only the one filed 23 minutes ago may still change. */
+  async function withSecondPage(below: { id: string }) {
+    const second = (one: { id: string }) => [...rows(21, 22, 'final'), one, ...rows(24, 25, 'closed')];
+    const all = await started({
+      [REPORTS]: reportsPage(rows(1, 20, 'final'), true),
+      [reportsAfter(20)]: reportsPage(second(below)),
+    });
+    await openList(all.flow);
+    await all.flow.reports.more();
+    return {
+      ...all,
+      change: (one: { id: string }) => (all.api.answers[reportsAfter(20)] = reportsPage(second(one))),
+      row: () => all.list().items[22],
+    };
+  }
+
+  // C7.2-02: the decision is final, the pickup that follows it is not.
+  it.each([
+    ['the pickup is arranged', row(23, 'upheld'), row(23, 'arranged'), 'arranged'],
+    [
+      'a paused reward is available again',
+      row(23, 'arranged', { state: 'paused' }),
+      row(23, 'arranged'),
+      'arranged',
+    ],
+    ['its reward is paused', row(23, 'arranged'), row(23, 'arranged', { state: 'paused' }), 'upheld'],
+    ['its pickup expires', row(23, 'arranged'), row(23, 'arranged', { state: 'expired' }), 'upheld'],
+    [
+      'a notice opens an expired pickup again',
+      row(23, 'upheld', { state: 'expired' }),
+      row(23, 'arranged'),
+      'arranged',
+    ],
+    ['its reward is collected', row(23, 'arranged'), row(23, 'upheldCollected'), 'upheld'],
+    [
+      'its deadline moves',
+      row(23, 'arranged'),
+      row(23, 'arranged', { deadline: '2027-02-01T20:00:00.000Z' }),
+      'arranged',
+    ],
+  ])('an upheld report below the first page follows its reward: %s', async (_what, before, after, told) => {
+    const { api, flow, list, change, row: shownRow } = await withSecondPage(before);
+    expect(shownRow()).toEqual(before);
+    change(after);
+    const reads = api.sent.length;
+    await flow.refresh();
+    expect(shownRow()).toEqual(after);
+    expect(standingOf(shownRow() as never)).toBe(told);
+    expect(list().items).toHaveLength(25);
+    // The list is read, never a report by itself.
+    expect(api.sent.slice(reads)).toEqual([REPORTS, reportsAfter(20)]);
+  });
+
+  it('once its reward is collected nothing of it can change: the first page is enough again', async () => {
+    const { api, flow, change, row: shownRow } = await withSecondPage(row(23, 'arranged'));
+    change(row(23, 'upheldCollected'));
+    await flow.refresh();
+    const reads = api.sent.length;
+    await flow.refresh();
+    expect(api.sent.slice(reads)).toEqual([REPORTS]);
+    expect(shownRow()).toMatchObject({ reward: { state: 'collected' } });
+  });
+
+  it('a failed read of the page below keeps every report, under a warning', async () => {
+    const { api, flow, list, row: shownRow } = await withSecondPage(row(23, 'upheld'));
+    api.answers[reportsAfter(20)] = NETWORK;
+    await flow.refresh();
+    expect(list()).toMatchObject({ stale: true, loading: false, error: { code: 'network' } });
+    expect(list().items).toHaveLength(25);
+    expect(shownRow()).toEqual(row(23, 'upheld'));
+  });
+
+  it('with many pages loaded, a refresh reads only as far as a report can still change', async () => {
+    const { api, flow, list } = await started({ [REPORTS]: reportsPage(rows(1, 20, 'final'), true) });
+    for (let n = 20; n < 200; n += 20)
+      api.answers[reportsAfter(n)] = reportsPage(
+        rows(n + 1, n + 20, 'final').map((one, index) => (n + index === 99 ? row(100, 'upheld') : one)),
+        true,
+      );
+    await openList(flow);
+    for (let n = 20; n < 200; n += 20) await flow.reports.more();
+    expect(list().items).toHaveLength(200);
+    const reads = api.sent.length;
+    // A refresh asks for longer pages.
+    api.answers[reportsAfter(20)] = reportsPage(rows(21, 70, 'final'), true);
+    api.answers[reportsAfter(70)] = reportsPage(
+      rows(71, 120, 'final').map((one, index) => (index === 29 ? row(100, 'arranged') : one)),
+      true,
+    );
+    await flow.refresh();
+    expect(api.sent.slice(reads)).toEqual([REPORTS, reportsAfter(20), reportsAfter(70)]);
+    expect(list().items).toHaveLength(200);
+    expect(list().items[99]).toEqual(row(100, 'arranged'));
+    expect(list().nextCursor).toBe(`complaints.${uuid(200)}`);
   });
 
   it('a damaged page replaces nothing, and a place that leads back is given up, never asked for ever', async () => {
@@ -296,10 +406,10 @@ describe('sending a report (C7-F09, F11)', () => {
     const { api, flow, state } = await onForm({ [FILE]: other });
     await flow.fileComplaint();
     expect(state()).toMatchObject({ uncertain: 'complaint', screen: { kind: 'complaintForm' }, done: null });
-    // The one recorded the first time is the customer's own, however late its answer comes.
+    // The one it gets then was filed before: by the first sending, or by something else. Neither is claimed.
     api.answers[FILE] = report(90);
     await flow.retry();
-    expect(state()).toMatchObject({ done: 'complaint', uncertain: null });
+    expect(state()).toMatchObject({ done: 'onFile', uncertain: null });
     expect(api.posts.map(({ key }) => key)).toEqual(['key-1', 'key-1']);
   });
 
@@ -312,6 +422,31 @@ describe('sending a report (C7-F09, F11)', () => {
     api.answers[FILE] = report(90, { shop: { id: GEMMAYZEH, name: 'Gemmayzeh' } });
     await flow.retry();
     expect(state().done).toBe('existing');
+  });
+
+  // C7.2-01: the same words and the same shop do not tell whose sending it was.
+  it.each([
+    ['an older report with the same shop and words', report(90), 'onFile'],
+    ['one created by the repeated sending itself', created(), 'complaint'],
+    ['one with other words', report(90, { description: 'Filed last week' }), 'existing'],
+    ['one created now for another shop', created({ shop: { id: GEMMAYZEH, name: 'Gemmayzeh' } }), 'existing'],
+  ])('after a lost answer, %s is opened and told as what is known', async (_what, answer, told) => {
+    const { api, flow, state } = await onForm({ [FILE]: NETWORK, [ONE]: answer });
+    await flow.fileComplaint();
+    expect(state().uncertain).toBe('complaint');
+    api.answers[FILE] = answer;
+    await flow.retry();
+    await flush();
+    expect(state()).toMatchObject({
+      done: told,
+      uncertain: null,
+      held: [],
+      screen: { kind: 'complaint', complaintId: uuid(90), rewardId: REWARD },
+    });
+    expect(shown(flow)).toEqual(answer);
+    const [first, second, ...more] = api.posts;
+    expect(second).toEqual(first);
+    expect(more).toEqual([]);
   });
 
   it('the report read afresh cannot be had: the answer stays, under a warning', async () => {
@@ -381,6 +516,86 @@ describe('sending a report (C7-F09, F11)', () => {
       uncertain: null,
       form: { description: '  They refused my coffee ' },
     });
+  });
+});
+
+describe('the shop of a report (C7-R02)', () => {
+  const OTHER = uuid(9200);
+  const words = 'They refused my coffee';
+  async function opened(over: Record<string, unknown> = {}, answers: Record<string, unknown> = {}) {
+    const all = await started({ [REWARD_PATH]: reward(over), [FILE]: NETWORK, ...answers });
+    await all.flow.openReward(REWARD);
+    all.flow.openComplaintForm();
+    return all;
+  }
+
+  it('the only one is chosen, which is no change that could be lost', async () => {
+    const { api, flow, state } = await opened({ shops: shops.slice(1) });
+    expect(state().form).toEqual({ shopId: GEMMAYZEH, description: '' });
+    expect(reportChanged(state())).toBe(false);
+    flow.setForm({ description: words });
+    await flow.fileComplaint();
+    expect(api.posts).toMatchObject([{ body: { shopId: GEMMAYZEH, description: words } }]);
+  });
+
+  it('of several none is chosen, and nothing is sent before one is', async () => {
+    const { api, flow, state } = await opened();
+    expect(state().form).toEqual({ shopId: '', description: '' });
+    flow.setForm({ description: words });
+    expect(reportReady(state())).toBe(false);
+    await flow.fileComplaint();
+    await flow.retry();
+    expect(api.posts).toEqual([]);
+    flow.setForm({ shopId: GEMMAYZEH });
+    expect(reportReady(state())).toBe(true);
+    await flow.fileComplaint();
+    expect(api.posts).toMatchObject([{ body: { shopId: GEMMAYZEH, description: words } }]);
+  });
+
+  it.each([
+    ['without any shop', { shops: [] }, ''],
+    ['for a shop that does not take part', {}, uuid(77)],
+    ['for a shop that no longer takes part', { shops: shops.slice(1) }, HAMRA],
+  ])('%s nothing is sent', async (_what, over, shopId) => {
+    const { api, flow, state } = await opened(over);
+    flow.setForm({ shopId, description: words });
+    expect(reportReady(state())).toBe(false);
+    await flow.fileComplaint();
+    expect(api.posts).toEqual([]);
+  });
+
+  it('the choice of one reward is not that of another, nor of a form opened again', async () => {
+    const { flow, state } = await opened(
+      {},
+      { [`/v1/me/rewards/${OTHER}`]: reward({ id: OTHER, programId: 'books' }) },
+    );
+    flow.setForm({ shopId: HAMRA, description: words });
+    flow.back();
+    await flush();
+    flow.openComplaintForm();
+    expect(state().form).toEqual({ shopId: '', description: '' });
+    flow.setForm({ shopId: HAMRA });
+    flow.back();
+    await flow.openReward(OTHER);
+    flow.openComplaintForm();
+    expect(state()).toMatchObject({ screen: { rewardId: OTHER }, form: { shopId: '', description: '' } });
+  });
+
+  it('one in doubt keeps its shop, words and key when the form is opened again', async () => {
+    const { api, flow, state } = await opened();
+    flow.setForm({ shopId: GEMMAYZEH, description: words });
+    await flow.fileComplaint();
+    flow.back();
+    await flush();
+    flow.openComplaintForm();
+    flow.setForm({ shopId: '' });
+    expect(state()).toMatchObject({
+      uncertain: 'complaint',
+      form: { shopId: GEMMAYZEH, description: words },
+    });
+    await flow.retry();
+    expect(api.posts).toHaveLength(2);
+    expect(api.posts[1]).toEqual(api.posts[0]);
   });
 });
 

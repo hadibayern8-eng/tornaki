@@ -8,14 +8,16 @@ export const reportsEn = {
   'report.form.title': 'Report refused pickup',
   'report.form.lead': 'Tell us which shop refused your reward. Your reward is linked automatically.',
   'report.form.shop': 'Shop where it was refused',
+  'report.form.noShop': 'No participating shop is listed for this reward, so a report can’t be sent.',
   'report.form.text': 'What happened?',
   'report.form.rule': 'Text only. Do not include card numbers or passwords.',
   'report.form.left': 'Characters left: {left} of {limit}',
   'report.form.over': 'The text is too long. Characters to remove: {over}',
   'report.form.send': 'Send report',
   'report.form.held':
-    'This report was sent as shown. It cannot be changed until it is confirmed: tap Try again.',
+    'We couldn’t confirm whether your report was received. You can’t edit it yet. Tap Try again to resend the same request.',
   'report.sent': 'Report {reference} sent.',
+  'report.onFile': 'Your report is on file. Reference: {reference}.',
   'report.existing':
     'A report about this reward already exists, for {shop}. It is shown here. No new report was created, and the text you just wrote was not added.',
 
@@ -87,13 +89,16 @@ export const reportsAr: Record<keyof typeof reportsEn, string> = {
   'report.form.title': 'الإبلاغ عن رفض التسليم',
   'report.form.lead': 'أخبرنا أي متجر رفض تسليمك المكافأة. تُربط مكافأتك تلقائيًا.',
   'report.form.shop': 'المتجر الذي رفض التسليم',
+  'report.form.noShop': 'لا يوجد متجر مشارك مُدرج لهذه المكافأة، لذلك لا يمكن إرسال بلاغ.',
   'report.form.text': 'ماذا حدث؟',
   'report.form.rule': 'نص فقط. لا تُدرج أرقام بطاقات أو كلمات مرور.',
   'report.form.left': 'الأحرف المتبقية: {left} من {limit}',
   'report.form.over': 'النص أطول من اللازم. عدد الأحرف الزائدة: {over}',
   'report.form.send': 'إرسال البلاغ',
-  'report.form.held': 'أُرسل هذا البلاغ كما هو معروض. لا يمكن تعديله إلى أن يتأكّد إرساله: اضغط حاول مجددًا.',
+  'report.form.held':
+    'تعذّر علينا تأكيد استلام بلاغك. لا يمكنك تعديله حاليًا. اضغط على «حاول مجددًا» لإعادة إرسال الطلب نفسه.',
   'report.sent': 'أُرسل البلاغ {reference}.',
+  'report.onFile': 'بلاغك مسجّل. الرقم المرجعي: {reference}.',
   'report.existing':
     'يوجد بلاغ سابق عن هذه المكافأة، ويخص {shop}. وهو المعروض هنا. لم يُنشأ بلاغ جديد، ولم يُضَف النص الذي كتبته الآن.',
 

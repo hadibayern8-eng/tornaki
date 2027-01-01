@@ -49,7 +49,8 @@ name: Decision 53 code, report and history (English)
     visible: Show this code
     timeout: 30000
 - takeScreenshot: p53-code-new-en
-# P05-15: the report reaches the API, its answer is lost; it is held as sent and cannot be edited.
+# P05-15: the report reaches the API, its answer is lost; it is held as sent and cannot be edited. The program has
+# one shop, which is chosen already (decision 85A).
 - scrollUntilVisible:
     element: Report refusal
 - tapOn: Report refusal
@@ -64,20 +65,20 @@ name: Decision 53 code, report and history (English)
     element: Send report
 - tapOn: Send report
 - extendedWaitUntil:
-    visible: .*This report was sent as shown.*
+    visible: .*We couldn’t confirm whether your report was received.*
     timeout: 30000
 - takeScreenshot: p53-report-held-en
 # Background and foreground: still held, never rebuilt from the form.
 - pressKey: Home
 - openLink: ${APP_URL}
 - extendedWaitUntil:
-    visible: .*This report was sent as shown.*
+    visible: .*We couldn’t confirm whether your report was received.*
     timeout: 60000
 - assertNotVisible: Send report
 - takeScreenshot: p53-report-held-after-background-en
 - tapOn: Try again
 - extendedWaitUntil:
-    visible: .*Report .* sent\..*
+    visible: ".*Your report is on file\\. Reference: .*"
     timeout: 30000
 - takeScreenshot: p53-report-confirmed-en
 # P05-14: a history of one source (purchases) over several pages, to its end.
