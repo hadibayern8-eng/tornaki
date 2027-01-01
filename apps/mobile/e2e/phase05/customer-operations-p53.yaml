@@ -77,7 +77,7 @@ name: Decision 53 code, report and history (English)
 - takeScreenshot: p53-report-held-after-background-en
 - tapOn: Try again
 - extendedWaitUntil:
-    visible: .*Report .* sent\. The shop must respond within 24 hours\..*
+    visible: .*Report .* sent\..*
     timeout: 30000
 - takeScreenshot: p53-report-confirmed-en
 # P05-14: a history of one source (purchases) over several pages, to its end.

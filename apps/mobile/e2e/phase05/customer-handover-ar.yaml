@@ -38,7 +38,7 @@ name: Phase 05 customer handover answer and complaint (Arabic)
     element: الإبلاغ عن رفض
 - tapOn: الإبلاغ عن رفض
 - extendedWaitUntil:
-    visible: المتجر الذي رفضها
+    visible: المتجر الذي رفض التسليم
     timeout: 30000
 - tapOn: Harbor Pages · Shop 1
 # The text field (its label is the second element named so).
@@ -47,11 +47,11 @@ name: Phase 05 customer handover answer and complaint (Arabic)
     index: 1
 - inputText: The cashier refused my free coffee
 # Close the keyboard by tapping the form's own label (with no keyboard open, Back goes to the previous screen).
-- tapOn: المتجر الذي رفضها
+- tapOn: المتجر الذي رفض التسليم
 - takeScreenshot: p05-customer-complaint-form-ar
 - tapOn: إرسال البلاغ
 - extendedWaitUntil:
-    visible: .*لدى المتجر. موعد الردّ الأول.*
+    visible: بانتظار المدير
     timeout: 30000
 - takeScreenshot: p05-customer-complaint-ar
 - runFlow:

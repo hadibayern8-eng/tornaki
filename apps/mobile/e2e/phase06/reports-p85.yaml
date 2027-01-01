@@ -1,0 +1,63 @@
+# Owner decision 85 (Stage C7.2), in English: a refused pickup reported, a deliberate escalation, a report that
+# already exists at another shop, a submission and an escalation whose answers are lost, and the ways to a report
+# and back. Needs the synthetic state of scripts/mobile/phase06-p85-setup.mjs, behind the fault proxy (local fakes
+# and a disposable database only), once for each run.
+# Run through scripts/mobile/run-maestro.mjs android apps/mobile/e2e/phase06/reports-p85.yaml
+appId: ${APP_ID}
+name: Decision 85 reports in English
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: Development servers|Enter URL
+    timeout: 60000
+- openLink: ${APP_URL}
+- extendedWaitUntil:
+    visible: One wallet, many shops|Sign in|My wallet|Choose your shop for this shift|Programs at .*
+    timeout: 480000
+- runFlow:
+    file: ../phase05/signin.yaml
+    env:
+      PERSONA: Synthetic Customer 1
+      PROVIDER: Google
+- extendedWaitUntil:
+    visible: My wallet
+    timeout: 60000
+- runFlow:
+    file: reports-p85-steps.yaml
+    env:
+      LANGUAGE: en
+      WALLET: Wallet
+      PROFILE: Profile
+      YOUR_PROFILE: Your profile
+      HISTORY: History
+      NOTICES: Notices
+      NEW: Free coffee
+      OTHER: Free cake
+      LOST: Free juice
+      REPLIED_CARD: Bread card
+      REFUSAL: Report refusal
+      SHOP: Shop where it was refused
+      TEXT: What happened[?]
+      SEND: Send report
+      SENT: "Report .* sent\\."
+      WAITING: Waiting for manager
+      EXISTING: A report about this reward already exists.*
+      HELD: This report was sent as shown.*
+      RETRY: Try again
+      UNCONFIRMED: We could not confirm the answer.*
+      ESCALATE: Escalate to support
+      QUESTION: Escalate to support[?]
+      CONFIRM: Yes, escalate
+      CANCEL: Cancel
+      ESCALATED: "Your report is with Tornaki support\\."
+      SUPPORT: Support review
+      REPLY: Manager replied
+      REPORTS: Your reports
+      LEAD: "Times are local to each program\\."
+      YOUR_REPORT: Your report
+      REWARD: View reward
+      REJECTED: "Your report was rejected\\..*"
+      REJECTED_TITLE: Rejected by the shop
+      STEPS: What happened so far
+      RECORD: Report sent

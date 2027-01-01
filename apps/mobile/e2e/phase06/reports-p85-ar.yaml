@@ -1,0 +1,65 @@
+# Owner decision 85 (Stage C7.2), in Arabic: the same journey as reports-p85.yaml, on its own rewards and reports
+# of the same synthetic state (scripts/mobile/phase06-p85-setup.mjs).
+# Run through scripts/mobile/run-maestro.mjs android apps/mobile/e2e/phase06/reports-p85-ar.yaml
+appId: ${APP_ID}
+name: Decision 85 reports in Arabic
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: Development servers|Enter URL
+    timeout: 60000
+- openLink: ${APP_URL}
+- extendedWaitUntil:
+    visible: One wallet, many shops|Sign in|My wallet|Choose your shop for this shift|Programs at .*
+    timeout: 480000
+- runFlow:
+    file: ../phase05/signin.yaml
+    env:
+      PERSONA: Synthetic Customer 1
+      PROVIDER: Google
+- extendedWaitUntil:
+    visible: My wallet
+    timeout: 60000
+- runFlow:
+    file: language-ar.yaml
+- runFlow:
+    file: reports-p85-steps.yaml
+    env:
+      LANGUAGE: ar
+      WALLET: المحفظة
+      PROFILE: حسابي
+      YOUR_PROFILE: حسابك
+      HISTORY: السجل
+      NOTICES: الإشعارات
+      NEW: Free tea
+      OTHER: Free salad
+      LOST: Free soup
+      REPLIED_CARD: Muffin card
+      REFUSAL: الإبلاغ عن رفض
+      SHOP: المتجر الذي رفض التسليم
+      TEXT: ماذا حدث؟
+      SEND: إرسال البلاغ
+      SENT: أُرسل البلاغ .*
+      WAITING: بانتظار المدير
+      EXISTING: يوجد بلاغ سابق عن هذه المكافأة.*
+      HELD: أُرسل هذا البلاغ كما هو معروض.*
+      RETRY: حاول مجددًا
+      UNCONFIRMED: تعذّر تأكيد الإجابة.*
+      ESCALATE: التصعيد إلى الدعم
+      QUESTION: هل تريد التصعيد إلى الدعم؟
+      CONFIRM: نعم، صعّد البلاغ
+      CANCEL: إلغاء
+      ESCALATED: "بلاغك الآن لدى دعم Tornaki\\."
+      SUPPORT: مراجعة الدعم
+      REPLY: ردّ المدير
+      REPORTS: بلاغاتك
+      LEAD: "الأوقات بالتوقيت المحلي لكل برنامج\\."
+      YOUR_REPORT: بلاغك
+      REWARD: عرض المكافأة
+      REJECTED: "رُفض بلاغك\\..*"
+      REJECTED_TITLE: رفضه المتجر
+      STEPS: ما حدث حتى الآن
+      RECORD: أُرسل البلاغ
+- runFlow:
+    file: language-en.yaml

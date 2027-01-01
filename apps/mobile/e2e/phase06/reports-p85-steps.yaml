@@ -1,0 +1,209 @@
+# Shared by reports-p85.yaml and reports-p85-ar.yaml (owner decision 85, Stage C7.2); the texts come from there.
+# Starts on the wallet of Synthetic Customer 1.
+appId: ${APP_ID}
+---
+# A new report, for the shop the customer chooses; nothing is escalated before the question is answered.
+- scrollUntilVisible:
+    element: ${NEW}.*
+    timeout: 90000
+    speed: 70
+    centerElement: true
+- tapOn: ${NEW}.*
+- scrollUntilVisible:
+    element: ${REFUSAL}
+- tapOn: ${REFUSAL}
+- extendedWaitUntil:
+    visible: ${SHOP}
+    timeout: 30000
+# The text field (its label is the other element named so), and the keyboard closed by the form's own label.
+- tapOn:
+    text: ${TEXT}
+    index: 1
+- inputText: Refused at the till
+- tapOn: ${SHOP}
+- tapOn: .*Shop 2.*
+- takeScreenshot: p85-1-form-${LANGUAGE}
+- tapOn: ${SEND}
+- extendedWaitUntil:
+    visible: ${WAITING}
+    timeout: 30000
+- assertVisible: ${SENT}
+- takeScreenshot: p85-2-waiting-${LANGUAGE}
+- tapOn: ${ESCALATE}
+- extendedWaitUntil:
+    visible: ${QUESTION}
+    timeout: 30000
+- takeScreenshot: p85-3-question-${LANGUAGE}
+- tapOn: ${CANCEL}
+- extendedWaitUntil:
+    visible: ${WAITING}
+    timeout: 30000
+- assertNotVisible: ${ESCALATED}
+- tapOn: ${ESCALATE}
+- extendedWaitUntil:
+    visible: ${QUESTION}
+    timeout: 30000
+- waitForAnimationToEnd
+- tapOn: ${CONFIRM}
+- extendedWaitUntil:
+    visible: ${ESCALATED}
+    timeout: 30000
+- assertVisible: ${SUPPORT}
+- assertNotVisible: ${ESCALATE}
+- takeScreenshot: p85-4-support-${LANGUAGE}
+# Back to the reward, which knows its report now, and to the wallet.
+- back
+- extendedWaitUntil:
+    visible: ${YOUR_REPORT}.*
+    timeout: 30000
+- assertNotVisible: ${REFUSAL}
+- back
+- extendedWaitUntil:
+    notVisible: ${YOUR_REPORT}.*
+    timeout: 30000
+# F09: a report filed for the other shop from another phone is shown as what it is.
+- scrollUntilVisible:
+    element: ${OTHER}.*
+    direction: UP
+    centerElement: true
+- tapOn: ${OTHER}.*
+- scrollUntilVisible:
+    element: ${REFUSAL}
+- tapOn: ${REFUSAL}
+- extendedWaitUntil:
+    visible: ${SHOP}
+    timeout: 30000
+# The text field (its label is the other element named so), and the keyboard closed by the form's own label.
+- tapOn:
+    text: ${TEXT}
+    index: 1
+- inputText: Refused again
+- tapOn: ${SHOP}
+- tapOn: ${SEND}
+- extendedWaitUntil:
+    visible: ${EXISTING}
+    timeout: 30000
+- assertNotVisible: ${SENT}
+- takeScreenshot: p85-5-existing-${LANGUAGE}
+- back
+- extendedWaitUntil:
+    visible: ${YOUR_REPORT}.*
+    timeout: 30000
+- back
+- extendedWaitUntil:
+    notVisible: ${YOUR_REPORT}.*
+    timeout: 30000
+# A lost answer: the report is held as sent, and the same request confirms it.
+- scrollUntilVisible:
+    element: ${LOST}.*
+    direction: UP
+    centerElement: true
+- tapOn: ${LOST}.*
+- scrollUntilVisible:
+    element: ${REFUSAL}
+- tapOn: ${REFUSAL}
+- extendedWaitUntil:
+    visible: ${SHOP}
+    timeout: 30000
+# The text field (its label is the other element named so), and the keyboard closed by the form's own label.
+- tapOn:
+    text: ${TEXT}
+    index: 1
+- inputText: Refused on Friday
+- tapOn: ${SHOP}
+- tapOn: ${SEND}
+- extendedWaitUntil:
+    visible: ${HELD}
+    timeout: 30000
+- assertNotVisible: ${SEND}
+- takeScreenshot: p85-6-held-${LANGUAGE}
+- tapOn: ${RETRY}
+- extendedWaitUntil:
+    visible: ${SENT}
+    timeout: 30000
+- assertVisible: ${WAITING}
+- back
+- extendedWaitUntil:
+    visible: ${YOUR_REPORT}.*
+    timeout: 30000
+- back
+# The list in Profile; a lost answer to an escalation, and the same request again.
+- tapOn: ${PROFILE}
+- extendedWaitUntil:
+    visible: ${YOUR_PROFILE}
+    timeout: 30000
+- scrollUntilVisible:
+    element: ${REPORTS}
+- tapOn: ${REPORTS}
+- extendedWaitUntil:
+    visible: ${LEAD}
+    timeout: 30000
+- takeScreenshot: p85-7-list-${LANGUAGE}
+- scrollUntilVisible:
+    element: .*${REPLIED_CARD}.*
+- tapOn: .*${REPLIED_CARD}.*
+- extendedWaitUntil:
+    visible: ${REPLY}
+    timeout: 30000
+- takeScreenshot: p85-8-replied-${LANGUAGE}
+- tapOn: ${ESCALATE}
+- extendedWaitUntil:
+    visible: ${QUESTION}
+    timeout: 30000
+- waitForAnimationToEnd
+- tapOn: ${CONFIRM}
+- extendedWaitUntil:
+    visible: ${UNCONFIRMED}
+    timeout: 30000
+- assertNotVisible: ${ESCALATED}
+- takeScreenshot: p85-9-escalation-held-${LANGUAGE}
+- tapOn: ${RETRY}
+- extendedWaitUntil:
+    visible: ${ESCALATED}
+    timeout: 30000
+# To the reward and back to the report, then to the list.
+- scrollUntilVisible:
+    element: ${REWARD}
+- tapOn: ${REWARD}
+- extendedWaitUntil:
+    visible: ${YOUR_REPORT}.*
+    timeout: 30000
+- back
+- extendedWaitUntil:
+    visible: ${SUPPORT}
+    timeout: 30000
+- back
+- extendedWaitUntil:
+    visible: .*${REPLIED_CARD}.*${SUPPORT}.*
+    timeout: 30000
+- back
+- extendedWaitUntil:
+    visible: ${YOUR_PROFILE}
+    timeout: 30000
+# From the history, and from the notices.
+- tapOn: ${WALLET}
+- tapOn: ${HISTORY}
+- extendedWaitUntil:
+    visible: ${RECORD}.*
+    timeout: 30000
+- tapOn: ${RECORD}.*
+- extendedWaitUntil:
+    visible: ${STEPS}
+    timeout: 30000
+- back
+- extendedWaitUntil:
+    visible: ${RECORD}.*
+    timeout: 30000
+- back
+- tapOn: ${NOTICES}
+- scrollUntilVisible:
+    element: ${REJECTED}
+- tapOn: ${REJECTED}
+- extendedWaitUntil:
+    visible: ${STEPS}
+    timeout: 30000
+- back
+- extendedWaitUntil:
+    visible: ${REJECTED}
+    timeout: 30000
+- tapOn: ${WALLET}

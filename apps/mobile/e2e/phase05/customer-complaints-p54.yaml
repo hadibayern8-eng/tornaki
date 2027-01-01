@@ -37,14 +37,20 @@ name: Decision 54 complaint answers and a late escalation (English)
     element: .*${REF_A}.*
 - tapOn: .*${REF_A}.*
 - extendedWaitUntil:
-    visible: Escalate to Tornaki support
+    visible: Escalate to support
     timeout: 30000
-- tapOn: Escalate to Tornaki support
+# The question before it (decision 85).
+- tapOn: Escalate to support
+- extendedWaitUntil:
+    visible: Escalate to support[?]
+    timeout: 30000
+- waitForAnimationToEnd
+- tapOn: Yes, escalate
 - extendedWaitUntil:
     visible: .*We could not confirm the answer.*
     timeout: 30000
 - assertVisible: .*${REF_A}.*
-- assertNotVisible: You escalated it to Tornaki support
+- assertNotVisible: Support review
 - takeScreenshot: p54-escalation-incomplete-en
 # Background and foreground: the complaint is read again, the escalation stays held.
 - pressKey: Home
@@ -55,7 +61,7 @@ name: Decision 54 complaint answers and a late escalation (English)
 - takeScreenshot: p54-escalation-held-after-background-en
 - tapOn: Try again
 - extendedWaitUntil:
-    visible: You escalated it to Tornaki support
+    visible: Support review
     timeout: 30000
 - assertNotVisible: .*We could not confirm the answer.*
 - takeScreenshot: p54-escalation-confirmed-en
@@ -68,9 +74,19 @@ name: Decision 54 complaint answers and a late escalation (English)
     element: .*${REF_B}.*
 - tapOn: .*${REF_B}.*
 - extendedWaitUntil:
-    visible: Escalate to Tornaki support
+    visible: Escalate to support
     timeout: 30000
-- tapOn: Escalate to Tornaki support
+- tapOn: Escalate to support
+- extendedWaitUntil:
+    visible: Escalate to support[?]
+    timeout: 30000
+- waitForAnimationToEnd
+- tapOn: Yes, escalate
+# Back from the question, while it is being sent, and from the report.
+- tapOn: Back
+- extendedWaitUntil:
+    visible: Waiting for manager
+    timeout: 15000
 - tapOn: Back
 - extendedWaitUntil:
     visible: Your reports
@@ -79,7 +95,7 @@ name: Decision 54 complaint answers and a late escalation (English)
     element: .*${REF_B}.*
 - tapOn: .*${REF_B}.*
 - extendedWaitUntil:
-    visible: Rejected by Tornaki support.
+    visible: Report not upheld
     timeout: 30000
 - takeScreenshot: p54-late-escalation-reopened-en
 # Wait past the late answer's delivery (8 s after the API answered); nothing here appears.
@@ -87,14 +103,14 @@ name: Decision 54 complaint answers and a late escalation (English)
     visible: Never shown on this screen
     timeout: 12000
     optional: true
-- assertVisible: Rejected by Tornaki support.
-- assertNotVisible: With Tornaki support.
-- assertNotVisible: Escalate to Tornaki support
+- assertVisible: Report not upheld
+- assertNotVisible: Support review
+- assertNotVisible: Escalate to support
 - assertNotVisible: .*We could not confirm the answer.*
 - takeScreenshot: p54-late-escalation-after-answer-en
 - pressKey: Home
 - openLink: ${APP_URL}
 - extendedWaitUntil:
-    visible: Rejected by Tornaki support.
+    visible: Report not upheld
     timeout: 60000
-- assertNotVisible: With Tornaki support.
+- assertNotVisible: Support review
