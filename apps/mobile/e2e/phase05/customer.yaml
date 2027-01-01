@@ -65,9 +65,20 @@ name: Phase 05 customer area (wallet, reward, code, history, deletion request)
 - takeScreenshot: p05-customer-wallet-ar
 - tapOn: السجل
 - extendedWaitUntil:
-    visible: إيصال الشراء.*
+    visible: إيصال الشراء, .*Harbor Pages · Shop 1.*مكتمل
     timeout: 30000
 - takeScreenshot: p05-customer-history-ar
+# The newest purchase, by its shop and its program on its own receipt (decision 82A).
+- tapOn: إيصال الشراء, .*Harbor Pages · Shop 1.*مكتمل
+- extendedWaitUntil:
+    visible: ما احتُسب لك من هذا الشراء.
+    timeout: 30000
+# The list stays mounted under it: both are named as only the receipt names them.
+- assertVisible: .{0,2}الشراء .*, .*Harbor Pages · Shop 1.*, مكتمل
+- scrollUntilVisible:
+    element: .*Harbor coffee card.*العناصر المحتسبة.*
+- tapOn: رجوع
+- waitForAnimationToEnd
 # The history opens from the wallet and has no bar of its own (decision 65).
 - tapOn: رجوع
 # The deletion request is a page of Privacy & permissions (decision 73).

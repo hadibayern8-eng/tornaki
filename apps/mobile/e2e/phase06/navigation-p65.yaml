@@ -23,7 +23,7 @@ name: Decision 65 Back on every inner screen (English)
     timeout: 60000
 - tapOn: History
 - extendedWaitUntil:
-    visible: Purchase receipt.*
+    visible: Purchase receipt, .*Harbor Pages · Shop 1.*Completed
     timeout: 30000
 - back
 - extendedWaitUntil:
@@ -55,7 +55,7 @@ name: Decision 65 Back on every inner screen (English)
     timeout: 15000
 - tapOn: View history
 - extendedWaitUntil:
-    visible: Purchase receipt.*
+    visible: Purchase receipt, .*Harbor Pages · Shop 1.*Completed
     timeout: 30000
 - back
 - extendedWaitUntil:
@@ -65,7 +65,10 @@ name: Decision 65 Back on every inner screen (English)
 - extendedWaitUntil:
     notVisible: Back
     timeout: 15000
-- assertVisible: My wallet
+# The wallet stays where it was left (decision 66), so its title may be above the screen.
+- scrollUntilVisible:
+    element: My wallet
+    direction: UP
 - tapOn: Notices
 - assertNotVisible: My wallet
 - back
