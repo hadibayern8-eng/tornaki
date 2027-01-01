@@ -1,0 +1,82 @@
+﻿Identifier,Astra reference,"Screen, state or journey",Part,"Function, decision 83","Function, decision 84","Look, decision 83","Look, decision 84",Basis,Change,Source
+C7-S01,CUS-05-063: docs/ux/mobile/final-design/03-Customer/support/CUS-05-063-refuse-android-en.png; docs/ux/mobile/final-design/03-Customer/support/CUS-05-063-refuse-android-ar.png,Report refused pickup,C7.2,Full,Full,In part,In part,As in decision 83,,
+C7-S02,CUS-05-064: docs/ux/mobile/final-design/03-Customer/support/CUS-05-064-case-android-en.png; docs/ux/mobile/revisions/01/files/03-Customer/support/CUS-05-064-case-android-ar.png,Waiting for manager,C7.2,Full,Full,In part,In part,As in decision 83,,
+C7-S03,CUS-05-064: docs/ux/mobile/final-design/03-Customer/support/CUS-05-064-case-overdue-android-en.png; docs/ux/mobile/revisions/01/files/03-Customer/support/CUS-05-064-case-overdue-android-ar.png,Automatically escalated,C7.2,Full,Full,In part,In part,As in decision 83,,
+C7-S04,CUS-05-065: docs/ux/mobile/final-design/03-Customer/support/CUS-05-065-reply-android-en.png; docs/ux/mobile/revisions/01/files/03-Customer/support/CUS-05-065-reply-android-ar.png,Manager replied,C7.2,Partly,Partly,In part,In part,As in decision 83,,
+C7-S05,CUS-05-065: docs/ux/mobile/final-design/03-Customer/support/CUS-05-065-reply-ongoing-android-en.png; docs/ux/mobile/revisions/01/files/03-Customer/support/CUS-05-065-reply-ongoing-android-ar.png,Investigation ongoing,C7.2,Partly,Partly,In part,In part,As in decision 83,,
+C7-S06,CUS-05-066: docs/ux/mobile/final-design/03-Customer/support/CUS-05-066-support-android-en.png; docs/ux/mobile/revisions/01/files/03-Customer/support/CUS-05-066-support-android-ar.png,Support review,C7.2,Full,Full,In part,In part,As in decision 83,,
+C7-S07,CUS-05-066: docs/ux/mobile/final-design/03-Customer/support/CUS-05-066-support-pending-android-en.png; docs/ux/mobile/final-design/03-Customer/support/CUS-05-066-support-pending-android-ar.png,Investigation open,C7.2,Full,Full,In part,In part,As in decision 83,,
+C7-S08,CUS-05-066: docs/ux/mobile/final-design/03-Customer/support/CUS-05-066-support-rejected-android-en.png; docs/ux/mobile/revisions/01/files/03-Customer/support/CUS-05-066-support-rejected-android-ar.png,Report not upheld,C7.2,Full,Full,In part,In part,As in decision 83,,
+C7-S09,CUS-05-066: docs/ux/mobile/final-design/03-Customer/support/CUS-05-066-support-closed-android-en.png; docs/ux/mobile/revisions/01/files/03-Customer/support/CUS-05-066-support-closed-android-ar.png,Case closed,C7.2,Full,Full,In part,In part,As in decision 83,,
+C7-S10,CUS-05-067: docs/ux/mobile/final-design/03-Customer/support/CUS-05-067-transfer-android-en.png; docs/ux/mobile/revisions/01/files/03-Customer/support/CUS-05-067-transfer-android-ar.png,Support took over,C7.2,Full,Full,In part,In part,As in decision 83,,
+C7-S11,CUS-05-068: docs/ux/mobile/final-design/03-Customer/support/CUS-05-068-upheld-android-en.png; docs/ux/mobile/revisions/01/files/03-Customer/support/CUS-05-068-upheld-android-ar.png,Pickup arranged,C7.2,Partly,Partly,In part,In part,As in decision 83,,
+C7-S12,CUS-05-062: docs/ux/mobile/final-design/03-Customer/history/CUS-05-062-adjust-notified-android-en.png; docs/ux/mobile/final-design/03-Customer/history/CUS-05-062-adjust-notified-android-ar.png,Your progress changed,C7.1,Deferred,Full,No page,Follows,Seen,The notice opens the change itself,apps/mobile/src/notices/; packages/domain/src/notices/
+C7-S13,CUS-05-050: docs/ux/mobile/final-design/03-Customer/rewards/CUS-05-050-earned-notice-android-en.png; docs/ux/mobile/revisions/01/files/03-Customer/rewards/CUS-05-050-earned-notice-android-ar.png,Your reward is ready,Unchanged,Full,Full,Follows,Follows,As in decision 83,,
+C7-S14,CUS-01-074: docs/ux/mobile/final-design/03-Customer/profile/CUS-01-074-help-android-en.png; docs/ux/mobile/final-design/03-Customer/profile/CUS-01-074-help-android-ar.png,How can we help?,Outside C7,Deferred,Deferred,No page,No page,As in decision 83,,
+C7-S15,CUS-04-084: docs/ux/mobile/final-design/03-Customer/support/CUS-04-084-contact-android-en.png; docs/ux/mobile/final-design/03-Customer/support/CUS-04-084-contact-android-ar.png,Contact support,Outside C7,Deferred,Deferred,No page,No page,As in decision 83,,
+C7-S16,CUS-04-085: docs/ux/mobile/final-design/03-Customer/support/CUS-04-085-ticket-android-en.png; docs/ux/mobile/revisions/01/files/03-Customer/support/CUS-04-085-ticket-android-ar.png,Support request saved,Outside C7,Deferred,Deferred,No page,No page,As in decision 83,,
+C7-S17,Not drawn by Astra,Your reports,C7.2,Partly,Partly,Not drawn,Not drawn,As in decision 83,,
+C7-S18,Not drawn by Astra,No reports,C7.2,Full,Full,Not drawn,Not drawn,As in decision 83,,
+C7-S19,Not drawn by Astra,Reports load for the first time,C7.2,Full,Full,Not drawn,Not drawn,As in decision 83,,
+C7-S20,Not drawn by Astra,The first read of the reports fails,Unchanged,Full,Full,Not drawn,Not drawn,As in decision 83,,
+C7-S21,Not drawn by Astra,"Reports read again, or that read fails",C7.2,Partly,Partly,Not drawn,Not drawn,As in decision 83,,
+C7-S22,Not drawn by Astra,More than 20 reports,Unchanged,Full,Full,Not drawn,Not drawn,As in decision 83,,
+C7-S23,Not drawn by Astra,Reports: the place in the list is refused or goes in a circle,C7.2,Partly,Partly,Not drawn,Not drawn,As in decision 83,,
+C7-S24,Not drawn by Astra,Report rejected by the shop,C7.2,Full,Full,Not drawn,Not drawn,As in decision 83,,
+C7-S25,Not drawn by Astra,The report was sent,C7.2,Full,Full,Not drawn,Not drawn,As in decision 83,,
+C7-S26,Not drawn by Astra,Result of sending unknown,Unchanged,Full,Full,Not drawn,Not drawn,As in decision 83,,
+C7-S27,Not drawn by Astra,The reward already has a report,Unchanged,Full,Full,Not drawn,Not drawn,As in decision 83,,
+C7-S28,Not drawn by Astra,A report is already open at another shop,C7.2,Missing,Missing,Not drawn,Not drawn,As in decision 83,,
+C7-S29,Not drawn by Astra,The server refuses a report,Unchanged,Full,Full,Not drawn,Not drawn,As in decision 83,,
+C7-S30,Not drawn by Astra,Leaving the form with text,Unchanged,Full,Full,Not drawn,Not drawn,As in decision 83,,
+C7-S31,Not drawn by Astra,Very long text in the form,C7.2,Partly,Partly,Not drawn,Not drawn,As in decision 83,,
+C7-S32,Not drawn by Astra,A report cannot be loaded,Unchanged,Full,Full,Not drawn,Not drawn,As in decision 83,,
+C7-S33,Not drawn by Astra,"An open report is read again, or that read fails",C7.2,Partly,Partly,Not drawn,Not drawn,As in decision 83,,
+C7-S34,Not drawn by Astra,A report that is gone or not the customer’s,C7.2,Unverified,Full,Not drawn,Not drawn,Seen,"This report cannot be opened, and the way back",
+C7-S35,Not drawn by Astra,Escalating a report,C7.2,Full,Full,Not drawn,Not drawn,As in decision 83,,
+C7-S36,Not drawn by Astra,Damaged answer about a report,C7.2,Missing,Partly,Not drawn,Not drawn,Tests,An opened report is checked; the list of reports is not (C7.2),
+C7-S37,Not drawn by Astra,List of notices,C7.1,Partly,Full,Not drawn,Not drawn,Seen,"Shop, program or report on every row",apps/mobile/src/notices/; packages/domain/src/notices/
+C7-S38,Not drawn by Astra,No notices,C7.1,Full,Full,Not drawn,Not drawn,Seen,"New words, accepted empty page",apps/mobile/src/notices/; packages/domain/src/notices/
+C7-S39,Not drawn by Astra,Notices load for the first time,C7.1,Full,Full,Not drawn,Not drawn,Tests,Unchanged,apps/mobile/src/notices/; packages/domain/src/notices/
+C7-S40,Not drawn by Astra,The first read of the notices fails,C7.1,Full,Full,Not drawn,Not drawn,Seen,Unchanged,apps/mobile/src/notices/; packages/domain/src/notices/
+C7-S41,Not drawn by Astra,"Notices read again, or that read fails",C7.1,Partly,Full,Not drawn,Not drawn,Seen,Loaded notices and place stay,apps/mobile/src/notices/; packages/domain/src/notices/
+C7-S42,Not drawn by Astra,More than 20 notices,C7.1,Full,Full,Not drawn,Not drawn,Seen,A failed next page keeps the rows,apps/mobile/src/notices/; packages/domain/src/notices/
+C7-S43,Not drawn by Astra,Notices: the place in the list is refused or goes in a circle,C7.1,Partly,Full,Not drawn,Not drawn,Tests,Given up after the second time; the rows stay,apps/mobile/src/notices/; packages/domain/src/notices/
+C7-S44,Not drawn by Astra,Damaged answer or unknown kind of notice,C7.1,Missing,Full,Not drawn,Not drawn,Seen; Tests,Unknown kind: a plain row. Damaged: a failed read,apps/mobile/src/notices/; packages/domain/src/notices/
+C7-S45,Not drawn by Astra,Notice: a paused reward can be collected again,C7.1,Full,Full,Not drawn,Not drawn,Seen,New words,apps/mobile/src/notices/; packages/domain/src/notices/
+C7-S46,Not drawn by Astra,Notice: a reward is available after a report,C7.1,Full,Full,Not drawn,Not drawn,Seen,New words,apps/mobile/src/notices/; packages/domain/src/notices/
+C7-S47,Not drawn by Astra,Notice: a cashier reported a handover,C7.1,Partly,Full,Not drawn,Not drawn,Seen,Opens the reward with the question,apps/mobile/src/notices/; packages/domain/src/notices/
+C7-S48,Not drawn by Astra,Notice: a reward was paused,C7.1,Partly,Full,Not drawn,Not drawn,Seen; Tests,No cause supposed; opens the reward,apps/mobile/src/notices/; packages/domain/src/notices/
+C7-S49,Not drawn by Astra,Notice: a review was closed,C7.1,Partly,Full,Not drawn,Not drawn,Seen; Tests,Right for both kinds of review; opens the reward,apps/mobile/src/notices/; packages/domain/src/notices/
+C7-S50,Not drawn by Astra,Notice: part of a purchase was returned,C7.1,Partly,Full,Not drawn,Not drawn,Seen,Opens the return,apps/mobile/src/notices/; packages/domain/src/notices/
+C7-S51,Not drawn by Astra,Notice: a whole purchase was returned,C7.1,Partly,Full,Not drawn,Not drawn,Seen; Tests,Says that it was the whole purchase,apps/mobile/src/notices/; packages/domain/src/notices/
+C7-S52,Not drawn by Astra,Notice: a purchase was corrected,C7.1,Partly,Full,Not drawn,Not drawn,Seen; Tests,Says corrected,apps/mobile/src/notices/; packages/domain/src/notices/
+C7-S53,Not drawn by Astra,Notice: a return was corrected,C7.1,Partly,Full,Not drawn,Not drawn,Seen,Says that a return was corrected,apps/mobile/src/notices/; packages/domain/src/notices/
+C7-S54,Not drawn by Astra,Notice: the shop answered a report,C7.1,Partly,Full,Not drawn,Not drawn,Seen; Tests,Opens the report,apps/mobile/src/notices/; packages/domain/src/notices/
+C7-S55,Not drawn by Astra,Notice: support has the report,C7.1,Partly,Full,Not drawn,Not drawn,Seen; Tests,Opens the report,apps/mobile/src/notices/; packages/domain/src/notices/
+C7-S56,Not drawn by Astra,Notice: the shop rejected a report,C7.1,Partly,Full,Not drawn,Not drawn,Seen,Opens the report,apps/mobile/src/notices/; packages/domain/src/notices/
+C7-S57,Not drawn by Astra,Notice: support rejected a report,C7.1,Partly,Full,Not drawn,Not drawn,Tests,No promise of a further step,apps/mobile/src/notices/; packages/domain/src/notices/
+C7-S58,Not drawn by Astra,Notice: the deletion request was received,C7.1,Partly,Full,Not drawn,Not drawn,Seen,Opens the receipt of the request,apps/mobile/src/notices/; packages/domain/src/notices/
+C7-S59,Not drawn by Astra,New and read notices,C8,Deferred,Deferred,Not drawn,Not drawn,As in decision 83,,
+C7-S60,Not drawn by Astra,Phone set to another time zone,C7.1 and C7.2,Partly,Partly,Not drawn,Not drawn,Tests,Notices right; reports still in the phone’s time (C7.2),
+C7-S61,Not drawn by Astra,"Session ended, sign-out, another customer",Unchanged,Full,Full,Not drawn,Not drawn,As in decision 83,,
+C7-S62,Not drawn by Astra,Small phone with large text,Unchanged,Full,Full,Not drawn,Not drawn,Seen,Notices seen again; reports unchanged,
+C7-J01,Journey: not a drawing,Journey: Report a refused reward from its page,Unchanged,Full,Full,,,As in decision 83,,
+C7-J02,Journey: not a drawing,Journey: Open a report from Profile and come back,Unchanged,Full,Full,,,As in decision 83,,
+C7-J03,Journey: not a drawing,Journey: Come back to the same place in a long list of reports,C7.2,Partly,Partly,,,As in decision 83,,
+C7-J04,Journey: not a drawing,"Journey: Open the report from its reward or from the history, and back",Unchanged,Full,Full,,,As in decision 83,,
+C7-J05,Journey: not a drawing,Journey: Escalate a report,Unchanged,Full,Full,,,As in decision 83,,
+C7-J06,Journey: not a drawing,Journey: Follow a report to its final decision,Unchanged,Full,Full,,,As in decision 83,,
+C7-J07,Journey: not a drawing,Journey: From an upheld report to the reward,C7.2,Partly,Partly,,,As in decision 83,,
+C7-J08,Journey: not a drawing,Journey: Send again when the result is unknown,Unchanged,Full,Full,,,As in decision 83,,
+C7-J09,Journey: not a drawing,Journey: Send a report when one is open at another shop,C7.2,Missing,Missing,,,As in decision 83,,
+C7-J10,Journey: not a drawing,"Journey: From a notice to a reward that can be collected, and back",C7.1,Full,Full,,,Tests,All six kinds about rewards,apps/mobile/src/notices/; packages/domain/src/notices/
+C7-J11,Journey: not a drawing,Journey: Several rewards from one purchase: each notice opens its own,C7.1,Partly,Full,,,Seen; Tests,Rows name the program,apps/mobile/src/notices/; packages/domain/src/notices/
+C7-J12,Journey: not a drawing,Journey: From the notice of a return or correction to that change,C7.1,Deferred,Full,,,Seen,"Also with two rewards, and told a day later",apps/mobile/src/notices/; packages/domain/src/notices/
+C7-J13,Journey: not a drawing,Journey: From the question about a handover to the answer,C7.1,Missing,Full,,,Seen,,apps/mobile/src/notices/; packages/domain/src/notices/
+C7-J14,Journey: not a drawing,Journey: From a paused reward or a closed review to the reward,C7.1,Missing,Full,,,Tests,,apps/mobile/src/notices/; packages/domain/src/notices/
+C7-J15,Journey: not a drawing,Journey: From a notice about a report to the report,C7.1,Missing,Full,,,Seen,,apps/mobile/src/notices/; packages/domain/src/notices/
+C7-J16,Journey: not a drawing,Journey: From the notice of the deletion request to the request,C7.1,Missing,Full,,,Seen,,apps/mobile/src/notices/; packages/domain/src/notices/
+C7-J17,Journey: not a drawing,Journey: Open the notices from the bar and from Profile,C7.1,Full,Full,,,Seen,,apps/mobile/src/notices/; packages/domain/src/notices/
+C7-J18,Journey: not a drawing,"Journey: Go on after a failed read, or back from the background",C7.1 and C7.2,Partly,Partly,,,Seen,Notices work; reports not (C7.2),
+C7-J19,Journey: not a drawing,Journey: Sign out; another customer signs in,Unchanged,Full,Full,,,As in decision 83,,

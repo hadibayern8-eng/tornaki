@@ -1,5 +1,7 @@
 # Matrix of Stage C7
 
+This is the baseline. The count after C7.1 stands [beside it](../decision-84/matrix.md).
+
 62 pages and states and 19 journeys of reports and notices, before anything is built. Back to the [record](README.md).
 
 The [full table](traceability-matrix.csv) has for each state the drawing, the entry, what is expected, the code, the address of the server, both languages, the evidence, the decision it needs and the proposed stage. Every state is counted **once** for its function and, if Astra drew it, **once** for its look. The two never influence each other.

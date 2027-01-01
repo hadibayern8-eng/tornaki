@@ -2,6 +2,8 @@
 
 The 34 states and 13 journeys of the [assessment](../decision-81/matrix.md), counted the same way after decision 82. **Accepted as final by [decision 83](../decision-83/README.md).** State 9 and journey 11 are left to C7 on purpose, and [examined there](../decision-83/data.md). Back to the [record](README.md). The [full table](traceability-matrix.csv) adds the drawing, code and address of each.
 
+**Since [decision 84](../decision-84/README.md) (Stage C7.1, not accepted yet):** state 9 and journey 11 work, seen on the emulator in both languages. Counted again, that is **34 of 34 states and 13 of 13 journeys**, and all 10 drawn states have their page. The tables below stay as decision 83 accepted them.
+
 **Function and look are separate.** That a page works does not say that its look is approved.
 
 | Function | Decision 81 | Decision 82 |

@@ -1,5 +1,7 @@
 # Decisions for the owner: Stage C7
 
+**All ten are answered by [decision 84](../decision-84/README.md#1-what-the-owner-decided).**
+
 Only what is still open. Already settled and not asked again: notices do not depend on consent ([rules](../../../product/notifications.md)); reports are text only, with one open report for each reward; 24 hours, escalation and seven days (R23); notices from Profile and a mark on Home (OD-08); no red box for what is not an error. Back to the [record](README.md).
 
 | Group | Decisions |

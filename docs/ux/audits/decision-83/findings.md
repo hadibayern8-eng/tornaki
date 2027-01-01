@@ -1,5 +1,7 @@
 # Findings of Stage C7
 
+The faults of the notices are [corrected by decision 84](../decision-84/findings.md); what follows is the state before.
+
 What is wrong in reports and notices today, what is only a risk, and what the drawings and the rules say differently. **Nothing was corrected.** Back to the [record](README.md).
 
 Code read and observed at `5f6baba`. *Seen*: on the emulator, or in answers of the local server. *Trial*: the unchanged code of the app, run with prepared answers in a temporary script that is not in the repository.
