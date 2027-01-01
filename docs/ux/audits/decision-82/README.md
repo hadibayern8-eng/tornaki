@@ -2,16 +2,17 @@
 
 Every purchase, return, correction, reward and report in the app now opens and says what was recorded, in the words, numbers and terms of its time. The six faults of the [assessment](../decision-81/README.md) are corrected.
 
-**State (January 1, 2027):** Decision 81 is **accepted.** Stage C6 is **implemented and awaits independent verification; it is not accepted.** C7, C8, stages D, E and F, phase 06 checkpoint 4 and OPS-DB-01 are on hold. OD-06 is undecided. Nothing here releases a pilot or production.
+**State (January 1, 2027):** Decision 81 is **accepted.** Stage C6 is **implemented, corrected by [decision 82A](decision-82a.md), and awaits independent verification; it is not accepted.** C7, C8, stages D, E and F, phase 06 checkpoint 4 and OPS-DB-01 are on hold. OD-06 is undecided. Nothing here releases a pilot or production.
 
 | Document | Answers |
 |---|---|
 | This page | What was decided and built, tests, limits, what the owner is asked |
+| [Decision 82A](decision-82a.md) | The four findings of the review, their corrections, the owner's approvals, the coverage counted again |
 | [Corrections and risks](findings.md) | F01 to F06 and R01 to R09: before, now, and what holds them |
 | [Records, server and data](data.md) | The eight kinds, the two addresses, what was true then, what is not kept, speed |
 | [Coverage](coverage.md) | 34 states and 13 journeys, before and now; [the full table](traceability-matrix.csv) |
-| [Words](words.md) | 74 texts in both languages, **for review** |
-| [Astra](astra.md) | Every difference; **eleven to approve** |
+| [Words](words.md) | 74 texts in both languages, **approved for development by 82A;** two new ones for review |
+| [Astra](astra.md) | Every difference; **eleven approved for development by 82A** |
 | [Index of pictures](evidence/index.csv) | Every picture with its state, size, language and what of it is simulated |
 
 **Boards.** Astra and the app: [English](evidence/comparisons/astra-411-en.png), [Arabic](evidence/comparisons/astra-411-ar.png) · [small phone, large text](evidence/comparisons/small-360x15.png) · [before and after the corrections](evidence/comparisons/findings-411.png)
@@ -27,7 +28,7 @@ Every purchase, return, correction, reward and report in the app now opens and s
 | D05 | Return or correction: part or whole, number, balance, reason, time, purchase, earlier return, reward | Yes |
 | D06 | The original terms on a page of their own | Yes |
 | D07 | The server extended for reading only; no migration, dependency or native change | Yes |
-| D08 | *Your history* · سجلّك; all texts submitted | Yes; approval open |
+| D08 | *Your history* · سجلّك; all texts submitted | Yes; approved for development by 82A |
 | D09 | A clock on Profile, which completes decision 73; no *Claim outage receipt* | Yes |
 | D10 | The page of a change now; **the way from a notice, and the notice that calls a correction a return, in C7** | Its part of C6 |
 | D11 | Today's shop name in the list, the earlier one on the receipt | Yes |
@@ -68,7 +69,7 @@ Targeted, by the [policy](../../../testing/test-strategy.md#local-testing-policy
 |---|---|---|---|
 | `navigation.test.tsx`, `rewards.test.tsx` | The page is called *History* | *Your history* | D08 |
 | `profile.test.tsx` | The first button is *Account access* | The clock | D09 |
-| Three Maestro journeys of phases 05 and 06 | *Purchase at …* | *Purchase receipt* | D08. Changed in one line each and **not run again**; the sentence they look for was seen in the new journeys |
+| Three Maestro journeys of phases 05 and 06 | *Purchase at …* | *Purchase receipt* | D08. Changed in one line each and not run again then. [Decision 82A](decision-82a.md#6-tests) gave them back the name of the shop and ran them |
 
 **Real in the pictures and journeys:** the app, the local server and its database. **Simulated:** the sign-in provider, customers, shops and purchases, and the failed read, made by a local proxy.
 
@@ -95,6 +96,4 @@ The API process ended when its database was removed from under it (`terminating 
 
 ## 7. Questions for the owner
 
-1. **Is Stage C6 accepted for development,** after independent verification?
-2. Are the [74 texts](words.md) approved for development? The Arabic still needs a native reader before a pilot.
-3. Are the [eleven visual differences](astra.md#to-be-approved) approved?
+Decision 82A approved the [74 texts](words.md), two of them replaced, and the [eleven visual differences](astra.md#approved-by-decision-82a) for development. Open: **the acceptance of Stage C6** and [two new texts](decision-82a.md#8-for-the-owner). The Arabic still needs a native reader before a pilot.

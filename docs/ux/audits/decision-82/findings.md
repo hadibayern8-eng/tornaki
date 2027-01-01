@@ -1,6 +1,6 @@
 # Corrections and risks
 
-What the [assessment](../decision-81/findings.md) found, what the app and the server do now, and what holds it. Back to the [record](README.md).
+What the [assessment](../decision-81/findings.md) found, what the app and the server do now, and what holds it. The four findings of the later review, C6-01 to C6-04, are in [decision 82A](decision-82a.md). Back to the [record](README.md).
 
 ## The six faults
 

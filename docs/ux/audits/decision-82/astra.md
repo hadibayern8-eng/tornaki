@@ -27,7 +27,9 @@ Every difference between the drawings and the app. Back to the [record](README.m
 | The amount under *Amount entered by the shop*, only if there is one | D03 |
 | A clock on Profile | D09 |
 
-## To be approved
+## Approved by decision 82A
+
+All eleven, on January 1, 2027, for development.
 
 | No. | Difference | Why | Alternative |
 |---|---|---|---|
@@ -43,4 +45,4 @@ Every difference between the drawings and the app. Back to the [record](README.m
 | 10 | The original terms are a list of sentences for each program, with its version, and a line that they may have changed since | Several programs; the same sentences as in the published terms | Astra's paragraph |
 | 11 | States that Astra did not draw: waiting, cancelled, list of several changes, loading, failure, old data, a purchase that cannot be shown | They occur. Built from the existing parts | — |
 
-Until the owner approves these, no page of the stage is counted as fully approved in its look.
+What only a physical phone can show stays to be checked there.

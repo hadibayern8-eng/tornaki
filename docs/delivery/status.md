@@ -231,6 +231,7 @@ Recorded at the start of the Arabic RTL runtime correction. From this date devel
 | 80A. **Four findings of the review corrected; Stage C5 still open.** Approved for development: 28 texts (D1), five visual differences (D2), for now the limit on reading brands again (D3); the business decisions of 80 stay (D4), and so do the Arabic by a native reader, approved consent wording, real permissions and recovery across a restart (D5). Text 24 replaced. No server, contract, database, package, workflow or website change | Owner, December 31, 2026 | This file ([record](#stage-c5-corrective-pass--december-31-2026)); [decision 80A](../ux/audits/decision-80/decision-80a.md); [screens](../ux/screens.md); [release readiness](release-readiness.md) |
 | 81. **Stage C5 accepted; Stage C6 assessed.** 80, 80A and C5 accepted and closed for development at `8af57f0` (run 53022434010). C6, the customer's history, examined: 34 states, 13 journeys, six faults, twelve questions. No code changed. *This row was missing and was added with decision 82.* | Owner, December 31, 2026 | This file ([record](#stage-c5-closed-stage-c6-assessed--december-31-2026)); [decision 81](../ux/audits/decision-81/README.md) | Delivered. **Accepted by 82** |
 | 82. **Decision 81 accepted; Stage C6, the customer's history, authorized in one assignment.** **D01:** one row for each purchase: waiting for payment, completed or cancelled. **D02:** all eight kinds open. **D03:** the amount entered by the shop, only if recorded. **D04:** the shop's time zone, for an earned reward the program's. **D05:** numbers, balance, reason and reward of a return or correction; never staff, refund numbers or money given back. **D06:** the original terms of the version that applied. **D07:** the server extended for reading only; no migration, package or native change. **D08:** *Your history*, all texts for review. **D09:** the clock on Profile, which completes decision 73; no *Claim outage receipt*. **D10:** the way from a notice, and the wrong wording of a correction's notice, in C7. **D11:** today's shop name in the list, the earlier one on the receipt. **D12:** a native reader, real devices and ten real purchases compared with receipts before a pilot. F01 to F06 corrected. C7, C8, stages D, E and F, checkpoint 4 and OPS-DB-01 on hold; OD-06 undecided; no expense | Owner, December 31, 2026 | This file ([record](#stage-c6-history--january-1-2027)); [decision 82](../ux/audits/decision-82/README.md) | Delivered, awaiting independent verification |
+| 82A. **Four findings of the review corrected; Stage C6 still open.** Approved for development: the eleven visual differences, the 74 texts with 34 and 55 replaced, the limits of the historical data as long as nothing unknown is presented as certain, the way from a notice in C7, and the stable order of records of one moment. Three Maestro journeys to be run and the shop named in them again. Every requirement before a pilot or production stays. No server, contract, database, package, workflow or website change | Owner, January 1, 2027 | This file ([record](#stage-c6-corrective-pass--january-1-2027)); [decision 82A](../ux/audits/decision-82/decision-82a.md) | Delivered, awaiting independent verification |
 
 ## Phase 01 evidence
 
@@ -3256,11 +3257,28 @@ The full regression of the pushed commit is reported to the owner.
 | C6-F01 to F06 | Yes | Yes | Each shown on the unchanged code first, then [corrected](../ux/audits/decision-82/findings.md#the-six-faults) |
 | Records of one moment and one number (R08) | Yes | Yes | PostgreSQL: 10 of 28 reached before, 28 now |
 | Function | — | 33 of 34 states, 12 of 13 journeys; one each deferred to C7 | [State by state](../ux/audits/decision-82/coverage.md) |
-| Look: 9 of 10 drawn states built | **No:** [eleven differences](../ux/audits/decision-82/astra.md#to-be-approved) | Yes | Emulator, beside Astra |
-| 74 texts in both languages | **No:** [for review](../ux/audits/decision-82/words.md) | Yes | The Arabic needs a native reader |
+| Look: 9 of 10 drawn states built | By 82A: [eleven differences](../ux/audits/decision-82/astra.md#approved-by-decision-82a) | Yes | Emulator, beside Astra |
+| 74 texts in both languages | By 82A, two [replaced](../ux/audits/decision-82/words.md) | Yes | The Arabic needs a native reader |
 | D12: native reader, real devices, ten real purchases | Required before a pilot | No | **Not done** |
 
 **Stage C6 is not accepted.** The full regression of the pushed commit is reported to the owner. Not observed: iPhone, physical phones, installed builds, screen readers. Production readiness is not granted.
+
+## Stage C6, corrective pass · January 1, 2027
+
+**Owner decision 82A.** Record: [decision 82A](../ux/audits/decision-82/decision-82a.md). Baseline `01ced1f`. The app and its checks of the server's answers only.
+
+| | Approved | Implemented | Verified |
+|---|---|---|---|
+| C6-01: one rule for how a purchase stands; a final state never changes | Yes | Yes | Tests that failed on `01ced1f` and pass now |
+| C6-02: no claim about a balance that is not known; contradicting numbers refused | Yes | Yes | As above; the real answers of the server still pass (PostgreSQL) |
+| C6-03: no impossible times; a page is about the record it was opened from | Yes | Yes | As above |
+| C6-04: nothing comes back after the history was cleared | Yes | Yes | As above, also through the real sign-in flow. It could be reached in the complete app, always with the same customer's records |
+| Eleven visual differences, 74 texts (34 and 55 replaced) | Yes, for development | Yes | Texts 34 and 55 in both languages by tests. The Arabic needs a native reader |
+| Two new texts, 75 and 76 | **No:** [for review](../ux/audits/decision-82/decision-82a.md#4-texts) | Yes | Tests |
+| Three Maestro journeys with the name of the shop | Yes | Yes | [Android emulator](../ux/audits/decision-82/decision-82a.md#6-tests) |
+| Coverage: 11 states by automated tests only, not 8 | — | — | [Counted again](../ux/audits/decision-82/decision-82a.md#5-coverage-counted-again) |
+
+**Stage C6 is not accepted.** The full regression of the pushed commit is reported to the owner.
 
 ## External qualification
 

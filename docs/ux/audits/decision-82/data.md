@@ -59,6 +59,7 @@ Never in an answer: people of the shop, operation keys, QR tokens, pickup codes,
 
 ## 5. Returns, corrections and rewards
 
+- **What contradicts itself is not shown.** Since [decision 82A](decision-82a.md#3-the-corrections) the app refuses an answer whose quantities, times or states cannot be, and says openly when a balance is not available.
 - Every number of a change comes from that change: how many or how much, the balance before and after, what the purchase counts since. **The receipt keeps its first numbers** and says *Counts now, after changes* beside them.
 - Several changes stand in the order they were recorded. A corrected return and its return lead to each other.
 - What happened to a reward is said only if it was recorded: kept, paused, available again, or in review after its collection, with the shop's result and reason once it is closed.

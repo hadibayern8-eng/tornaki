@@ -1,6 +1,6 @@
 # Words of Stage C6
 
-All 74 texts written for the history, in both languages, **submitted for the owner's review: none is approved yet.** Back to the [record](README.md).
+The texts written for the history, in both languages. **1 to 74 are approved for development** by [decision 82A](decision-82a.md#4-texts), which replaced 34 and 55. **75 and 76 are new and wait for the owner's review.** Back to the [record](README.md).
 
 - **The Arabic was not read by a native reader.** The owner requires that before a pilot (D12).
 - **The website is unchanged** and keeps its own sentences (`history.*`), *History* as its title included.
@@ -45,7 +45,7 @@ All 74 texts written for the history, in both languages, **submitted for the own
 | 31 | `record.time.approved` | Approved by the shop: {date} | موافقة المتجر: {date} | List; receipt, times | New |
 | 32 | `record.time.cancelled` | Cancelled: {date} | الإلغاء: {date} | Receipt, times | New |
 | 33 | `record.time.recorded` | Recorded: {date} | التسجيل: {date} | Change | New |
-| 34 | `record.time.businessDay` | Counted by the shop for: {date} | احتسبه المتجر ليوم: {date} | Receipt, times | New |
+| 34 | `record.time.businessDay` | Shop business date: {date} | تاريخ يوم العمل لدى المتجر: {date} | Receipt, times | 82A |
 | 35 | `record.amount` | Amount entered by the shop | المبلغ الذي أدخله المتجر | Receipt | D03 |
 | 36 | `record.offer` | Offer of {amount} | عرض بقيمة {amount} | Receipt | New |
 | 37 | `record.nothing` | This purchase counted for no program. | لم يُحتسب هذا الشراء في أي برنامج. | Receipt, under the title | New |
@@ -66,7 +66,7 @@ All 74 texts written for the history, in both languages, **submitted for the own
 | 52 | `record.affected.correction.items` | Items corrected by: {delta} | تصحيح عدد العناصر: {delta} | Change | New |
 | 53 | `record.affected.correction.spend` | Eligible spend corrected by: {delta} | تصحيح الإنفاق المؤهّل: {delta} | Change | New |
 | 54 | `record.affected.return_correction.items` | Returned items corrected by: {delta} | تصحيح عدد العناصر المُرجعة: {delta} | Change | New |
-| 55 | `record.affected.return_correction.spend` | Returned spend corrected by: {delta} | تصحيح الإنفاق المُرجع: {delta} | Change | New |
+| 55 | `record.affected.return_correction.spend` | Adjustment to returned eligible spend: {delta} | التعديل على قيمة الإنفاق المؤهّل المُرجع: {delta} | Change | 82A |
 | 56 | `record.balance` | Your balance moved from {before} to {after} {unit}. | انتقل رصيدك من {before} إلى {after} {unit}. | Change | After Astra (059) |
 | 57 | `record.balance.same` | Your balance did not change. | لم يتغيّر رصيدك. | Change | New |
 | 58 | `record.balance.ended` | This program had already ended. Nothing changed in it. | كان هذا البرنامج قد انتهى. لم يتغيّر فيه شيء. | Change | New |
@@ -86,13 +86,15 @@ All 74 texts written for the history, in both languages, **submitted for the own
 | 72 | `record.loading` | Loading the purchase… | جارٍ تحميل الشراء… | Receipt, while it loads | New |
 | 73 | `record.gone.title` | This purchase cannot be shown | لا يمكن عرض هذا الشراء | Purchase that cannot be shown | New |
 | 74 | `record.gone.body` | It is not in your history. | ليس في سجلّك. | Purchase that cannot be shown | New |
+| 75 | `record.balance.plain` | Your balance moved from {before} to {after}. | انتقل رصيدك من {before} إلى {after}. | Change, when the terms are missing | **New, for review** |
+| 76 | `record.balance.unknown` | The balance after this change is not available. | الرصيد بعد هذا التعديل غير متوفّر. | Change, when the balance is missing | **New, for review** |
 
 ## To look at with care
 
 | Text | Question |
 |---|---|
 | Purchase receipt (list, also waiting or cancelled) | Astra's title for every purchase. Next to *Cancelled* it could sound as if something had been paid; the state stands below it |
-| Counted by the shop for: {date} | Shown only if the shop's business day is not the calendar day of the purchase, as after midnight |
+| Shop business date: {date} | Shown only if the shop's business day is not the calendar day of the purchase, as after midnight |
 | All times are in {zone}. | The zone is named as the rest of the app names it, *Asia/Beirut*; Astra writes *Beirut* |
 | The Arabic unit after a balance of 2 (*من 1 إلى 2 زيارة*) | An existing word of the wallet, not of this list. The native reader should see it here too |
 | Returned items corrected by: −1 | A corrected return is a difference: one item less was returned than first recorded |

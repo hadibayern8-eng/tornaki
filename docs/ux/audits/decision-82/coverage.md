@@ -14,14 +14,15 @@ The 34 states and 13 journeys of the [assessment](../decision-81/matrix.md), cou
 | Look, the 10 drawn states | Decision 81 | Decision 82 |
 |---|---|---|
 | Exactly as drawn | 0 | 0 |
-| **Follows, with approved differences** | 1: 022 | **1: 022** |
-| **Follows, with [differences to approve](astra.md#to-be-approved)** | 0 | **8: 057, 058, 059 (four), 062, 091** |
+| **Follows, with [approved differences](astra.md#approved-by-decision-82a)** | 1: 022 | **9: 022, 057, 058, 059 (four), 062, 091** |
 | Does not follow | 1 | 0 |
 | No page of its own | 8 | 1: 062 from a notice (C7) |
 
 ## State by state
 
 **Basis.** *Seen*: on the Android emulator with the local server and its database. *Tests*: held by automated tests only. *Simulated answer*: made by the test, never seen from our server. Nothing was seen on an iPhone, a physical phone or an installed build.
+
+**Counted:** 21 states seen on the emulator, **11 by automated tests only** (11, 12, 13, 17, 18, 19, 24, 26, 29, 30, 31), 1 from an accepted earlier record, 1 deferred. The report of decision 82 said eight by tests only; that number was wrong ([decision 82A](decision-82a.md#5-coverage-counted-again)).
 
 | No. | Astra | State | Before | Now | Basis | What changed |
 |---|---|---|---|---|---|---|
