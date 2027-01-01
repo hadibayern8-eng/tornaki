@@ -4,13 +4,16 @@ A customer whose reward was refused can report it, follow the report through eve
 
 **State (January 1, 2027):** Decisions 84 and 84A and Stage C7.1, notices, are **accepted and closed for development**. C7.2 is **implemented and not accepted.** It waits for the independent verification and the owner; Stage C7 stays open. C8, stages D, E and F, phase 06 checkpoint 4 and OPS-DB-01 are on hold. OD-06 is undecided. Nothing here releases a pilot or production.
 
+**Since then:** [decision 85A](decision-85a.md) approves the look and the words for development, corrects two findings of the independent review and text 9, and lets the customer choose the shop. What follows is the state before, except where it links there.
+
 | Document | Answers |
 |---|---|
 | This page | What was decided and built, tests, limits, what the owner is asked |
 | [Findings](findings.md) | Each fault and risk: before, now, and what holds it |
 | [Matrix](matrix.md) | The 62 states and 19 journeys of C7; [the full table](traceability-matrix.csv) |
-| [Words](words.md) | Text 13 as corrected, and the texts of the reports, **for approval** |
-| [Look](look.md) | Nine differences from Astra, **for approval** |
+| [Decision 85A](decision-85a.md) | The corrections after the independent review |
+| [Words](words.md) | Text 13 as corrected, and the texts of the reports |
+| [Look](look.md) | Nine differences from Astra |
 | [Index of pictures](evidence/index.csv) | Every picture with its state, size, language and what of it is simulated |
 
 **Boards.** Beside Astra: [English](evidence/comparisons/astra-411-en.png), [Arabic](evidence/comparisons/astra-411-ar.png) · states Astra does not draw: [English](evidence/comparisons/more-411-en.png), [Arabic](evidence/comparisons/more-411-ar.png) · [small phone, large text](evidence/comparisons/small-360x15.png)
@@ -65,6 +68,8 @@ Targeted, by the [policy](../../../testing/test-strategy.md#local-testing-policy
 - Four states of C7 are deferred and not built: [matrix](matrix.md#function).
 
 ## 5. What the owner is asked
+
+Points 1 to 3 are [answered by decision 85A](decision-85a.md); point 4 is open.
 
 1. The [words](words.md) of the reports.
 2. The nine points of the [look](look.md).

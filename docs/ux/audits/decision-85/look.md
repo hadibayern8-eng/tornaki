@@ -4,7 +4,9 @@ Astra draws the form and ten states of a report, CUS-05-063 to 068. The app show
 
 **Astra beside the app:** [English](evidence/comparisons/astra-411-en.png) · [Arabic](evidence/comparisons/astra-411-ar.png)
 
-## For the owner's approval
+## The differences
+
+**All nine are approved for development by [decision 85A](decision-85a.md)**, number 5 with its rule: the customer chooses the shop when there are several.
 
 | No. | Astra | In the app | Why |
 |---|---|---|---|

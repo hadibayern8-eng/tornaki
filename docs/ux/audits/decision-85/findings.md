@@ -22,9 +22,9 @@ Nine trials with the unchanged flow of `9844730` and prepared answers showed F06
 
 | | |
 |---|---|
-| **An old report said to be sent** | When the reward already had a report at the **same** shop, the app said *Report … sent*. Now only a report the server has just created, or one whose first sending had no answer, is said to be sent |
+| **An old report said to be sent** | When the reward already had a report at the **same** shop, the app said *Report … sent*. Now only a report the server has just created is said to be sent. At first also one whose first sending had no answer: [corrected by decision 85A](decision-85a.md#2-c72-01--an-older-report-said-to-be-sent-now) |
 | **A doubt that could not end** | A report whose sending was never confirmed stayed in doubt even when a later read of the reward showed the report. That read now ends the doubt |
-| **A state below the first page** | After a refresh, the first 20 rows were new and older ones kept the state they had. The refresh now goes on while a row below can still change, up to the pages that were loaded |
+| **A state below the first page** | After a refresh, the first 20 rows were new and older ones kept the state they had. The refresh now goes on while a row below can still change, up to the pages that were loaded. Upheld reports were left out at first: [corrected by decision 85A](decision-85a.md#3-c72-02--an-upheld-report-that-stood-still) |
 
 ## 3. Tried before the push
 
@@ -44,6 +44,6 @@ Nine trials with the unchanged flow of `9844730` and prepared answers showed F06
 | | Risk | |
 |---|---|---|
 | C7-R01 | An unanswered report is remembered only while the app runs | **Requirement before the pilot**, as decided |
-| C7-R02 | The first shop is chosen beforehand, as before. With several shops the wrong one may be reported | Behavior unchanged. **Recommended to the owner:** no shop chosen when there is more than one |
+| C7-R02 | The first shop is chosen beforehand, as before. With several shops the wrong one may be reported | **Closed by [decision 85A](decision-85a.md#5-c7-r02--the-shop):** with several shops the customer chooses |
 | C7-R05 | The website shows its own texts of reports and notices | Outside C7 |
 | C7-R07 | Screen readers and real devices | Before the pilot |

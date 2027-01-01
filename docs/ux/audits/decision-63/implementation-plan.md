@@ -111,6 +111,7 @@ A Foundations ──► B App structure ──► C Customer ──┐
 | Required by decision 69 (D4) | The [replacement button of a pickup code](../decision-69/README.md#deferred-to-stage-e-the-replacement-button) follows the state of the code |
 | Added by decision 76 ([C42-R05](../decision-76/README.md#c42-r05)) | Buttons on 360 dp with text 1.5: which lie below the visible part, and what helps |
 | Added by [decision 79](../decision-79/README.md#1-the-owners-decisions) (D7) | Refusals while an earlier change of sign-in methods is in doubt: whether the message has to say more clearly that it speaks of this attempt only |
+| Added by [decision 85A](../decision-85/decision-85a.md#1-approved-for-development) | Technical debt: `apps/mobile/src/customer-flow.ts` (1,600 lines) grows with every stage. A review of its architecture; no change before it |
 | Dependencies | `expo-haptics`, only if approved |
 | Risks | Small differences accepted because time is short |
 | Accepted when | Every due screen is compliant or has a recorded, approved deviation |
