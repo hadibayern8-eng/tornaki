@@ -1,0 +1,53 @@
+# Owner decision 84 (Stage C7.1), in Arabic: the notices, the record each opens, a return with its purchase and its
+# two rewards (C7-J12), the ways back, an older page, and the notices of Profile. Needs Synthetic Customer 1 with a
+# notice of every kind: one return that paused the Coffee card and the Bakery card, told on a later day; an open
+# question about a handover of the Bakery card; a rejected report; the deletion request D7K2PX9Q; and more than one
+# page (local fakes and a disposable database only).
+# Run through scripts/mobile/run-maestro.mjs android apps/mobile/e2e/phase06/notices-p84-ar.yaml
+appId: ${APP_ID}
+name: Decision 84 notices in Arabic
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: Development servers|Enter URL
+    timeout: 60000
+- openLink: ${APP_URL}
+- extendedWaitUntil:
+    visible: One wallet, many shops|Sign in|My wallet|Choose your shop for this shift|Programs at .*
+    timeout: 480000
+- runFlow:
+    file: ../phase05/signin.yaml
+    env:
+      PERSONA: Synthetic Customer 1
+      PROVIDER: Google
+- runFlow:
+    file: language-ar.yaml
+- runFlow:
+    file: notices-p84-steps.yaml
+    env:
+      LANGUAGE: ar
+      TAB: الإشعارات
+      TITLE: الإشعارات
+      LEAD: الأوقات بالتوقيت المحلي لكل متجر أو برنامج.
+      DELETION: تلقّينا طلبك لحذف حسابك.
+      HANDOVER: أفاد أمين صندوق بأنه سلّمك مكافأة.
+      QUESTION: هل استلمت هذه المكافأة؟
+      CORRECTED_RETURN: صُحّح إرجاع في
+      CORRECTED_TITLE: صُحّح الإرجاع
+      PARTIAL: أُرجع جزء من عملية شرائك في
+      RECORDED: 'التسجيل:'
+      PARTIAL_TITLE: إرجاع جزئي
+      RECEIPT: إيصال الشراء
+      RECEIPT_LEAD: ما احتُسب لك من هذا الشراء.
+      TO_REWARD: مراجعة المكافأة
+      PAUSED_TITLE: الاستلام معلّق
+      REJECTED: رُفض بلاغك.
+      REASON: Refused in error.
+      MORE: عرض المزيد
+      END: هذا كل شيء.
+      PROFILE: حسابي
+      YOUR_PROFILE: حسابك
+      WALLET: المحفظة
+- runFlow:
+    file: language-en.yaml

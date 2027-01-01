@@ -8,6 +8,7 @@ import { cardScreens, createCustomerFlow, reportChanged } from './customer-flow'
 import { Failed, Loading, Page, customerUi, type ViewProps } from './customer-page';
 import { appNotifications } from './device-setup';
 import { historyLayers } from './history/HistoryPages';
+import { ReceiptPage } from './deletion/ReceiptPage';
 import { useLeaveGuard } from './leave-guard';
 import { createPreferencesFlow } from './preferences-flow';
 import { PreferencesPages } from './preferences/PreferencesPages';
@@ -16,7 +17,7 @@ import { ProfilePages } from './profile/ProfilePages';
 import { complaintStatus } from './profile/ReportsScreen';
 import { PickupScreen } from './rewards/PickupScreen';
 import { RewardScreen } from './rewards/RewardScreen';
-import { Button } from './ui';
+import { Banner, Button } from './ui';
 import { CardScreens } from './wallet/CardScreens';
 
 /**
@@ -58,9 +59,11 @@ export function CustomerHome({ locale, call }: { locale: Locale; call: CheckoutC
       {screen.kind === 'pickup' && <PickupScreen {...view} />}
       {screen.kind === 'complaintForm' && <ComplaintForm {...view} />}
       {screen.kind === 'complaint' && <Complaint {...view} />}
+      {screen.kind === 'receipt' && <ReceiptPage {...view} />}
     </>
   );
-  const front = 'rewardId' in screen || screen.kind === 'complaint' ? over : null;
+  const front =
+    'rewardId' in screen || screen.kind === 'complaint' || screen.kind === 'receipt' ? over : null;
 
   // The first screen and those opened from it stay under what is shown over them, so Back finds each as
   // it was left: the wallet with its cards, or the notices with the reward one of them opened.
@@ -165,6 +168,17 @@ function Complaint({ flow, state, ui }: ViewProps) {
     return (
       <Page {...page}>
         <Loading ui={ui} label="wallet.loading" />
+      </Page>
+    );
+  // One that is not the customer's, or not there: trying again changes nothing.
+  if (state.complaint.status === 'error' && state.complaint.error.code === 'complaint_not_found')
+    return (
+      <Page
+        {...page}
+        title={ui.text('notified.gone.report.title')}
+        actions={<Button label={ui.text('reward.back')} onPress={flow.back} />}
+      >
+        <Banner tone="info" message={ui.text('notified.gone.report.body')} />
       </Page>
     );
   if (state.complaint.status === 'error')

@@ -2,12 +2,13 @@
  * Locale catalogs shared by the web and mobile clients. Launch languages are English and
  * Arabic with full right-to-left support; French is deferred (owner decision, December 10,
  * 2026). Phase 01 covers the sign-in journey; phase 02 adds the landing page, retailer dashboard and
- * platform console (retail.ts); phase 03 adds loyalty programs and cashier tiles (programs.ts); phase 04 adds checkout, claims and outage receipts (checkout.ts); phase 05 adds wallet, collection, returns, complaints, support and deletion intake (rewards.ts); phase 06 checkpoint 2 adds feature flags and opening hours (foundations.ts); checkpoint 3 adds marketing preferences (preferences.ts); design stage C4 adds the customer's Profile (profile.ts) and the changes of the sign-in methods (sign-in-methods.ts); stage C6 adds the customer's history (history.ts). Brand and provider names stay in Latin script.
+ * platform console (retail.ts); phase 03 adds loyalty programs and cashier tiles (programs.ts); phase 04 adds checkout, claims and outage receipts (checkout.ts); phase 05 adds wallet, collection, returns, complaints, support and deletion intake (rewards.ts); phase 06 checkpoint 2 adds feature flags and opening hours (foundations.ts); checkpoint 3 adds marketing preferences (preferences.ts); design stage C4 adds the customer's Profile (profile.ts) and the changes of the sign-in methods (sign-in-methods.ts); stage C6 adds the customer's history (history.ts); stage C7.1 adds the notices of the app (notices.ts). Brand and provider names stay in Latin script.
  */
 import { checkoutAr, checkoutEn } from './checkout.js';
 import { deletionAr, deletionEn } from './deletion.js';
 import { foundationsAr, foundationsEn } from './foundations.js';
 import { historyAr, historyEn } from './history.js';
+import { noticesAr, noticesEn } from './notices.js';
 import { preferencesAr, preferencesEn } from './preferences.js';
 import { profileAr, profileEn } from './profile.js';
 import { programsAr, programsEn } from './programs.js';
@@ -219,6 +220,7 @@ const en = {
   ...checkoutEn,
   ...rewardsEn,
   ...historyEn,
+  ...noticesEn,
   ...foundationsEn,
   ...preferencesEn,
   ...profileEn,
@@ -346,6 +348,7 @@ const ar: Record<MessageKey, string> = {
   ...checkoutAr,
   ...rewardsAr,
   ...historyAr,
+  ...noticesAr,
   ...foundationsAr,
   ...preferencesAr,
   ...profileAr,

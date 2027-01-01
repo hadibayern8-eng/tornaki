@@ -28,6 +28,10 @@
       "types": "./dist/history/index.d.ts",
       "default": "./dist/history/index.js"
     },
+    "./notices": {
+      "types": "./dist/notices/index.d.ts",
+      "default": "./dist/notices/index.js"
+    },
     "./identity": {
       "types": "./dist/identity.d.ts",
       "default": "./dist/identity.js"

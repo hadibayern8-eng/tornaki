@@ -3,6 +3,8 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react-nativ
 import { CustomerHome } from '../../src/CustomerHome';
 import type { CheckoutCall } from '../../src/checkout-flow';
 import { walletOf } from '../support/cards';
+import { uuid } from '../support/history';
+import { notice as noticeOf, noticesPage } from '../support/notices';
 
 /**
  * The customer area as rendered (React Native Testing Library; owner decision 52): the notices' Try
@@ -10,15 +12,9 @@ import { walletOf } from '../support/cards';
  * notice shows the reward's effective deadline in the program's zone (P05-10), and a reward shows an
  * extension only when one exists. Synthetic data only.
  */
-const notice = (n: number) => ({
-  id: `n${n}`,
-  kind: 'pickup_available',
-  deliveredAt: '2027-12-01T08:00:00.000Z',
+const notice = (n: number) =>
   // December 31, 22:00 in Beirut: the program's end, later than the 7-day window.
-  pickupUntil: '2027-12-31T20:00:00.000Z',
-  timeZone: 'Asia/Beirut',
-  complaintReference: null,
-});
+  noticeOf(n, { kind: 'pickup_available', pickupUntil: '2027-12-31T20:00:00.000Z' });
 
 function api() {
   const sent: string[] = [];
@@ -54,10 +50,14 @@ function api() {
         throw { code: 'network' };
       }
       const later = path.includes('cursor=');
-      return {
-        notices: later ? [notice(21)] : Array.from({ length: 20 }, (_, i) => notice(i + 1)),
-        nextCursor: later ? null : 'n20',
-      } as T;
+      return (
+        later
+          ? noticesPage([notice(21)])
+          : noticesPage(
+              Array.from({ length: 20 }, (_, i) => notice(i + 1)),
+              true,
+            )
+      ) as T;
     }
     if (path === '/v1/me/rewards/r1')
       return {
@@ -95,9 +95,7 @@ describe('CustomerHome (decision 52)', () => {
     await render(<CustomerHome locale="en" call={call} />);
     fireEvent.press(await screen.findByText('Notices'));
     fireEvent.press(await screen.findByText('Try again'));
-    const shown = await screen.findAllByText(
-      /Your reward is available for pickup until 31 Dec 2027, 22:00\./,
-    );
+    const shown = await screen.findAllByText(/You can collect your reward until 31 Dec 2027, 22:00\./);
     expect(shown).toHaveLength(20);
     fireEvent.press(screen.getByText('Show more'));
     expect(await screen.findByText('That is everything.')).toBeTruthy();
@@ -112,12 +110,12 @@ describe('CustomerHome (decision 52)', () => {
       },
     });
     await waitFor(() =>
-      expect(screen.getAllByText(/available for pickup until 31 Dec 2027/).length).toBeGreaterThan(20),
+      expect(screen.getAllByText(/collect your reward until 31 Dec 2027/).length).toBeGreaterThan(20),
     );
     expect(sent.filter((entry) => entry.startsWith('GET /v1/me/notices'))).toEqual([
       'GET /v1/me/notices?limit=20',
       'GET /v1/me/notices?limit=20',
-      'GET /v1/me/notices?limit=20&cursor=n20',
+      `GET /v1/me/notices?limit=20&cursor=notices.${uuid(20)}`,
     ]);
   });
 

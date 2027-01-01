@@ -6,6 +6,7 @@ import {
   standingOf,
   type HistoryPage,
   type HistoryRecord,
+  type KnownRecord,
   type PurchaseRecord,
   type PurchaseRef,
 } from '@tornaki/domain/history';
@@ -34,6 +35,8 @@ import { createPageTrail } from '../wallet/page-trail';
  * - A session that is refused clears everything, and what was asked for before it brings nothing back (C6-04).
  * - One purchase serves its own page, its changes and its original terms. A page that fails to be read again keeps
  *   what it showed.
+ * - A notice opens the one change it names, with no list under it (`alone`; owner decision 84, C7-R08 to R10):
+ *   nothing of the list is read for it, and Back from it leaves the history.
  */
 export type HistoryScreen =
   | { kind: 'purchase' }
@@ -52,6 +55,8 @@ export interface HistoryState {
   /** The purchase the pages are about. */
   open: PurchaseRef | null;
   purchase: ShownPurchase | null;
+  /** The pages were opened from another place, and no list lies under them. */
+  alone: boolean;
 }
 
 export type HistoryFlow = ReturnType<typeof createHistoryFlow>;
@@ -67,6 +72,7 @@ const EMPTY: HistoryState = {
   pages: [],
   open: null,
   purchase: null,
+  alone: false,
 };
 
 const rowsOf = (records: readonly HistoryRecord[]) => records.map(({ identity }) => ({ id: identity }));
@@ -99,7 +105,7 @@ export function createHistoryFlow({ call }: { call: CheckoutCall }) {
   /** Purchases known to be completed or cancelled. */
   const settled = new Map<string, HistoryRecord['state']>();
   /** The record the pages were opened from. */
-  let opened: HistoryRecord | null = null;
+  let opened: KnownRecord | null = null;
 
   const patch = (next: Partial<HistoryState>) => {
     if (!closed) store.set({ ...state(), ...next });
@@ -294,12 +300,14 @@ export function createHistoryFlow({ call }: { call: CheckoutCall }) {
   function leavePages() {
     purchaseRead += 1;
     opened = null;
-    patch({ pages: [], open: null, purchase: null });
+    patch({ pages: [], open: null, purchase: null, alone: false });
   }
   /** The list in front, as it was left. */
   function closePages() {
+    // Opened from elsewhere, the list was not read for these pages.
+    const unread = state().alone;
     leavePages();
-    if (outdated.list) void refreshList();
+    if (unread || outdated.list) void refreshList();
   }
   const ready = () => {
     const { purchase } = state();
@@ -332,8 +340,8 @@ export function createHistoryFlow({ call }: { call: CheckoutCall }) {
       outdated.list = true;
       outdated.purchase = true;
     },
-    /** The purchase of a row, or the change a row is about. */
-    openRecord(record: HistoryRecord) {
+    /** The purchase of a row, or the change a row is about; `alone` when it is not a row of this list. */
+    openRecord(record: KnownRecord, alone = false) {
       const { kind, id, purchase } = record;
       if (!purchase) return Promise.resolve();
       opened = record;
@@ -344,6 +352,7 @@ export function createHistoryFlow({ call }: { call: CheckoutCall }) {
         pages: [change ? { kind: 'change', changeId: id } : { kind: 'purchase' }],
         open: purchase,
         purchase: kept,
+        alone,
       });
       return readPurchase();
     },
@@ -358,10 +367,12 @@ export function createHistoryFlow({ call }: { call: CheckoutCall }) {
     },
     /** Back to the list from any page. */
     showList: () => closePages(),
-    /** One page back; false when the list was in front. */
+    /** Left for another place: its pages are closed, and no late answer opens them again. */
+    leave: leavePages,
+    /** One page back; false when nothing of the history lies under the page in front. */
     back(): boolean {
-      const { pages } = state();
-      if (pages.length === 0) return false;
+      const { pages, alone } = state();
+      if (pages.length === 0 || (alone && pages.length === 1)) return false;
       const left = pages.slice(0, -1);
       if (left.length > 0) patch({ pages: left });
       else closePages();

@@ -2,7 +2,7 @@ import { Children, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { CardScreen, Screen, Tab } from '../customer-flow';
 import type { ViewProps } from '../customer-page';
-import { NoticesScreen } from '../NoticesScreen';
+import { NoticesScreen } from '../notices/NoticesScreen';
 import { PastScreen } from './PastScreen';
 import { ProgramScreen } from './ProgramScreen';
 import { ShopsScreen } from './ShopsScreen';

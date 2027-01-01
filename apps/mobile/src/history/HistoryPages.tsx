@@ -42,10 +42,10 @@ function PageOf({ page, ...props }: HistoryViewProps & { page: HistoryPage }) {
   );
 }
 
-/** The list and the pages over it, each kept in place under the next. */
+/** The list, unless the pages were opened from elsewhere, and the pages over it, each kept in place under the next. */
 export function historyLayers(props: HistoryViewProps): Layer[] {
   return [
-    { key: 'history', view: <HistoryScreen {...props} /> },
+    ...(props.history.alone ? [] : [{ key: 'history', view: <HistoryScreen {...props} /> }]),
     ...props.history.pages.map((page) => ({
       key: `history-${page.kind === 'change' ? page.changeId : page.kind}`,
       view: <PageOf {...props} page={page} />,

@@ -3,9 +3,10 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react-n
 import { AppState } from 'react-native';
 import { t, type Locale } from '@tornaki/i18n';
 import { CustomerHome } from '../../src/CustomerHome';
-import type { NoticeView, RewardDetail } from '../../src/customer-flow';
+import type { RewardDetail } from '../../src/customer-flow';
 import { BackProvider } from '../../src/ui';
 import { CURRENT, NOW, card, cardsApi, detail, earned, rewardPage, wallet } from '../support/cards';
+import { notice, noticesPage } from '../support/notices';
 
 /**
  * The reward page as rendered (owner decision 68, C2): the nine drawn states, what Astra did not draw,
@@ -194,29 +195,20 @@ describe.each(['en', 'ar'] as const)('the states Astra drew: %s', (locale) => {
   });
 
   it('050 notice: the notice opens the reward itself, and Back returns to the notices', async () => {
-    const notice: NoticeView = {
-      id: 'n1',
-      kind: 'reward_ready',
-      deliveredAt: NOW,
-      pickupUntil: null,
-      timeZone: null,
-      complaintReference: null,
-      rewardId: A,
-    };
     const api = cardsApi({
       [CURRENT]: wallet([COFFEE], []),
       [PAGE]: page(),
-      '/v1/me/notices': {
-        notices: [notice, { ...notice, id: 'n2', kind: 'reward_paused' }],
-        nextCursor: null,
-      },
+      '/v1/me/notices': noticesPage([
+        notice(1, { rewardId: A }),
+        notice(2, { kind: 'reward_paused', rewardId: null }),
+      ]),
     });
     await render(<CustomerHome locale={locale} call={api.call} />);
     await fireEvent.press(await screen.findByRole('tab', { name: text('customer.tab.notices') }));
     await act(async () => {});
-    // Only the notice of a reward that can be collected is a button.
-    expect(screen.queryByRole('button', { name: new RegExp(text('notice.reward_paused')) })).toBeNull();
-    await press(new RegExp(text('notice.reward_ready')));
+    // Only a notice that names its reward is a button.
+    expect(screen.queryByRole('button', { name: new RegExp(text('notified.reward_paused')) })).toBeNull();
+    await press(new RegExp(text('notified.reward_ready')));
     title(text('pickup.notice.title'));
     expect(texts()).toContain(
       locale === 'en' ? 'Collect by 31 Dec 2026, 22:00 (Asia/Beirut).' : 'استلمها قبل 31',

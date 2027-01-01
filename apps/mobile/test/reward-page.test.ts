@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { createCustomerFlow, noticeReward, type NoticeView } from '../src/customer-flow';
+import { createCustomerFlow } from '../src/customer-flow';
 import { CURRENT, NOW, card, cardsApi, detail, earned, rewardPage, wallet } from './support/cards';
+import { uuid } from './support/history';
+import { notice as noticeOf, noticesAfter, noticesPage, record } from './support/notices';
 
 /**
  * One reward's page and its code (owner decision 68, C2), without React Native: what stays when a read
@@ -29,16 +31,7 @@ const FACTS = {
 } as const;
 const page = (over = {}) => rewardPage({ ...earned('coffee', { id: A }), ...FACTS, ...over });
 const COFFEE = card('coffee', { balance: 10, completed: true });
-const notice = (over: Partial<NoticeView> = {}): NoticeView => ({
-  id: 'n1',
-  kind: 'reward_ready',
-  deliveredAt: NOW,
-  pickupUntil: null,
-  timeZone: null,
-  complaintReference: null,
-  rewardId: A,
-  ...over,
-});
+const notice = (over = {}, n = 1) => noticeOf(n, { rewardId: A, ...over });
 
 async function started(answers: Parameters<typeof cardsApi>[0] = {}, clock = { ms: Date.parse(NOW) }) {
   const api = cardsApi({
@@ -46,7 +39,7 @@ async function started(answers: Parameters<typeof cardsApi>[0] = {}, clock = { m
     [PAGE]: page(),
     [CODE]: issued(),
     '/v1/me/programs/coffee': detail(COFFEE, { reward: earned('coffee', { id: A }) }),
-    '/v1/me/notices': { notices: [notice()], nextCursor: null },
+    '/v1/me/notices': noticesPage([notice()]),
     '/v1/me/history': { items: [], nextCursor: null },
     ...answers,
   });
@@ -247,44 +240,44 @@ describe('C2-R01: a new code', () => {
 });
 
 describe('C2-R03: a notice opens its reward', () => {
-  it.each(['reward_ready', 'reward_resumed', 'pickup_available'])(
-    '%s, and Back finds the list as left',
-    async (kind) => {
-      const { api, flow, state } = await started({
-        '/v1/me/notices': { notices: [notice({ kind })], nextCursor: null },
-      });
-      flow.selectTab('notices');
-      await flush();
-      const list = state().notices;
-      await flow.openNotice(notice({ kind }));
-      expect(state()).toMatchObject({
-        tab: 'notices',
-        screen: { kind: 'reward', rewardId: A, notice: true },
-        reward: { status: 'ready', value: { id: A } },
-      });
-      const requests = api.sent.length;
-      flow.back();
-      await flush();
-      expect(state()).toMatchObject({ tab: 'notices', screen: { kind: 'tabs' } });
-      expect(state().notices).toEqual(list);
-      expect(api.sent).toHaveLength(requests);
-    },
-  );
+  it.each([
+    'reward_ready',
+    'reward_resumed',
+    'pickup_available',
+    'reward_paused',
+    'review_resolved',
+    'handover_reported',
+  ])('%s, and Back finds the list as left', async (kind) => {
+    const { api, flow, state } = await started({
+      '/v1/me/notices': noticesPage([notice({ kind })]),
+    });
+    flow.selectTab('notices');
+    await flush();
+    const list = flow.notices.getState();
+    await flow.openNotice(record(notice({ kind })));
+    expect(state()).toMatchObject({
+      tab: 'notices',
+      screen: { kind: 'reward', rewardId: A, notice: true },
+      reward: { status: 'ready', value: { id: A } },
+    });
+    const requests = api.sent.length;
+    flow.back();
+    await flush();
+    expect(state()).toMatchObject({ tab: 'notices', screen: { kind: 'tabs' } });
+    expect(flow.notices.getState()).toEqual(list);
+    expect(api.sent).toHaveLength(requests);
+  });
 
   it.each([
-    ['another kind', { kind: 'reward_paused' }],
-    ['a review', { kind: 'handover_reported' }],
+    ['a kind of the future', { kind: 'gift_card' }],
     ['no reward', { rewardId: null }],
     ['an older API', { rewardId: undefined }],
-    ['a malformed identifier', { rewardId: '../wallet' }],
-    ['not text', { rewardId: 7 as unknown as string }],
   ])('%s opens nothing', async (_name, over) => {
     const { api, flow, state } = await started();
     flow.selectTab('notices');
     await flush();
     const requests = api.sent.length;
-    expect(noticeReward(notice(over))).toBeNull();
-    await flow.openNotice(notice(over));
+    await flow.openNotice(record(notice(over)));
     expect(state().screen).toEqual({ kind: 'tabs' });
     expect(api.sent).toHaveLength(requests);
   });
@@ -293,7 +286,7 @@ describe('C2-R03: a notice opens its reward', () => {
     const { api, flow, state } = await started({ [PAGE]: { fail: { code: 'network' } } });
     flow.selectTab('notices');
     await flush();
-    await flow.openNotice(notice());
+    await flow.openNotice(record(notice()));
     expect(state().reward).toEqual({ status: 'error', error: { code: 'network' } });
     api.answers[PAGE] = { fail: { code: 'reward_not_found', status: 404 } };
     await flow.refresh();
@@ -309,9 +302,9 @@ describe('C2-R03: a notice opens its reward', () => {
     flow.selectTab('notices');
     await flush();
     const release = api.hold(PAGE);
-    const first = flow.openNotice(notice());
+    const first = flow.openNotice(record(notice()));
     flow.back();
-    await flow.openNotice(notice({ rewardId: B }));
+    await flow.openNotice(record(notice({ rewardId: B })));
     release();
     await first;
     expect(state()).toMatchObject({ screen: { rewardId: B }, reward: { value: { id: B } } });
@@ -321,7 +314,7 @@ describe('C2-R03: a notice opens its reward', () => {
     const { flow, state } = await started();
     flow.selectTab('notices');
     await flush();
-    await flow.openNotice(notice());
+    await flow.openNotice(record(notice()));
     for (const open of [flow.openPickup, flow.openTerms, flow.openComplaintForm]) {
       await open();
       expect(state().screen.kind).not.toBe('reward');
@@ -333,22 +326,21 @@ describe('C2-R03: a notice opens its reward', () => {
     expect(state()).toMatchObject({ tab: 'notices', screen: { kind: 'tabs' } });
   });
 
-  it('a page of notices still on its way can be asked for again after Back', async () => {
+  it('a page of notices still on its way joins the list under the reward, once', async () => {
     const { api, flow, state } = await started({
-      '/v1/me/notices': { notices: [notice()], nextCursor: 'n2' },
-      '/v1/me/notices?cursor=n2': { notices: [notice({ id: 'n2' })], nextCursor: null },
+      '/v1/me/notices': noticesPage([notice()], true),
+      [noticesAfter(1)]: noticesPage([notice({}, 2)]),
     });
     flow.selectTab('notices');
     await flush();
-    const release = api.hold('/v1/me/notices?cursor=n2');
-    const more = flow.moreNotices();
-    await flow.openNotice(notice());
+    const release = api.hold(noticesAfter(1));
+    const more = flow.notices.more();
+    await flow.openNotice(record(notice()));
     release();
     await more;
-    flow.back();
-    expect(state().notices.loading).toBe(false);
-    await flow.moreNotices();
-    expect(state().notices.items.map(({ id }) => id)).toEqual(['n1', 'n2']);
+    expect(state().reward).toMatchObject({ value: { id: A } });
+    expect(flow.notices.getState()).toMatchObject({ loading: false, nextCursor: null });
+    expect(flow.notices.getState().items.map(({ id }) => id)).toEqual([uuid(1), uuid(2)]);
   });
 });
 

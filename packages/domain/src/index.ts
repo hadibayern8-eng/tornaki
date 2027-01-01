@@ -21,6 +21,7 @@ export * from './billing/plan-features.js';
 export * from './checkout/index.js';
 export * from './rewards/index.js';
 export * from './history/index.js';
+export * from './notices/index.js';
 export * from './flags.js';
 export * from './messaging/index.js';
 export * from './retail/index.js';

@@ -1,0 +1,128 @@
+# Shared by notices-p84.yaml and notices-p84-ar.yaml (owner decision 84, Stage C7.1); the texts come from there.
+# Starts on the wallet of Synthetic Customer 1.
+appId: ${APP_ID}
+---
+- tapOn: ${TAB}
+- extendedWaitUntil:
+    visible: ${LEAD}
+    timeout: 30000
+- takeScreenshot: p84-1-list-${LANGUAGE}
+# The receipt of the deletion request: read only, and back.
+- tapOn: ${DELETION}.*
+- extendedWaitUntil:
+    visible: .*D7K2PX9Q.*
+    timeout: 30000
+- takeScreenshot: p84-2-receipt-${LANGUAGE}
+- back
+# The cashier's question, where it can be answered.
+- extendedWaitUntil:
+    visible: ${HANDOVER}.*
+    timeout: 30000
+- tapOn: ${HANDOVER}.*
+- extendedWaitUntil:
+    visible: ${QUESTION}
+    timeout: 30000
+- takeScreenshot: p84-3-handover-${LANGUAGE}
+- back
+# A corrected return opens as itself, and not as a return.
+- extendedWaitUntil:
+    visible: ${CORRECTED_RETURN}.*
+    timeout: 30000
+- tapOn: ${CORRECTED_RETURN}.*
+- extendedWaitUntil:
+    visible: ${CORRECTED_TITLE}
+    timeout: 30000
+- takeScreenshot: p84-4-corrected-${LANGUAGE}
+- back
+# C7-J12: a return that paused two rewards, told a day later: the change, its purchase, each reward, and back.
+- scrollUntilVisible:
+    element: ${PARTIAL}.*${RECORDED}.*
+    speed: 30
+    centerElement: true
+- assertNotVisible: ${LEAD}
+- takeScreenshot: p84-5-rows-${LANGUAGE}
+- tapOn: ${PARTIAL}.*${RECORDED}.*
+- extendedWaitUntil:
+    visible: ${PARTIAL_TITLE}
+    timeout: 30000
+- takeScreenshot: p84-6-change-${LANGUAGE}
+- scrollUntilVisible:
+    element: ${RECEIPT},.*
+- tapOn: ${RECEIPT},.*
+- extendedWaitUntil:
+    visible: ${RECEIPT_LEAD}
+    timeout: 30000
+- takeScreenshot: p84-7-purchase-${LANGUAGE}
+- back
+- scrollUntilVisible:
+    element: ${TO_REWARD}.*Coffee card.*
+    direction: UP
+- tapOn: ${TO_REWARD}.*Coffee card.*
+- extendedWaitUntil:
+    visible: ${PAUSED_TITLE}
+    timeout: 30000
+- takeScreenshot: p84-8-reward-${LANGUAGE}
+- back
+- extendedWaitUntil:
+    visible: ${TO_REWARD}.*Bakery card.*
+    timeout: 30000
+- tapOn: ${TO_REWARD}.*Bakery card.*
+- extendedWaitUntil:
+    visible: ${QUESTION}
+    timeout: 30000
+- back
+- extendedWaitUntil:
+    visible: ${PARTIAL_TITLE}
+    timeout: 30000
+- back
+# The notices where they were left.
+- extendedWaitUntil:
+    visible: ${PARTIAL}.*${RECORDED}.*
+    timeout: 30000
+- assertNotVisible: ${LEAD}
+# The report, as it is now, and back.
+- scrollUntilVisible:
+    element: ${REJECTED}.*
+    speed: 30
+- takeScreenshot: p84-9-reports-${LANGUAGE}
+- tapOn: ${REJECTED}.*
+- extendedWaitUntil:
+    visible: ${REASON}
+    timeout: 30000
+- back
+# An older page, and the same list from Profile.
+- scrollUntilVisible:
+    element: ${MORE}
+    timeout: 60000
+    speed: 80
+- tapOn: ${MORE}
+- scrollUntilVisible:
+    element: ${END}
+    timeout: 60000
+    speed: 80
+- takeScreenshot: p84-10-end-${LANGUAGE}
+- tapOn: ${PROFILE}
+- extendedWaitUntil:
+    visible: ${YOUR_PROFILE}
+    timeout: 30000
+- scrollUntilVisible:
+    element: ${TITLE}
+- tapOn:
+    text: ${TITLE}
+    index: 0
+- extendedWaitUntil:
+    visible: ${LEAD}
+    timeout: 30000
+- tapOn: ${DELETION}.*
+- extendedWaitUntil:
+    visible: .*D7K2PX9Q.*
+    timeout: 30000
+- back
+- extendedWaitUntil:
+    visible: ${LEAD}
+    timeout: 30000
+- back
+- extendedWaitUntil:
+    visible: ${YOUR_PROFILE}
+    timeout: 30000
+- tapOn: ${WALLET}

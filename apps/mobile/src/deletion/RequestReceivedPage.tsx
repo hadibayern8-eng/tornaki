@@ -11,8 +11,13 @@ import { OutdatedStatus } from './DeletionMessages';
  */
 export function RequestReceivedPage({
   request,
+  fromNotice = false,
   ...view
-}: ViewProps & { request: NonNullable<DeletionStatus['request']> }) {
+}: ViewProps & {
+  request: NonNullable<DeletionStatus['request']>;
+  /** Opened from its notice: Back leads there, and there is no other way out. */
+  fromNotice?: boolean;
+}) {
   const { flow, ui } = view;
   const reference = ui.ltr(request.reference);
   const received = ui.date(request.receivedAt);
@@ -23,7 +28,9 @@ export function RequestReceivedPage({
       notice={null}
       actions={
         // It stands where *Submit request* was pressed: a press too many must not take the receipt away.
-        <DeliberateButton label={ui.text('deletion.done.back')} onPress={() => flow.selectTab('profile')} />
+        !fromNotice && (
+          <DeliberateButton label={ui.text('deletion.done.back')} onPress={() => flow.selectTab('profile')} />
+        )
       }
     >
       <OutdatedStatus {...view} />

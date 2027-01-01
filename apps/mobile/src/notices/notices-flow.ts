@@ -1,0 +1,19 @@
+import { readNoticesPage } from '@tornaki/domain/notices';
+import type { CheckoutCall } from '../checkout-flow';
+import { createPagedList } from '../paged-list';
+
+/**
+ * The customer's notices (owner decision 84, Stage C7.1): what happened to their purchases, rewards, reports and
+ * account, as the server delivered it. This is the only owner of the list; customer-flow.ts decides when it is in
+ * front and what a notice opens. Nothing here depends on marketing choices or on the phone's permission.
+ */
+export type NoticesFlow = ReturnType<typeof createNoticesFlow>;
+
+export const createNoticesFlow = ({ call }: { call: CheckoutCall }) =>
+  createPagedList({
+    call,
+    path: '/v1/me/notices',
+    field: 'notices',
+    read: readNoticesPage,
+    at: ({ deliveredAt }) => deliveredAt,
+  });

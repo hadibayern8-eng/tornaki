@@ -6,10 +6,11 @@ import {
   type AttemptView,
   type CollectionState,
 } from '../src/collection-flow';
-import { createCustomerFlow, customerCanGoBack, type NoticeView, type Tab } from '../src/customer-flow';
+import { createCustomerFlow, customerCanGoBack, type Tab } from '../src/customer-flow';
 import { flush } from './support/controls';
 import { FakeSales, NOW, saleId, saleView } from './support/fake-sales';
 import { rewardPage, walletOf } from './support/cards';
+import { notice as noticeOf, record } from './support/notices';
 
 /**
  * Owner decision 65, D3 and D4: where Back leads from every screen, and what it can never do to a
@@ -482,7 +483,7 @@ describe('customer: every screen has one parent', () => {
   });
 
   describe('the notices have two ways in, and Back leads to the one taken (decision 73)', () => {
-    const notice = { id: 'n1', kind: 'reward_ready', rewardId: REWARD_ID } as NoticeView;
+    const notice = record(noticeOf(1, { rewardId: REWARD_ID }));
 
     it('from the bar: the wallet', async () => {
       const { flow, walk } = setup();

@@ -9,12 +9,12 @@ import {
   isRewardDetail,
   isShopsPage,
   isProved,
-  isUuid,
   isWalletPage,
   readIssuedCode,
   type DeletionStatus,
 } from '@tornaki/domain/rewards';
 import type { HistoryRecord } from '@tornaki/domain/history';
+import { noticeTarget, type NoticeRecord } from '@tornaki/domain/notices';
 import {
   UNREADABLE,
   errorInfo,
@@ -24,6 +24,7 @@ import {
   type ErrorInfo,
 } from './error-info';
 import { createHistoryFlow } from './history/history-flow';
+import { createNoticesFlow } from './notices/notices-flow';
 import { newOperationId } from './operation-id';
 import { REQUEST_MS, withDeadline } from './request-deadline';
 import { countedFrom, readClocks, timeLeft, type ClockReading, type IssuedCode } from './rewards/code-time';
@@ -87,6 +88,8 @@ import { createPageTrail, type PageTrail } from './wallet/page-trail';
  *   after the request was sent, ends it too, and the next deliberate press sends the same operation; a status that
  *   cannot be read changes nothing. The status stays on screen while it is read again, but only one that is up to
  *   date allows the request to be sent.
+ * - A notice opens the one record it names, over the notices, and Back returns to them as they were left (owner
+ *   decision 84, Stage C7.1). Opening only reads. The list itself belongs to `notices/notices-flow.ts`.
  * - Operations live in memory for this signed-in session only: nothing about them is stored on the
  *   device, and another account starts with none.
  * - Every list is read page by page to its end (P05-08); every visible Try again does what it says.
@@ -199,24 +202,6 @@ export interface ComplaintView {
   actions: { kind: string; by: string; message: string | null; at: string }[];
 }
 
-export interface NoticeView {
-  id: string;
-  kind: string;
-  deliveredAt: string;
-  /** A pickup notice: the reward's effective deadline now (owner decision 52, P05-10). */
-  pickupUntil: string | null;
-  timeZone: string | null;
-  complaintReference: string | null;
-  rewardId?: string | null;
-}
-
-/** The notices that say a reward can be collected now. */
-const READY_NOTICES = new Set(['reward_ready', 'reward_resumed', 'pickup_available']);
-
-/** The reward a notice opens (owner decision 68, C2-D06), if it is one of those and names one. */
-export const noticeReward = ({ kind, rewardId }: NoticeView): string | null =>
-  READY_NOTICES.has(kind) && isUuid(rewardId) ? rewardId : null;
-
 /** A list read page by page: what is shown, where the next page starts, and the state of the next read. */
 export interface Paged<T> {
   items: T[];
@@ -288,7 +273,9 @@ export type Screen =
   | ({ kind: 'pickup'; rewardId: string } & RewardOrigin)
   | ({ kind: 'complaintForm'; rewardId: string } & RewardOrigin)
   /** `rewardId`: opened from that reward, not from the customer's reports or the history. */
-  | ({ kind: 'complaint'; complaintId: string; rewardId?: string } & RewardOrigin);
+  | ({ kind: 'complaint'; complaintId: string; rewardId?: string } & RewardOrigin)
+  /** The receipt of the deletion request, opened from a notice. Nothing can be sent from it. */
+  | { kind: 'receipt' };
 
 /** The reward a screen shows, or was opened from. */
 const rewardUnder = (screen: Screen): string | undefined => {
@@ -386,7 +373,6 @@ export interface CustomerState {
   away: boolean;
   complaint: Loadable<ComplaintView> | null;
   complaints: Paged<ComplaintView>;
-  notices: Paged<NoticeView>;
   deletion: ShownDeletion;
   /** A command of this screen on its way. */
   busy: CommandName | null;
@@ -485,6 +471,8 @@ export function createCustomerFlow(input: {
   const clocks = input.clocks ?? readClocks;
   /** The history and the pages of its purchases (owner decision 82), which it alone owns. */
   const history = createHistoryFlow({ call });
+  /** The notices (owner decision 84), which it alone owns. */
+  const notices = createNoticesFlow({ call });
   const store = createStore<CustomerState>({
     tab: 'wallet',
     noticesOverProfile: false,
@@ -499,7 +487,6 @@ export function createCustomerFlow(input: {
     away: false,
     complaint: null,
     complaints: emptyPage(),
-    notices: emptyPage(),
     deletion: { status: 'loading' },
     busy: null,
     error: null,
@@ -546,7 +533,7 @@ export function createCustomerFlow(input: {
     const screen = shown.screen;
     if (screen.kind === 'tabs') return `tabs:${shown.tab}`;
     if (screen.kind === 'complaint') return `complaint:${screen.complaintId}`;
-    if (screen.kind === 'past') return 'past';
+    if (screen.kind === 'past' || screen.kind === 'receipt') return screen.kind;
     if ('programId' in screen) return `${screen.kind}:${screen.programId}`;
     return `${screen.kind}:${screen.rewardId}`;
   };
@@ -603,7 +590,7 @@ export function createCustomerFlow(input: {
     read.status !== 'ready' || agrees(read.value) ? read : { status: 'error', error: errorInfo(UNREADABLE) };
 
   /** Read one page of a list (the first one when `fresh`); a failed page keeps what is shown. */
-  async function page<T, K extends 'complaints' | 'notices'>(
+  async function page<T, K extends 'complaints'>(
     list: K,
     path: string,
     pick: (body: Record<string, unknown>) => {
@@ -659,7 +646,7 @@ export function createCustomerFlow(input: {
     shops: createPageTrail(),
   };
   /** What to read again when it is next shown: the app was in the background meanwhile. */
-  const outdated = new Set<CardList | 'program' | 'notices'>();
+  const outdated = new Set<CardList | 'program'>();
   /** Every program and reward as last read, and the list each is in (owner decision 66A). */
   const cardLists = createCardLists();
 
@@ -817,18 +804,6 @@ export function createCustomerFlow(input: {
     if (!other && !outdated.has(list)) return Promise.resolve();
     return 'programId' in screen ? readProgram(screen.programId) : cardsPage(list as CardList, true);
   }
-  const noticesPage = (fresh: boolean) => {
-    if (fresh) outdated.delete('notices');
-    return page(
-      'notices',
-      '/v1/me/notices',
-      (body) => ({
-        items: body.notices as NoticeView[],
-        nextCursor: (body.nextCursor as string | null) ?? null,
-      }),
-      fresh,
-    );
-  };
   const complaintsPage = (fresh: boolean) =>
     page(
       'complaints',
@@ -843,7 +818,7 @@ export function createCustomerFlow(input: {
   async function loadTab(tab: Tab) {
     if (tab === 'wallet') return walletPage(true);
     if (tab === 'history') return history.openList();
-    if (tab === 'notices') return noticesPage(true);
+    if (tab === 'notices') return notices.refresh();
     if (tab === 'reports') return complaintsPage(true);
     if (tab === 'deletion') return readDeletion();
   }
@@ -987,14 +962,18 @@ export function createCustomerFlow(input: {
   /** A complaint, with when it was asked for. */
   async function readComplaint(complaintId: string) {
     const sent = beginRead(`complaint:${complaintId}`);
-    return { sent, value: await load<ComplaintView>(`/v1/me/complaints/${complaintId}`) };
+    const accept = (value: unknown) => isComplaintAnswer(value, { audience: 'customer', complaintId });
+    return { sent, value: await load<ComplaintView>(`/v1/me/complaints/${complaintId}`, accept) };
   }
 
   async function openComplaint(complaintId: string, done: CommandName | null = null) {
     const from = state().screen;
     const rewardId = 'rewardId' in from ? from.rewardId : undefined;
+    const { tab } = state();
     const origin: RewardOrigin =
-      from.kind === 'tabs' && state().tab === 'history' ? { history: true } : originOf(from);
+      from.kind === 'tabs' && (tab === 'history' || tab === 'notices')
+        ? { [tab === 'history' ? 'history' : 'notice']: true }
+        : originOf(from);
     leave();
     const at = screenGeneration;
     patch({
@@ -1107,6 +1086,7 @@ export function createCustomerFlow(input: {
 
   function selectTab(tab: Tab, noticesOverProfile = false) {
     leave();
+    notices.leave();
     patch({
       tab,
       noticesOverProfile,
@@ -1132,12 +1112,13 @@ export function createCustomerFlow(input: {
     if (screen.kind === 'past') return void showCards(screen);
     showTab();
     if (tab === 'wallet' && outdated.has('wallet')) void walletPage(true);
-    if (tab === 'notices' && outdated.has('notices')) void noticesPage(true);
+    if (tab === 'notices') void notices.resume();
   }
 
   const flow = {
-    /** The history's own state and actions. */
+    /** The history's own state and actions, and the notices'. */
     history,
+    notices,
     getState: store.get,
     subscribe: store.subscribe,
     start: () => loadTab('wallet'),
@@ -1149,7 +1130,8 @@ export function createCustomerFlow(input: {
     refresh() {
       const screen = state().screen;
       // Whatever lies under this screen is read again when the customer returns to it.
-      for (const under of ['wallet', 'past', 'program', 'notices'] as const) outdated.add(under);
+      for (const under of ['wallet', 'past', 'program'] as const) outdated.add(under);
+      notices.markOutdated();
       if (screen.kind === 'tabs' && state().tab === 'history') return history.refresh();
       history.markOutdated();
       if (screen.kind === 'past') return cardsPage('past', true);
@@ -1158,6 +1140,7 @@ export function createCustomerFlow(input: {
       if (screen.kind === 'program') return readProgram(screen.programId);
       if (screen.kind === 'reward') return openReward(screen.rewardId);
       if (screen.kind === 'complaint') return openComplaint(screen.complaintId);
+      if (screen.kind === 'receipt') return readDeletion();
       if (screen.kind === 'tabs') {
         leave();
         return loadTab(state().tab);
@@ -1182,10 +1165,10 @@ export function createCustomerFlow(input: {
       if (screen.kind === 'program') return void showCards({ kind: screen.past ? 'past' : 'tabs' });
       if (screen.kind === 'past') return void showCards({ kind: 'tabs' });
       if (screen.kind === 'reward' && screen.from) return void showCards(screen.from);
-      if (screen.kind === 'reward' && screen.notice) {
+      if (screen.kind === 'receipt' || ('notice' in screen && screen.notice)) {
         // The notices as they were left; after a while in the background they are read again.
         showTab();
-        return outdated.has('notices') ? void noticesPage(true) : undefined;
+        return void notices.resume();
       }
       if ('history' in screen && screen.history) {
         // The history as it was left, with the page it was opened from.
@@ -1194,7 +1177,8 @@ export function createCustomerFlow(input: {
       }
       if (screen.kind === 'tabs' && tab === 'history') {
         if (history.back()) return;
-        return leaveHistory(state().historyOver ?? WALLET);
+        leaveHistory(state().historyOver ?? WALLET);
+        return history.leave();
       }
       const parent = state().noticesOverProfile ? 'profile' : PARENT_TAB[tab];
       const to = screen.kind === 'tabs' ? parent : tab;
@@ -1202,13 +1186,28 @@ export function createCustomerFlow(input: {
     },
     openReward: (rewardId: string) => openReward(rewardId),
     openComplaint,
-    /** The reward a notice is about, over the notices. */
-    openNotice(notice: NoticeView) {
-      const rewardId = noticeReward(notice);
-      if (!rewardId) return Promise.resolve();
-      // The answer to a page still on its way will be dropped: it can be asked for again.
-      patch({ notices: { ...state().notices, loading: false } });
-      return openReward(rewardId, { notice: true });
+    /**
+     * The record a notice names, over the notices (owner decision 84, C7-D01). It only reads. A second tap, when
+     * the list is no longer in front, opens nothing.
+     */
+    openNotice(notice: NoticeRecord): Promise<void> {
+      const { tab, screen, noticesOverProfile } = state();
+      const target = noticeTarget(notice);
+      if (!target || tab !== 'notices' || screen.kind !== 'tabs') return Promise.resolve();
+      if (target.kind === 'reward') return openReward(target.rewardId, { notice: true });
+      if (target.kind === 'report') return openComplaint(target.complaintId);
+      leave();
+      const clean = { error: null, done: null, code: null };
+      if (target.kind === 'deletion') {
+        patch({ screen: { kind: 'receipt' }, ...clean });
+        return readDeletion();
+      }
+      // The change as the notice names it: found by when it was recorded, never by when the notice came.
+      const { id, kind, recordedAt: at, purchase, fullReturn } = target.change;
+      const read = history.openRecord({ kind, id, at, purchase, purchasedAt: null, fullReturn }, true);
+      const historyOver = { tab, screen, noticesOverProfile };
+      patch({ tab: 'history', historyOver, noticesOverProfile: false, screen: { kind: 'tabs' }, ...clean });
+      return read;
     },
     /** The published terms of the reward on screen, over it. */
     openTerms() {
@@ -1267,13 +1266,11 @@ export function createCustomerFlow(input: {
     moreWallet: () => walletPage(false),
     morePast: () => cardsPage('past', false),
     moreShops,
-    moreNotices: () => noticesPage(false),
     moreComplaints: () => complaintsPage(false),
     /** Try a failed page of a list again (the first page when nothing was shown). */
-    retryList(list: CardList | 'notices' | 'complaints') {
+    retryList(list: CardList | 'complaints') {
       const fresh = !state()[list].loaded || state()[list].stale === true;
       if (list === 'wallet' || list === 'past') return cardsPage(list, fresh);
-      if (list === 'notices') return noticesPage(fresh);
       return complaintsPage(fresh);
     },
     /**
@@ -1452,7 +1449,7 @@ export function createCustomerFlow(input: {
     },
     /** Ask the server for the deletion status on screen. Only reads. */
     checkDeletion() {
-      return screenKey() === 'tabs:deletion' ? readDeletion() : Promise.resolve();
+      return ['tabs:deletion', 'receipt'].includes(screenKey()) ? readDeletion() : Promise.resolve();
     },
     /**
      * Try again: the unresolved command of this screen, exactly as it was sent, with its key; else the
@@ -1498,6 +1495,7 @@ export function createCustomerFlow(input: {
     dispose() {
       if (state().code) patch({ code: null });
       history.dispose();
+      notices.dispose();
       closed = true;
     },
   };

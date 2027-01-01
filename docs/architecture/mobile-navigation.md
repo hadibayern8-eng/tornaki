@@ -12,7 +12,7 @@ App.tsx
    └─ SignInScreen              sign-in-flow.ts · signed out, or the session
       └─ SessionProvider        name, choice of language and sign-out for the screens below
          ├─ CustomerHome        customer-flow.ts · CustomerScreen (cream, bottom bar)
-         │   ├─ CardScreens     wallet, past programs, a program, its shops, or the notices list
+         │   ├─ CardScreens     wallet, past programs, a program, its shops, or the notices list (`notices/`)
          │   │   └─ rewards/     a reward, its code, its shops, its handover question
          │   ├─ PreferencesPages  preferences/ · Messages from shops: brands, one brand, this device (decision 80)
          │   └─ ProfilePages     profile/ · Profile, access, language, privacy, reports, sign-out question
@@ -84,7 +84,9 @@ The shared parts import no feature. A feature gives them an action to run, never
 | Purchase receipt, a change, the list of changes, original terms (decision 82) | — | The page before it, one at a time, and at last the history where it was scrolled to. *Your history* and *Back to receipt* go there at once |
 | A reward or report opened from the history or from a change (decision 82) | — | The history or the change it was opened from |
 | Notices, from the bar | Tab | Wallet |
-| Notices, from Profile (decision 73) | — | Profile. The page has the arrow and no bar; a reward opened from it, and that reward's history, return to it and then to Profile |
+| Notices, from Profile (decision 73) | — | Profile. The page has the arrow and no bar; whatever is opened from it returns to it and then to Profile |
+| What a notice opens (decision 84): a reward, a report, the receipt of the deletion request | — | The notices, where they were scrolled to, with the pages already loaded |
+| A change of a purchase opened from a notice (decision 84) | — | The notices. Its purchase, terms and rewards return to the change first. The history's list is not read and does not lie under it; *Your history* opens that list, and Back from there returns to the notices |
 | Profile (decision 73; earlier Account) | Tab | Wallet |
 | Account access, Language, Privacy & permissions, Your reports (decision 73) | — | Profile. Language changes nothing without *Save*; *Save* returns there too |
 | Link a sign-in method (decision 78) | — | Account access |

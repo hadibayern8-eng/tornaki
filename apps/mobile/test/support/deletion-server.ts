@@ -48,10 +48,10 @@ export const UNUSABLE_ANSWERS: [string, unknown][] = [
   ],
 ];
 
-function receipt(channel: 'app' | 'web' = 'app') {
+export function receipt(channel: 'app' | 'web' = 'app') {
   return { reference: REFERENCE, status: 'received' as const, channel, receivedAt: RECEIVED_AT };
 }
-function plain(): DeletionStatus {
+export function plain(): DeletionStatus {
   return {
     request: null,
     pending: { pendingRewards: 2, openComplaints: 1, pendingOutageClaims: 0 },

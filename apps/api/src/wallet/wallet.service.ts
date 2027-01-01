@@ -159,6 +159,17 @@ const CHANGE_KINDS = new Set(['return', 'correction', 'return_correction']);
 const SOURCES = ['purchase', 'outage_purchase', 'change', 'reward_earned', 'reward_collected', 'complaint'];
 const sourceOf = (kind: string) => SOURCES.indexOf(CHANGE_KINDS.has(kind) ? 'change' : kind);
 
+/**
+ * How much of a purchase the return `pc` took back, for the history and the notices alike: all of it as the shop
+ * recorded it, or a part when some of it still counts. Null when only the counted part is known to be gone: the
+ * shop may have kept something that never counted. Null for anything that is not a return.
+ */
+const RETURN_EXTENT = sql<
+  boolean | null
+>`CASE WHEN pc.kind <> 'return' THEN NULL WHEN pc.full_return THEN true
+  WHEN (SELECT true FROM purchase_change_lines l WHERE l.change_id = pc.id
+         AND l.outcome <> 'program_ended' AND l.quantity_after > 0 LIMIT 1) THEN false END`;
+
 /** One merged history row: its kind, ID and time are the keyset (owner decision 53, P05-14). */
 interface HistoryRow {
   kind: string;
@@ -533,10 +544,7 @@ export class WalletService {
         UNION ALL
         (SELECT 2, pc.kind, pc.id, pc.recorded_at, sh.name, NULL, pc.reason, s.reference, NULL, NULL,
                 pc.purchase_kind, coalesce(pc.sale_id, pc.outage_claim_id), NULL,
-                CASE WHEN pc.kind <> 'return' THEN NULL WHEN pc.full_return THEN true
-                     WHEN EXISTS (SELECT 1 FROM purchase_change_lines l WHERE l.change_id = pc.id
-                                   AND l.outcome <> 'program_ended' AND l.quantity_after > 0) THEN false END,
-                sh.time_zone
+                ${RETURN_EXTENT}, sh.time_zone
            FROM purchase_changes pc JOIN shops sh ON sh.id = pc.shop_id LEFT JOIN sales s ON s.id = pc.sale_id
           WHERE pc.customer_id = ${user} ${after('change', 'pc.recorded_at', 'pc.id')}
           ORDER BY pc.recorded_at DESC, pc.id DESC LIMIT ${take})
@@ -580,8 +588,6 @@ export class WalletService {
         rewardId: row.reward_id,
         timeZone: row.time_zone,
         purchasedAt: row.purchased_at?.toISOString() ?? null,
-        // Of the whole purchase as the shop recorded it, or in part when some of it still counts. Null when only
-        // the counted part is known to be gone: the shop may have kept something that never counted.
         fullReturn: row.full_return,
       })),
       nextCursor: nextHistoryCursor('history', rows, page.limit),
@@ -624,6 +630,10 @@ export class WalletService {
    * and its individual deadline, the same as the reward, wallet and complaint views), never the seven-day
    * window alone, with the program's zone for display. `extended` says whether that deadline is an
    * individual extension beyond the program's end.
+   *
+   * A notice about a purchase says which change it was, its shop and that shop's zone (owner decision 84, C7-D03):
+   * read from the change it was stored with, so notices from before say it too. `recordedAt` is when the change was
+   * made; `deliveredAt`, when its notice was. The change is the same customer's, or nothing of it is said.
    */
   async notices(principal: Principal, page: PageQuery) {
     const own = this.db.selectFrom('customer_notices as n').where('n.customer_id', '=', principal.userId);
@@ -634,19 +644,29 @@ export class WalletService {
       .leftJoin('program_rewards as r', 'r.id', 'n.reward_id')
       .leftJoin('programs as p', 'p.id', 'r.program_id')
       .leftJoin('reward_complaints as c', 'c.id', 'n.complaint_id')
+      .leftJoin('purchase_changes as pc', (join) =>
+        join.onRef('pc.id', '=', 'n.change_id').onRef('pc.customer_id', '=', 'n.customer_id'),
+      )
+      .leftJoin('shops as sh', 'sh.id', 'pc.shop_id')
       .select([
         'n.id',
         'n.kind',
         'n.delivered_at',
         'n.reward_id',
         'n.complaint_id',
-        'n.change_id',
-        'n.case_id',
         'p.name as program_name',
         'p.ends_at',
-        'p.time_zone',
+        'p.time_zone as program_zone',
         'c.reference as complaint_reference',
         'r.individual_collect_until',
+        'pc.id as change_id',
+        'pc.kind as change_kind',
+        'pc.recorded_at',
+        'pc.purchase_kind',
+        sql<string | null>`coalesce(pc.sale_id, pc.outage_claim_id)`.as('purchase_id'),
+        RETURN_EXTENT.as('full_return'),
+        'sh.name as shop',
+        'sh.time_zone as shop_zone',
       ])
       .$if(anchor !== undefined, (qb) =>
         qb.where(
@@ -672,7 +692,19 @@ export class WalletService {
           complaintReference: row.complaint_reference,
           pickupUntil: pickup ? deadline.toISOString() : null,
           extended: pickup && row.ends_at !== null && deadline.getTime() > row.ends_at.getTime(),
-          timeZone: row.time_zone,
+          // Of the shop for a purchase, of the program for a reward or a report; an account has neither.
+          timeZone: row.shop_zone ?? row.program_zone,
+          shop: row.shop,
+          change:
+            row.change_id && row.change_kind && row.recorded_at && row.purchase_kind && row.purchase_id
+              ? {
+                  id: row.change_id,
+                  kind: row.change_kind,
+                  recordedAt: row.recorded_at.toISOString(),
+                  fullReturn: row.full_return,
+                  purchase: { kind: row.purchase_kind, id: row.purchase_id },
+                }
+              : null,
         };
       }),
       nextCursor,

@@ -48,7 +48,7 @@ export interface PurchaseRef {
   id: string;
 }
 
-const CHANGE_KINDS = ['return', 'correction', 'return_correction'] as const;
+export const CHANGE_KINDS = ['return', 'correction', 'return_correction'] as const;
 export type PurchaseChangeKind = (typeof CHANGE_KINDS)[number];
 const KNOWN_KINDS = [
   'purchase',
@@ -620,13 +620,19 @@ export function readPurchaseRecord(value: unknown, asked: PurchaseRef): Purchase
   return record.programs.every(agrees) && rewardsHaveOneProgram(record) ? record : null;
 }
 
+/** What is known of a record before its purchase is read: from its row in the list, or from a notice about it. */
+export type KnownRecord = Pick<
+  HistoryRecord,
+  'kind' | 'id' | 'at' | 'purchase' | 'purchasedAt' | 'fullReturn'
+>;
+
 const sameTime = (a: string, b: string) => time(a) === time(b);
 
 /**
  * Whether a purchase is what its row in the list is about (owner decision 82A, C6-03). Only what can never change
  * is compared, and only what the row says; how a purchase stands is `standingOf`.
  */
-export function isAbout(record: PurchaseRecord, row: HistoryRecord): boolean {
+export function isAbout(record: PurchaseRecord, row: KnownRecord): boolean {
   if (row.purchase?.kind !== record.kind || row.purchase.id !== record.id) return false;
   if (isPurchaseRow(row.kind)) {
     return (

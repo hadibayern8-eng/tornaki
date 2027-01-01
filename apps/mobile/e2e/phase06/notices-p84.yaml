@@ -1,0 +1,49 @@
+# Owner decision 84 (Stage C7.1), in English: the notices, the record each opens, a return with its purchase and its
+# two rewards (C7-J12), the ways back, an older page, and the notices of Profile. Needs Synthetic Customer 1 with a
+# notice of every kind: one return that paused the Coffee card and the Bakery card, told on a later day; an open
+# question about a handover of the Bakery card; a rejected report; the deletion request D7K2PX9Q; and more than one
+# page (local fakes and a disposable database only).
+# Run through scripts/mobile/run-maestro.mjs android apps/mobile/e2e/phase06/notices-p84.yaml
+appId: ${APP_ID}
+name: Decision 84 notices in English
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: Development servers|Enter URL
+    timeout: 60000
+- openLink: ${APP_URL}
+- extendedWaitUntil:
+    visible: One wallet, many shops|Sign in|My wallet|Choose your shop for this shift|Programs at .*
+    timeout: 480000
+- runFlow:
+    file: ../phase05/signin.yaml
+    env:
+      PERSONA: Synthetic Customer 1
+      PROVIDER: Google
+- runFlow:
+    file: notices-p84-steps.yaml
+    env:
+      LANGUAGE: en
+      TAB: Notices
+      TITLE: Notices
+      LEAD: Times are local to each shop or program.
+      DELETION: We received your request to delete your account.
+      HANDOVER: A cashier reported handing you a reward.
+      QUESTION: Did you receive this reward[?]
+      CORRECTED_RETURN: A return at
+      CORRECTED_TITLE: Return corrected
+      PARTIAL: Part of your purchase at
+      RECORDED: 'Recorded:'
+      PARTIAL_TITLE: Partial return
+      RECEIPT: Purchase receipt
+      RECEIPT_LEAD: What this purchase counted for.
+      TO_REWARD: Review reward
+      PAUSED_TITLE: Pickup paused
+      REJECTED: Your report was rejected.
+      REASON: Refused in error.
+      MORE: Show more
+      END: That is everything.
+      PROFILE: Profile
+      YOUR_PROFILE: Your profile
+      WALLET: Wallet

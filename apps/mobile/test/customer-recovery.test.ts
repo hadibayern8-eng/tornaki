@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createCustomerFlow } from '../src/customer-flow';
+import { uuid } from './support/history';
+import { noticeRows, noticesPage } from './support/notices';
 
 /**
  * The customer area recovers from slow, lost, failed and unreadable answers (owner decision 52, P05-09,
@@ -218,32 +220,22 @@ describe('P05-09: no command is left blocked, and late answers stay where they b
           return { throw: { code: 'network' } };
         }
         const cursor = new URLSearchParams(path.split('?')[1]).get('cursor');
-        const n = cursor ? Number(cursor.slice(1)) : 0;
-        return {
-          notices: Array.from({ length: 20 }, (_, i) => ({
-            id: `n${n + i + 1}`,
-            kind: 'pickup_available',
-            deliveredAt: '2027-07-01T09:00:00Z',
-            pickupUntil: '2027-12-31T20:00:00Z',
-            timeZone: 'Asia/Beirut',
-            complaintReference: null,
-          })),
-          nextCursor: n + 20 < 45 ? `n${n + 20}` : null,
-        };
+        const n = cursor ? Number(cursor.slice(-12)) : 0;
+        return noticesPage(noticeRows(n + 1, n + 20), n + 20 < 45);
       }
       return { programs: [], rewards: [], nextCursor: null, serverTime: 'x' };
     });
     const flow = createCustomerFlow({ call: api.call, newId: ids() });
     flow.selectTab('notices');
     await flush();
-    expect(flow.getState().notices).toMatchObject({ loaded: false, error: { code: 'network' } });
-    await flow.retryList('notices');
-    expect(flow.getState().notices).toMatchObject({ loaded: true, nextCursor: 'n20' });
-    await flow.moreNotices();
-    await flow.moreNotices();
-    expect(flow.getState().notices.items).toHaveLength(60);
-    expect(flow.getState().notices.nextCursor).toBeNull();
-    expect(new Set(flow.getState().notices.items.map((notice) => notice.id)).size).toBe(60);
+    expect(flow.notices.getState()).toMatchObject({ loaded: false, error: { code: 'network' } });
+    await flow.notices.retry();
+    expect(flow.notices.getState()).toMatchObject({ loaded: true, nextCursor: `notices.${uuid(20)}` });
+    await flow.notices.more();
+    await flow.notices.more();
+    expect(flow.notices.getState().items).toHaveLength(60);
+    expect(flow.notices.getState().nextCursor).toBeNull();
+    expect(new Set(flow.notices.getState().items.map((notice) => notice.id)).size).toBe(60);
   });
 
   it('an answer for an ended session is dropped and changes nothing', async () => {
