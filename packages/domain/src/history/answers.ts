@@ -413,6 +413,20 @@ function rewardAgrees({ programId, rewardId, terms }: RecordProgram, changes: Pu
 }
 
 /**
+ * A reward is of one program, for good (`program_rewards.program_id`; owner decision 82C, C6-07): wherever the
+ * answer names it, as earned by the purchase or touched by a change, it is under that program.
+ */
+function rewardsHaveOneProgram({ programs, changes }: PurchaseRecord): boolean {
+  const programOf = new Map<string, string>();
+  return [...programs, ...changes.flatMap(({ lines }) => lines)].every(({ programId, rewardId }) => {
+    if (rewardId === null) return true;
+    const owner = programOf.get(rewardId) ?? programId;
+    programOf.set(rewardId, owner);
+    return owner === programId;
+  });
+}
+
+/**
  * Where a count ends after the movements of one instant, whose order nobody recorded; null when they do not lead
  * from one to the next. One that moves nothing is taken where it fits, which never closes another way.
  */
@@ -603,7 +617,7 @@ export function readPurchaseRecord(value: unknown, asked: PurchaseRef): Purchase
   const record = { ...(purchase as unknown as PurchaseRecord), programs, changes } as PurchaseRecord;
   const agrees = (program: RecordProgram) =>
     countsFollow(program, record.changes) && rewardAgrees(program, record.changes);
-  return record.programs.every(agrees) ? record : null;
+  return record.programs.every(agrees) && rewardsHaveOneProgram(record) ? record : null;
 }
 
 const sameTime = (a: string, b: string) => time(a) === time(b);

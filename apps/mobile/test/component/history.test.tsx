@@ -6,6 +6,7 @@ import { BackProvider } from '../../src/ui';
 import { BACK_REPEAT_MS } from '../../src/ui/back';
 import { CURRENT, card, cardsApi, detail, earned as reward, rewardPage, wallet } from '../support/cards';
 import {
+  COFFEE,
   HISTORY,
   PAUSING,
   TERMS,
@@ -202,6 +203,134 @@ describe.each(LOCALES)('Your history (%s)', (locale) => {
     expect(texts()).toContain(text('record.effect.paused'));
     await press(text('record.list.title'));
     expect(texts()).toContain(text('record.list.body'));
+  });
+
+  describe('decision 82C, C6-06: a change that touched several rewards', () => {
+    const B = uuid(7);
+    const C = uuid(8);
+    const THIRD = uuid(9003);
+    const OPEN = { status: 'open', outcome: null, reason: null, resolvedAt: null };
+    const CLOSED = { status: 'resolved', outcome: 'kept_by_customer', reason: 'x', resolvedAt: LATER };
+    const named = (programId: string, name: string, over = {}) =>
+      program({ programId, name, currentName: name, rewardId: null, completedNow: false, ...over });
+    const PROGRAMS = [
+      named(COFFEE, 'Coffee stamps', { terms: PAUSING }),
+      named(VISITS, 'Customer visits'),
+      named(THIRD, 'Bakery'),
+    ];
+    const paused = line({ rewardEffect: 'paused', rewardId: A });
+    const reviewed = (programId: string, rewardId: string, review: object) =>
+      line({ programId, rewardEffect: 'review_opened', rewardId, review });
+    // Each is the reward of another program, and says so.
+    const REWARDS = Object.fromEntries(
+      [
+        ['coffee', A],
+        ['visits', B],
+        ['bakery', C],
+      ].map(([of, id]) => [
+        `/v1/me/rewards/${id}`,
+        rewardPage(reward(of as string, { id, description: `Reward of ${of}` })),
+      ]),
+    );
+    const show = async (
+      lines: unknown[],
+      told: Record<string, unknown> = {},
+      programs: unknown[] = PROGRAMS,
+      earlier: unknown[] = [],
+    ) => {
+      const changes = [...earlier, changed(20, { lines, ...told })];
+      const answer = purchase(1, {}, { programs, changes });
+      const { kind = 'return', fullReturn = false } = told;
+      const list = historyPage([change(20, 1, { at: LATER, kind, fullReturn } as never), row(1)]);
+      const view = await open({ [HISTORY]: list, ...REWARDS, [purchasePath(1)]: answer }, locale);
+      const title = kind !== 'return' ? kind : fullReturn ? 'return.full' : 'return.partial';
+      await press(new RegExp(`^${text(`record.${title}` as MessageKey)}`));
+      view.api.sent.length = 0;
+      return view;
+    };
+    // Arabic text isolates a name written in Latin letters.
+    const actionOf = (name: string) =>
+      new RegExp(`^${text('record.reward')}, [\u2066-\u2068]?${name}\u2069?$`);
+
+    it.each([
+      ['in this order', (lines: unknown[]) => lines],
+      ['the other way round', (lines: unknown[]) => [...lines].reverse()],
+    ])('each opens its own, %s, and Back returns to the change', async (_, order) => {
+      const { api } = await show(order([paused, reviewed(VISITS, B, OPEN), reviewed(THIRD, C, CLOSED)]));
+      expect(screen.getByRole('header', { name: text('record.review.open') })).toBeTruthy();
+      // No action that does not say which reward it means.
+      expect(screen.queryByRole('button', { name: text('record.reward') })).toBeNull();
+      // Nothing was asked for to find out what can be opened.
+      expect(api.sent).toEqual([]);
+      for (const [name, id, of] of [
+        ['Customer visits', B, 'visits'],
+        ['Coffee stamps', A, 'coffee'],
+        ['Bakery', C, 'bakery'],
+      ] as const) {
+        api.sent.length = 0;
+        await press(actionOf(name));
+        expect(api.sent).toEqual([`/v1/me/rewards/${id}`]);
+        expect(texts()).toContain(`Reward of ${of}`);
+        await back(text('signIn.cancel'));
+        expect(texts()).toContain(text('record.effect.paused'));
+      }
+      expect(api.sent).toHaveLength(1);
+      await press(text('record.list.title'));
+      expect(texts()).toContain(text('record.list.body'));
+    });
+
+    const both = (over: object) => [
+      line({ rewardId: A, ...over }),
+      line({ programId: VISITS, rewardId: B, ...over }),
+    ];
+    const more = { quantityAfter: 4, balanceBefore: 9, balanceAfter: 10, rewardEffect: 'resumed' };
+    const less = { delta: 3, quantityAfter: 0, balanceAfter: 7 };
+    const kept = [named(COFFEE, 'Coffee stamps'), named(VISITS, 'Customer visits')];
+    const pausing = kept.map((entry) => ({ ...entry, terms: PAUSING }));
+    const first = changed(19, {
+      recordedAt: minutesAgo(-50),
+      lines: [COFFEE, VISITS].map((programId) =>
+        line({ programId, quantityAfter: 3, outcome: 'unchanged', balanceBefore: null, balanceAfter: null }),
+      ),
+    });
+    it.each<[string, unknown[], Record<string, unknown>, unknown[], unknown[]]>([
+      ['a full return, honored', both({ ...less, rewardEffect: 'honored' }), { fullReturn: true }, kept, []],
+      ['a correction, resumed', both(more), { kind: 'correction', fullReturn: null }, pausing, []],
+      [
+        'a corrected return, resumed',
+        both({ ...more, delta: -1 }),
+        { kind: 'return_correction', fullReturn: null, corrects: uuid(19) },
+        pausing,
+        [first],
+      ],
+      ['two open reviews', both({ rewardEffect: 'review_opened', review: OPEN }), {}, kept, []],
+    ])('%s: one action for each of the two', async (_, lines, told, programs, earlier) => {
+      const { api } = await show(lines, told, programs, earlier);
+      expect(screen.queryByRole('button', { name: text('record.reward') })).toBeNull();
+      expect(screen.getByRole('button', { name: actionOf('Coffee stamps') })).toBeTruthy();
+      await press(actionOf('Customer visits'));
+      expect(api.sent).toEqual([`/v1/me/rewards/${B}`]);
+    });
+
+    it('only the programs whose reward was touched have one', async () => {
+      await show([paused, reviewed(VISITS, B, CLOSED), line({ programId: THIRD })]);
+      expect(screen.getByRole('header', { name: text('record.review.closed') })).toBeTruthy();
+      expect(screen.getAllByRole('button', { name: new RegExp(`^${text('record.reward')}`) })).toHaveLength(
+        2,
+      );
+      expect(screen.queryByRole('button', { name: actionOf('Bakery') })).toBeNull();
+    });
+
+    it.each([
+      ['one reward keeps its button below', [paused, line({ programId: VISITS })], 1],
+      ['none has no action', [line(), line({ programId: VISITS })], 0],
+    ])('%s', async (_, lines, count) => {
+      await show(lines);
+      expect(screen.queryAllByRole('button', { name: text('record.reward') })).toHaveLength(count);
+      expect(
+        screen.queryAllByRole('button', { name: new RegExp(`^${text('record.reward')},`) }),
+      ).toHaveLength(0);
+    });
   });
 
   it('decision 82A: the two corrected texts, in place, with their numbers left to right', async () => {

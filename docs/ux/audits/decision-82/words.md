@@ -1,6 +1,6 @@
 # Words of Stage C6
 
-The texts written for the history, in both languages. **All 76 are approved for development:** 1 to 74 by [decision 82A](decision-82a.md#4-texts), which replaced 34 and 55, and 75 and 76 by [decision 82B](decision-82b.md). Back to the [record](README.md).
+The texts written for the history, in both languages. **All 76 are approved for development:** 1 to 74 by [decision 82A](decision-82a.md#4-texts), which replaced 34 and 55, and 75 and 76 by [decision 82B](decision-82b.md). [Decision 82C](decision-82c.md#3-words-and-look) added none. Back to the [record](README.md).
 
 - **The Arabic was not read by a native reader.** The owner requires that before a pilot (D12).
 - **The website is unchanged** and keeps its own sentences (`history.*`), *History* as its title included.
@@ -79,7 +79,7 @@ The texts written for the history, in both languages. **All 76 are approved for 
 | 65 | `record.reason` | Reason given by the shop | السبب كما ذكره المتجر | Change | New |
 | 66 | `record.corrects` | The return this corrects | الإرجاع الذي يصحّحه | Corrected return | New |
 | 67 | `record.corrected` | This return was corrected later | صُحّح هذا الإرجاع لاحقًا | Return corrected later | New |
-| 68 | `record.reward` | Review reward | مراجعة المكافأة | Change, button | Astra (059) |
+| 68 | `record.reward` | Review reward | مراجعة المكافأة | Change, button; in each program's field when several rewards were touched | Astra (059) |
 | 69 | `record.terms.body` | The terms this purchase counted under. The program may have changed since. | الشروط التي احتُسب هذا الشراء وفقها. ربما تغيّر البرنامج بعد ذلك. | Original terms | New |
 | 70 | `record.terms.shops` | Participating shops then, by their names today: {shops}. | المتاجر المشاركة حينها، بأسمائها الحالية: {shops}. | Original terms | New |
 | 71 | `record.terms.missing` | These terms can no longer be shown. | لم يعد ممكنًا عرض هذه الشروط. | Original terms | New |

@@ -31,7 +31,7 @@ The 34 states and 13 journeys of the [assessment](../decision-81/matrix.md), cou
 | 3 | 058 | Purchase receipt | Missing | **Full** | Seen | New page |
 | 4 | 059 | Partial return | Partly | **Full** | Seen | Number, balance before and after, reason, link to the purchase |
 | 5 | 059 | Full return | Partly | **Full** | Seen | Named only by the shop’s word; its numbers |
-| 6 | 059 | Collected reward in review | Partly | **Full** | Seen | The review on the page of the return, and the way to the reward |
+| 6 | 059 | Collected reward in review | Partly | **Full** | Seen | The review on the page of the return, and the way to the reward; with several rewards, to each one from its own program ([82C](decision-82c.md)) |
 | 7 | 059 | Manager review closed | Partly | **Full** | Seen | The shop’s result and reason |
 | 8 | 062 | Adjustment recorded | Partly | **Full** | Seen | Number, balance before and after, reason |
 | 9 | 062 | Your progress changed (from a notice) | Partly | **Deferred** | D10 | The page exists (state 8); the way from the notice is stage C7 |
@@ -74,7 +74,7 @@ The 34 states and 13 journeys of the [assessment](../decision-81/matrix.md), cou
 | 7 | Understand a correction | Partly | **Works** | Seen |
 | 8 | See whether a purchase was paid or cancelled | Missing | **Works** | Seen |
 | 9 | Look up the terms that applied | Missing | **Works** | Seen |
-| 10 | Go from a record to its reward or report | Missing | **Works** | Reward: seen. Report: tests |
+| 10 | Go from a record to its reward or report | Missing | **Works** | Reward: seen, since 82C also each of several. Report: tests |
 | 11 | Go from the notice of a change to the change | Missing | **Deferred to C7** (D10) | — |
 | 12 | Go on after a failure, or back from the background | Partly | **Works** | Seen |
 | 13 | Sign out, another customer signs in | Works | Works | Tests |

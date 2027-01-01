@@ -9,7 +9,7 @@ Every difference between the drawings and the app. Back to the [record](README.m
 | 058 Purchase receipt | Follows, with differences: 4, 5, 6 |
 | 059 Partial return | Follows, with differences: 5, 7 |
 | 059 Full return recorded | Follows, with differences: 5, 8 |
-| 059 Collected reward in review | Follows, with differences: 5, 8, 9 |
+| 059 Collected reward in review | Follows, with differences: 5, 8, 9; with several rewards also 12 |
 | 059 Manager review closed | Follows, with differences: 5, 8, 9 |
 | 062 Adjustment recorded | Follows, with differences: 5, 7 |
 | 062 Your progress changed | **Not built as a page of its own:** the page is the one above; the way from a notice is stage C7 (D10) |
@@ -44,5 +44,13 @@ All eleven, on January 1, 2027, for development.
 | 9 | Under *Collected reward in review* the kind of the change is named as well | The title tells of the review, not of what was returned | Leave it out |
 | 10 | The original terms are a list of sentences for each program, with its version, and a line that they may have changed since | Several programs; the same sentences as in the published terms | Astra's paragraph |
 | 11 | States that Astra did not draw: waiting, cancelled, list of several changes, loading, failure, old data, a purchase that cannot be shown | They occur. Built from the existing parts | — |
+
+## Submitted by decision 82C
+
+For the owner's review.
+
+| No. | Difference | Why | Alternative |
+|---|---|---|---|
+| 12 | When a change touched several rewards, *Review reward* stands in the field of each program it concerns, and not below | Astra drew one reward only. One button below cannot say which reward it means ([C6-06](decision-82c.md#1-c6-06--one-change-several-rewards)). With one reward everything is as drawn | Several large buttons below, each with the name of its program |
 
 What only a physical phone can show stays to be checked there.

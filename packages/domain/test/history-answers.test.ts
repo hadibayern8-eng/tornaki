@@ -13,6 +13,7 @@ import {
 import {
   COFFEE,
   PAUSING,
+  VISITS,
   cancelled,
   change,
   changed,
@@ -676,5 +677,84 @@ describe('decision 82B, C6-05: movements, rewards and reviews the server cannot 
     ])('keeps %s', (_, told, only, over) => {
       expect(read(told, only, over)).not.toBeNull();
     });
+  });
+});
+
+describe('decision 82C, C6-07: a reward belongs to one program', () => {
+  const R1 = uuid(9100);
+  const R2 = uuid(9101);
+  const ELSEWHERE = { rewardId: null, completedNow: false };
+  const second = (over: Record<string, unknown> = {}) =>
+    program({ programId: VISITS, name: 'Visits', currentName: 'Visits', rewardId: R2, ...over });
+  const touched = (programId: string, rewardId: string | null, over: Record<string, unknown> = {}) =>
+    line({ programId, rewardId, rewardEffect: rewardId === null ? 'none' : 'honored', ...over });
+  const back = (n: number, ...lines: unknown[]) => changed(n, { recordedAt: minutesAgo(-n), lines });
+  /** One item less again, after a first return of one. */
+  const next = { quantityBefore: 2, quantityAfter: 1, balanceBefore: 9, balanceAfter: 8 };
+  const read = (programs: unknown[], changes: unknown[] = []) =>
+    readPurchaseRecord(purchase(1, {}, { programs, changes }), ref());
+
+  it.each<[string, unknown[], unknown[]]>([
+    ['two programs that earned it', [program(), second({ rewardId: R1 })], []],
+    [
+      'two programs of one change',
+      [program(ELSEWHERE), second(ELSEWHERE)],
+      [back(20, touched(COFFEE, R1), touched(VISITS, R1))],
+    ],
+    [
+      'two programs in two changes',
+      [program(ELSEWHERE), second(ELSEWHERE)],
+      [back(20, touched(COFFEE, R1)), back(21, touched(VISITS, R1))],
+    ],
+    [
+      'the one that earned it, and a change of the other',
+      [program(), second(ELSEWHERE)],
+      [back(20, touched(VISITS, R1))],
+    ],
+    [
+      'the same with the programs the other way round',
+      [second(ELSEWHERE), program()],
+      [back(20, touched(VISITS, R1))],
+    ],
+  ])('refuses one reward claimed by %s', (_, programs, changes) => {
+    expect(read(programs, changes)).toBeNull();
+    // Nothing else is wrong with it: with a reward of its own each, it is kept.
+    const apart = JSON.parse(JSON.stringify({ programs, changes }), (_key, value) =>
+      value?.programId === VISITS && value.rewardId === R1 ? { ...value, rewardId: R2 } : value,
+    );
+    expect(read(apart.programs, apart.changes)).not.toBeNull();
+  });
+
+  it.each<[string, unknown[], unknown[]]>([
+    [
+      'a reward named again by every change of its own program',
+      [program()],
+      [back(20, touched(COFFEE, R1)), back(21, touched(COFFEE, R1, next))],
+    ],
+    [
+      'a reward of its own for each program, each named again',
+      [program(), second()],
+      [
+        back(20, touched(COFFEE, R1), touched(VISITS, R2)),
+        back(21, touched(VISITS, R2, next), touched(COFFEE, R1, next)),
+      ],
+    ],
+    [
+      'rewards that another purchase earned',
+      [program(ELSEWHERE), second(ELSEWHERE)],
+      [back(20, touched(COFFEE, R1), touched(VISITS, R2))],
+    ],
+    [
+      'several programs without a reward',
+      [program(ELSEWHERE), second(ELSEWHERE)],
+      [back(20, touched(COFFEE, null), touched(VISITS, null))],
+    ],
+    [
+      'a program whose terms can no longer be read',
+      [program(), second({ terms: null })],
+      [back(20, touched(COFFEE, R1), touched(VISITS, R2))],
+    ],
+  ])('keeps %s', (_, programs, changes) => {
+    expect(read(programs, changes)).not.toBeNull();
   });
 });

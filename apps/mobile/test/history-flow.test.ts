@@ -415,6 +415,29 @@ describe('D02: rewards and reports open over the history and lead back to it', (
     expect(history().pages).toEqual([{ kind: 'change', changeId: uuid(20) }]);
   });
 
+  it('decision 82C: two rewards of one change, one after the other, and a late answer of the first', async () => {
+    const other = uuid(6);
+    const { api, flow, open, asked, history } = await opened({
+      ...answers,
+      [`/v1/me/rewards/${other}`]: rewardPage(reward('tea', { id: other })),
+    });
+    await open(20);
+    const before = history();
+    api.sent.length = 0;
+    const release = api.hold(`/v1/me/rewards/${A}`);
+    const late = flow.openChangedReward(A);
+    flow.back();
+    await flow.openChangedReward(other);
+    release();
+    await late;
+    expect(flow.getState().screen).toMatchObject({ kind: 'reward', rewardId: other });
+    expect(flow.getState().reward).toMatchObject({ status: 'ready', value: { id: other } });
+    flow.back();
+    expect(front(flow)).toBe('history:tabs');
+    expect(history()).toEqual(before);
+    expect(asked()).toEqual([]);
+  });
+
   it('the history asked for from that reward is the list, and Back still leads out', async () => {
     const { flow, open } = await opened(answers);
     await open(3);

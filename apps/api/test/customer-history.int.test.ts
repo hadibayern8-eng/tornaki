@@ -393,6 +393,33 @@ describe('one purchase', () => {
     });
   });
 
+  it('decision 82C: one return that pauses one reward and opens the review of another, each its own', async () => {
+    const pause = await published({ name: 'Pause', returnPolicy: 'pause_until_requalified' });
+    const given = await published({ name: 'Collected' });
+    const customer = await sessionFor(CUSTOMER_1);
+    const both = (itemCount: number) => [pause, given].map(({ id }) => ({ programId: id, itemCount }));
+    const { saleId } = await buy({ customer, programs: both(10) });
+    const rewards = new Map<string, string>();
+    for (const { id } of [pause, given]) rewards.set(id, (await t.rewardOf(id, CUSTOMER_1))?.id as string);
+    await t.collect({ customer, rewardId: rewards.get(given.id) as string, cashier: await t.onShift() });
+    h.clock.advance(1_000);
+    await r.returns.recordReturn(await sessionFor(MANAGER_A), CEDAR1, 'sale', saleId, key(), {
+      reason: 'One of each returned',
+      full: false,
+      returned: { programs: both(1) },
+    });
+    const { programs, changes } = await record(customer, 'sale', saleId);
+    const lineOf = (id: string) => changes[0]?.lines.find(({ programId }) => programId === id);
+    expect(lineOf(pause.id)).toMatchObject({ rewardEffect: 'paused', rewardId: rewards.get(pause.id) });
+    expect(lineOf(given.id)).toMatchObject({
+      rewardEffect: 'review_opened',
+      rewardId: rewards.get(given.id),
+      review: { status: 'open' },
+    });
+    expect(new Map(programs.map(({ programId, rewardId }) => [programId, rewardId]))).toEqual(rewards);
+    expect(new Set(rewards.values()).size).toBe(2);
+  });
+
   it('an outage purchase: when it was bought, sent and approved are three times', async () => {
     const program = await published();
     const { id, purchasedAt } = await outagePurchase(program.id, 2);

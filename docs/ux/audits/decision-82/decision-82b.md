@@ -2,7 +2,7 @@
 
 The last corrections of Stage C6 before its verification, after the independent review of `28f491a`. Back to the [record of decision 82](README.md).
 
-**State (January 1, 2027):** implemented, awaiting independent verification. **Stage C6 is not accepted.** Decision 83, C7, C8, stages D, E and F, phase 06 checkpoint 4 and OPS-DB-01 stay on hold; OD-06 is undecided. Every pilot and production requirement stays as it was.
+**State (January 1, 2027):** C6-05 and C6-R10 are **accepted for development by [decision 82C](decision-82c.md). Stage C6 is not accepted.** Decision 83, C7, C8, stages D, E and F, phase 06 checkpoint 4 and OPS-DB-01 stay on hold; OD-06 is undecided. Every pilot and production requirement stays as it was.
 
 ## 1. What the owner approved
 
