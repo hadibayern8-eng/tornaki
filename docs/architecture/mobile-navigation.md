@@ -239,7 +239,7 @@ This is **temporary**. Decision 19's bar is Home, Discover, Wallet, Profile:
 
 | When | Change |
 |---|---|
-| Home is authorized | First destination, and the first screen (`PARENT_TAB` in `customer-flow.ts`) |
+| Home is authorized ([assessed by decision 86](../ux/audits/decision-86/readiness.md#3-navigation), not authorized) | First destination, and the first screen (`PARENT_TAB` in `customer-flow.ts`) |
 | Profile is authorized | **Done by decision 73:** it took over from Account |
 | Checkpoint 4 | Discover joins |
 | Home and Profile are implemented and verified | **Notices** move into Profile, with a mark on Home (OD-08, decision 65A). Until then they stay in the bar |

@@ -1,8 +1,8 @@
 # Words of Stage C7.2
 
-Every sentence of the pages of reports in both languages. **Approved for development by [decision 85A](decision-85a.md)**, which replaces text 9 and adds 10a; 3a waits for approval. Back to the [record](README.md).
+Every sentence of the pages of reports in both languages. **Approved for development by [decision 85A](decision-85a.md)**, which replaces text 9 and adds 10a. [Decision 86](../decision-86/README.md) approves 3a and adds 11a. Back to the [record](README.md).
 
-- **Astra**: as drawn. **Earlier**: already in the app. **New**: written for decision 85. **85A**: added or replaced since.
+- **Astra**: as drawn. **Earlier**: already in the app. **New**: written for decision 85. **85A**: added or replaced since. **86**: added by decision 86.
 - **The Arabic was not read by a native reader.** That is required before the pilot (C7-D10).
 - **The website is unchanged** and keeps its own sentences (`complaint.*`). The names of steps that both share, such as *Shop response*, are not listed.
 - `{…}` is filled in. Names, numbers and references keep their own direction.
@@ -22,7 +22,7 @@ Accepted with Stage C7.1: all 27 texts, with the short forms 16a and 19a and the
 | 1 | `report.form.title` | Report refused pickup | الإبلاغ عن رفض التسليم | Form | Astra · Astra |
 | 2 | `report.form.lead` | Tell us which shop refused your reward. Your reward is linked automatically. | أخبرنا أي متجر رفض تسليمك المكافأة. تُربط مكافأتك تلقائيًا. | Form | **New** · **New** |
 | 3 | `report.form.shop` | Shop where it was refused | المتجر الذي رفض التسليم | Form | Earlier · **New** |
-| 3a | `report.form.noShop` | No participating shop is listed for this reward, so a report can’t be sent. | لا يوجد متجر مشارك مُدرج لهذه المكافأة، لذلك لا يمكن إرسال بلاغ. | Form, no shop listed | **85A**, for approval |
+| 3a | `report.form.noShop` | No participating shop is listed for this reward, so a report can’t be sent. | لا يوجد متجر مشارك مُدرج لهذه المكافأة، لذلك لا يمكن إرسال بلاغ. | Form, no shop listed | **85A** · **85A**, approved by decision 86 |
 | 4 | `report.form.text` | What happened? | ماذا حدث؟ | Form | Astra · Astra |
 | 5 | `report.form.rule` | Text only. Do not include card numbers or passwords. | نص فقط. لا تُدرج أرقام بطاقات أو كلمات مرور. | Form | Earlier · Earlier |
 | 6 | `report.form.left` | Characters left: {left} of {limit} | الأحرف المتبقية: {left} من {limit} | Form | **New** · **New** |
@@ -32,6 +32,7 @@ Accepted with Stage C7.1: all 27 texts, with the short forms 16a and 19a and the
 | 10 | `report.sent` | Report {reference} sent. | أُرسل البلاغ {reference}. | Report, after sending | Astra · Earlier |
 | 10a | `report.onFile` | Your report is on file. Reference: {reference}. | بلاغك مسجّل. الرقم المرجعي: {reference}. | Report, after a lost answer, when it is not known which sending created it | **85A** · **85A** |
 | 11 | `report.existing` | A report about this reward already exists, for {shop}. It is shown here. No new report was created, and the text you just wrote was not added. | يوجد بلاغ سابق عن هذه المكافأة، ويخص {shop}. وهو المعروض هنا. لم يُنشأ بلاغ جديد، ولم يُضَف النص الذي كتبته الآن. | Report, opened instead of a new one | **New** · **New** |
+| 11a | `report.another` | Another report about this reward is shown here. We couldn’t confirm the outcome of your previous request. | يظهر هنا بلاغ آخر بشأن هذه المكافأة. تعذّر علينا تأكيد نتيجة طلبك السابق. | Report, after a lost answer, when a different one is shown | **86** · **86** |
 | 12 | `report.list.title` | Your reports | بلاغاتك | Your reports | Earlier · Earlier |
 | 13 | `report.list.lead` | Times are local to each program. | الأوقات بالتوقيت المحلي لكل برنامج. | Your reports | **New** · **New** |
 | 14 | `report.list.empty.title` | No reports yet | لا بلاغات بعد | Your reports | **New** · **New** |

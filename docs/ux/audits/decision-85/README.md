@@ -4,7 +4,7 @@ A customer whose reward was refused can report it, follow the report through eve
 
 **State (January 1, 2027):** Decisions 84 and 84A and Stage C7.1, notices, are **accepted and closed for development**. C7.2 is **implemented and not accepted.** It waits for the independent verification and the owner; Stage C7 stays open. C8, stages D, E and F, phase 06 checkpoint 4 and OPS-DB-01 are on hold. OD-06 is undecided. Nothing here releases a pilot or production.
 
-**Since then:** [decision 85A](decision-85a.md) approves the look and the words for development, corrects two findings of the independent review and text 9, and lets the customer choose the shop. What follows is the state before, except where it links there.
+**Since then:** [decision 86](../decision-86/README.md) accepts and closes C7.2 and Stage C7 for development, conditional on the full regression of the delivered commit and the independent verification, and corrects C7.2-04. [Decision 85A](decision-85a.md) approves the look and the words for development, corrects two findings of the independent review and text 9, and lets the customer choose the shop. What follows is the state before, except where it links there.
 
 | Document | Answers |
 |---|---|
@@ -69,7 +69,7 @@ Targeted, by the [policy](../../../testing/test-strategy.md#local-testing-policy
 
 ## 5. What the owner is asked
 
-Points 1 to 3 are [answered by decision 85A](decision-85a.md); point 4 is open.
+All answered: points 1 to 3 [by decision 85A](decision-85a.md), point 4 [by decision 86](../decision-86/README.md#2-accepted-for-development).
 
 1. The [words](words.md) of the reports.
 2. The nine points of the [look](look.md).

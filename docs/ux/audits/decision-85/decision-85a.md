@@ -4,6 +4,8 @@ The two findings of the independent review of Stage C7.2, made on `f7e1f16`, a m
 
 **State (January 1, 2027):** Implemented and tested. **Neither Stage C7.2 nor Stage C7 is accepted**; both wait for the independent verification and the owner. C8, stages D, E and F, phase 06 checkpoint 4 and OPS-DB-01 stay on hold; OD-06 is undecided. Every pilot and production requirement stays as it was.
 
+**Since then:** accepted for development by [decision 86](../decision-86/README.md), conditional on the full regression of the delivered commit and the independent verification, with text 3a. C7.2-04 corrects the second row of the table in section 2: after a lost answer, a **different** report no longer proves that nothing was created.
+
 ## 1. Approved for development
 
 - All nine differences of the [look](look.md); number 5, the shops, with the rule in section 5.
@@ -50,7 +52,7 @@ Replaced by the owner's [wording](words.md#the-reports): it no longer says that 
 
 The rule stands in [screens](../../screens.md). In short: one shop is chosen already; of several none is; without one, or with a shop that is not among those of this reward, nothing can be sent. The flow checks it, not only the button. A report in doubt keeps its shop, words and key.
 
-**New text, for approval:** 3a, for a reward without a listed shop. The server lists every shop of the program, so no customer should meet it.
+**New text,** approved by decision 86: 3a, for a reward without a listed shop. The server lists every shop of the program, so no customer should meet it.
 
 ## 6. Tests
 
@@ -70,5 +72,5 @@ The rule stands in [screens](../../screens.md). In short: one shop is chosen alr
 ## 7. Limits
 
 - Only a change of the server could say which request created a report. Without it, the neutral sentence is also shown to a customer whose first sending did arrive.
-- If a report in doubt was decided, and another one was filed from a second phone before *Try again*, the app opens that other one as *already exists*. The server keeps one undecided report for each reward.
+- If a report in doubt was decided, and another one was filed from a second phone before *Try again*, the app opens that other one. It was called *already exists*; since [decision 86](../decision-86/README.md#1-c72-04) the app says that the outcome of the first request is not known. The server keeps one undecided report for each reward.
 - The limits of [decision 85](README.md#4-limits) stay.

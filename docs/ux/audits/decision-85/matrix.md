@@ -1,6 +1,6 @@
 # Matrix of Stage C7 after C7.2
 
-The 62 states and 19 journeys of [decision 83](../decision-83/matrix.md), counted the same way. Back to the [record](README.md). [Full table](traceability-matrix.csv).
+The 62 states and 19 journeys of [decision 83](../decision-83/matrix.md), counted the same way. **Stage C7 was closed with these figures** by [decision 86](../decision-86/README.md#3-stage-c7-closed-for-development). Back to the [record](README.md). [Full table](traceability-matrix.csv).
 
 ## Function
 
@@ -68,7 +68,7 @@ The differences are in [look](look.md).
 | S23 | Reports: the place in the list is refused or goes in a circle | Partly | **Full** | Tests | Given up after the second time; the rows stay |
 | S24 | Report rejected by the shop | Full | **Full** | Seen | Until when support can be asked; asked first |
 | S25 | The report was sent | Full | **Full** | Seen | Said only for a report created now |
-| S26 | Result of sending unknown | Full | **Full** | Seen; Tests | Held as sent, the same request again; since [decision 85A](decision-85a.md) said to be on file, not sent, when nobody can tell |
+| S26 | Result of sending unknown | Full | **Full** | Seen; Tests | Held as sent, the same request again; since [decision 85A](decision-85a.md) said to be on file, not sent, when nobody can tell; since [decision 86](../decision-86/README.md#1-c72-04) also when a different report comes back |
 | S27 | The reward already has a report | Full | **Full** | Seen | Unchanged |
 | S28 | A report is already open at another shop | Missing | **Full** | Seen | Opens the existing report and says that no new one was created |
 | S29 | The server refuses a report | Full | **Full** | Tests | Unchanged |
