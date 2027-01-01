@@ -1,6 +1,6 @@
 # Findings of Stage C7
 
-The faults of the notices are [corrected by decision 84](../decision-84/findings.md); what follows is the state before.
+The faults of the notices are [corrected by decision 84](../decision-84/findings.md), those of the reports [by decision 85](../decision-85/findings.md); what follows is the state before.
 
 What is wrong in reports and notices today, what is only a risk, and what the drawings and the rules say differently. **Nothing was corrected.** Back to the [record](README.md).
 

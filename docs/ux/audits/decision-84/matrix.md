@@ -1,5 +1,7 @@
 # Matrix of Stage C7 after C7.1
 
+The count after the reports: [decision 85](../decision-85/matrix.md).
+
 The 62 states and 19 journeys of [decision 83](../decision-83/matrix.md), counted the same way. The count of decision 83 stays as it was; here both stand side by side. Back to the [record](README.md). [Full table](traceability-matrix.csv).
 
 ## C7.1, the notices

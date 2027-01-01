@@ -38,4 +38,6 @@ The independent review found two more, C7.1-01 and C7.1-02: [decision 84A](decis
 
 ## 4. Left to C7.2
 
+[Corrected by decision 85](../decision-85/findings.md).
+
 F09 (report open at another shop), F10 (*First response due* after the answer), F11 (long text), F14 (escalation by one tap), and F06, F07, F08, F12 and F13 for the reports. Risks R01 to R05 of decision 83 stay; R06, a report that is gone, is answered: the page says so and has no *Try again*.

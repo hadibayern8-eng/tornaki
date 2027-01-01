@@ -2,6 +2,8 @@
 
 The two findings of the independent review of Stage C7.1, made on `0b7407b`, and the owner's approvals. Back to the [record of decision 84](README.md).
 
+**Since then:** [decision 85](../decision-85/README.md) accepts this decision and Stage C7.1 for development, and takes the recommended wording of text 13. What follows is the state before.
+
 **State (January 1, 2027):** Implemented and tested. **Neither decision 84A nor Stage C7.1 is accepted**; both wait for the independent verification and the owner. C7.2, C8, stages D, E and F, phase 06 checkpoint 4 and OPS-DB-01 stay on hold; OD-06 is undecided. Every pilot and production requirement stays as it was.
 
 ## 1. Approved for development

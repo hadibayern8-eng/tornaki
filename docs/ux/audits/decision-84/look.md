@@ -1,5 +1,7 @@
 # Look of Stage C7.1
 
+Accepted for development by [decision 85](../decision-85/README.md).
+
 **Astra has no drawing of a list of notices.** The list is built from parts the owner has accepted: the rows of the history and the cards, the empty page, the warnings. Nothing is copied from another app. Back to the [record](README.md).
 
 ## Approved by decision 84A

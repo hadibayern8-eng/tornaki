@@ -1,5 +1,7 @@
 # Words of Stage C7.1
 
+**Accepted for development by [decision 85](../decision-85/words.md#the-notices), which replaces text 13** with *Your reward’s pickup deadline: {date}.* The list below is the one of decision 84A.
+
 Every new or changed sentence of the notices, in both languages, **approved for development by [decision 84A](decision-84a.md):** 21 as they were, 10, 11, 13 and 14 with new wording, 16 and 19 with a short form (16a, 19a). Back to the [record](README.md).
 
 - **The Arabic was not read by a native reader.** That is required before the pilot (C7-D10).

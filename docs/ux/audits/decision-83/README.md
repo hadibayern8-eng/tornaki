@@ -4,7 +4,7 @@ The owner accepts Stage C6, the customer's history, for development. Stage C7, r
 
 **State (January 1, 2027):** Decisions 82, 82A, 82B and 82C and Stage C6 are **accepted and closed for development** at `5f6baba`. C7 is **assessed.** C8, stages D, E and F, phase 06 checkpoint 4 and OPS-DB-01 are on hold. OD-06 is undecided. Nothing here releases a pilot or production.
 
-**Since then:** [decision 84](../decision-84/README.md) accepts this assessment, answers C7-D01 to C7-D10, and authorizes C7.1, notices, which is implemented and not accepted yet. C7.2 is not authorized. What follows is the state before C7.1 and stays as it was written.
+**Since then:** [decision 84](../decision-84/README.md) accepts this assessment, answers C7-D01 to C7-D10, and authorizes C7.1, notices. [Decision 85](../decision-85/README.md) accepts C7.1 for development and delivers C7.2, reports, which is not accepted yet. What follows is the state before C7.1 and stays as it was written.
 
 | Document | Answers |
 |---|---|

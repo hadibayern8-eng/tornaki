@@ -14,8 +14,9 @@ App.tsx
          ├─ CustomerHome        customer-flow.ts · CustomerScreen (cream, bottom bar)
          │   ├─ CardScreens     wallet, past programs, a program, its shops, or the notices list (`notices/`)
          │   │   └─ rewards/     a reward, its code, its shops, its handover question
+         │   ├─ reports/         the list, the form and the page of a report (decision 85)
          │   ├─ PreferencesPages  preferences/ · Messages from shops: brands, one brand, this device (decision 80)
-         │   └─ ProfilePages     profile/ · Profile, access, language, privacy, reports, sign-out question
+         │   └─ ProfilePages     profile/ · Profile, access, language, privacy, sign-out question
          │       └─ DeletionPages  deletion/ · the four pages of a deletion request (decision 75)
          └─ CashierTiles        cashier-flow.ts · StaffScreen (grey, never the customer's bar)
              ├─ CheckoutScreen    checkout-flow.ts
@@ -31,6 +32,7 @@ App.tsx
 | [profile/](../../apps/mobile/src/profile/) (decision 73) | How Profile and its pages look; what *Account access* reads, for one visit ([`account-access.ts`](../../apps/mobile/src/profile/account-access.ts)) | Which of them is shown and where Back leads (`customer-flow.ts`); the sign-out itself (`sign-in-flow.ts`) |
 | [profile/methods-flow.ts](../../apps/mobile/src/profile/methods-flow.ts) (decision 78) | The pages behind *Account access*, their Back, and the one change of sign-in methods on its way or in doubt, for one session | The rules (the server); the end of the session (`sign-in-flow.ts`, told through `SessionEnding`) |
 | [confirmation/](../../apps/mobile/src/confirmation/) (decisions 75 and 78) | Confirming who you are: methods, code, local people. Used by the deletion request and by changes of sign-in methods | What is confirmed, at which address, and what counts as confirmed: each purpose brings its own |
+| [reports/](../../apps/mobile/src/reports/) (decision 85) | How the pages of reports look and what they say; the list ([`reports-flow.ts`](../../apps/mobile/src/reports/reports-flow.ts), on the shared [`paged-list.ts`](../../apps/mobile/src/paged-list.ts)) | The report on screen, its way back, and sending and escalating with their keys (`customer-flow.ts`); what an answer may say (`packages/domain/src/reports`) |
 
 The shared parts import no feature. A feature gives them an action to run, never the reverse.
 
@@ -104,7 +106,9 @@ The shared parts import no feature. A feature gives them an action to run, never
 | Reward, with its code | *Back* link | Where it was opened: the wallet, *Past programs*, the program or a notice (decision 68) |
 | Pickup locations; published terms opened from a reward (decision 68) | — | The reward, with the same code while it is valid |
 | Report form | *Back* link, to the wallet | The reward, asking first when something was typed. A report already sent stays held and is shown again |
-| Report status | *Back* link, to the tab | The reward it was sent from, or Your reports |
+| Report (decisions 65 and 85) | *Back* link, to the tab | Where it was opened: its reward, the history, the notices or Your reports, each where it was left and with its loaded pages. A report that already existed opens in place of the form, so Back leads to the reward |
+| *Escalate to support?* (decision 85) | No page; one tap escalated | The report, and nothing is sent; like *Cancel* |
+| The reward opened from a report (decision 85) | — | The report |
 
 **Which deletion page is shown (decision 75).** What the server knows decides before what was open: a recorded request always shows its receipt, whichever device sent it, and a request in doubt its own page. How far the customer went towards a new request is kept only while these pages are open ([`verification-flow.ts`](../../apps/mobile/src/deletion/verification-flow.ts)); leaving them forgets a typed code and ends a confirmation on its way. Only *Submit request* sends the request.
 

@@ -2,6 +2,8 @@
 
 Every notice in the app now says what was recorded and opens the record it is about. A correction is no longer called a return.
 
+**Since then:** [decision 85](../decision-85/README.md) accepts decisions 84 and 84A and Stage C7.1 **for development**, with text 13 corrected, and delivers C7.2, reports. What follows is the state before.
+
 **State (January 1, 2027):** Decision 83 is **accepted** as a completed assessment. C7.1 is **implemented, corrected by [decision 84A](decision-84a.md), and not accepted.** It waits for the independent verification and the owner. C7.2 (reports), C8, stages D, E and F, phase 06 checkpoint 4 and OPS-DB-01 are on hold. OD-06 is undecided. Nothing here releases a pilot or production.
 
 | Document | Answers |
