@@ -20,6 +20,8 @@ export const reportsEn = {
   'report.onFile': 'Your report is on file. Reference: {reference}.',
   'report.existing':
     'A report about this reward already exists, for {shop}. It is shown here. No new report was created, and the text you just wrote was not added.',
+  'report.another':
+    'Another report about this reward is shown here. We couldn’t confirm the outcome of your previous request.',
 
   // The list
   'report.list.title': 'Your reports',
@@ -101,6 +103,7 @@ export const reportsAr: Record<keyof typeof reportsEn, string> = {
   'report.onFile': 'بلاغك مسجّل. الرقم المرجعي: {reference}.',
   'report.existing':
     'يوجد بلاغ سابق عن هذه المكافأة، ويخص {shop}. وهو المعروض هنا. لم يُنشأ بلاغ جديد، ولم يُضَف النص الذي كتبته الآن.',
+  'report.another': 'يظهر هنا بلاغ آخر بشأن هذه المكافأة. تعذّر علينا تأكيد نتيجة طلبك السابق.',
 
   'report.list.title': 'بلاغاتك',
   'report.list.lead': 'الأوقات بالتوقيت المحلي لكل برنامج.',

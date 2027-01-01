@@ -103,7 +103,9 @@ import { createPageTrail, type PageTrail } from './wallet/page-trail';
  *   and text were sent. That report is shown, and is said to have been sent now only when the server created it
  *   with this very answer. One with another shop or text, or answered to a first sending, was there before
  *   (`done: 'existing'`). After a sending without an answer, one that matches may be either: it is told as being on
- *   file, and no more (`done: 'onFile'`; owner decision 85A, C7.2-01).
+ *   file, and no more (`done: 'onFile'`; owner decision 85A, C7.2-01). One that does not match says nothing about the
+ *   sending without an answer, which may have been recorded and decided before it (`done: 'another'`; owner decision
+ *   86, C7.2-04).
  * - The shop of a new report is chosen by the customer, unless there is only one (owner decision 85A, C7-R02). Only
  *   a shop of the reward in front can be sent.
  * - A report is escalated only from its own question (`question`). Whatever else opens, sends or reads a report
@@ -398,9 +400,10 @@ export interface CustomerState {
   /**
    * Shown after a command succeeded (a sent report, a released hold, a received request). `existing`: the reward
    * already had the report shown, and nothing was added to it. `onFile`: the report shown is the one that was sent,
-   * but whether this sending created it is not known.
+   * but whether this sending created it is not known. `another`: the report shown is not the one that was sent, and
+   * what became of that one is not known.
    */
-  done: CommandName | 'existing' | 'onFile' | null;
+  done: CommandName | 'existing' | 'onFile' | 'another' | null;
   form: { shopId: string; description: string };
   /** The report form as it opened: only a difference from it can be lost (owner decision 65A). */
   formStart: { shopId: string; description: string };
@@ -1496,7 +1499,8 @@ export function createCustomerFlow(input: {
           const own = report.shop.id === held.shopId && report.description === held.description;
           // One the server has just created carries the time of its answer. Nothing else proves a creation.
           const created = own && report.filedAt === report.serverTime;
-          const done = created ? 'complaint' : own && doubted ? 'onFile' : 'existing';
+          const known = doubted ? (own ? 'onFile' : 'another') : 'existing';
+          const done = created ? 'complaint' : known;
           const screen = { kind: 'complaint', complaintId: report.id, rewardId, ...originOf(from) } as const;
           void showReportPage(screen, { given: report, done });
         },

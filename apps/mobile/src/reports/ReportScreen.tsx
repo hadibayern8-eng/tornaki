@@ -132,6 +132,7 @@ function Outcome({ report, done, ui }: { report: ReportRecord; done: string | nu
         message={ui.text('report.onFile', { reference: ui.ltr(report.reference) })}
       />
     );
+  if (done === 'another') return <Banner tone="warning" alert message={ui.text('report.another')} />;
   if (done === 'existing')
     return (
       <Banner

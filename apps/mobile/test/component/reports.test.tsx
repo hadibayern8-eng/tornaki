@@ -243,6 +243,44 @@ describe.each(LOCALES)('the reports (%s)', (locale) => {
     expect(texts()).not.toContain(text('report.existing', { shop: 'Gemmayzeh' }));
   });
 
+  // C7.2-04: what became of the first sending is not known, whatever state the other report is in.
+  it.each([
+    ['at another shop', report(90, { shop: { id: HAMRA, name: 'Hamra' } }), 'report.waiting.title'],
+    [
+      'that the shop rejected',
+      { ...standing('rejected'), description: 'Last week' },
+      'report.rejected.title',
+    ],
+  ] as const)(
+    'after a lost answer, a different report %s is shown, and nothing said of the first',
+    async (_what, view, title) => {
+      const api = await open({ [FILE]: NETWORK }, locale);
+      await openForm(locale);
+      await fireEvent.changeText(field(locale), 'Refused');
+      await choose('Gemmayzeh');
+      await press(t(locale, 'report.form.send'));
+      api.answers[FILE] = view;
+      api.answers[ONE] = view;
+      await press(t(locale, 'signIn.retry'));
+      expect(api.posts).toEqual(Array(2).fill({ shopId: GEMMAYZEH, description: 'Refused' }));
+      const shown = texts();
+      expect(shown).toContain(
+        locale === 'en'
+          ? 'Another report about this reward is shown here. We couldn’t confirm the outcome of your previous request.'
+          : 'يظهر هنا بلاغ آخر بشأن هذه المكافأة. تعذّر علينا تأكيد نتيجة طلبك السابق.',
+      );
+      for (const claim of [
+        text('report.existing', { shop: view.shop.name }),
+        text('report.onFile', { reference: view.reference }),
+        text('report.sent', { reference: view.reference }),
+      ])
+        expect(shown).not.toContain(claim);
+      // The report is told as the server has it: its state, shop, reference and words.
+      for (const fact of [text(title), view.shop.name, view.reference]) expect(shown).toContain(fact);
+      expect(shown).toContain(view.actions[0]?.message);
+    },
+  );
+
   it('the only shop is chosen already; without one the form says why nothing can be sent', async () => {
     await open({ [REWARD_PATH]: rewardPage({ ...mine, shops: shops.slice(0, 1) }) }, locale);
     await openForm(locale);

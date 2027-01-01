@@ -421,15 +421,26 @@ describe('sending a report (C7-F09, F11)', () => {
     expect(api.posts).toHaveLength(1);
     api.answers[FILE] = report(90, { shop: { id: GEMMAYZEH, name: 'Gemmayzeh' } });
     await flow.retry();
-    expect(state().done).toBe('existing');
+    expect(state().done).toBe('another');
   });
 
-  // C7.2-01: the same words and the same shop do not tell whose sending it was.
+  // C7.2-01: the same words and the same shop do not tell whose sending it was. C7.2-04: a different report does not
+  // tell what became of the one sent: it may have been recorded and decided before the other one was filed.
   it.each([
     ['an older report with the same shop and words', report(90), 'onFile'],
     ['one created by the repeated sending itself', created(), 'complaint'],
-    ['one with other words', report(90, { description: 'Filed last week' }), 'existing'],
-    ['one created now for another shop', created({ shop: { id: GEMMAYZEH, name: 'Gemmayzeh' } }), 'existing'],
+    [
+      'an older report at another shop',
+      report(90, { shop: { id: GEMMAYZEH, name: 'Gemmayzeh' } }),
+      'another',
+    ],
+    ['one with other words', report(90, { description: 'Filed last week' }), 'another'],
+    [
+      'a different one that the shop rejected',
+      { ...standing('rejected'), description: 'Filed last week' },
+      'another',
+    ],
+    ['one created now for another shop', created({ shop: { id: GEMMAYZEH, name: 'Gemmayzeh' } }), 'another'],
   ])('after a lost answer, %s is opened and told as what is known', async (_what, answer, told) => {
     const { api, flow, state } = await onForm({ [FILE]: NETWORK, [ONE]: answer });
     await flow.fileComplaint();
@@ -445,8 +456,25 @@ describe('sending a report (C7-F09, F11)', () => {
     });
     expect(shown(flow)).toEqual(answer);
     const [first, second, ...more] = api.posts;
+    expect(first).toEqual({
+      path: FILE,
+      key: 'key-1',
+      body: { shopId: HAMRA, description: 'They refused my coffee' },
+    });
     expect(second).toEqual(first);
     expect(more).toEqual([]);
+  });
+
+  it('a doubt outlasts an answer that judged nothing: a different report after it is told as another', async () => {
+    const { api, flow, state } = await onForm({ [FILE]: NETWORK });
+    await flow.fileComplaint();
+    api.answers[FILE] = { fail: { code: 'rate_limited', status: 429 } };
+    await flow.retry();
+    expect(state()).toMatchObject({ uncertain: 'complaint', done: null });
+    api.answers[FILE] = report(90, { description: 'Filed last week' });
+    await flow.retry();
+    expect(state()).toMatchObject({ done: 'another', uncertain: null, held: [] });
+    expect(api.posts.map(({ key }) => key)).toEqual(['key-1', 'key-1', 'key-1']);
   });
 
   it('the report read afresh cannot be had: the answer stays, under a warning', async () => {
