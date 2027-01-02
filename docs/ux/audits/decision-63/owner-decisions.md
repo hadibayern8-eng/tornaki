@@ -40,7 +40,7 @@ Astra shows a separate account-creation screen. Today a first sign-in creates th
 
 ## OD-05
 
-**Answered (decision 66, D4): yes, for the customer only.** Read-only, backward-compatible additions, no more than each checkpoint needs. No business rule, authorization, tenant boundary, ledger or schema changes. The cashier's additions (the third row below) wait for stage D. Built for C1: [program details](../../../architecture/data-api.md#program-details-for-the-customer).
+**Answered (decision 66, D4): yes, for the customer only.** Read-only, backward-compatible additions, no more than each checkpoint needs. No business rule, authorization, tenant boundary, ledger or schema changes. The cashier's additions (the third row below) wait for stage D; [decision 88](../decision-88/readiness.md#od-05) found that the server can already say it, and asks the owner. Built for C1: [program details](../../../architecture/data-api.md#program-details-for-the-customer).
 
 Three parts of the design need facts the app does not receive:
 
@@ -53,6 +53,8 @@ Three parts of the design need facts the app does not receive:
 Receipt details may need nothing new: a purchase address already exists on the server. All are read-only. No rule and no stored data changes. This is server work, so it needs its own authorization.
 
 ## OD-06
+
+**Undecided.** Assessed, with options, by [decision 88](../decision-88/readiness.md#od-06a).
 
 Two related questions:
 

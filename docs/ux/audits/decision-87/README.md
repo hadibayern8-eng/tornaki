@@ -2,7 +2,7 @@
 
 The app opens on **Home**: what needs the customer first, then the next reward, then the way to everything else. A dot on the bell says that there are new notices.
 
-**State (January 2, 2027):** Decision 86, Stage C7.2 and **Stage C7 are accepted and closed for development**. Stage C8 is **implemented and not accepted**. [Decision 87A](#7-decision-87a-three-corrections-and-the-approvals) approved its words and its look and corrected what the independent verification found. It waits for the final verification and the owner; Stage C stays open. Stages D, E and F, Discover, phase 06 checkpoint 4 and OPS-DB-01 are on hold. OD-06 is undecided. Nothing here releases a pilot or production.
+**State (January 2, 2027):** Decision 86, Stage C7.2 and **Stage C7 are accepted and closed for development**. [Decision 87A](#7-decision-87a-three-corrections-and-the-approvals) approved the words and the look of Stage C8 and corrected what the independent verification found. Both decisions, Stage C8 and **[Stage C](stage-c.md) are accepted and closed for development only** by [decision 88](../decision-88/README.md#1-accepted). Stages D, E and F, Discover, phase 06 checkpoint 4 and OPS-DB-01 are on hold. OD-06 is undecided. Nothing here releases a pilot or production.
 
 | Document | Answers |
 |---|---|
@@ -10,7 +10,7 @@ The app opens on **Home**: what needs the customer first, then the next reward, 
 | [Matrix](matrix.md) | The 24 states and 18 journeys of Home; [the full table](traceability-matrix.csv) |
 | [Words](words.md) | Every new text in both languages, approved for development |
 | [Look](look.md) | The differences from Astra, approved; one of them for now |
-| [Stage C together](stage-c.md) | C1 to C8: done, approved, awaiting approval, deferred, unverified, before a pilot |
+| [Stage C together](stage-c.md) | C1 to C8, closed: done, approved, deferred, unverified, before a pilot and production |
 | [Index of pictures](evidence/index.csv) | Every picture with its state, size, language and what of it is simulated |
 
 **Boards.** Beside Astra: [English](evidence/comparisons/astra-411-en.png), [Arabic](evidence/comparisons/astra-411-ar.png) · failures, loading and a paused program: [English](evidence/comparisons/more-411-en.png) · [small phone, large text](evidence/comparisons/small-360x15.png) · [the deadline of a ready reward, before and after 87A](evidence/comparisons/deadline-411.png)
@@ -93,11 +93,11 @@ Targeted, by the [policy](../../../testing/test-strategy.md#local-testing-policy
 
 ## 6. What the owner is asked
 
-The words and the look are [answered](#7-decision-87a-three-corrections-and-the-approvals). Open: whether C8 is accepted for development, after the final verification; then whether [Stage C](stage-c.md) is closed.
+The words and the look are [answered](#7-decision-87a-three-corrections-and-the-approvals). C8 and [Stage C](stage-c.md) are accepted for development by [decision 88](../decision-88/README.md). Nothing is open here.
 
 ## 7. Decision 87A: three corrections and the approvals
 
-Authorized by the owner on January 2, 2027, on `ee293bb`. **Implemented, not accepted.**
+Authorized by the owner on January 2, 2027, on `ee293bb`. **Implemented; accepted for development by [decision 88](../decision-88/README.md).**
 
 **Approved for development:** the remaining 21 [texts](words.md), so all 22, and the [differences](look.md) 5 to 11; number 6 only until there are licensed photographs, number 8 with C8-03 below. The Arabic still has to be read by a native reader before a pilot.
 

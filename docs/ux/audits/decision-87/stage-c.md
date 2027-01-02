@@ -2,7 +2,7 @@
 
 The customer's app, redrawn after Astra and corrected on the way. This page collects the results; each stage's own record stays the source. Back to the [record](README.md).
 
-**Stage C is not closed.** C8 waits for the final verification, after the corrections of [decision 87A](README.md#7-decision-87a-three-corrections-and-the-approvals), and for the owner.
+**Stage C is accepted and closed, for development only** ([decision 88](../decision-88/README.md), January 2, 2027, on `6d71260`). This is no readiness for a pilot or for production.
 
 The figures are **not added up**: a state can belong to two stages, stages counted different things, and C1 and C2 kept a list of differences instead of a matrix.
 
@@ -17,9 +17,11 @@ The figures are **not added up**: a state can belong to two stages, stages count
 | C5 · Messages from shops | Accepted for development | 27 of 30 states; 2 unverified, 1 deferred ([count](../decision-80/coverage.md)) | [81](../decision-81/README.md) |
 | C6 · History | Accepted for development | 33 of 34 states ([count](../decision-82/coverage.md)); the last came with C7.1 | [83](../decision-83/README.md) |
 | C7 · Notices and reports | Accepted for development | 58 of 62 states, 19 of 19 journeys ([count](../decision-85/matrix.md)); new and seen notices came with C8 | [86](../decision-86/README.md), confirmed by 87 |
-| **C8 · Home** | **Implemented, not accepted** | 17 of 24 states, 16 of 18 journeys; 5 states left out by the owner, 2 deferred ([count](matrix.md)) | — |
+| C8 · Home | Accepted for development | 17 of 24 states, 16 of 18 journeys; 5 states left out by the owner, 2 deferred ([count](matrix.md)) | [88](../decision-88/README.md), with 87 and 87A |
 
 *Works* means: with synthetic data on this computer and the Android emulator, or by tests, as each record says.
+
+**The same for all eight:** implemented; independently verified as far as the emulator and the tests go; accepted for development. For none of them: seen on a real device, accepted for a pilot, accepted for production.
 
 ## Differences from Astra
 
@@ -28,13 +30,16 @@ The figures are **not added up**: a state can belong to two stages, stages count
 | **Approved** | C1 to C8, each in its record. Three of them only for now: *Recover access* left out, one shared icon for the providers, and no photograph on a card until there are licensed ones |
 | **Waiting for the owner** | None |
 
+**Approved only for now:** the photographs (difference 6 of Home), the shared icon of the providers, the missing *Recover access*, and codes in Android's saved pictures. The last one is allowed for development only.
+
 ## Deferred on purpose
 
 - **Discover and everything that needs it**, also in Home: phase 06 checkpoint 4.
 - **The camera in the customer's app** (decisions 41 and 51).
 - **Recover access**, until its process is decided.
 - **Terms of use, privacy policy, help and contact.**
-- **Switching between customer and workspace:** OD-06 is undecided.
+- **Switching between customer and workspace:** OD-06 is undecided ([assessed](../decision-88/readiness.md#od-06a)).
+- **The older Maestro journeys** that decision 87 changed and did not run: [Stage E](../decision-63/implementation-plan.md#e--final-check).
 - **The five drawn states of Home** that the owner left out ([list](matrix.md#left-out-and-deferred)).
 
 ## Never observed
@@ -59,3 +64,10 @@ Nothing was closed by accepting a stage for development. [Release readiness](../
 | Whether the website should also report notices as seen | C8 |
 | Whether customers must see waiting claims, a waiting payment and purchases that earned nothing | C8 |
 | The API deployed before the app | C7, C8 |
+| Real WhatsApp messages; help and contact | C3, C7 |
+| Operations without an answer recovered after a restart | C5, C7 |
+| The API surviving an interrupted database (OPS-DB-01) | All |
+
+## Before production
+
+All of the above, and the [production release blockers](../../../delivery/release-readiness.md#production-release-blockers), security and operations included. Decision 88 removed none of them.
