@@ -81,7 +81,7 @@ The recovery tests of decisions 65A to 65D ran before the first change and after
 
 ## 5. Tests
 
-Targeted, as [decision 75B](../../../testing/test-strategy.md#local-testing-policy) asks. The change touches the sale, so the recovery tests of decisions 65A to 65D ran too. No complete suite ran on this computer; GitHub Actions runs it on the pushed commit, and its result is in the handover report, not here.
+Targeted, as [decision 75B](../../../testing/test-strategy.md#local-testing-policy) asks. The change touches the sale, so the recovery tests of decisions 65A to 65D ran too. One complete suite ran on this computer: all 781 component tests, because the staff frame is shared and the first CI run had stopped before them. GitHub Actions runs the full regression on the pushed commit, and its result is in the completion report, not here.
 
 | Kind | What ran | Result |
 |---|---|---|
@@ -105,6 +105,7 @@ Targeted, as [decision 75B](../../../testing/test-strategy.md#local-testing-poli
 | Small phone, three times | Fields below the screen | The test scrolls |
 | Small phone, the QR's lower edge below the screen | Large text pushed it down | **The app:** smaller QR, reference under it |
 | 65A, once | Android resends a request by itself when a used connection is reset, so the lost answer was never lost. One sale was recorded | The test proxy gives every request its own connection |
+| First CI run, one unit check | `sign-in-flow.test.ts` lists the effects of `CashierTiles.tsx`; two changed on purpose, so that a refresh never ends a sale. This check was missed in the local selection | The list; its rule, no effect depends on the language, is unchanged |
 
 **Pictures:** 84, in both languages and sizes ([index](evidence/index.csv)). Answers were delayed, failed or altered by a local proxy, or a state was set in the local database, where the index says so. The payload of every QR is covered.
 
