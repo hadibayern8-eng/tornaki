@@ -118,12 +118,8 @@ export function ReportScreen(view: ViewProps) {
   );
 }
 
-/** What the command that led here did. A report that existed before is never said to have been sent now. */
+/** What the command that led here did. No report is said to have been created now: the server does not tell. */
 function Outcome({ report, done, ui }: { report: ReportRecord; done: string | null; ui: Ui }) {
-  if (done === 'complaint')
-    return (
-      <Banner tone="success" message={ui.text('report.sent', { reference: ui.ltr(report.reference) })} />
-    );
   if (done === 'onFile')
     return (
       <Banner

@@ -198,7 +198,7 @@ describe.each(LOCALES)('the reports (%s)', (locale) => {
     expect(send().props.accessibilityState).toMatchObject({ disabled: false });
     await press(t(locale, 'report.form.send'));
     expect(api.posts).toEqual([{ shopId: HAMRA, description: 'x' }]);
-    expect(texts()).toContain(text('report.sent', { reference: '4D69X9YJ' }));
+    expect(texts()).toContain(text('report.onFile', { reference: '4D69X9YJ' }));
   });
 
   it('a report that exists at another shop is opened, with that shop, and nothing is said to be sent', async () => {
@@ -210,7 +210,7 @@ describe.each(LOCALES)('the reports (%s)', (locale) => {
     await press(t(locale, 'report.form.send'));
     const shown = texts();
     expect(shown).toContain(text('report.existing', { shop: 'Gemmayzeh' }));
-    expect(shown).not.toContain(text('report.sent', { reference: '4D69X9YJ' }));
+    expect(shown).not.toContain(text('report.onFile', { reference: '4D69X9YJ' }));
     expect(shown).toContain('They refused my coffee');
   });
 
@@ -239,7 +239,6 @@ describe.each(LOCALES)('the reports (%s)', (locale) => {
     await press(t(locale, 'signIn.retry'));
     expect(api.posts).toEqual(Array(2).fill({ shopId: GEMMAYZEH, description: 'Refused' }));
     expect(texts()).toContain(text('report.onFile', { reference: '4D69X9YJ' }));
-    expect(texts()).not.toContain(text('report.sent', { reference: '4D69X9YJ' }));
     expect(texts()).not.toContain(text('report.existing', { shop: 'Gemmayzeh' }));
   });
 
@@ -272,7 +271,6 @@ describe.each(LOCALES)('the reports (%s)', (locale) => {
       for (const claim of [
         text('report.existing', { shop: view.shop.name }),
         text('report.onFile', { reference: view.reference }),
-        text('report.sent', { reference: view.reference }),
       ])
         expect(shown).not.toContain(claim);
       // The report is told as the server has it: its state, shop, reference and words.
@@ -366,7 +364,7 @@ it('a change of language while a report is sent changes the words, not the sendi
   await api.speak('ar');
   expect(field('ar').props.value).toBe('Refused');
   await act(async () => release());
-  expect(texts()).toContain(plain(t('ar', 'report.sent', { reference: '4D69X9YJ' })));
+  expect(texts()).toContain(plain(t('ar', 'report.onFile', { reference: '4D69X9YJ' })));
   expect(api.posts).toHaveLength(1);
 });
 

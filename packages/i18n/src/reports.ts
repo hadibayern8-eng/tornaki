@@ -16,7 +16,6 @@ export const reportsEn = {
   'report.form.send': 'Send report',
   'report.form.held':
     'We couldn’t confirm whether your report was received. You can’t edit it yet. Tap Try again to resend the same request.',
-  'report.sent': 'Report {reference} sent.',
   'report.onFile': 'Your report is on file. Reference: {reference}.',
   'report.existing':
     'A report about this reward already exists, for {shop}. It is shown here. No new report was created, and the text you just wrote was not added.',
@@ -99,7 +98,6 @@ export const reportsAr: Record<keyof typeof reportsEn, string> = {
   'report.form.send': 'إرسال البلاغ',
   'report.form.held':
     'تعذّر علينا تأكيد استلام بلاغك. لا يمكنك تعديله حاليًا. اضغط على «حاول مجددًا» لإعادة إرسال الطلب نفسه.',
-  'report.sent': 'أُرسل البلاغ {reference}.',
   'report.onFile': 'بلاغك مسجّل. الرقم المرجعي: {reference}.',
   'report.existing':
     'يوجد بلاغ سابق عن هذه المكافأة، ويخص {shop}. وهو المعروض هنا. لم يُنشأ بلاغ جديد، ولم يُضَف النص الذي كتبته الآن.',

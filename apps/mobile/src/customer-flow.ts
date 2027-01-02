@@ -100,12 +100,11 @@ import { createPageTrail, type PageTrail } from './wallet/page-trail';
  * - A report read again stays on screen, as a reward does (owner decision 85, Stage C7.2). The list of reports belongs
  *   to `reports/reports-flow.ts`, and Back returns to it as it was left.
  * - The server keeps one report of a reward at a time and answers a new one with the report it has, whatever shop
- *   and text were sent. That report is shown, and is said to have been sent now only when the server created it
- *   with this very answer. One with another shop or text, or answered to a first sending, was there before
- *   (`done: 'existing'`). After a sending without an answer, one that matches may be either: it is told as being on
- *   file, and no more (`done: 'onFile'`; owner decision 85A, C7.2-01). One that does not match says nothing about the
- *   sending without an answer, which may have been recorded and decided before it (`done: 'another'`; owner decision
- *   86, C7.2-04).
+ *   and text were sent. It does not say which request created it, and the phone may have repeated a request by
+ *   itself. One with the shop and text sent is therefore told as being on file, and no more (`done: 'onFile'`; owner
+ *   decision 87, C7-R11). One that does not match was there before a first sending (`done: 'existing'`); after a
+ *   sending without an answer it says nothing about that one, which may have been recorded and decided before it
+ *   (`done: 'another'`; owner decision 86, C7.2-04).
  * - The shop of a new report is chosen by the customer, unless there is only one (owner decision 85A, C7-R02). Only
  *   a shop of the reward in front can be sent.
  * - A report is escalated only from its own question (`question`). Whatever else opens, sends or reads a report
@@ -398,10 +397,9 @@ export interface CustomerState {
   /** The unresolved commands of this screen, as they were sent; their slots accept nothing else. */
   held: HeldRequest[];
   /**
-   * Shown after a command succeeded (a sent report, a released hold, a received request). `existing`: the reward
-   * already had the report shown, and nothing was added to it. `onFile`: the report shown is the one that was sent,
-   * but whether this sending created it is not known. `another`: the report shown is not the one that was sent, and
-   * what became of that one is not known.
+   * Shown after a command succeeded (a released hold, an escalation, a received request). Of a report that was sent:
+   * `onFile`, the one shown has the same shop and words; `existing`, the reward already had another one, and nothing
+   * was added to it; `another`, it is another one, and what became of the one sent is not known.
    */
   done: CommandName | 'existing' | 'onFile' | 'another' | null;
   form: { shopId: string; description: string };
@@ -1497,10 +1495,7 @@ export function createCustomerFlow(input: {
           const from = state().screen;
           if (!report || from.kind !== 'complaintForm') return;
           const own = report.shop.id === held.shopId && report.description === held.description;
-          // One the server has just created carries the time of its answer. Nothing else proves a creation.
-          const created = own && report.filedAt === report.serverTime;
-          const known = doubted ? (own ? 'onFile' : 'another') : 'existing';
-          const done = created ? 'complaint' : known;
+          const done = own ? 'onFile' : doubted ? 'another' : 'existing';
           const screen = { kind: 'complaint', complaintId: report.id, rewardId, ...originOf(from) } as const;
           void showReportPage(screen, { given: report, done });
         },

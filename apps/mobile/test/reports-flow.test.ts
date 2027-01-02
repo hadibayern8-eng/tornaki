@@ -366,18 +366,19 @@ describe('sending a report (C7-F09, F11)', () => {
   /** As the server answers what it has just created: filed at the time of its answer. */
   const created = (over = {}) => report(90, { serverTime: report(90).filedAt, ...over });
 
-  it('one just created is said to be sent, shown at once, and read afresh', async () => {
+  // C7-R11: the server does not say which request created a report, so its being on file is all that is told.
+  it('the one sent is told as being on file, shown at once, and read afresh', async () => {
     const { api, flow, state } = await onForm({ [FILE]: created() });
     const release = api.hold(ONE);
     await flow.fileComplaint();
     expect(state()).toMatchObject({
-      done: 'complaint',
+      done: 'onFile',
       screen: { kind: 'complaint', complaintId: uuid(90), rewardId: REWARD },
       complaint: { status: 'ready', reading: true },
     });
     release();
     await flush();
-    expect(state()).toMatchObject({ done: 'complaint', complaint: { value: { id: uuid(90) } } });
+    expect(state()).toMatchObject({ done: 'onFile', complaint: { value: { id: uuid(90) } } });
     expect(api.posts).toEqual([
       { path: FILE, key: 'key-1', body: { shopId: HAMRA, description: 'They refused my coffee' } },
     ]);
@@ -386,9 +387,8 @@ describe('sending a report (C7-F09, F11)', () => {
   it.each([
     ['at another shop', report(90, { shop: { id: GEMMAYZEH, name: 'Gemmayzeh' } })],
     ['at the same shop, with other words', report(90, { description: 'Filed last week' })],
-    ['at the same shop, in the same words, but earlier', report(90)],
-    ['rejected by the shop', standing('rejected')],
-  ])('one that exists already, %s, is opened and never said to be sent', async (_what, existing) => {
+    ['rejected by the shop, with other words', { ...standing('rejected'), description: 'Filed last week' }],
+  ])('one that exists already, %s, is opened and told as the existing one', async (_what, existing) => {
     const { api, flow, state } = await onForm({ [FILE]: existing, [ONE]: existing });
     await flow.fileComplaint();
     await flush();
@@ -399,6 +399,20 @@ describe('sending a report (C7-F09, F11)', () => {
     flow.back();
     await flush();
     expect(state().screen).toMatchObject({ kind: 'reward', rewardId: REWARD });
+  });
+
+  // C7-R11: also an older one in the same words, whatever became of it, is on file and no more.
+  it.each([
+    ['just created', created()],
+    ['filed earlier', report(90)],
+    ['rejected by the shop', standing('rejected')],
+  ])('one with the shop and words sent, %s, is told as being on file', async (_what, answer) => {
+    const { api, flow, state } = await onForm({ [FILE]: answer, [ONE]: answer });
+    await flow.fileComplaint();
+    await flush();
+    expect(state()).toMatchObject({ done: 'onFile', uncertain: null, held: [], busy: null });
+    expect(shown(flow)).toEqual(answer);
+    expect(api.posts).toHaveLength(1);
   });
 
   it('an answer about another reward is no answer: held, and sent again with its key', async () => {
@@ -428,7 +442,7 @@ describe('sending a report (C7-F09, F11)', () => {
   // tell what became of the one sent: it may have been recorded and decided before the other one was filed.
   it.each([
     ['an older report with the same shop and words', report(90), 'onFile'],
-    ['one created by the repeated sending itself', created(), 'complaint'],
+    ['one created by the repeated sending itself', created(), 'onFile'],
     [
       'an older report at another shop',
       report(90, { shop: { id: GEMMAYZEH, name: 'Gemmayzeh' } }),
@@ -482,7 +496,7 @@ describe('sending a report (C7-F09, F11)', () => {
     await flow.fileComplaint();
     await flush();
     expect(state().complaint).toMatchObject({ status: 'ready', stale: { code: 'network' } });
-    expect(state().done).toBe('complaint');
+    expect(state().done).toBe('onFile');
   });
 
   it('pressed twice, it is sent once', async () => {
