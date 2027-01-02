@@ -29,7 +29,7 @@ Accepted with Stage C7.1: all 27 texts, with the short forms 16a and 19a and the
 | 7 | `report.form.over` | The text is too long. Characters to remove: {over} | النص أطول من اللازم. عدد الأحرف الزائدة: {over} | Form | **New** · **New** |
 | 8 | `report.form.send` | Send report | إرسال البلاغ | Form | Astra · Astra |
 | 9 | `report.form.held` | We couldn’t confirm whether your report was received. You can’t edit it yet. Tap Try again to resend the same request. | تعذّر علينا تأكيد استلام بلاغك. لا يمكنك تعديله حاليًا. اضغط على «حاول مجددًا» لإعادة إرسال الطلب نفسه. | Form | **85A** · **85A** |
-| 10 | `report.sent` | Report {reference} sent. | أُرسل البلاغ {reference}. | Report, after sending | Astra · Earlier |
+| 10 | `report.sent`, **removed by decision 87**: 10a stands in its place | Report {reference} sent. | أُرسل البلاغ {reference}. | Report, after sending | Astra · Earlier |
 | 10a | `report.onFile` | Your report is on file. Reference: {reference}. | بلاغك مسجّل. الرقم المرجعي: {reference}. | Report, after a lost answer, when it is not known which sending created it | **85A** · **85A** |
 | 11 | `report.existing` | A report about this reward already exists, for {shop}. It is shown here. No new report was created, and the text you just wrote was not added. | يوجد بلاغ سابق عن هذه المكافأة، ويخص {shop}. وهو المعروض هنا. لم يُنشأ بلاغ جديد، ولم يُضَف النص الذي كتبته الآن. | Report, opened instead of a new one | **New** · **New** |
 | 11a | `report.another` | Another report about this reward is shown here. We couldn’t confirm the outcome of your previous request. | يظهر هنا بلاغ آخر بشأن هذه المكافأة. تعذّر علينا تأكيد نتيجة طلبك السابق. | Report, after a lost answer, when a different one is shown | **86** · **86** |

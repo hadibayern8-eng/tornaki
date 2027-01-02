@@ -2,6 +2,8 @@
 
 **State (January 2, 2027):** C7.2-04 is corrected. Decisions 85 and 85A, Stage C7.2 and **Stage C7 are accepted and closed for development**, on two conditions the owner set: the full regression on GitHub succeeds for the delivered commit, and the independent verification confirms it. Stage C8, Customer Home, is **assessed only: not built and not authorized**. Stages D, E and F, phase 06 checkpoint 4 and OPS-DB-01 are on hold. OD-06 is undecided. Nothing here releases a pilot or production.
 
+**Since then:** [decision 87](../decision-87/README.md) records that both conditions are met: [run 53218229014](https://github.com/hadibayern8-eng/tornaki/actions/runs/53218229014) on `3650f29` succeeded and the acceptance is formal. It closes C7-R11, answers C8-D01 to D11 and builds Home. What follows describes the state before that.
+
 | Document | Answers |
 |---|---|
 | This page | The correction, what is closed, what stays open, the result for C8 |

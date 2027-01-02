@@ -1,0 +1,43 @@
+﻿Identifier,Astra reference,"Screen, state or journey",Purpose,Decision 86,Decision 87,Evidence,Picture,Look,What there is now
+C8-S01,docs/ux/mobile/final-design/03-Customer/home/CUS-05-013-home-android-en.png,"Hello, Maya","Greeting, next reward, reward ready for pickup",Missing,Works,Seen on the emulator,evidence/android/main-411-en.png,Differences wait for the owner,"Greeting, attention, next reward, wallet"
+C8-S02,docs/ux/mobile/final-design/03-Customer/home/CUS-05-013-home-new-android-en.png,Find your first card,A new customer without a card,Missing,Works,Seen on the emulator,evidence/android/empty-411-en.png,Differences wait for the owner,The approved sentence; no button
+C8-S03,docs/ux/mobile/final-design/03-Customer/home/CUS-05-013-home-one-android-en.png,One active card,One card,Missing,Works,Tests only,,Differences wait for the owner,"The same page as S06, seen there with three cards"
+C8-S04,docs/ux/mobile/final-design/03-Customer/home/CUS-05-013-home-partial-android-en.png,Cards available,"Cards are there, nearby offers are not",Intentionally deferred,Deferred,Not built,,No page in the app,"Discover, checkpoint 4"
+C8-S05,docs/ux/mobile/final-design/03-Customer/home/CUS-05-013-home-nooffers-android-en.png,No offers nearby,No offers,Intentionally deferred,Deferred,Not built,,No page in the app,"Discover, checkpoint 4"
+C8-S06,docs/ux/mobile/final-design/03-Customer/home/CUS-05-013-home-near-android-en.png,One coffee away,One step is left,Missing,Works,Seen on the emulator,evidence/android/near-411-en.png,Differences wait for the owner,The card with the note One stamp left
+C8-S07,docs/ux/mobile/final-design/03-Customer/home/CUS-05-013-home-multiple-android-en.png,Two rewards ready,Several rewards ready,Missing,Works,Seen on the emulator,evidence/android/main-411-en.png,Differences wait for the owner,"A row for each, earliest deadline first"
+C8-S08,docs/ux/mobile/final-design/03-Customer/home/CUS-05-013-home-expiring-android-en.png,Pickup ends today,The deadline is near,Missing,Works,Seen on the emulator,evidence/android/main-411-en.png,Differences wait for the owner,"Said on the row, by the day where the program is"
+C8-S09,docs/ux/mobile/final-design/03-Customer/home/CUS-05-013-home-saved-android-en.png,One pending claim,A claim begun and not finished,Missing,Left out,Not built,,No page in the app,The app does not know a claim that waits
+C8-S10,docs/ux/mobile/final-design/03-Customer/home/CUS-05-013-home-payment-android-en.png,Payment pending,"Offer approved, payment awaited",Missing,Left out,Not built,,No page in the app,The app does not know a payment that waits
+C8-S11,docs/ux/mobile/final-design/03-Customer/home/CUS-05-013-home-recent-android-en.png,Three stamps added,The latest purchase,Missing,Left out,Not built,,No page in the app,In the history
+C8-S12,docs/ux/mobile/final-design/03-Customer/home/CUS-05-013-home-none-android-en.png,No eligible card,A purchase did not qualify,Missing,Left out,Not built,,No page in the app,Only the browser that scanned knows it
+C8-S13,docs/ux/mobile/final-design/03-Customer/home/CUS-05-013-home-frozen-android-en.png,Earning paused,A card earns nothing now,Missing,Works,"Seen on the emulator, answer simulated",evidence/android/paused-411-en.png,Differences wait for the owner,"Progress without an invitation, blue note"
+C8-S14,docs/ux/mobile/final-design/03-Customer/home/CUS-05-013-home-ended-android-en.png,One card ended,A card ended without a reward,Missing,Left out,Not built,,No page in the app,Past programs in the wallet
+C8-S15,docs/ux/mobile/final-design/03-Customer/home/CUS-05-013-home-offline-android-en.png,Last updated at 10:15,No connection,Missing,Works,"Seen on the emulator, answer simulated",evidence/android/stale-411-en.png,Differences wait for the owner,"Data stay, with the time of the last good read; gone after a restart"
+C8-S16,docs/ux/mobile/final-design/03-Customer/home/CUS-05-013-home-loading-android-en.png,Loading your progress,First read,Missing,Works,"Seen on the emulator, answer simulated",evidence/android/loading-411-en.png,Differences wait for the owner,Neither empty nor new meanwhile
+C8-S17,docs/ux/mobile/final-design/03-Customer/home/CUS-05-013-home-error-android-en.png,Refresh unavailable,The read failed,Missing,Works,"Seen on the emulator, answer simulated",evidence/android/failed-411-en.png,Differences wait for the owner,An error with Try again
+C8-S18,Not drawn,New notices,A mark that something new arrived (S59 of C7),Missing,Works,Seen on the emulator,evidence/android/main-411-en.png,Not drawn,"A dot on the bell, said in words"
+C8-S19,Not drawn,A question about a handover,Did you receive it? comes before everything,Missing,Works,Seen on the emulator,evidence/android/main-411-en.png,Not drawn,First of all; opens the page with the question
+C8-S20,Not drawn,A paused reward,Pickup is paused after a return,Missing,Works,Tests only,,Not drawn,"After ready and reported rewards, with its state"
+C8-S21,Not drawn,More cards than one page,Nothing may be missed,Missing,Works,Tests only,,Not drawn,Up to four pages of 50; beyond that nothing is called next. Requests and time measured
+C8-S22,Not drawn,The notices could not be read,No mark does not mean nothing new,Missing,Works,Tests only,,Not drawn,The cards stay; the mark keeps what it knew and claims nothing. The same for the list itself: seen
+C8-S23,Not drawn,No name known,Greeting without a name,Missing,Works,Tests only,,Not drawn,Hello
+C8-S24,Not drawn,A deadline passes while Home is open,Never say ready after the end,Missing,Works,Tests only,,Not drawn,Asked once when it passes; the reward goes
+C8-J01,Journeys S and V,First sign-in of a new customer,Journey,Partially,Works,Seen on the emulator,,Journey,
+C8-J02,Journeys S and V,Returning customer signs in,Journey,Partially,Works,Seen on the emulator,,Journey,
+C8-J03,Not drawn,The app starts again with a stored session,Journey,Partially,Works,Seen on the emulator,,Journey,
+C8-J04,Not drawn,Back from the background,Journey,Partially,Works,Tests only,,Journey,
+C8-J05,Not drawn,"Home, a card, Back",Journey,Partially,Works,Seen on the emulator,,Journey,
+C8-J06,Not drawn,"Home, a ready reward, its code, Back",Journey,Partially,Works,Seen on the emulator up to the reward; its code by tests,,Journey,
+C8-J07,Not drawn,"Home, history, Back",Journey,Partially,Works,Seen on the emulator,,Journey,
+C8-J08,Not drawn,"Home, new notices, Back; the mark is gone",Journey,Missing,Works,Seen on the emulator,,Journey,
+C8-J09,Not drawn,"Wallet or Profile, Back to the first page, Back leaves the app",Journey,Partially,Works,Seen on the emulator; leaving the app by tests,,Journey,
+C8-J10,Not drawn,"Profile, notices, what one opens, Back",Journey,Fully,Works,Seen on the emulator,,Journey,
+C8-J11,Not drawn,The language is changed,Journey,Partially,Works,Seen on the emulator,,Journey,
+C8-J12,Not drawn,"The session ends by itself, sign in again",Journey,Partially,Works,Tests only,,Journey,
+C8-J13,Not drawn,Sign out; another customer signs in,Journey,Partially,Works,Seen on the emulator; that nothing stays by tests,,Journey,
+C8-J14,Not drawn,"An unanswered operation, then another page",Journey,Partially,Works,Tests only,,Journey,
+C8-J15,Not drawn,"A refresh fails, then succeeds",Journey,Partially,Works,Seen on the emulator for the failure; the recovery by tests,,Journey,
+C8-J16,Journeys S and V,"Home, Discover",Journey,Intentionally deferred,Deferred,Not built,,Journey,Checkpoint 4
+C8-J17,Not drawn,"Home, Scan purchase",Journey,Intentionally deferred,Deferred,Not built,,Journey,In-app scanning (decisions 41 and 51)
+C8-J18,Not drawn,Notices read on another device; the mark goes here too,Journey,Missing,Works,"Tests only, on PostgreSQL and in the flow",,Journey,

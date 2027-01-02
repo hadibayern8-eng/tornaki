@@ -1,6 +1,6 @@
 # Navigation in the mobile app
 
-How the app moves between screens since owner decision 65 (Stage B), corrected by decisions 65A to 65D. Decision 66 added the wallet's inner screens, decision 68 the pages under a reward and rewards opened from a notice, decisions 68A and 68B what a code does while the app is away, decision 70 the pages before sign-in, decision 71 put the number on the first page, decision 71A made the country page a list of all countries, decision 71B gave the unfinished cleanup its own words, decision 71C made the page remember who put the country there, decision 73 replaced Account with Profile and its pages. Read this before adding a screen. What each business state means stays with the [business flow](../product/business-flow.md) and the [transaction rules](../decisions/0017-checkout-transactions.md).
+How the app moves between screens since owner decision 65 (Stage B), corrected by decisions 65A to 65D. Decision 66 added the wallet's inner screens, decision 68 the pages under a reward and rewards opened from a notice, decisions 68A and 68B what a code does while the app is away, decision 70 the pages before sign-in, decision 71 put the number on the first page, decision 71A made the country page a list of all countries, decision 71B gave the unfinished cleanup its own words, decision 71C made the page remember who put the country there, decision 73 replaced Account with Profile and its pages, decision 87 made Home the first page and took Notices out of the bar. Read this before adding a screen. What each business state means stays with the [business flow](../product/business-flow.md) and the [transaction rules](../decisions/0017-checkout-transactions.md).
 
 There is no navigation library and no navigation store. Each flow store already knew which screen is shown; it now also answers one question: **where does Back lead from here?**
 
@@ -12,7 +12,7 @@ App.tsx
    └─ SignInScreen              sign-in-flow.ts · signed out, or the session
       └─ SessionProvider        name, choice of language and sign-out for the screens below
          ├─ CustomerHome        customer-flow.ts · CustomerScreen (cream, bottom bar)
-         │   ├─ CardScreens     wallet, past programs, a program, its shops, or the notices list (`notices/`)
+         │   ├─ CardScreens     Home (`home/`), wallet, past programs, a program, its shops, or the notices list (`notices/`)
          │   │   └─ rewards/     a reward, its code, its shops, its handover question
          │   ├─ reports/         the list, the form and the page of a report (decision 85)
          │   ├─ PreferencesPages  preferences/ · Messages from shops: brands, one brand, this device (decision 80)
@@ -78,18 +78,19 @@ The shared parts import no feature. A feature gives them an action to run, never
 
 | Screen | Drawn before | Back now |
 |---|---|---|
-| Wallet | Tab | Platform: the first screen |
+| Home (decision 87) | — | Platform: the first screen |
+| Wallet | Tab | Home, where it was left (until decision 87 the first screen) |
 | Past programs (decision 66) | — | Wallet, where it was left |
-| Program (decision 66) | — | The list it was opened from, where it was left |
+| Program (decision 66) | — | Home or the list it was opened from, where it was left |
 | Participating shops (decision 66) | — | The program |
-| Your history (decision 82) | Tab | Where it was opened: the wallet, *Past programs*, Profile, or a reward that is collected or expired |
+| Your history (decision 82) | Tab | Where it was opened: Home, the wallet, *Past programs*, Profile, or a reward that is collected or expired |
 | Purchase receipt, a change, the list of changes, original terms (decision 82) | — | The page before it, one at a time, and at last the history where it was scrolled to. *Your history* and *Back to receipt* go there at once |
 | A reward or report opened from the history or from a change (decision 82) | — | The history or the change it was opened from |
-| Notices, from the bar | Tab | Wallet |
+| Notices, from the bell on Home (decision 87) | — | Home, where it was left. Arrow, no bar, like from Profile |
 | Notices, from Profile (decision 73) | — | Profile. The page has the arrow and no bar; whatever is opened from it returns to it and then to Profile |
 | What a notice opens (decision 84): a reward, a report, the receipt of the deletion request | — | The notices, where they were scrolled to, with the pages already loaded; [what a refresh keeps](../ux/audits/decision-84/architecture.md#what-a-refresh-keeps) |
 | A change of a purchase opened from a notice (decision 84) | — | The notices. Its purchase, terms and rewards return to the change first. The history's list is not read and does not lie under it; *Your history* opens that list, and Back from there returns to the notices |
-| Profile (decision 73; earlier Account) | Tab | Wallet |
+| Profile (decision 73; earlier Account) | Tab | Home |
 | Account access, Language, Privacy & permissions, Your reports (decision 73) | — | Profile. Language changes nothing without *Save*; *Save* returns there too |
 | Link a sign-in method (decision 78) | — | Account access |
 | Control check (decision 78) | — | Adding: *Link a sign-in method*. Removing: the question. From the code or the local people: the check itself |
@@ -103,7 +104,7 @@ The shared parts import no feature. A feature gives them an action to run, never
 | Submit deletion request? (decision 75) | — | *Delete account*, like *Cancel*. While the request is on its way, or nobody knows whether it was recorded: Privacy & permissions; the page is there again on return |
 | Request received (decision 75) | — | Privacy & permissions. *Back to Profile* leads to Profile |
 | Sign out? (decision 73) | — | Profile, like *Cancel*. Nothing is sent |
-| Reward, with its code | *Back* link | Where it was opened: the wallet, *Past programs*, the program or a notice (decision 68) |
+| Reward, with its code | *Back* link | Where it was opened: Home, the wallet, *Past programs*, the program or a notice (decision 68) |
 | Pickup locations; published terms opened from a reward (decision 68) | — | The reward, with the same code while it is valid |
 | Report form | *Back* link, to the wallet | The reward, asking first when something was typed. A report already sent stays held and is shown again |
 | Report (decisions 65 and 85) | *Back* link, to the tab | Where it was opened: its reward, the history, the notices or Your reports, each where it was left and with its loaded pages. A report that already existed opens in place of the form, so Back leads to the reward |
@@ -112,7 +113,7 @@ The shared parts import no feature. A feature gives them an action to run, never
 
 **Which deletion page is shown (decision 75).** What the server knows decides before what was open: a recorded request always shows its receipt, whichever device sent it, and a request in doubt its own page. How far the customer went towards a new request is kept only while these pages are open ([`verification-flow.ts`](../../apps/mobile/src/deletion/verification-flow.ts)); leaving them forgets a typed code and ends a confirmation on its way. Only *Submit request* sends the request.
 
-**Lists keep their place (decision 66).** The wallet, *Past programs* and an open program stay mounted under the screen in front, out of reach of touch and screen readers. Back therefore shows the same loaded pages at the same position, without a request. Only a read that really changed something behind them (a collected reward, a return from the background) refreshes them.
+**Lists keep their place (decision 66).** Home, the wallet, *Past programs* and an open program stay mounted under the screen in front, out of reach of touch and screen readers. Back therefore shows the same loaded pages at the same position, without a request. Only a read that really changed something behind them (a collected reward, a return from the background) refreshes them.
 
 **One truth about each card (decision 66A).** [`card-lists.ts`](../../apps/mobile/src/wallet/card-lists.ts) keeps the newest answer about each program and reward, by the order the requests were sent, whichever screen asked:
 
@@ -233,16 +234,16 @@ How is undecided. Opaque operation identifiers, protected storage on the phone a
 
 ## The bottom bar for now
 
-**Wallet · Notices · Profile.** Only destinations that work are shown; staff never see the bar. History opens from the clock in the header of the wallet and of Profile (decision 82) and from *Past programs* (decision 66); which of its pages is open, [`history-flow.ts`](../../apps/mobile/src/history/history-flow.ts) decides, *Messages from shops* from its row on Profile; which of its pages is open, `preferences-flow.ts` decides (decision 80). Notices are also a row on Profile (decision 73).
+**Home · Wallet · Profile** (decision 87)**.** Only destinations that work are shown; staff never see the bar. History opens from the clock in the header of Home, of the wallet and of Profile (decision 82) and from *Past programs* (decision 66); which of its pages is open, [`history-flow.ts`](../../apps/mobile/src/history/history-flow.ts) decides, *Messages from shops* from its row on Profile; which of its pages is open, `preferences-flow.ts` decides (decision 80). Notices open from the bell on Home, whose dot says that there are new ones, and from their row on Profile (decision 73).
 
 This is **temporary**. Decision 19's bar is Home, Discover, Wallet, Profile:
 
 | When | Change |
 |---|---|
-| Home is authorized ([assessed by decision 86](../ux/audits/decision-86/readiness.md#3-navigation), not authorized) | First destination, and the first screen (`PARENT_TAB` in `customer-flow.ts`) |
+| Home is authorized | **Done by [decision 87](../ux/audits/decision-87/README.md):** first destination, and the first screen (`PARENT_TAB` in `customer-flow.ts`) |
 | Profile is authorized | **Done by decision 73:** it took over from Account |
 | Checkpoint 4 | Discover joins |
-| Home and Profile are implemented and verified | **Notices** move into Profile, with a mark on Home (OD-08, decision 65A). Until then they stay in the bar |
+| Home and Profile are implemented and verified | **Done by decision 87:** Notices left the bar; they stay on Profile, with a mark on Home (OD-08, decision 65A) |
 
 Each is an entry in `AREAS` (`customer-page.tsx`) and its parent. The structure does not change. Switching between customer and workspace waits for OD-06.
 
