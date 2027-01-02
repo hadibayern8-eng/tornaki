@@ -384,7 +384,7 @@ describe('collection: Back never abandons a reward being handed over', () => {
       shopId: 's1',
       newId: () => `key-${(id += 1)}`,
     });
-    flow.open('p1');
+    flow.open();
     flow.setCode('ABCDEF');
     const verifying = flow.verify();
     flow.back();
@@ -406,10 +406,10 @@ describe('collection: Back never abandons a reward being handed over', () => {
       }) as never,
       shopId: 's1',
     });
-    flow.open('p1');
+    flow.open();
     flow.back();
     expect(flow.getState().kind).toBe('closed');
-    flow.open('p1');
+    flow.open();
     flow.setCode('ABCDEF');
     await flow.verify();
     flow.back();

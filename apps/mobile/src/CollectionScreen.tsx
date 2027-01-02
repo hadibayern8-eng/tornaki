@@ -33,7 +33,8 @@ export function CollectionScreen({
 }: {
   flow: CollectionFlow;
   locale: Locale;
-  timeZone: string;
+  /** Null when the shop's programs do not tell it: times are then the phone's, and say so. */
+  timeZone: string | null;
   shopName?: string;
 }) {
   const state = useSyncExternalStore(flow.subscribe, flow.getState);
@@ -58,9 +59,16 @@ export function CollectionScreen({
   const ltr = (value: string) => (locale === 'ar' ? isolateLtr(value) : value);
   const date = (iso: string) =>
     new Intl.DateTimeFormat(locale === 'ar' ? 'ar-LB-u-nu-latn' : 'en-GB', {
-      dateStyle: 'medium',
-      timeStyle: 'short',
-      timeZone,
+      ...(timeZone
+        ? { dateStyle: 'medium', timeStyle: 'short', timeZone }
+        : {
+            day: 'numeric',
+            month: 'short',
+            year: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit',
+            timeZoneName: 'short',
+          }),
     }).format(new Date(iso));
   const rewardText = (reward: AttemptView['reward']) =>
     reward.kind === 'item'

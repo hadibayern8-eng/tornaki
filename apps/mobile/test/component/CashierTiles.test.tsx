@@ -36,7 +36,7 @@ const tilesBody = {
   ],
 };
 
-function api(capabilities?: string[]) {
+function api(capabilities?: string[], body: object = tilesBody) {
   const sent: string[] = [];
   const call: CheckoutCall = async <T,>(method: string, path: string) => {
     sent.push(`${method} ${path}`);
@@ -46,7 +46,7 @@ function api(capabilities?: string[]) {
       } as T;
     if (path.endsWith('/shift')) return { capabilities } as T;
     if (path.includes('scope=reconciliation')) return { sales: [], nextCursor: null } as T;
-    if (path.endsWith('/program-tiles')) return tilesBody as T;
+    if (path.endsWith('/program-tiles')) return body as T;
     if (path.endsWith('/offers')) return { offers: [] } as T;
     throw { code: 'generic' };
   };
@@ -77,5 +77,19 @@ describe('CashierTiles with checkout', () => {
     await render(<CashierTiles locale="en" call={api(['shift.start', 'sale.void_any_unsettled']).call} />);
     await fireEvent.press(await screen.findByText('Shift close'));
     expect(await screen.findByText('No unresolved sale at this shop.')).toBeTruthy();
+  });
+});
+
+/** Decision 89, D88-F01: a reward code belongs to the shop, not to a program that is still running. */
+describe('Verify reward at the shop', () => {
+  const ended = { ...tilesBody.tiles[0], status: 'inactive' };
+  it.each([
+    ['no program at all', { ...tilesBody, tiles: [] }],
+    ['only a program that is not running', { ...tilesBody, tiles: [ended] }],
+    ['a frozen shop', { ...tilesBody, operationalStatus: 'frozen', tiles: [{ ...ended, status: 'frozen' }] }],
+  ])('opens the code entry with %s', async (_, body) => {
+    await render(<CashierTiles locale="en" call={api(undefined, body).call} />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Verify reward' }));
+    expect(await screen.findByLabelText('Customer’s collection code')).toBeTruthy();
   });
 });

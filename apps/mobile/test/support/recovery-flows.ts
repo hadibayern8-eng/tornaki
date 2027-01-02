@@ -85,7 +85,7 @@ export function collection(api = new FakeCollections(), call: CheckoutCall = api
     clearTimer: () => (timer = null),
   });
   const verify = async (code = 'ABCDEF') => {
-    flow.open('p1');
+    flow.open();
     flow.setCode(code);
     await flow.verify();
   };
@@ -105,7 +105,7 @@ export function collection(api = new FakeCollections(), call: CheckoutCall = api
     everyWayOut() {
       flow.back();
       flow.close();
-      flow.open('p2');
+      flow.open();
       flow.setCode('ZZZZZZ');
       flow.setForeground(false);
       flow.setForeground(true);

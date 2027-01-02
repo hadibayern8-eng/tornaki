@@ -91,6 +91,15 @@ export function cashierShops(
   return [...shops.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/**
+ * The one time zone of the shop's programs, or null when they have none in common. A collection deadline is then
+ * shown with its zone in words: the server's answer about a reward does not name one (D88-F04).
+ */
+export function commonZone(tiles: readonly Tile[]): string | null {
+  const zones = new Set(tiles.map((tile) => tile.timeZone));
+  return zones.size === 1 ? ([...zones][0] as string) : null;
+}
+
 const EMBLEM_GLYPH: Record<string, string> = {
   cup: '☕',
   bag: '🛍',

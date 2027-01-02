@@ -315,13 +315,13 @@ describe('an unanswered verification (MDA-057)', () => {
   it('while it is sent, nothing leaves, changes or repeats it', async () => {
     const { api, flow, everyWayOut } = collection();
     const held = api.hold('verify');
-    flow.open('p1');
+    flow.open();
     flow.setCode('ABCDEF');
     const sending = flow.verify();
     await held.reached;
     everyWayOut();
     await flow.verify();
-    expect(flow.getState()).toMatchObject({ kind: 'entry', programId: 'p1', code: 'ABCDEF', busy: true });
+    expect(flow.getState()).toMatchObject({ kind: 'entry', code: 'ABCDEF', busy: true });
     held.release();
     await sending;
     expect(api.keys('verify')).toEqual(['key-1']);
@@ -348,7 +348,7 @@ describe('an unanswered verification (MDA-057)', () => {
       shopId: 's1',
       deadlineMs: 5,
     });
-    flow.open('p1');
+    flow.open();
     flow.setCode('ABCDEF');
     await flow.verify();
     expect(flow.getState()).toMatchObject({ kind: 'entry', busy: false, unconfirmed: true });
@@ -358,7 +358,7 @@ describe('an unanswered verification (MDA-057)', () => {
   it('sign-out ends it at once, and its late answer shows nothing', async () => {
     const { api, flow } = collection();
     const held = api.hold('verify');
-    flow.open('p1');
+    flow.open();
     flow.setCode('ABCDEF');
     const sending = flow.verify();
     await held.reached;

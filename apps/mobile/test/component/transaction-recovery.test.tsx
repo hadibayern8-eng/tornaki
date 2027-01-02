@@ -136,7 +136,7 @@ function staff({ shops = SHOPS.slice(0, 1), manager = false } = {}) {
   return { sales, collections, view, spoil: wired.spoil, left: wired.left };
 }
 const NEW = 'New purchase: Coffee card';
-const VERIFY = 'Verify reward code: Coffee card';
+const VERIFY = 'Verify reward';
 const CUPS = /Number of Cup/;
 const CODE = 'Customer’s collection code';
 const QUESTION = 'Discard changes?';

@@ -429,7 +429,7 @@ describe('the cashier’s area', () => {
     return { sales, call };
   }
   const NEW = 'New purchase: Coffee card';
-  const VERIFY = 'Verify reward code: Coffee card';
+  const VERIFY = 'Verify reward';
 
   it('Back from every screen returns to the programs, where the platform takes over', async () => {
     const { sales, call } = staffApi({ manager: true });
@@ -521,7 +521,7 @@ describe('the cashier’s area', () => {
       await screen.findByRole('button', { name: t(locale, 'checkout.generate') });
       check(2);
       await back();
-      await press(`${t(locale, 'cashierReward.verify')}: Coffee card`);
+      await press(t(locale, 'till.verify'));
       await screen.findByRole('button', { name: t(locale, 'cashierReward.code.submit') });
       check(1);
       await back();

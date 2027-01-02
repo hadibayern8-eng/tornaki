@@ -58,7 +58,6 @@ export type CollectionState =
   | { kind: 'closed' }
   | {
       kind: 'entry';
-      programId: string;
       code: string;
       busy: boolean;
       error: ErrorInfo | null;
@@ -304,12 +303,12 @@ export function createCollectionFlow(input: {
   return {
     getState: store.get,
     subscribe: store.subscribe,
-    /** The cashier opened collection from a program tile. */
-    open(programId: string) {
+    /** The cashier verifies a reward code. It belongs to the shop: the reward's program may be over (D88-F01). */
+    open() {
       if (closed || !collectionCanClose(store.get())) return;
       generation += 1;
       stopPolling();
-      store.set({ kind: 'entry', programId, code: '', busy: false, error: null, unconfirmed: false });
+      store.set({ kind: 'entry', code: '', busy: false, error: null, unconfirmed: false });
     },
     setCode(code: string) {
       const state = store.get();

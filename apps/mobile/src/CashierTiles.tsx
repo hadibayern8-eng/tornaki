@@ -8,7 +8,7 @@ import { createCheckoutFlow, type CheckoutCall, type CheckoutFlow, type SentComm
 import { createCollectionFlow, type CollectionFlow } from './collection-flow';
 import { CollectionScreen } from './CollectionScreen';
 import { CheckoutScreen } from './CheckoutScreen';
-import { tileView } from './cashier-tiles';
+import { commonZone, tileView } from './cashier-tiles';
 import { describeError } from './error-info';
 import { startAligned } from './text-direction';
 import { AppText, Button, ErrorState, ListRow, LoadingState } from './ui';
@@ -119,12 +119,14 @@ export function CashierTiles({ locale, call }: { locale: Locale; call: CheckoutC
 
   const shopName = state.data.shop.name;
   if (collection && collectionState.kind !== 'closed') {
-    const open = collectionState.kind === 'entry' ? collectionState.programId : null;
-    const zone =
-      state.data.tiles.find((tile) => tile.programId === open)?.timeZone ??
-      state.data.tiles[0]?.timeZone ??
-      'UTC';
-    return <CollectionScreen flow={collection} locale={locale} timeZone={zone} shopName={shopName} />;
+    return (
+      <CollectionScreen
+        flow={collection}
+        locale={locale}
+        timeZone={commonZone(state.data.tiles)}
+        shopName={shopName}
+      />
+    );
   }
   if (checkout && checkoutState.kind !== 'closed') {
     return <CheckoutScreen flow={checkout} locale={locale} tiles={state.data.tiles} shopName={shopName} />;
@@ -137,6 +139,10 @@ export function CashierTiles({ locale, call }: { locale: Locale; call: CheckoutC
       title={text('tiles.title', { shop: shopName })}
       actions={
         <>
+          {/* For the shop, whatever its programs: a reward outlives its program, and a freeze (I6, D88-F01). */}
+          {collection && (
+            <Button variant="secondary" label={text('till.verify')} onPress={() => collection.open()} />
+          )}
           {checkout && (
             <Button
               variant="secondary"
@@ -195,15 +201,6 @@ export function CashierTiles({ locale, call }: { locale: Locale; call: CheckoutC
                 label={text('checkout.new')}
                 name={`${text('checkout.new')}: ${tile.title}`}
                 onPress={() => checkout.open(tile.key)}
-              />
-            )}
-            {/* Collection-only access survives a freeze (I6): frozen tiles still verify reward codes. */}
-            {collection && tile.tone !== 'muted' && (
-              <Button
-                variant="secondary"
-                label={text('cashierReward.verify')}
-                name={`${text('cashierReward.verify')}: ${tile.title}`}
-                onPress={() => collection.open(tile.key)}
               />
             )}
           </View>

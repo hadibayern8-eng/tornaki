@@ -81,7 +81,7 @@ describe('cashier collection flow', () => {
       setTimer: (run) => timers.push(run),
       clearTimer: () => undefined,
     });
-    flow.open('p1');
+    flow.open();
     flow.setCode('abc-def');
     expect(flow.getState()).toMatchObject({ kind: 'entry', code: 'ABCDEF' });
     await flow.verify();
@@ -120,7 +120,7 @@ describe('cashier collection flow', () => {
       setTimer: () => 0,
       clearTimer: () => undefined,
     });
-    flow.open('p1');
+    flow.open();
     flow.setCode('ABCDEF');
     await flow.verify();
     await flow.issueQr();
@@ -139,7 +139,7 @@ describe('cashier collection flow', () => {
       return attempt() as T;
     };
     const flow = createCollectionFlow({ call, shopId: 's1', setTimer: () => 0, clearTimer: () => undefined });
-    flow.open('p1');
+    flow.open();
     flow.setCode('ABCDEF');
     const pending = flow.verify();
     flow.close();
@@ -302,7 +302,7 @@ describe('cashier collection: answers checked before an action ends (owner decis
         }
         return attempt();
       });
-      flow.open('p1');
+      flow.open();
       flow.setCode('ABCDEF');
       await flow.verify();
       expect(flow.getState()).toMatchObject({ kind: 'entry', busy: false });
@@ -332,7 +332,7 @@ describe('cashier collection: answers checked before an action ends (owner decis
       },
     ];
     const { flow, sent } = flowWith((method, path) => (path.endsWith('/qr') ? answers.shift() : attempt()));
-    flow.open('p1');
+    flow.open();
     flow.setCode('ABCDEF');
     await flow.verify();
     await flow.issueQr();
@@ -359,7 +359,7 @@ describe('cashier collection: answers checked before an action ends (owner decis
       }
       return attempt();
     });
-    flow.open('p1');
+    flow.open();
     flow.setCode('ABCDEF');
     await flow.verify();
     flow.setNote('Handed over at till 2');
