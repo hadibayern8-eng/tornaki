@@ -19,7 +19,8 @@ App.tsx
          │   └─ ProfilePages     profile/ · Profile, access, language, privacy, sign-out question
          │       └─ DeletionPages  deletion/ · the four pages of a deletion request (decision 75)
          └─ CashierTiles        cashier-flow.ts · StaffScreen (grey, never the customer's bar)
-             ├─ CheckoutScreen    checkout-flow.ts
+             ├─ till/             shop bar, programs, entry, review, QR (decision 89)
+             ├─ CheckoutScreen    checkout-flow.ts: which page of a sale; after the scan; the lists
              └─ CollectionScreen  collection-flow.ts
 ```
 
@@ -32,6 +33,7 @@ App.tsx
 | [profile/](../../apps/mobile/src/profile/) (decision 73) | How Profile and its pages look; what *Account access* reads, for one visit ([`account-access.ts`](../../apps/mobile/src/profile/account-access.ts)) | Which of them is shown and where Back leads (`customer-flow.ts`); the sign-out itself (`sign-in-flow.ts`) |
 | [profile/methods-flow.ts](../../apps/mobile/src/profile/methods-flow.ts) (decision 78) | The pages behind *Account access*, their Back, and the one change of sign-in methods on its way or in doubt, for one session | The rules (the server); the end of the session (`sign-in-flow.ts`, told through `SessionEnding`) |
 | [confirmation/](../../apps/mobile/src/confirmation/) (decisions 75 and 78) | Confirming who you are: methods, code, local people. Used by the deletion request and by changes of sign-in methods | What is confirmed, at which address, and what counts as confirmed: each purpose brings its own |
+| [till/](../../apps/mobile/src/till/) (decision 89) | How the shop bar, the programs, entry, review and QR look and what they say | The shop, its programs and when they are read (`cashier-flow.ts`); the purchase, its preview, its QR and its end (`checkout-flow.ts`); what an answer may say (`packages/domain`) |
 | [reports/](../../apps/mobile/src/reports/) (decision 85) | How the pages of reports look and what they say; the list ([`reports-flow.ts`](../../apps/mobile/src/reports/reports-flow.ts), on the shared [`paged-list.ts`](../../apps/mobile/src/paged-list.ts)) | The report on screen, its way back, and sending and escalating with their keys (`customer-flow.ts`); what an answer may say (`packages/domain/src/reports`) |
 
 The shared parts import no feature. A feature gives them an action to run, never the reverse.
@@ -149,7 +151,9 @@ An unanswered request (code, answer to a handover, report, escalation, deletion,
 |---|---|---|
 | Shop choice | None | Platform |
 | Programs of the shop | *Change shop* | Platform. *Change shop* stays a button |
-| Purchase form | *Back to programs* | Programs, asking first when something was typed. **Held** while it is sent or unanswered. While a shown purchase is corrected (*Edit*) Back is held and only *Back to programs* leaves, unless that correction is itself sent or unanswered |
+| Purchase entry | *Back to programs* | Programs, asking first when something was typed. While a shown purchase is corrected (*Edit*) Back is held and only *Back to programs* leaves, unless that correction is itself sent or unanswered |
+| Review of a purchase (decision 89) | — | The entry, with everything as it was typed. **Held** while the purchase is sent or unanswered |
+| *End this QR?* (decision 89) | — | Closes the question; the QR stays |
 | QR shown; scanned, offer open; awaiting payment; paused by an unknown payment result | None | **Held**: the server keeps the cashier on it |
 | *Void this sale?* | *Keep the sale* | Closes the question; the sale stays |
 | Parked; paid; credited; cancelled; expired | *Done* | The list it came from, or the programs |
@@ -161,6 +165,17 @@ An unanswered request (code, answer to a handover, report, escalation, deletion,
 | Collection QR run out | None | **Held**; *Back to programs* leaves, asking first when a note was typed |
 | Reservation run out | None | Programs |
 | Collected; cancelled; reported | *Back to programs* | Programs |
+
+### What the till does by itself (decision 89)
+
+| When | What happens | Never |
+|---|---|---|
+| The server confirms the scan of an ordinary purchase whose QR was shown here | The till returns to the programs and names the sale, until the next one. *Open sale* shows it | With an offer, an unanswered command, a sale credited through an outage claim, or a sale opened from a list or again |
+| The customer will not scan: *Customer won’t scan*, *End the QR* | The existing *edit* command ends the QR on the server; once that is confirmed, the till is free. The sale stays *being corrected*: not voided, not paid, not credited, without an invented reason. A scan that came first wins, and is shown | Leaving before the server answered. Without an answer the page is held: *Try again* sends the same command |
+| The server already ended the QR (expired, or being corrected) | *Next customer* leaves. The phone's own countdown is not enough | — |
+| Back to the app after 15 seconds or more, back to the programs after 5 minutes, after a refusal that shows they are outdated, or *Refresh* | The shop's programs are read again, one request for all. A failed read keeps them and says so | While a purchase, a payment or a reward is open. An answer for another shop, or an older one, changes nothing |
+
+**The preview of the review** is the existing read-only [selection](data-api.md#program-selection-inputs). It is advice: a missing, unusable or contradictory answer never stops *Generate QR*, and a late one for older details is dropped. It knows no offers, so with an offer without loyalty the app shows none of its credit.
 
 Tests hold every row: `apps/mobile/test/navigation.test.ts` (stores) and `apps/mobile/test/component/navigation.test.tsx` (screens and listener). Open operations and unsaved input: `transaction-recovery.test.ts`, its component test of the same name, and `transaction-recovery.int.test.ts` against the real API and database.
 
@@ -174,7 +189,7 @@ A purchase, a correction or a reward command is kept with its screen, exactly as
 
 | Screen | Still possible | Refused, by the control and by the store |
 |---|---|---|
-| Purchase or correction | *Try again*, language, sign-out, background | Every way out, every field, offer choice, a new purchase |
+| Purchase or correction, on its review | *Try again*, language, sign-out, background | Every way out, every field, offer choice, a new purchase |
 | Reward code | Same | Every way out, the code, another verification |
 | Reward command (QR, cancel, report) | Same | Every way out, every other reward command |
 | Payment (*Settlement pending*) | *Try again*; shift close, when opened from there | Every other command on that sale |

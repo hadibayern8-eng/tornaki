@@ -85,7 +85,7 @@ A Foundations ──► B App structure ──► C Customer ──┐
 
 ## D · Cashier and manager
 
-**Assessed by [decision 88](../decision-88/README.md), not authorized.** Its [order of work](../decision-88/plan.md) proposes two assignments and a small third one instead of the six steps below; the owner has not decided.
+**Assessed by [decision 88](../decision-88/README.md).** Its [order of work](../decision-88/plan.md) has two assignments and a small third one instead of the six steps below. **D1, from the shop to the purchase QR, is implemented under [decision 89](../decision-89/README.md), not accepted.** D2 and D3 are not authorized.
 
 | | |
 |---|---|

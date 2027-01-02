@@ -2,6 +2,8 @@
 
 Nine. None costs money. Back to the [record](README.md).
 
+**Answered by [decision 89](../decision-89/README.md#1-decided):** D01, D03, D04, D07 and D09, each as recommended; D07 as a policy for a later assignment. **Open:** D02, D05, D06, D08.
+
 **Already decided, not asked again:** the automatic return to the tiles; one code for one sale; who may void; parking; that only the customer confirms; recovery across a restart before a pilot (65B, D6).
 
 | | Question | Recommendation | Needed |

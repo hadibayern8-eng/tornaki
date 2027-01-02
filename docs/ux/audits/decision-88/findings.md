@@ -1,6 +1,6 @@
 # Findings of Stage D
 
-Back to the [record](README.md). Nothing was corrected: this is an assessment. Identifiers in the table are written D88-F01 and so on.
+Back to the [record](README.md). Nothing was corrected here: this is an assessment. F01, F02, F03, F05, F06, F08, F09, F13, F19 and a part of F20 were corrected by [decision 89](../decision-89/README.md#2-corrected). Identifiers in the table are written D88-F01 and so on.
 
 **How sure:** *shown* = seen in a test of this assessment; *read* = read in the code; *known* = already in the records.
 

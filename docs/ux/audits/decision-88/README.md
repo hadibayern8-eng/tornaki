@@ -4,6 +4,8 @@ Stage C, the customer's app, is accepted for development. Stage D, the till for 
 
 **State (January 2, 2027):** decisions 87 and 87A, Stage C8 and **Stage C (C1 to C8) are accepted and closed for development only**, on `6d71260`. Stage D is **neither built nor authorized**. OD-06 is undecided. Stages E and F, Discover, phase 06 checkpoint 4 and OPS-DB-01 are on hold. Nothing here releases a pilot or production.
 
+**Later:** [decision 89](../decision-89/README.md) accepts this assessment, answers D01, D03, D04, D07 and D09, and builds D1. The pages here stay as they were assessed.
+
 | Document | Answers |
 |---|---|
 | This page | What is accepted, Stage D in short, how it was checked |
