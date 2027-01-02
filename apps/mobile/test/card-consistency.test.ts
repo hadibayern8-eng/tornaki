@@ -12,6 +12,7 @@ import {
   earned,
   rewardPage,
   wallet,
+  openWallet,
 } from './support/cards';
 
 /**
@@ -37,7 +38,7 @@ async function started(answers: Parameters<typeof cardsApi>[0] = {}) {
     ...answers,
   });
   const flow = createCustomerFlow({ call: api.call });
-  await flow.start();
+  await openWallet(flow);
   const list = (name: 'wallet' | 'past') => {
     const { items, rewards } = flow.getState()[name];
     return { cards: items.map(({ id }) => id), rewards: rewards.map(({ id, state }) => `${id} ${state}`) };
@@ -359,7 +360,7 @@ describe('an answer that cannot be used (C1-03)', () => {
 
   it.each(BAD)('refresh: %s changes nothing but the warning, and Try again recovers', async (_, bad) => {
     const { api, flow, state } = await started({ [CURRENT]: wallet([FULL, VISITS], [READY]) });
-    const { items, rewards, nextCursor, serverTime } = state().wallet;
+    const { items, rewards, nextCursor, serverTime, readAt } = state().wallet;
     api.answers[CURRENT] = bad;
     await flow.refresh();
     expect(state().wallet).toEqual({
@@ -367,6 +368,8 @@ describe('an answer that cannot be used (C1-03)', () => {
       rewards,
       nextCursor,
       serverTime,
+      // Still the time of the last reading that succeeded.
+      readAt,
       loaded: true,
       loading: false,
       error: {},

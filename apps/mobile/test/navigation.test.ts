@@ -447,19 +447,21 @@ describe('customer: every screen has one parent', () => {
   };
 
   it.each([
-    ['history', ['history', 'wallet']],
-    ['notices', ['notices', 'wallet']],
-    ['profile', ['profile', 'wallet']],
-    ['access', ['access', 'profile', 'wallet']],
-    ['language', ['language', 'profile', 'wallet']],
-    ['preferences', ['preferences', 'profile', 'wallet']],
-    ['privacy', ['privacy', 'profile', 'wallet']],
-    ['deletion', ['deletion', 'privacy', 'profile', 'wallet']],
-    ['reports', ['reports', 'profile', 'wallet']],
-    ['signOut', ['signOut', 'profile', 'wallet']],
+    ['history', ['history', 'home']],
+    ['notices', ['notices', 'home']],
+    ['profile', ['profile', 'home']],
+    ['wallet', ['wallet', 'home']],
+    ['access', ['access', 'profile', 'home']],
+    ['language', ['language', 'profile', 'home']],
+    ['preferences', ['preferences', 'profile', 'home']],
+    ['privacy', ['privacy', 'profile', 'home']],
+    ['deletion', ['deletion', 'privacy', 'profile', 'home']],
+    ['reports', ['reports', 'profile', 'home']],
+    ['signOut', ['signOut', 'profile', 'home']],
   ] as const)('%s', (tab, path) => {
     const { flow, walk } = setup();
-    flow.selectTab(tab);
+    if (tab === 'notices') flow.openNotices('home');
+    else flow.selectTab(tab);
     expect(walk()).toEqual(path);
   });
 
@@ -467,55 +469,55 @@ describe('customer: every screen has one parent', () => {
     const { flow, walk } = setup();
     await flow.openReward('r1');
     flow.openComplaintForm();
-    expect(walk()).toEqual(['complaintForm', 'reward', 'wallet']);
+    expect(walk()).toEqual(['complaintForm', 'reward', 'home']);
     await flow.openReward('r1');
     await flow.openComplaint('c1');
     // Coming back from the background reads the report again and keeps where it came from.
     await flow.refresh();
-    expect(walk()).toEqual(['complaint', 'reward', 'wallet']);
+    expect(walk()).toEqual(['complaint', 'reward', 'home']);
   });
 
   it('a report opened from the reports returns to them', async () => {
     const { flow, walk } = setup();
     flow.selectTab('reports');
     await flow.openComplaint('c1');
-    expect(walk()).toEqual(['complaint', 'reports', 'profile', 'wallet']);
+    expect(walk()).toEqual(['complaint', 'reports', 'profile', 'home']);
   });
 
   describe('the notices have two ways in, and Back leads to the one taken (decision 73)', () => {
     const notice = record(noticeOf(1, { rewardId: REWARD_ID }));
 
-    it('from the bar: the wallet', async () => {
+    it('from the bell of Home: Home', async () => {
       const { flow, walk } = setup();
-      flow.selectTab('notices');
+      flow.openNotices('home');
       await flow.openNotice(notice);
-      expect(walk()).toEqual(['reward', 'notices', 'wallet']);
+      expect(walk()).toEqual(['reward', 'notices', 'home']);
     });
 
     it('from Profile: Profile, also after a reward, its history and a return from the background', async () => {
       const { flow, walk, at } = setup();
       flow.selectTab('profile');
-      flow.openNoticesOverProfile();
+      flow.openNotices('profile');
       await flow.openNotice(notice);
       flow.openHistory();
       flow.back();
       await flush();
       expect(at()).toBe('reward');
       await flow.refresh();
-      expect(walk()).toEqual(['reward', 'notices', 'profile', 'wallet']);
+      expect(walk()).toEqual(['reward', 'notices', 'profile', 'home']);
     });
 
-    it('from the bar after Profile: the wallet again', () => {
+    it('from the bell after Profile: Home again', () => {
       const { flow, walk } = setup();
-      flow.openNoticesOverProfile();
+      flow.openNotices('profile');
       flow.back();
-      flow.selectTab('notices');
-      expect(walk()).toEqual(['notices', 'wallet']);
+      flow.openNotices('home');
+      expect(walk()).toEqual(['notices', 'home']);
     });
 
     it('the list is read once for each opening, and not again after a reward', async () => {
       const { flow, sent } = setup();
-      flow.openNoticesOverProfile();
+      flow.openNotices('profile');
       await flush();
       await flow.openNotice(notice);
       flow.back();
@@ -526,7 +528,7 @@ describe('customer: every screen has one parent', () => {
 
   it('Profile and the pages without a list ask for nothing, and the others only for their own', async () => {
     const { flow, sent } = setup();
-    const asked = async (tab: Tab) => {
+    const asked = async (tab: Exclude<Tab, 'notices'>) => {
       sent.length = 0;
       flow.selectTab(tab);
       await flush();

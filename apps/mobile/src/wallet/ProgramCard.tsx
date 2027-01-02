@@ -11,6 +11,8 @@ interface ProgramCardProps {
   program: ProgramCardView;
   reward?: RewardSummary;
   ui: Ui;
+  /** Instead of the reward's name alone: how much is left for it. Only while the card can earn. */
+  lead?: string;
   /** Opens the program; absent on the program's own page. */
   onPress?: () => void;
 }
@@ -19,11 +21,11 @@ interface ProgramCardProps {
  * One loyalty card (CUS-05-021 and 023 to 025): item stamps, visits or spend points. The whole card is one
  * target and one sentence for a screen reader.
  */
-export function ProgramCard({ program, reward, ui, onPress }: ProgramCardProps) {
+export function ProgramCard({ program, reward, ui, lead, onPress }: ProgramCardProps) {
   const { focused, focusHandlers } = useFocus();
   const progress = progressText(program, ui);
   const rule = program.earning && ruleText(program.earning, ui);
-  const promise = ui.text('card.reward', { reward: ui.name(program.reward) });
+  const promise = lead ?? ui.text('card.reward', { reward: ui.name(program.reward) });
   const status = statusText(program, reward, ui);
   return (
     <Pressable

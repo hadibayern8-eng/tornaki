@@ -23,6 +23,8 @@ interface ListRowProps {
   disabled?: boolean;
   /** Set apart from the white rows around it, as the wallet's way to the past programs is drawn. */
   tinted?: boolean;
+  /** An earned reward, ready for pickup: the one use of the apricot surface. */
+  earned?: boolean;
 }
 
 /** A row that opens or chooses something (components C69 and C74). The whole row is the target. */
@@ -37,6 +39,7 @@ export function ListRow({
   selected,
   disabled = false,
   tinted = false,
+  earned = false,
 }: ListRowProps) {
   const { focused, focusHandlers } = useFocus();
   const drawn = selected ? 'check' : icon;
@@ -52,6 +55,7 @@ export function ListRow({
       style={({ pressed }) => [
         styles.row,
         (selected || tinted) && styles.selected,
+        earned && styles.earned,
         pressed && styles.pressed,
         disabled && styles.disabled,
         focused && focusRing,
@@ -63,7 +67,11 @@ export function ListRow({
           {title}
         </AppText>
         {supporting !== undefined && (
-          <AppText variant="supporting" tone="muted" style={attention && !status && styles.attention}>
+          <AppText
+            variant="supporting"
+            tone={earned ? 'primary' : 'muted'}
+            style={attention && !status && styles.attention}
+          >
             {supporting}
           </AppText>
         )}
@@ -98,6 +106,10 @@ const styles = StyleSheet.create({
   text: { flex: 1 },
   attention: { color: color['status.warning.text'], fontWeight: '700' },
   selected: { backgroundColor: color['surface.tint'], borderColor: color['surface.tint'] },
+  earned: {
+    backgroundColor: color['reward.earned.background'],
+    borderColor: color['reward.earned.background'],
+  },
   pressed: { backgroundColor: color['action.secondary.hover'] },
   disabled: { backgroundColor: color['control.disabled'], borderColor: color['control.disabled'] },
 });

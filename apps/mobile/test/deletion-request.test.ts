@@ -348,8 +348,8 @@ describe('the recovery', () => {
     api.loseResponse(SUBMIT);
     const sent = flow.requestDeletion();
     await held.reached;
-    const before = flow.getState();
     flow.dispose();
+    const before = flow.getState();
     held.release();
     await sent;
     await flush();

@@ -14,7 +14,7 @@ import { ProfileScreen } from './ProfileScreen';
 import { SignOutQuestion } from './SignOutQuestion';
 
 interface ProfilePagesProps extends ViewProps {
-  page: Exclude<Tab, 'wallet' | 'history' | 'notices' | 'reports' | 'preferences'>;
+  page: Exclude<Tab, 'home' | 'wallet' | 'history' | 'notices' | 'reports' | 'preferences'>;
   call: CheckoutCall;
   methods: MethodsFlow;
   /** For a change of the messages from shops that nobody confirmed: said here too (decision 80, C5-D08). */

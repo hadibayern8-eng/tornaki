@@ -445,13 +445,21 @@ describe('D02: rewards and reports open over the history and lead back to it', (
     await flush();
     expect(front(flow)).toBe('history:tabs');
     flow.back();
-    expect(front(flow)).toBe('wallet:tabs');
+    expect(front(flow)).toBe('home:tabs');
   });
 });
 
 describe('Back leaves the history where it was opened', () => {
-  it('from Profile: Profile; from the wallet: the wallet, not read again', async () => {
+  it('from Profile: Profile; from Home and the wallet: there, not read again', async () => {
     const { api, flow } = await opened({ [HISTORY]: historyPage([]) });
+    flow.back();
+    expect(flow.getState().tab).toBe('home');
+    expect(api.sent).toEqual([]);
+    flow.selectTab('wallet');
+    await flush();
+    flow.openHistory();
+    await flush();
+    api.sent.length = 0;
     flow.back();
     expect(flow.getState().tab).toBe('wallet');
     expect(api.sent).toEqual([]);

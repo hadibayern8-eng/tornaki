@@ -12,6 +12,7 @@ import {
   earned,
   rewardPage,
   wallet,
+  openWallet,
 } from './support/cards';
 
 /**
@@ -31,7 +32,7 @@ async function started(answers: Parameters<typeof cardsApi>[0] = {}) {
     ...answers,
   });
   const flow = createCustomerFlow({ call: api.call });
-  await flow.start();
+  await openWallet(flow);
   return { api, flow, state: flow.getState };
 }
 const ids = (items: { id: string }[]) => items.map(({ id }) => id);
@@ -283,5 +284,5 @@ it('after the session ended no answer is shown', async () => {
   release();
   await open;
   expect(state()).toBe(shown);
-  expect(shown.program).toEqual({ status: 'loading' });
+  expect(shown).toMatchObject({ program: null, wallet: { items: [], loaded: false } });
 });

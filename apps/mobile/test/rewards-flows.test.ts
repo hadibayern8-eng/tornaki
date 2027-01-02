@@ -247,7 +247,7 @@ describe('customer flow', () => {
     flow.dispose();
     release();
     await loading;
-    expect(flow.getState().wallet).toMatchObject({ loading: true, loaded: false, items: [] });
+    expect(flow.getState().wallet).toMatchObject({ loading: false, loaded: false, items: [] });
   });
 });
 

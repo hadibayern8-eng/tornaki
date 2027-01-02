@@ -1,6 +1,7 @@
 import { readNoticesPage } from '@tornaki/domain/notices';
 import type { CheckoutCall } from '../checkout-flow';
 import { createPagedList } from '../paged-list';
+import { createNoticeMark } from './notice-mark';
 
 /**
  * The customer's notices (owner decision 84, Stage C7.1): what happened to their purchases, rewards, reports and
@@ -9,11 +10,23 @@ import { createPagedList } from '../paged-list';
  */
 export type NoticesFlow = ReturnType<typeof createNoticesFlow>;
 
-export const createNoticesFlow = ({ call }: { call: CheckoutCall }) =>
-  createPagedList({
+export function createNoticesFlow({ call }: { call: CheckoutCall }) {
+  /** Whether there are new ones (owner decision 87). Every successful reading of the list tells it. */
+  const mark = createNoticeMark({ call });
+  const list = createPagedList({
     call,
     path: '/v1/me/notices',
     field: 'notices',
     read: readNoticesPage,
     at: ({ deliveredAt }) => deliveredAt,
+    onRefreshed: mark.listRead,
   });
+  return {
+    ...list,
+    mark,
+    dispose() {
+      list.dispose();
+      mark.dispose();
+    },
+  };
+}

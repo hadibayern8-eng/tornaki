@@ -251,7 +251,7 @@ describe('C2-R03: a notice opens its reward', () => {
     const { api, flow, state } = await started({
       '/v1/me/notices': noticesPage([notice({ kind })]),
     });
-    flow.selectTab('notices');
+    flow.openNotices('home');
     await flush();
     const list = flow.notices.getState();
     await flow.openNotice(record(notice({ kind })));
@@ -274,7 +274,7 @@ describe('C2-R03: a notice opens its reward', () => {
     ['an older API', { rewardId: undefined }],
   ])('%s opens nothing', async (_name, over) => {
     const { api, flow, state } = await started();
-    flow.selectTab('notices');
+    flow.openNotices('home');
     await flush();
     const requests = api.sent.length;
     await flow.openNotice(record(notice(over)));
@@ -284,7 +284,7 @@ describe('C2-R03: a notice opens its reward', () => {
 
   it('a reward that is gone says so; one that could not be read is read again', async () => {
     const { api, flow, state } = await started({ [PAGE]: { fail: { code: 'network' } } });
-    flow.selectTab('notices');
+    flow.openNotices('home');
     await flush();
     await flow.openNotice(record(notice()));
     expect(state().reward).toEqual({ status: 'error', error: { code: 'network' } });
@@ -299,7 +299,7 @@ describe('C2-R03: a notice opens its reward', () => {
     const { api, flow, state } = await started({
       [`/v1/me/rewards/${B}`]: page({ id: B, programId: 'books' }),
     });
-    flow.selectTab('notices');
+    flow.openNotices('home');
     await flush();
     const release = api.hold(PAGE);
     const first = flow.openNotice(record(notice()));
@@ -312,7 +312,7 @@ describe('C2-R03: a notice opens its reward', () => {
 
   it('its shops, terms and report lead back to it, and then to the notices', async () => {
     const { flow, state } = await started();
-    flow.selectTab('notices');
+    flow.openNotices('home');
     await flush();
     await flow.openNotice(record(notice()));
     for (const open of [flow.openPickup, flow.openTerms, flow.openComplaintForm]) {
@@ -331,7 +331,7 @@ describe('C2-R03: a notice opens its reward', () => {
       '/v1/me/notices': noticesPage([notice()], true),
       [noticesAfter(1)]: noticesPage([notice({}, 2)]),
     });
-    flow.selectTab('notices');
+    flow.openNotices('home');
     await flush();
     const release = api.hold(noticesAfter(1));
     const more = flow.notices.more();
@@ -355,9 +355,9 @@ describe('the ways out of a reward', () => {
     expect(state()).toMatchObject({ tab: 'history', screen: { kind: 'tabs' } });
     flow.back();
     await flush();
-    expect(state()).toMatchObject({ tab: 'wallet', screen: { kind: 'reward', rewardId: A } });
+    expect(state()).toMatchObject({ tab: 'home', screen: { kind: 'reward', rewardId: A } });
     flow.back();
-    expect(state()).toMatchObject({ tab: 'wallet', screen: { kind: 'tabs' } });
+    expect(state()).toMatchObject({ tab: 'home', screen: { kind: 'tabs' } });
   });
 
   it('a reward opened from its program returns there, also after its terms', async () => {

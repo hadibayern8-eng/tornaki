@@ -760,7 +760,7 @@ describe('where Back leads (J03, J07, J09)', () => {
       await flow.openComplaint(uuid(90));
     },
     notices: async (flow: CustomerFlow) => {
-      flow.selectTab('notices');
+      flow.openNotices('home');
       await flush();
       await flow.openNotice(record(reportNotice(1, 90)));
     },
@@ -771,10 +771,10 @@ describe('where Back leads (J03, J07, J09)', () => {
     },
   };
   it.each<[keyof typeof routes, string[]]>([
-    ['reports', ['reward', 'complaint', 'reports', 'profile', 'wallet']],
-    ['reward', ['reward', 'wallet']],
-    ['notices', ['reward', 'complaint', 'notices', 'wallet']],
-    ['history', ['reward', 'complaint', 'history', 'wallet']],
+    ['reports', ['reward', 'complaint', 'reports', 'profile', 'home']],
+    ['reward', ['reward', 'home']],
+    ['notices', ['reward', 'complaint', 'notices', 'home']],
+    ['history', ['reward', 'complaint', 'history', 'home']],
   ])('from %s, over the reward and back, and nothing is written', async (route, path) => {
     const { api, flow, state } = await started({
       [NOTICES]: noticesPage([reportNotice(1, 90)]),

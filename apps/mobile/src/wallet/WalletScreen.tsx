@@ -46,7 +46,7 @@ function State({ title, tone, message }: { title: string; tone: 'info' | 'error'
   );
 }
 
-/** The customer's active loyalty cards (CUS-05-021): the first screen of the app until Home exists. */
+/** The customer's active loyalty cards (CUS-05-021). */
 export function WalletScreen({ flow, state, ui }: ViewProps) {
   const { wallet } = state;
   const page = {

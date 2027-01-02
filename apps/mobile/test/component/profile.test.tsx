@@ -141,8 +141,8 @@ describe.each(LOCALES)('Profile (%s)', (l) => {
     );
     expect(screen.getByText(`${isolateName(l, NAME)} · ${text('profile.personal')}`)).toBeTruthy();
     expect(screen.getAllByRole('tab').map(({ props }) => props.accessibilityLabel as string)).toEqual([
+      text('customer.tab.home'),
       text('customer.tab.wallet'),
-      text('customer.tab.notices'),
       text('customer.tab.profile'),
     ]);
     // Neither reports nor deletion stand on Profile itself, and opening it reads nothing.
@@ -379,7 +379,7 @@ describe('the language', () => {
     expect(storage.entries.get(LANGUAGE_KEY)).toBe('en');
   });
 
-  it.each(['Wallet', 'Notices', 'Profile'])('is not in the header of %s', async (area) => {
+  it.each(['Home', 'Wallet', 'Profile'])('is not in the header of %s', async (area) => {
     await openProfile();
     await fireEvent.press(await screen.findByRole('tab', { name: area }));
     expect(buttons()).not.toContain('العربية');

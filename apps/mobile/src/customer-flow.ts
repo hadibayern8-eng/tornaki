@@ -30,11 +30,20 @@ import {
   type ErrorInfo,
 } from './error-info';
 import { createHistoryFlow } from './history/history-flow';
+import { createHomeReader } from './home/home-reader';
 import { createNoticesFlow } from './notices/notices-flow';
 import { newOperationId } from './operation-id';
 import { createReportsFlow } from './reports/reports-flow';
 import { REQUEST_MS, withDeadline } from './request-deadline';
-import { countedFrom, readClocks, timeLeft, type ClockReading, type IssuedCode } from './rewards/code-time';
+import {
+  countedFrom,
+  readClocks,
+  serverTime,
+  timeLeft,
+  type ClockReading,
+  type IssuedCode,
+  type ServerMoment,
+} from './rewards/code-time';
 import { createStore } from './store';
 import type { CheckoutCall } from './checkout-flow';
 import { createCardLists, type CardList, type Lists } from './wallet/card-lists';
@@ -109,6 +118,10 @@ import { createPageTrail, type PageTrail } from './wallet/page-trail';
  *   a shop of the reward in front can be sent.
  * - A report is escalated only from its own question (`question`). Whatever else opens, sends or reads a report
  *   sends no escalation; Try again repeats one the customer confirmed.
+ * - Home is the first screen (owner decision 87, Stage C8). It shows the cards of the wallet, from the same list and
+ *   never a copy; when it asks the server is decided in `home/home-reader.ts`, and what it says in
+ *   `home/home-content.ts`. Back from what was opened on it returns to it as it was left. A reading of all current
+ *   cards replaces a list on screen only when every page of it is there.
  * - Operations live in memory for this signed-in session only: nothing about them is stored on the
  *   device, and another account starts with none.
  * - Every list is read page by page to its end (P05-08); every visible Try again does what it says.
@@ -216,7 +229,12 @@ export interface Paged<T> {
 }
 
 /** Programs with their rewards: the wallet's current ones, or the past ones. */
-export type Cards = Paged<ProgramCardView> & { rewards: RewardSummary[]; serverTime: string | null };
+export type Cards = Paged<ProgramCardView> & {
+  rewards: RewardSummary[];
+  serverTime: string | null;
+  /** The server's time in the first page of the list as it is shown, and when that page was asked for. */
+  readAt?: ServerMoment;
+};
 
 /** The program shown. One read again keeps what it showed: `stale` says why that failed. */
 export type ShownProgram = Loadable<ProgramDetail> & { reading?: boolean; stale?: ErrorInfo };
@@ -237,6 +255,7 @@ export const isCurrent = (shown: ShownDeletion): shown is ShownDeletion & { stat
  * (profile/account-access.ts). Profile itself and the other pages without a list read nothing.
  */
 export type Tab =
+  | 'home'
   | 'wallet'
   | 'history'
   | 'notices'
@@ -318,11 +337,12 @@ export function cardScreens(screen: Screen): CardScreen[] {
   return 'from' in screen && screen.from ? cardScreens(screen.from) : [];
 }
 
-/** The tab above another in the hierarchy; the wallet is the first screen. */
+/** The tab above another in the hierarchy; Home is the first screen (owner decision 87, C8-D09). */
 const PARENT_TAB: Partial<Record<Tab, Tab>> = {
-  history: 'wallet',
-  notices: 'wallet',
-  profile: 'wallet',
+  wallet: 'home',
+  history: 'home',
+  notices: 'home',
+  profile: 'home',
   access: 'profile',
   language: 'profile',
   preferences: 'profile',
@@ -334,7 +354,7 @@ const PARENT_TAB: Partial<Record<Tab, Tab>> = {
 
 /** Whether Back stays in the app: on the first screen it is the phone's own (owner decision 65). */
 export const customerCanGoBack = ({ screen, tab }: Pick<CustomerState, 'screen' | 'tab'>) =>
-  screen.kind !== 'tabs' || tab !== 'wallet';
+  screen.kind !== 'tabs' || tab !== 'home';
 
 export type CommandName = 'code' | 'handover' | 'complaint' | 'escalate' | 'deletion';
 
@@ -359,14 +379,14 @@ export interface HeldRequest {
 }
 
 /** The place under the history. */
-export type HistoryOrigin = Pick<CustomerState, 'tab' | 'screen' | 'noticesOverProfile'>;
+export type HistoryOrigin = Pick<CustomerState, 'tab' | 'screen' | 'noticesOver'>;
 
 export interface CustomerState {
   tab: Tab;
-  /** The notices were opened from Profile, not from the bar: Back returns there (owner decision 73). */
-  noticesOverProfile: boolean;
+  /** Where the notices were opened from, when not from the bar: Back returns there (owner decisions 73 and 87). */
+  noticesOver: 'home' | 'profile' | null;
   screen: Screen;
-  /** What the history was opened over; Back returns there. Null: from the wallet's own screen or the bar. */
+  /** What the history was opened over; Back returns there. Null: from nowhere else, and Back leads to Home. */
   historyOver: HistoryOrigin | null;
   wallet: Cards;
   /** Programs with nothing left to earn or collect (owner decision 66). */
@@ -488,11 +508,15 @@ const NOT_COLLECTABLE = new Set([
 ]);
 
 /** The first screen of the app: where the history leads back to when it was opened over nothing. */
-const WALLET: HistoryOrigin = { tab: 'wallet', screen: { kind: 'tabs' }, noticesOverProfile: false };
+const HOME: HistoryOrigin = { tab: 'home', screen: { kind: 'tabs' }, noticesOver: null };
 
 const PAGE = 20;
-const withCursor = (path: string, cursor: string | null) =>
-  `${path}${path.includes('?') ? '&' : '?'}limit=${PAGE}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`;
+/** Home needs every current card: in the longest pages the API gives, and at most this many (C8, loading). */
+const HOME_PAGE = 50;
+const HOME_PAGES = 4;
+const HOME_CARDS = HOME_PAGE * HOME_PAGES;
+const withCursor = (path: string, cursor: string | null, limit = PAGE) =>
+  `${path}${path.includes('?') ? '&' : '?'}limit=${limit}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`;
 
 export function createCustomerFlow(input: {
   call: CheckoutCall;
@@ -512,8 +536,8 @@ export function createCustomerFlow(input: {
   /** The list of reports (owner decision 85), which it alone owns. */
   const reports = createReportsFlow({ call });
   const store = createStore<CustomerState>({
-    tab: 'wallet',
-    noticesOverProfile: false,
+    tab: 'home',
+    noticesOver: null,
     screen: { kind: 'tabs' },
     historyOver: null,
     wallet: { ...emptyPage(), rewards: [], serverTime: null },
@@ -651,53 +675,108 @@ export function createCustomerFlow(input: {
   const lists = (): Lists => ({ wallet: state().wallet, past: state().past });
 
   /**
-   * Read a page of cards. The cards shown stay while they are read again, and stay marked as `stale` when
-   * that fails (CUS-05-021, offline and error).
+   * Read cards: one page, or with `all` every page up to Home's bound. The cards shown stay while they are read
+   * again, and stay marked as `stale` when that fails (CUS-05-021, offline and error). Cards on screen are replaced in
+   * one step, when all pages asked for are there; a list that shows none yet grows page by page.
    */
-  async function cardsPage(list: CardList, fresh: boolean) {
+  async function cardsPage(list: CardList, fresh: boolean, all = false) {
     const current = state()[list];
     if (!fresh && (current.loading || !current.nextCursor)) return;
     if (fresh) outdated.delete(list);
     const read = (cardReads[list] += 1);
-    tick += 1;
-    const sent = tick;
+    const isLatest = () => read === cardReads[list] && !closed;
     // The warning over old cards stays, with its reason, until a read succeeds.
     patch({ [list]: { ...current, loading: true, error: current.stale ? current.error : null } });
     const view = list === 'past' ? 'past' : 'current';
-    const after = fresh ? null : current.nextCursor;
+    const replacing = fresh && current.loaded;
+    const held: { page: WalletView; sent: number; whole: boolean }[] = [];
+    let after = fresh ? null : current.nextCursor;
+    let trail = fresh ? createPageTrail() : trails[list];
+    let count = fresh ? 0 : current.items.length;
+    let readFrom = fresh ? undefined : current.readAt;
     let givenUp = false;
-    // An API that knows no views is continued without one: with it, its cursor would be refused.
-    const path = continuesWholeWallet(after) ? '/v1/me/wallet' : `/v1/me/wallet?view=${view}`;
     try {
-      const answer = await call<WalletView>('GET', withCursor(path, after));
-      if (read !== cardReads[list]) return;
-      if (!fresh && trails[list].leadsBack(answer.nextCursor, answer.programs)) {
-        givenUp = trails[list].giveUp();
-        throw UNREADABLE;
+      for (let pages = 1; ; pages += 1) {
+        tick += 1;
+        const sent = tick;
+        const asked = clocks();
+        // An API that knows no views is continued without one: with it, its cursor would be refused.
+        const path = continuesWholeWallet(after) ? '/v1/me/wallet' : `/v1/me/wallet?view=${view}`;
+        const limit = all ? Math.min(HOME_PAGE, HOME_CARDS - count) : PAGE;
+        const page = await call<WalletView>('GET', withCursor(path, after, limit));
+        if (!isLatest()) return;
+        if (after !== null && trail.leadsBack(page.nextCursor, page.programs)) {
+          givenUp = trail.giveUp();
+          throw UNREADABLE;
+        }
+        if (!isWalletPage(page, { view, after }) || !cardLists.consistent(page.rewards)) throw UNREADABLE;
+        const { programs: rows, nextCursor } = page;
+        const first = after === null;
+        if (first) {
+          trail = createPageTrail({ rows, nextCursor });
+          readFrom = { serverMs: Date.parse(page.serverTime), at: asked };
+        } else trail.follow({ rows, nextCursor });
+        held.push({ page, sent, whole: continuesWholeWallet(after) || continuesWholeWallet(nextCursor) });
+        count += rows.length;
+        after = nextCursor;
+        const more = all && nextCursor !== null && pages < HOME_PAGES && count < HOME_CARDS;
+        if (more && replacing) continue;
+        // From here on the pages are kept.
+        showPages(list, held.splice(0), { fresh: fresh && (replacing || first), loading: more, readFrom });
+        trails[list] = trail;
+        if (!more) return;
       }
-      if (!isWalletPage(answer, { view, after }) || !cardLists.consistent(answer.rewards)) throw UNREADABLE;
-      const { programs: items, rewards, nextCursor, serverTime } = answer;
-      if (fresh) trails[list] = createPageTrail({ rows: items, nextCursor });
-      else trails[list].follow({ rows: items, nextCursor });
-      const whole = continuesWholeWallet(after) || continuesWholeWallet(nextCursor);
-      const settled = cardLists.page(lists(), list, { items, rewards }, { fresh, sent, whole });
-      const done = { nextCursor, serverTime, loading: false, error: null, loaded: true, stale: false };
-      showLists(settled, { [list]: { ...state()[list], ...done } });
     } catch (failure) {
-      if (read !== cardReads[list]) return;
+      if (!isLatest()) return;
       const before = state()[list];
       const error = errorInfo(failure);
       const refused = givenUp || placeRefused(error, after);
+      // A list being replaced keeps its own place; one that grew goes on from where it stopped.
+      const lost = refused && !replacing;
       patch({
         [list]: {
           ...before,
           loading: false,
           error,
-          ...(refused ? { nextCursor: null } : {}),
-          stale: before.stale || refused || (fresh && before.loaded),
+          ...(lost ? { nextCursor: null } : {}),
+          stale: before.stale || lost || replacing,
         },
       });
     }
+  }
+
+  /** Put pages just read in a list, in their order: the first one replaces it when `fresh`. */
+  function showPages(
+    list: CardList,
+    pages: { page: WalletView; sent: number; whole: boolean }[],
+    { fresh, loading, readFrom }: { fresh: boolean; loading: boolean; readFrom: ServerMoment | undefined },
+  ) {
+    let settled = { ...lists(), missing: [] as CardList[] };
+    for (const [index, { page, sent, whole }] of pages.entries()) {
+      const { programs: items, rewards } = page;
+      // A page may contradict the one before it, or what was read since.
+      if (!cardLists.consistent(rewards)) throw UNREADABLE;
+      const next = cardLists.page(
+        settled,
+        list,
+        { items, rewards },
+        { fresh: fresh && index === 0, sent, whole },
+      );
+      settled = { ...next, missing: [...settled.missing, ...next.missing] };
+    }
+    const last = pages.at(-1)?.page;
+    if (!last) return;
+    const { nextCursor, serverTime: time } = last;
+    const done = {
+      nextCursor,
+      serverTime: time,
+      loading,
+      error: null,
+      loaded: true,
+      stale: false,
+      readAt: readFrom,
+    };
+    showLists(settled, { [list]: { ...state()[list], ...done } });
   }
   const walletPage = (fresh: boolean) => cardsPage('wallet', fresh);
 
@@ -731,16 +810,53 @@ export function createCustomerFlow(input: {
         ...(stale && shops.stale ? { shops: { ...shops, loading: false, error: program.error } } : {}),
       });
     }
-    const { program: card, shops, nextCursor } = program.value;
-    const settled = cardLists.program(lists(), card, program.value.reward, sent);
-    // The reward's own page may have been read since.
-    const value = { ...program.value, reward: cardLists.rewardOf(programId) };
+    const { shops, nextCursor } = program.value;
+    const { settled, value } = learnProgram(program.value, sent);
     trails.shops = createPageTrail({ rows: shops, nextCursor });
     showLists(settled, {
       program: { status: 'ready', value },
       shops: { ...emptyPage(), items: shops, nextCursor, loaded: true },
     });
   }
+
+  /** What a program read says about the cards too. The reward's own page may have been read since. */
+  function learnProgram(read: ProgramDetail, sent: number) {
+    const settled = cardLists.program(lists(), read.program, read.reward, sent);
+    const value = { ...read, reward: cardLists.rewardOf(read.program.id) };
+    home.learn(value);
+    return { settled, value };
+  }
+
+  /** The program of the card on Home: the same answer as on its page, which it does not open or change. */
+  async function readHomeProgram(programId: string): Promise<Loadable<ProgramDetail> | null> {
+    const sent = beginRead(`program:${programId}`);
+    const accept = (value: unknown) => isProgramDetail(value, programId);
+    const answer = await load<ProgramDetail>(`/v1/me/programs/${programId}`, accept);
+    if (closed || !newer(`program:${programId}`, sent)) return null;
+    const program = agreed(answer, ({ reward }) => cardLists.consistent(reward ? [reward] : []));
+    if (program.status !== 'ready') return program;
+    const { settled, value } = learnProgram(program.value, sent);
+    showLists(settled);
+    return { status: 'ready', value };
+  }
+
+  /** The server's time as the phone can best tell, from the cards: at least what the steady clock counted. */
+  const serverNow = () => {
+    const { readAt: read } = state().wallet;
+    if (!read) return clocks().wall;
+    const now = clocks();
+    return serverTime(read, now) ?? read.serverMs + Math.max(0, now.steady - read.at.steady);
+  };
+  /** When Home asks, and what it knows of the card it shows (owner decision 87). */
+  const home = createHomeReader({
+    cards: () => state().wallet,
+    now: serverNow,
+    readAt: () => state().wallet.readAt?.serverMs ?? null,
+    readCards: (fresh) => cardsPage('wallet', fresh, true),
+    canContinue: () => state().wallet.nextCursor !== null && state().wallet.items.length < HOME_CARDS,
+    readMark: notices.mark.read,
+    readProgram: readHomeProgram,
+  });
 
   /** The next page of the participating shops; the first one comes with the program. */
   async function moreShops() {
@@ -785,6 +901,7 @@ export function createCustomerFlow(input: {
   function showCards(screen: CardScreen | { kind: 'tabs' }) {
     leave();
     patch({ screen, error: null, done: null, code: rewardUnder(screen) ? state().code : null });
+    if (screen.kind === 'tabs' && state().tab === 'home') return home.resume();
     const list = screen.kind === 'tabs' ? 'wallet' : screen.kind === 'past' ? 'past' : 'program';
     // Another program may have been shown out of the history meanwhile.
     const { program } = state();
@@ -795,6 +912,7 @@ export function createCustomerFlow(input: {
   }
 
   async function loadTab(tab: Tab) {
+    if (tab === 'home') return home.refresh();
     if (tab === 'wallet') return walletPage(true);
     if (tab === 'history') return history.openList();
     if (tab === 'notices') return notices.refresh();
@@ -1115,6 +1233,8 @@ export function createCustomerFlow(input: {
       if (!sent.accept(value)) throw { unreadable: true };
       operations.delete(slot);
       if (closed) return;
+      // What Home shows may have changed with it. A code changes nothing.
+      if (sent.name !== 'code') home.markOutdated();
       sent.recorded?.();
       // A code cannot be shown again later: it also waits under the pages opened from its reward.
       const here =
@@ -1159,19 +1279,25 @@ export function createCustomerFlow(input: {
   /** The held request of `slot`, if one is unresolved. */
   const heldIn = (slot: string) => operations.get(slot)?.held;
 
-  function selectTab(tab: Tab, noticesOverProfile = false) {
+  function selectTab(tab: Tab, noticesOver: CustomerState['noticesOver'] = null) {
+    const { tab: from, screen, wallet } = state();
+    const again = from === tab && screen.kind === 'tabs';
     leave();
     notices.leave();
     reports.leave();
     patch({
       tab,
-      noticesOverProfile,
+      noticesOver,
       historyOver: null,
       screen: { kind: 'tabs' },
       error: null,
       done: null,
       code: null,
     });
+    // Home and the wallet show the same cards: changing between them asks for nothing again.
+    if (tab === 'home' && !again) return void home.resume();
+    const sameCards = from === 'home' && (wallet.loaded || wallet.loading) && !wallet.stale;
+    if (tab === 'wallet' && sameCards && !outdated.has('wallet')) return;
     void loadTab(tab);
   }
 
@@ -1182,33 +1308,45 @@ export function createCustomerFlow(input: {
   };
 
   /** Back from the history to the place it was opened over, as that was left (owner decision 82). */
-  function leaveHistory({ tab, screen, noticesOverProfile }: HistoryOrigin) {
-    patch({ tab, noticesOverProfile, historyOver: null });
+  function leaveHistory({ tab, screen, noticesOver }: HistoryOrigin) {
+    patch({ tab, noticesOver, historyOver: null });
     if (screen.kind === 'reward') return void openReward(screen.rewardId, originOf(screen));
     if (screen.kind === 'past') return void showCards(screen);
     if (screen.kind === 'complaint') return void showReportPage(screen);
     showTab();
+    if (tab === 'home') void home.resume();
     if (tab === 'wallet' && outdated.has('wallet')) void walletPage(true);
     if (tab === 'notices') void notices.resume();
   }
 
   const flow = {
-    /** The own state and actions of the history, the notices and the list of reports. */
+    /** The own state and actions of Home, the history, the notices and the list of reports. */
+    home,
     history,
     notices,
     reports,
     getState: store.get,
     subscribe: store.subscribe,
-    start: () => loadTab('wallet'),
-    /** A first screen of the bar, or a page of Profile. */
-    selectTab: (tab: Tab) => selectTab(tab),
-    /** The notices as a page of Profile: the same list, with Back to Profile. */
-    openNoticesOverProfile: () => selectTab('notices', true),
+    start: () => loadTab('home'),
+    /** A first screen of the bar, or a page of Profile. The notices are always over one of them: `openNotices`. */
+    selectTab: (tab: Exclude<Tab, 'notices'>) => selectTab(tab),
+    /** The notices over Home or as a page of Profile: the same list, and Back returns there. */
+    openNotices: (over: 'home' | 'profile') => selectTab('notices', over),
+    /** The list of notices is drawn: only when it is the page in front does that count as seen (C8-D07). */
+    noticesShown() {
+      const { tab, screen, away } = state();
+      const { loading, stale } = notices.getState();
+      if (tab === 'notices' && screen.kind === 'tabs' && !away && !loading && !stale)
+        void notices.mark.shown();
+    },
+    /** The server's time now, for what Home says of deadlines. */
+    serverNow,
     /** Re-read what is on screen (pull to refresh, back from the background); commands go on. */
     refresh() {
       const screen = state().screen;
       // Whatever lies under this screen is read again when the customer returns to it.
       for (const under of ['wallet', 'past', 'program'] as const) outdated.add(under);
+      if (screen.kind !== 'tabs' || state().tab !== 'home') home.markOutdated();
       notices.markOutdated();
       reports.markOutdated();
       if (screen.kind === 'tabs' && state().tab === 'history') return history.refresh();
@@ -1264,10 +1402,14 @@ export function createCustomerFlow(input: {
       }
       if (screen.kind === 'tabs' && tab === 'history') {
         if (history.back()) return;
-        leaveHistory(state().historyOver ?? WALLET);
+        leaveHistory(state().historyOver ?? HOME);
         return history.leave();
       }
-      const parent = state().noticesOverProfile ? 'profile' : PARENT_TAB[tab];
+      if (screen.kind !== 'tabs' && tab === 'home') {
+        showTab();
+        return void home.resume();
+      }
+      const parent = state().noticesOver ?? PARENT_TAB[tab];
       const to = screen.kind === 'tabs' ? parent : tab;
       if (to) selectTab(to);
     },
@@ -1285,7 +1427,7 @@ export function createCustomerFlow(input: {
      * the list is no longer in front, opens nothing.
      */
     openNotice(notice: NoticeRecord): Promise<void> {
-      const { tab, screen, noticesOverProfile } = state();
+      const { tab, screen, noticesOver } = state();
       const target = noticeTarget(notice);
       if (!target || tab !== 'notices' || screen.kind !== 'tabs') return Promise.resolve();
       if (target.kind === 'reward') return openReward(target.rewardId, { notice: true });
@@ -1299,8 +1441,8 @@ export function createCustomerFlow(input: {
       // The change as the notice names it: found by when it was recorded, never by when the notice came.
       const { id, kind, recordedAt: at, purchase, fullReturn } = target.change;
       const read = history.openRecord({ kind, id, at, purchase, purchasedAt: null, fullReturn }, true);
-      const historyOver = { tab, screen, noticesOverProfile };
-      patch({ tab: 'history', historyOver, noticesOverProfile: false, screen: { kind: 'tabs' }, ...clean });
+      const historyOver = { tab, screen, noticesOver };
+      patch({ tab: 'history', historyOver, noticesOver: null, screen: { kind: 'tabs' }, ...clean });
       return read;
     },
     /** The published terms of the reward on screen, over it. */
@@ -1339,8 +1481,8 @@ export function createCustomerFlow(input: {
     },
     /** The history over the place it is asked for from; from a reward opened out of it, the list itself. */
     openHistory() {
-      const { tab, screen, noticesOverProfile, historyOver } = state();
-      const here = { tab, screen, noticesOverProfile };
+      const { tab, screen, noticesOver, historyOver } = state();
+      const here = { tab, screen, noticesOver };
       selectTab('history');
       patch({ historyOver: tab === 'history' ? historyOver : here });
     },
@@ -1618,6 +1760,7 @@ export function createCustomerFlow(input: {
       if (away !== active) return false;
       tick += 1;
       turnedAt = tick;
+      if (active) home.startAnew();
       patch({ away: !active, ...(code && 'code' in code && { code: { ...code, unchecked: true } }) });
       checkCode();
       return active;
@@ -1627,6 +1770,10 @@ export function createCustomerFlow(input: {
       const { code, complaint, form } = state();
       if (code || complaint || form !== NO_FORM)
         patch({ code: null, complaint: null, form: NO_FORM, formStart: NO_FORM });
+      // Nor anything of the cards and rewards of this account.
+      const none = { ...emptyPage<ProgramCardView>(), rewards: [], serverTime: null };
+      patch({ wallet: none, past: none, program: null, reward: null });
+      home.dispose();
       history.dispose();
       notices.dispose();
       reports.dispose();

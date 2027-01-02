@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import { noticeTarget, type NoticeRecord } from '@tornaki/domain/notices';
 import { Failed, ListFooter, Loading, Page, type Ui, type ViewProps } from '../customer-page';
 import { Fact } from '../profile/Fact';
@@ -11,6 +11,8 @@ export function NoticesScreen({ flow, state, ui }: ViewProps) {
   const { notices } = flow;
   const list = useSyncExternalStore(notices.subscribe, notices.getState);
   const retry = () => void notices.retry();
+  // After every drawing: the flow knows whether this is the page in front, and reports a reading once.
+  useEffect(() => flow.noticesShown());
   return (
     <Page
       flow={flow}

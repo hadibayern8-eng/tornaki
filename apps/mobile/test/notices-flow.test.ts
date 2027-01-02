@@ -83,16 +83,16 @@ async function started(answers: Parameters<typeof cardsApi>[0] = {}) {
   });
   const flow = createCustomerFlow({ call: api.call });
   await flow.start();
-  flow.selectTab('notices');
+  flow.openNotices('home');
   await flush();
   const list = flow.notices.getState;
   const ids = () => list().items.map(({ id }) => Number(id.slice(-12)));
   const at = () => {
-    const { tab, screen, noticesOverProfile } = flow.getState();
+    const { tab, screen, noticesOver } = flow.getState();
     const [page] = flow.history.getState().pages.slice(-1);
     if (screen.kind !== 'tabs') return screen.kind;
     if (tab === 'history') return page?.kind ?? 'history';
-    return noticesOverProfile ? `profile/${tab}` : tab;
+    return noticesOver ? `${noticesOver}/${tab}` : tab;
   };
   const back = async () => {
     flow.back();
@@ -228,7 +228,7 @@ describe('the list', () => {
     await late;
     expect(ids()).toEqual(numbers(1, 40));
     expect(list().loading).toBe(false);
-    flow.openNoticesOverProfile();
+    flow.openNotices('profile');
     expect(ids()).toEqual(numbers(1, 40));
     await flush();
     expect(list()).toMatchObject({ loading: false, error: null });
@@ -278,10 +278,10 @@ describe('what a notice opens (C7-D01)', () => {
       await flow.openNotice(first());
       expect(at()).toBe(to);
       expect(api.sent).toEqual([path]);
-      expect(await back()).toBe('notices');
+      expect(await back()).toBe('home/notices');
       expect(list()).toEqual(before);
       expect(api.sent).toEqual([path]);
-      expect(await back()).toBe('wallet');
+      expect(await back()).toBe('home');
     },
   );
 
@@ -294,7 +294,7 @@ describe('what a notice opens (C7-D01)', () => {
     const { api, flow, at, first } = await started({ [NOTICES]: noticesPage([raw]) });
     api.sent.length = 0;
     await flow.openNotice(first());
-    expect(at()).toBe('notices');
+    expect(at()).toBe('home/notices');
     expect(api.sent).toEqual([]);
   });
 
@@ -306,13 +306,13 @@ describe('what a notice opens (C7-D01)', () => {
     await Promise.all([flow.openNotice(change), flow.openNotice(change), flow.openNotice(prize)]);
     expect(at()).toBe('change');
     expect(api.sent).toEqual([purchasePath(1)]);
-    expect(await back()).toBe('notices');
+    expect(await back()).toBe('home/notices');
   });
 
   it('from Profile too: Back leads to the notices, and then to Profile', async () => {
     const { flow, at, back, list } = await started();
     flow.selectTab('profile');
-    flow.openNoticesOverProfile();
+    flow.openNotices('profile');
     await flush();
     for (const item of list().items) {
       await flow.openNotice(item);
@@ -347,7 +347,7 @@ describe('a change of a purchase (C7-R08 to R10)', () => {
     const { flow, first, back } = await started({ [NOTICES]: noticesPage([wrong]) });
     await flow.openNotice(first());
     expect(flow.history.getState().purchase).toMatchObject({ status: 'error' });
-    expect(await back()).toBe('notices');
+    expect(await back()).toBe('home/notices');
   });
 
   it('a return of an extent nobody knows opens as one', async () => {
@@ -377,7 +377,7 @@ describe('a change of a purchase (C7-R08 to R10)', () => {
       expect(flow.getState()).toMatchObject({ reward: { status: 'ready', value: { id } } });
       expect(await back()).toBe('change');
     }
-    expect(await back()).toBe('notices');
+    expect(await back()).toBe('home/notices');
     expect(list()).toEqual(before);
     expect(flow.history.getState()).toMatchObject({ pages: [], open: null, purchase: null, alone: false });
     expect(api.sent).not.toContain(HISTORY);
@@ -391,7 +391,7 @@ describe('a change of a purchase (C7-R08 to R10)', () => {
     expect(at()).toBe('history');
     expect(api.sent.at(-1)).toBe(HISTORY);
     expect(flow.history.getState()).toMatchObject({ alone: false, list: { loaded: true } });
-    expect(await back()).toBe('notices');
+    expect(await back()).toBe('home/notices');
   });
 
   it('a purchase that is gone or cannot be read says so; its late answer opens nothing after Back', async () => {
@@ -401,11 +401,11 @@ describe('a change of a purchase (C7-R08 to R10)', () => {
     api.answers[purchasePath(1)] = { fail: { code: 'purchase_not_found', status: 404 } };
     await flow.history.retry();
     expect(flow.history.getState().purchase).toMatchObject({ error: { code: 'purchase_not_found' } });
-    expect(await back()).toBe('notices');
+    expect(await back()).toBe('home/notices');
     api.answers[purchasePath(1)] = RETURNED;
     const release = api.hold(purchasePath(1));
     const late = flow.openNotice(first());
-    expect(await back()).toBe('notices');
+    expect(await back()).toBe('home/notices');
     await flow.openNotice(record(reportNotice(2, 30)));
     release();
     await late;
@@ -423,7 +423,7 @@ describe('a report and the deletion request', () => {
     await flow.openNotice(record(reportNotice(2, 30)));
     expect(flow.getState()).toMatchObject({ complaint: { status: 'error' } });
     expect(at()).toBe('complaint');
-    expect(await back()).toBe('notices');
+    expect(await back()).toBe('home/notices');
   });
 
   it('the receipt is only read, and nothing can be requested from it', async () => {
@@ -443,7 +443,7 @@ describe('a report and the deletion request', () => {
     api.sent.length = 0;
     await flow.refresh();
     expect(api.sent).toEqual([DELETION]);
-    expect(await back()).toBe('notices');
+    expect(await back()).toBe('home/notices');
     expect(api.sent).toEqual([DELETION, NOTICES]);
   });
 });

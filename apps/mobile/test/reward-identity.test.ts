@@ -11,6 +11,7 @@ import {
   earned,
   rewardPage,
   wallet,
+  openWallet,
 } from './support/cards';
 
 /**
@@ -37,7 +38,7 @@ async function started(answers: Parameters<typeof cardsApi>[0] = {}) {
     ...answers,
   });
   const flow = createCustomerFlow({ call: api.call });
-  await flow.start();
+  await openWallet(flow);
   const list = (name: 'wallet' | 'past') => {
     const { items, rewards } = flow.getState()[name];
     return {
@@ -244,7 +245,8 @@ describe('what already protected the cards', () => {
     });
     await second.flow.openReward(R);
     expect(second.state().reward?.status).toBe('ready');
-    expect(first.list('wallet')).toEqual(BOTH);
+    // Nothing of the first account stays (owner decision 87, C8-D10).
+    expect(first.list('wallet')).toEqual({ cards: [], rewards: [] });
   });
 });
 
@@ -459,6 +461,6 @@ describe('a known reward, after an answer without it', () => {
     const second = await started({ [CURRENT]: wallet([COFFEE, LUNCH], [TAKEN]) });
     expect(second.state().wallet).toMatchObject({ error: null, stale: false });
     expect(second.list('wallet').rewards).toEqual([`${R} of lunch available`]);
-    expect(first.list('wallet')).toEqual(NONE);
+    expect(first.list('wallet')).toEqual({ cards: [], rewards: [] });
   });
 });

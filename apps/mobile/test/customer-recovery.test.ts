@@ -226,7 +226,7 @@ describe('P05-09: no command is left blocked, and late answers stay where they b
       return { programs: [], rewards: [], nextCursor: null, serverTime: 'x' };
     });
     const flow = createCustomerFlow({ call: api.call, newId: ids() });
-    flow.selectTab('notices');
+    flow.openNotices('home');
     await flush();
     expect(flow.notices.getState()).toMatchObject({ loaded: false, error: { code: 'network' } });
     await flow.notices.retry();
@@ -245,8 +245,8 @@ describe('P05-09: no command is left blocked, and late answers stay where they b
     const flow = createCustomerFlow({ call: api.call, newId: ids() });
     await flow.openReward('r1');
     const pending = flow.showCode();
-    const before = flow.getState();
     flow.dispose();
+    const before = flow.getState();
     api.held[0]?.release(code('EEEEEE'));
     await pending;
     expect(flow.getState()).toBe(before);

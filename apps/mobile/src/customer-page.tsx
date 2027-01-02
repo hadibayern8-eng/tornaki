@@ -36,13 +36,12 @@ export interface ViewProps {
 }
 
 /**
- * The areas of the bottom bar: only those that exist (owner decision 65). Home and Discover join it with
- * their own features. Profile has a row for the notices as well (decision 73); their place here ends only once
- * Home has a verified mark for new ones (OD-08).
+ * The areas of the bottom bar: only those that exist (owner decisions 65 and 87). Discover joins it with its own
+ * feature. The notices open from Home's bell, which has the mark for new ones, and from Profile.
  */
 const AREAS = [
+  { key: 'home', icon: 'home' },
   { key: 'wallet', icon: 'wallet' },
-  { key: 'notices', icon: 'bell' },
   { key: 'profile', icon: 'profile' },
 ] as const satisfies readonly { key: Tab; icon: Destination['icon'] }[];
 
@@ -79,9 +78,9 @@ export function Page<Row>({
   onBack?: () => void;
   children?: ReactNode;
 }) {
-  const first = state.screen.kind === 'tabs' && !state.noticesOverProfile;
+  const first = state.screen.kind === 'tabs' && state.noticesOver === null;
   const area = first ? AREAS.find(({ key }) => key === state.tab) : undefined;
-  // The wallet is the first screen of the app: Back on another area returns to it, as Android expects.
+  // Home is the first screen of the app: Back on another area returns to it, as Android expects.
   useBack(area && customerCanGoBack(state) ? { onPress: flow.back } : undefined);
   return (
     <CustomerScreen

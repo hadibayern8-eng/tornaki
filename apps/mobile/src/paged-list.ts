@@ -55,6 +55,8 @@ export function createPagedList<T extends { id: string }>(input: {
   at: (record: T) => string;
   /** Whether nothing of a record changes any more. Without it, none ever does. */
   isSettled?: (record: T) => boolean;
+  /** The list was read from its newest record, and is about to be shown so: `first` is the answer of that page. */
+  onRefreshed?: (first: unknown) => void;
 }) {
   const { call, path, field, at, isSettled = () => true } = input;
   const store = createStore<Paged<T>>(empty());
@@ -118,8 +120,11 @@ export function createPagedList<T extends { id: string }>(input: {
       const next = createPageTrail();
       let cursor: string | null = null;
       let joined = -1;
+      let first: unknown;
       for (let pages = 0; pages < most; pages += 1) {
-        const page = believed(await ask(cursor, pages === 0 ? PAGE : LONGER_PAGE));
+        const answer = await ask(cursor, pages === 0 ? PAGE : LONGER_PAGE);
+        const page = believed(answer);
+        if (pages === 0) first = answer;
         if (mine !== latest || closed) return;
         const { records, nextCursor } = page;
         const above = [...fresh.values()].at(-1);
@@ -140,6 +145,7 @@ export function createPagedList<T extends { id: string }>(input: {
       const nextCursor = tail.length > 0 ? before.nextCursor : cursor;
       trail = createPageTrail({ rows: items, nextCursor });
       placeless = false;
+      input.onRefreshed?.(first);
       patch({ items, nextCursor, loading: false, error: null, loaded: true, stale: false });
     } catch (failure) {
       failed(mine, failure, (error) => ({ error, stale: state().loaded }));

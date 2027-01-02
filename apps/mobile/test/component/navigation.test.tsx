@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { Profiler, StrictMode, type ReactElement } from 'react';
 import { BackHandler, DeviceEventEmitter, StyleSheet, Text, type ViewStyle } from 'react-native';
-import { t, type Locale } from '@tornaki/i18n';
+import { isolateName, t, type Locale } from '@tornaki/i18n';
 import { roles } from '@tornaki/tokens';
 import { CustomerScreen, SessionProvider, StaffScreen } from '../../src/AppScreen';
 import { CashierTiles } from '../../src/CashierTiles';
@@ -252,47 +252,51 @@ describe('sign-in: what was entered never outlives the way back (decisions 64A a
 });
 
 describe('the customer’s area', () => {
-  it.each(['en', 'ar'] as const)(
-    '%s: every screen is reached, and Back walks to the wallet',
-    async (locale) => {
-      const text = (key: Parameters<typeof t>[1], params?: Record<string, string>) => t(locale, key, params);
-      const { posts, call } = customerApi();
-      await render(signedIn(<CustomerHome locale={locale} call={call} />));
-      const tab = (name: 'wallet' | 'notices' | 'profile') =>
-        fireEvent.press(screen.getByRole('tab', { name: text(`customer.tab.${name}`) }));
-      await screen.findByText(/Free coffee 1/);
+  it.each(['en', 'ar'] as const)('%s: every screen is reached, and Back walks to Home', async (locale) => {
+    const text = (key: Parameters<typeof t>[1], params?: Record<string, string>) => t(locale, key, params);
+    const { posts, call } = customerApi();
+    await render(signedIn(<CustomerHome locale={locale} call={call} />));
+    const tab = (name: 'home' | 'wallet' | 'profile') =>
+      fireEvent.press(screen.getByRole('tab', { name: text(`customer.tab.${name}`) }));
+    await screen.findByText(/Free coffee 1/);
 
-      await press(text('customer.tab.history'));
-      await heading(text('record.list.title'));
-      expect(screen.queryByRole('tab')).toBeNull();
-      expect(await phoneBack()).toBe(true);
-      await heading(text('card.title'));
+    await press(text('customer.tab.history'));
+    await heading(text('record.list.title'));
+    expect(screen.queryByRole('tab')).toBeNull();
+    expect(await phoneBack()).toBe(true);
+    await heading(text('home.hello', { name: isolateName(locale, 'Synthetic Person') }));
 
-      await tab('notices');
-      await heading(text('notices.title'));
-      expect(await phoneBack()).toBe(true);
-      await heading(text('card.title'));
+    // The bell opens the notices as a page of Home: it has a way back, and no bar.
+    await press(text('notices.title'));
+    await heading(text('notices.title'));
+    expect(screen.queryByRole('tab')).toBeNull();
+    expect(await phoneBack()).toBe(true);
+    await heading(text('home.hello', { name: isolateName(locale, 'Synthetic Person') }));
 
-      await tab('profile');
-      await screen.findByText(/Synthetic Person.* · /);
-      expect(screen.getByRole('button', { name: text('signIn.signOut') })).toBeTruthy();
-      await press(text('profile.messages'));
-      await heading(text('profile.messages'));
-      await headerBack(text('signIn.cancel'));
-      await heading(text('profile.title'));
-      expect(await phoneBack()).toBe(true);
+    await tab('wallet');
+    await heading(text('card.title'));
+    expect(await phoneBack()).toBe(true);
+    await heading(text('home.hello', { name: isolateName(locale, 'Synthetic Person') }));
 
-      await fireEvent.press(await screen.findByText(/Free coffee 1/));
-      await press(text('pickup.refusal'));
-      await heading(text('report.form.title'));
-      expect(await phoneBack()).toBe(true);
-      await screen.findByRole('button', { name: text('pickup.code.show') });
-      expect(await phoneBack()).toBe(true);
-      await heading(text('card.title'));
-      expect(await phoneBack()).toBe(false);
-      expect(posts).toEqual([]);
-    },
-  );
+    await tab('profile');
+    await screen.findByText(/Synthetic Person.* · /);
+    expect(screen.getByRole('button', { name: text('signIn.signOut') })).toBeTruthy();
+    await press(text('profile.messages'));
+    await heading(text('profile.messages'));
+    await headerBack(text('signIn.cancel'));
+    await heading(text('profile.title'));
+    expect(await phoneBack()).toBe(true);
+
+    await fireEvent.press(await screen.findByText(/Free coffee 1/));
+    await press(text('pickup.refusal'));
+    await heading(text('report.form.title'));
+    expect(await phoneBack()).toBe(true);
+    await screen.findByRole('button', { name: text('pickup.code.show') });
+    expect(await phoneBack()).toBe(true);
+    await heading(text('home.hello', { name: isolateName(locale, 'Synthetic Person') }));
+    expect(await phoneBack()).toBe(false);
+    expect(posts).toEqual([]);
+  });
 
   it('the bar offers only what exists, marks where the customer is, and hides behind the keyboard', async () => {
     const { call } = customerApi();
@@ -306,8 +310,8 @@ describe('the customer’s area', () => {
           (props.accessibilityState as { selected: boolean }).selected,
         ]);
     expect(tabs()).toEqual([
-      ['Wallet', true],
-      ['Notices', false],
+      ['Home', true],
+      ['Wallet', false],
       ['Profile', false],
     ]);
     await fireEvent.press(screen.getByRole('tab', { name: 'Profile' }));
@@ -379,6 +383,7 @@ describe('what redraws (MDA-045)', () => {
   it('a wallet of 200 rewards draws the rows near the visible part, not all of them', async () => {
     const { call } = customerApi(200);
     await render(signedIn(<CustomerHome locale="en" call={call} />));
+    await fireEvent.press(await screen.findByRole('tab', { name: 'Wallet' }));
     // Its programs come first, each named like its reward.
     const drawn = await screen.findAllByText('Christmas Royal');
     expect(drawn.length).toBeLessThan(30);

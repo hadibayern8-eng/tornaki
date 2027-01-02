@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createCustomerFlow } from '../src/customer-flow';
-import { CURRENT, NOW, PAST, card, cardsApi, detail, earned, wallet } from './support/cards';
+import { CURRENT, NOW, PAST, card, cardsApi, detail, earned, wallet, openWallet } from './support/cards';
 
 /**
  * Pages of the wallet, the past programs and the shops (owner decision 66B, C1-05): a cursor the API would
@@ -44,7 +44,7 @@ describe.each(LISTS)('pages of $name', ({ name, path, list, other }) => {
   async function opened(answers: Parameters<typeof cardsApi>[0]) {
     const api = cardsApi({ [CURRENT]: wallet([]), [PAST]: wallet([]), ...answers });
     const flow = createCustomerFlow({ call: api.call });
-    await flow.start();
+    await openWallet(flow);
     if (name === 'past') await flow.openPast();
     api.sent.length = 0;
     const more = () => (name === 'past' ? flow.morePast() : flow.moreWallet());
@@ -163,7 +163,7 @@ it('without views the two halves come together: each program goes where it belon
     [`/v1/me/wallet?cursor=wallet.${uuid(3)}`]: wallet([card(uuid(4)), card(uuid(5), { status: 'ended' })]),
   });
   const flow = createCustomerFlow({ call: api.call });
-  await flow.start();
+  await openWallet(flow);
   await flow.moreWallet();
   expect(flow.getState().wallet.items.map(({ id }) => id)).toEqual([uuid(1), uuid(4)]);
   expect(flow.getState().wallet.rewards).toEqual([]);
@@ -184,7 +184,7 @@ describe('pages of the shops', () => {
       ...answers,
     });
     const flow = createCustomerFlow({ call: api.call });
-    await flow.start();
+    await openWallet(flow);
     await flow.openProgram('coffee');
     flow.openShops();
     api.sent.length = 0;
@@ -262,7 +262,7 @@ describe.each(LISTS)('pages in a circle, $name', ({ name, path, list }) => {
   async function opened(answers: Parameters<typeof cardsApi>[0]) {
     const api = cardsApi({ [CURRENT]: wallet([]), [PAST]: wallet([]), ...answers });
     const flow = createCustomerFlow({ call: api.call });
-    await flow.start();
+    await openWallet(flow);
     if (name === 'past') await flow.openPast();
     api.sent.length = 0;
     const more = () => (name === 'past' ? flow.morePast() : flow.moreWallet());
@@ -415,7 +415,7 @@ it('the wallet and the past programs are followed separately, and so is each cus
   };
   const customer = async () => {
     const flow = createCustomerFlow({ call: cardsApi(answers).call });
-    await flow.start();
+    await openWallet(flow);
     await flow.moreWallet();
     await flow.openPast();
     await flow.morePast();
@@ -442,7 +442,7 @@ it('shops in a circle: refused where it closes, then read again with the program
     [from(2)]: { shops: [shop(3)], nextCursor: place(1) },
   });
   const flow = createCustomerFlow({ call: api.call });
-  await flow.start();
+  await openWallet(flow);
   await flow.openProgram('coffee');
   flow.openShops();
   api.sent.length = 0;

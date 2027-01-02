@@ -1,4 +1,10 @@
-import type { ProgramCardView, ProgramDetail, RewardDetail, RewardSummary } from '../../src/customer-flow';
+import type {
+  CustomerFlow,
+  ProgramCardView,
+  ProgramDetail,
+  RewardDetail,
+  RewardSummary,
+} from '../../src/customer-flow';
 
 /** Loyalty cards as the API sends them (owner decision 66): synthetic retailers and amounts only. */
 export const NOW = '2026-12-10T10:00:00.000Z';
@@ -158,3 +164,9 @@ export function cardsApi(answers: Record<string, Answer>) {
 
 export const CURRENT = '/v1/me/wallet?view=current';
 export const PAST = '/v1/me/wallet?view=past';
+
+/** The wallet, opened from the bar before Home read anything: its own first page, as the screen asks for it. */
+export async function openWallet(flow: CustomerFlow): Promise<void> {
+  flow.selectTab('wallet');
+  while (flow.getState().wallet.loading) await new Promise((resolve) => setTimeout(resolve));
+}

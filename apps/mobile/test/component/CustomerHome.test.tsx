@@ -45,7 +45,8 @@ function api() {
         },
       ]) as T;
     if (path.startsWith('/v1/me/notices')) {
-      if (noticesFail) {
+      // The notices' own first page; Home's request for the newest notice is another read (decision 87).
+      if (noticesFail && path.includes('limit=20')) {
         noticesFail = false;
         throw { code: 'network' };
       }
@@ -93,7 +94,7 @@ describe('CustomerHome (decision 52)', () => {
   it('notices: Try again reads them again; Show more reaches older ones; the pickup date is the effective deadline', async () => {
     const { sent, call } = api();
     await render(<CustomerHome locale="en" call={call} />);
-    fireEvent.press(await screen.findByText('Notices'));
+    fireEvent.press(await screen.findByRole('button', { name: 'Notices' }));
     fireEvent.press(await screen.findByText('Try again'));
     const shown = await screen.findAllByText(/Your reward’s pickup deadline: 31 Dec 2027, 22:00\./);
     expect(shown).toHaveLength(20);
@@ -113,6 +114,8 @@ describe('CustomerHome (decision 52)', () => {
       expect(screen.getAllByText(/pickup deadline: 31 Dec 2027/).length).toBeGreaterThan(20),
     );
     expect(sent.filter((entry) => entry.startsWith('GET /v1/me/notices'))).toEqual([
+      // Home's own, for the mark on its bell (decision 87).
+      'GET /v1/me/notices?limit=1',
       'GET /v1/me/notices?limit=20',
       'GET /v1/me/notices?limit=20',
       `GET /v1/me/notices?limit=20&cursor=notices.${uuid(20)}`,

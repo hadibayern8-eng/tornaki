@@ -35,7 +35,8 @@ const labels = () =>
 const cardLabel = (name: string) => labels().find((label) => label.startsWith(name));
 
 async function show(answers: Parameters<typeof cardsApi>[0], locale: Locale = 'en') {
-  const api = cardsApi(answers);
+  // Home finds no connection, so that the wallet reads its own pages, as these tests are about.
+  const api = cardsApi({ ...answers, [CURRENT]: { fail: { code: 'network' } } });
   const view = (language: Locale) => (
     <BackProvider>
       <CustomerHome locale={language} call={api.call} />
@@ -43,7 +44,15 @@ async function show(answers: Parameters<typeof cardsApi>[0], locale: Locale = 'e
   );
   const { rerender } = await render(view(locale));
   await act(async () => {});
+  api.sent.length = 0;
+  api.answers[CURRENT] = answers[CURRENT];
+  await openWallet(locale);
   return { api, speak: (language: Locale) => rerender(view(language)) };
+}
+/** The wallet, from the bar: Home is the first screen (owner decision 87) and shows the same cards. */
+async function openWallet(locale: Locale) {
+  await fireEvent.press(screen.getByRole('tab', { name: t(locale, 'customer.tab.wallet') }));
+  await act(async () => {});
 }
 const showCard = (program: ProgramCardView, rewards: RewardSummary[] = [], locale: Locale = 'en') =>
   show({ [CURRENT]: wallet([program], rewards) }, locale);
@@ -145,6 +154,7 @@ describe('the wallet', () => {
     const api = cardsApi({ [CURRENT]: wallet([]) });
     const release = api.hold(CURRENT);
     await render(<CustomerHome locale="en" call={api.call} />);
+    await openWallet('en');
     expect(screen.getByRole('header', { name: 'Loading your cards' })).toBeTruthy();
     expect(screen.getByText('Checking balances and pickup deadlines.')).toBeTruthy();
     await act(async () => release());

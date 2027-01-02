@@ -204,7 +204,7 @@ describe.each(['en', 'ar'] as const)('the states Astra drew: %s', (locale) => {
       ]),
     });
     await render(<CustomerHome locale={locale} call={api.call} />);
-    await fireEvent.press(await screen.findByRole('tab', { name: text('customer.tab.notices') }));
+    await fireEvent.press(await screen.findByRole('button', { name: text('notices.title') }));
     await act(async () => {});
     // Only a notice that names its reward is a button.
     expect(screen.queryByRole('button', { name: new RegExp(text('notified.reward_paused')) })).toBeNull();

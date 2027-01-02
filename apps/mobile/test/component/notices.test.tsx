@@ -117,7 +117,7 @@ async function open(answers: Record<string, unknown>, locale: Locale = 'en') {
     </BackProvider>,
   );
   await act(async () => {});
-  await fireEvent.press(await screen.findByRole('tab', { name: t(locale, 'customer.tab.notices') }));
+  await fireEvent.press(await screen.findByRole('button', { name: t(locale, 'notices.title') }));
   await act(async () => {});
   return api;
 }
