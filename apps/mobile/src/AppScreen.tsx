@@ -1,8 +1,11 @@
 import { createContext, useContext, type ReactNode } from 'react';
+import { StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { t, type Locale } from '@tornaki/i18n';
 import { AppText, Button, LocaleArea, Screen, ScreenHeader, type ScreenRows } from './ui';
 import type { SessionEnding } from './sign-in-flow';
 import { ShopBar, usePlace } from './till/ShopBar';
+import { color, size, space } from './ui/theme';
 import { useKeyboardOpen } from './ui/use-keyboard-open';
 
 /** What every signed-in screen offers, whatever it shows. */
@@ -113,7 +116,15 @@ export function CustomerScreen<Row>(props: AppScreenProps<Row>) {
  * A cashier's or manager's screen: the grey workspace, never the customer's bar. It always says who is
  * signed in and where, and signing out stays possible even while a sale keeps the cashier on it.
  */
-export function StaffScreen<Row>({ actions, children, ...props }: AppScreenProps<Row>) {
+export function StaffScreen<Row>({
+  primary,
+  actions,
+  children,
+  ...props
+}: Omit<AppScreenProps<Row>, 'bar'> & {
+  /** The one step on, always in view however long the page is; while typing it leads the form's own actions. */
+  primary?: ReactNode;
+}) {
   const session = useSession();
   const keyboardOpen = useKeyboardOpen();
   const name = session?.name ?? t(props.locale, 'signIn.done.unnamed');
@@ -134,8 +145,10 @@ export function StaffScreen<Row>({ actions, children, ...props }: AppScreenProps
           )
         )
       }
+      bar={primary && <PinnedBar>{primary}</PinnedBar>}
       actions={
         <>
+          {keyboardOpen && primary}
           {actions}
           {/* While typing, the room goes to the form's own actions. */}
           {!keyboardOpen && <SignOut locale={props.locale} />}
@@ -144,6 +157,15 @@ export function StaffScreen<Row>({ actions, children, ...props }: AppScreenProps
     >
       {children}
     </Frame>
+  );
+}
+
+function PinnedBar({ children }: { children: ReactNode }) {
+  const insets = useSafeAreaInsets();
+  return (
+    <View style={[styles.bar, { paddingBottom: insets.bottom + space[2] }]}>
+      <View style={styles.pinned}>{children}</View>
+    </View>
   );
 }
 
@@ -161,3 +183,14 @@ function SignOut({ locale }: { locale: Locale }) {
     )
   );
 }
+
+const styles = StyleSheet.create({
+  bar: {
+    paddingTop: space[2],
+    paddingHorizontal: space[4],
+    borderTopWidth: size.border,
+    borderTopColor: color['border.decorative'],
+    backgroundColor: color['surface.card'],
+  },
+  pinned: { width: '100%', maxWidth: size.maxContent, alignSelf: 'center' },
+});

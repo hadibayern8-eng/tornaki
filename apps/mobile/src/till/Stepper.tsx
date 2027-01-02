@@ -10,7 +10,8 @@ import { useFocus } from '../ui/use-focus';
 export function stepped(value: string, by: 1 | -1): string | null {
   const { min, max } = ITEM_COUNT_BOUNDS;
   if (value.trim() === '') return by === 1 ? String(min) : null;
-  const read = parseIntegerInput(value, ITEM_COUNT_BOUNDS);
+  // Zero is never a count, but one more than zero is.
+  const read = parseIntegerInput(value, { ...ITEM_COUNT_BOUNDS, min: 0 });
   if (!read.ok) return null;
   const next = read.value + by;
   return next < min || next > max ? null : String(next);

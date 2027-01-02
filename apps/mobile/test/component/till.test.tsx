@@ -150,6 +150,7 @@ describe('entry and review', () => {
       '4',
       null,
     ]);
+    expect([stepped('0', 1), stepped('0', -1)]).toEqual(['1', null]);
   });
 
   it('only what the chosen program needs, then another program on request', async () => {
@@ -225,6 +226,22 @@ describe('entry and review', () => {
     await press('Change details');
     await press('Review purchase');
     expect(screen.getByText('visits: the total is below the minimum')).toBeTruthy();
+  });
+
+  it('while the answer to Generate QR is missing, the review offers only to ask for it again', async () => {
+    const { sales, view } = shop();
+    await render(view());
+    await enterCups();
+    sales.preview = () => {
+      throw { code: 'network' };
+    };
+    sales.fail('create', 'before');
+    await press('Review purchase');
+    await screen.findByText(/You can still generate the QR/);
+    await press('Generate QR');
+    expect(await screen.findByText(/nothing is recorded twice/)).toBeTruthy();
+    expect(screen.queryByText(/You can still generate the QR/)).toBeNull();
+    expect(screen.getAllByRole('button', { name: 'Try again' })).toHaveLength(1);
   });
 
   it.each([true, false])(

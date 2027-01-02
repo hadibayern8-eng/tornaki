@@ -1,12 +1,11 @@
 import { StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StaffScreen } from '../AppScreen';
 import type { CashierState } from '../cashier-flow';
 import type { LastSale } from '../checkout-flow';
 import type { Ui } from '../customer-ui';
 import { describeError } from '../error-info';
 import { AppText, Banner, Button, LoadingState, ScreenMessage } from '../ui';
-import { color, size, space } from '../ui/theme';
+import { space } from '../ui/theme';
 import { ProgramTile } from './ProgramTile';
 
 interface Actions {
@@ -46,7 +45,6 @@ export function TilesScreen({
   ui,
   ...on
 }: { state: Extract<CashierState, { kind: 'tiles' }>; last: LastSale | undefined; ui: Ui } & Actions) {
-  const insets = useSafeAreaInsets();
   const { tiles, operationalStatus } = state.data;
   return (
     <StaffScreen
@@ -57,13 +55,9 @@ export function TilesScreen({
           <Button variant="secondary" label={ui.text('tiles.changeShop')} onPress={on.onChangeShop} />
         )
       }
-      bar={
+      primary={
         // For the shop, whatever its programs: a reward outlives its program, and a freeze (I6, D88-F01).
-        <View style={[styles.bar, { paddingBottom: insets.bottom + space[2] }]}>
-          <View style={styles.pinned}>
-            <Button variant="secondary" label={ui.text('till.verify')} onPress={on.onVerify} />
-          </View>
-        </View>
+        <Button variant="secondary" label={ui.text('till.verify')} onPress={on.onVerify} />
       }
     >
       <View style={styles.head}>
@@ -124,12 +118,4 @@ const styles = StyleSheet.create({
   tiles: { gap: space[2] },
   note: { gap: space[1] },
   lists: { flexDirection: 'row', flexWrap: 'wrap', gap: space[4] },
-  bar: {
-    paddingTop: space[2],
-    paddingHorizontal: space[4],
-    borderTopWidth: size.border,
-    borderTopColor: color['border.decorative'],
-    backgroundColor: color['surface.card'],
-  },
-  pinned: { width: '100%', maxWidth: size.maxContent, alignSelf: 'center' },
 });

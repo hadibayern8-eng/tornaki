@@ -49,22 +49,22 @@ export function PurchaseReview({
       key="review"
       {...frame}
       title={ui.text('checkout.review')}
+      primary={
+        <Button
+          label={ui.text(state.unconfirmed ? 'checkout.retry' : 'checkout.generate')}
+          busy={state.busy}
+          busyLabel={ui.text('signIn.loading')}
+          onPress={() => void flow.submit()}
+        />
+      }
       actions={
-        <>
-          <Button
-            label={ui.text(state.unconfirmed ? 'checkout.retry' : 'checkout.generate')}
-            busy={state.busy}
-            busyLabel={ui.text('signIn.loading')}
-            onPress={() => void flow.submit()}
-          />
-          <Button
-            variant="secondary"
-            label={ui.text('till.review.change')}
-            disabled={locked}
-            disabledReason={ui.text('app.back.held')}
-            onPress={flow.change}
-          />
-        </>
+        <Button
+          variant="secondary"
+          label={ui.text('till.review.change')}
+          disabled={locked}
+          disabledReason={ui.text('app.back.held')}
+          onPress={flow.change}
+        />
       }
     >
       <Card>
@@ -123,6 +123,8 @@ function Expected({
   if (!preview || preview.status === 'loading')
     return <LoadingState label={ui.text('till.review.loading')} />;
   if (preview.status === 'unavailable') {
+    // The purchase itself may already be recorded: the one thing to do then is to ask again.
+    if (state.unconfirmed) return null;
     const reason =
       preview.error && preview.error.code !== 'network' && describeError(ui.locale, preview.error);
     return (

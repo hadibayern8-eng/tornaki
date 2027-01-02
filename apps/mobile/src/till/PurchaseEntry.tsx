@@ -115,17 +115,17 @@ export function PurchaseEntry({
               ? ui.name(name(first))
               : ui.text('checkout.new')
         }
+        primary={
+          <Button label={ui.text('checkout.review')} disabled={locked} onPress={() => void flow.review()} />
+        }
         actions={
-          <>
-            <Button label={ui.text('checkout.review')} disabled={locked} onPress={() => void flow.review()} />
-            <Button
-              variant="secondary"
-              label={ui.text('checkout.cancel')}
-              disabled={locked}
-              disabledReason={ui.text('app.back.held')}
-              onPress={guard(flow.leave)}
-            />
-          </>
+          <Button
+            variant="secondary"
+            label={ui.text('checkout.cancel')}
+            disabled={locked}
+            disabledReason={ui.text('app.back.held')}
+            onPress={guard(flow.leave)}
+          />
         }
       >
         {editing && <Banner tone="warning" message={ui.text('checkout.qr.editing')} />}

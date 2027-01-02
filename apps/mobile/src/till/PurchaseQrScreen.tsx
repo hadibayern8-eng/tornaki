@@ -15,6 +15,9 @@ import { VoidQuestion } from './VoidQuestion';
 
 /** With its quiet zone: the largest whole-dot size that fits every phone from 360 dp (D88-F19). */
 const QR_SIZE = 330;
+/** Below this height the facts stand under the QR, so that all of it is in view at once, also with large text. */
+const SHORT_SCREEN = 700;
+const SHORT_SCREEN_QR = 280;
 
 /** A purchase before its scan: its QR for the customer, or that the QR ended, and what the cashier can do then. */
 export function PurchaseQrScreen({
@@ -29,7 +32,7 @@ export function PurchaseQrScreen({
   tiles: Tile[];
 }) {
   const ui = customerUi(frame.locale);
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const [asking, setAsking] = useState<'void' | 'decline' | null>(null);
   const { sale, qr, uncertain, leaving } = state;
   const issued = sale.status === 'issued';
@@ -50,6 +53,14 @@ export function PurchaseQrScreen({
     busyLabel: ui.text('signIn.loading'),
     disabled: busy && state.busy !== name,
   });
+  const facts = (
+    <View style={styles.facts}>
+      <AppText variant="receipt">{ui.text('checkout.reference', { reference })}</AppText>
+      <AppText variant="row" accessibilityLiveRegion="polite">
+        {ui.text('checkout.qr.countdown', { time: clock })}
+      </AppText>
+    </View>
+  );
   const actions = waiting ? (
     <Button label={ui.text('checkout.retry')} {...command('edit')} onPress={() => void flow.retry()} />
   ) : (
@@ -100,19 +111,15 @@ export function PurchaseQrScreen({
       >
         {live ? (
           <>
-            <View style={styles.facts}>
-              <AppText variant="receipt">{ui.text('checkout.reference', { reference })}</AppText>
-              <AppText variant="row" accessibilityLiveRegion="polite">
-                {ui.text('checkout.qr.countdown', { time: clock })}
-              </AppText>
-            </View>
+            {height >= SHORT_SCREEN && facts}
             <View style={styles.qr}>
               <QrCode
                 value={qr.claimUrl}
-                size={Math.min(QR_SIZE, width - space[4] * 2)}
+                size={Math.min(height < SHORT_SCREEN ? SHORT_SCREEN_QR : QR_SIZE, width - space[4] * 2)}
                 label={ui.text('checkout.qr.accessible', { reference: sale.reference, seconds })}
               />
             </View>
+            {height < SHORT_SCREEN && facts}
             <AppText tone="muted" center>
               {ui.text('checkout.status.waiting')}
             </AppText>

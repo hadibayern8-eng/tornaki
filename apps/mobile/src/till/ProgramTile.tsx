@@ -39,10 +39,18 @@ export function ProgramTile({ tile, ui, onPress }: { tile: Tile; ui: Ui; onPress
         <AppText variant="row" style={styles.title}>
           {title}
         </AppText>
-        <AppText variant="caption" style={[styles.badge, open ? styles.available : styles.unavailable]}>
+        {open && (
+          <AppText variant="caption" style={[styles.badge, styles.available]}>
+            {lines.status}
+          </AppText>
+        )}
+      </View>
+      {/* Why it is closed is a sentence: beside the name it would leave the name no room. */}
+      {!open && (
+        <AppText variant="caption" style={[styles.badge, styles.unavailable]}>
           {lines.status}
         </AppText>
-      </View>
+      )}
       <AppText variant="supporting">{lines.rule}</AppText>
       <AppText variant="supporting">{lines.reward}</AppText>
       <AppText variant="caption" tone="muted">
@@ -72,5 +80,9 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   available: { color: color['status.success.text'], backgroundColor: color['status.success.background'] },
-  unavailable: { color: color['status.warning.text'], backgroundColor: color['status.warning.background'] },
+  unavailable: {
+    alignSelf: 'flex-start',
+    color: color['status.warning.text'],
+    backgroundColor: color['status.warning.background'],
+  },
 });
