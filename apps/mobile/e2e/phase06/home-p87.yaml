@@ -1,0 +1,41 @@
+# Owner decision 87 (Stage C8), in English: Home after a restart, both ways to the notices, the mark on the bell, and Back
+# from every page Home opens. Needs the synthetic state of scripts/mobile/phase06-p87-setup.mjs (local fakes and a
+# disposable database only), once for each run: the run sees the notices.
+# Run through scripts/mobile/run-maestro.mjs android apps/mobile/e2e/phase06/home-p87.yaml
+appId: ${APP_ID}
+name: Decision 87 Home in English
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: Development servers|Enter URL
+    timeout: 60000
+- openLink: ${APP_URL}
+- extendedWaitUntil:
+    visible: One wallet, many shops|Sign in|My wallet|Hello.*|Choose your shop for this shift|Programs at .*
+    timeout: 480000
+- runFlow:
+    file: ../phase05/signin.yaml
+    env:
+      PERSONA: Synthetic Customer 1
+      PROVIDER: Google
+- runFlow:
+    file: home-p87-steps.yaml
+    env:
+      LANGUAGE: en
+      HELLO: Hello.*
+      NOTICES: Notices
+      NEW_NOTICES: Notices. You have new ones
+      LEAD: Times are local to each shop or program.
+      HANDOVER: A cashier reported handing you a reward.
+      BACK: Back
+      TODAY: Pickup ends today
+      QUESTION: Did you receive this reward[?]
+      HISTORY: History
+      NEXT: Your next reward
+      TERMS: Published terms
+      ALL: Your wallet
+      MY_WALLET: My wallet
+      PROFILE: Profile
+      YOUR_PROFILE: Your profile
+      WALLET: Wallet

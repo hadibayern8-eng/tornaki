@@ -13,7 +13,7 @@ name: Decision 82 history in English
     timeout: 60000
 - openLink: ${APP_URL}
 - extendedWaitUntil:
-    visible: One wallet, many shops|Sign in|My wallet|Choose your shop for this shift|Programs at .*
+    visible: One wallet, many shops|Sign in|My wallet|Hello.*|Choose your shop for this shift|Programs at .*
     timeout: 480000
 - runFlow:
     file: ../phase05/signin.yaml

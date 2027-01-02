@@ -12,7 +12,7 @@ name: Decision 80 messages from shops in English
     timeout: 60000
 - openLink: ${APP_URL}
 - extendedWaitUntil:
-    visible: My wallet
+    visible: Hello.*
     timeout: 480000
 - runFlow:
     file: preferences-p80-steps.yaml

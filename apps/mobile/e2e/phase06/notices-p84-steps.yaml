@@ -1,7 +1,8 @@
 # Shared by notices-p84.yaml and notices-p84-ar.yaml (owner decision 84, Stage C7.1); the texts come from there.
-# Starts on the wallet of Synthetic Customer 1.
+# Starts on the wallet of Synthetic Customer 1. The notices open from Home's bell (decision 87).
 appId: ${APP_ID}
 ---
+- tapOn: ${HOME}
 - tapOn: ${TAB}
 - extendedWaitUntil:
     visible: ${LEAD}
@@ -101,15 +102,14 @@ appId: ${APP_ID}
     timeout: 60000
     speed: 80
 - takeScreenshot: p84-10-end-${LANGUAGE}
+- back
 - tapOn: ${PROFILE}
 - extendedWaitUntil:
     visible: ${YOUR_PROFILE}
     timeout: 30000
 - scrollUntilVisible:
     element: ${TITLE}
-- tapOn:
-    text: ${TITLE}
-    index: 0
+- tapOn: ${TITLE}
 - extendedWaitUntil:
     visible: ${LEAD}
     timeout: 30000

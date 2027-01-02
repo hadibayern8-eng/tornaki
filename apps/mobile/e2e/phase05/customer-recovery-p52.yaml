@@ -1,8 +1,8 @@
 # Decision 52 evidence (P05-09, P05-10, P05-08) in English on the Android emulator. Needs the local API on a
 # disposable database prepared by scripts/mobile/phase05-corrections-setup.mjs, and the app pointed at
 # scripts/mobile/fault-proxy.mjs with the rules
-#   {"delay":[{"method":"POST","pathEndsWith":"/code","ms":6000}],"failOnce":[{"method":"GET","pathStartsWith":"/v1/me/notices"}]}
-# so the short code answers 6 s late and the first notices read fails. MAESTRO_ENV_DEADLINE is the program's
+#   {"delay":[{"method":"POST","pathEndsWith":"/code","ms":6000}],"failOnce":[{"method":"GET","pathStartsWith":"/v1/me/notices?limit=20"}]}
+# so the short code answers 6 s late and the first read of the list fails. MAESTRO_ENV_DEADLINE is the program's
 # end as the app shows it (for example "20 Feb 2027, 22:00").
 appId: ${APP_ID}
 name: Decision 52 customer recovery, deadline and notices (English)
@@ -11,7 +11,7 @@ name: Decision 52 customer recovery, deadline and notices (English)
     stopApp: true
 - openLink: ${APP_URL}
 - extendedWaitUntil:
-    visible: One wallet, many shops|Sign in|My wallet|Choose your shop for this shift|Programs at .*
+    visible: One wallet, many shops|Sign in|My wallet|Hello.*|Choose your shop for this shift|Programs at .*
     timeout: 480000
 - runFlow:
     file: signin.yaml
@@ -70,7 +70,8 @@ name: Decision 52 customer recovery, deadline and notices (English)
 # P05-09: the first notices read fails; Try again reads them again. P05-10: the pickup notice shows the
 # effective deadline. P05-08: older notices page by page to the end.
 - tapOn: Back
-- tapOn: Notices
+- tapOn: Home
+- tapOn: Notices.*
 - extendedWaitUntil:
     visible: Try again
     timeout: 30000

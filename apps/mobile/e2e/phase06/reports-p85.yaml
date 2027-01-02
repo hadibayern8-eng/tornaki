@@ -13,7 +13,7 @@ name: Decision 85 reports in English
     timeout: 60000
 - openLink: ${APP_URL}
 - extendedWaitUntil:
-    visible: One wallet, many shops|Sign in|My wallet|Choose your shop for this shift|Programs at .*
+    visible: One wallet, many shops|Sign in|My wallet|Hello.*|Choose your shop for this shift|Programs at .*
     timeout: 480000
 - runFlow:
     file: ../phase05/signin.yaml
@@ -31,7 +31,8 @@ name: Decision 85 reports in English
       PROFILE: Profile
       YOUR_PROFILE: Your profile
       HISTORY: History
-      NOTICES: Notices
+      HOME: Home
+      NOTICES: Notices.*
       NEW: Free coffee
       OTHER: Free cake
       LOST: Free juice
@@ -40,7 +41,6 @@ name: Decision 85 reports in English
       SHOP: Shop where it was refused
       TEXT: What happened[?]
       SEND: Send report
-      SENT: "Report .* sent\\."
       WAITING: Waiting for manager
       EXISTING: A report about this reward already exists.*
       ON_FILE: "Your report is on file\\. Reference: .*"

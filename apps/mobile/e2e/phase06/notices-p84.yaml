@@ -14,7 +14,7 @@ name: Decision 84 notices in English
     timeout: 60000
 - openLink: ${APP_URL}
 - extendedWaitUntil:
-    visible: One wallet, many shops|Sign in|My wallet|Choose your shop for this shift|Programs at .*
+    visible: One wallet, many shops|Sign in|My wallet|Hello.*|Choose your shop for this shift|Programs at .*
     timeout: 480000
 - runFlow:
     file: ../phase05/signin.yaml
@@ -25,7 +25,8 @@ name: Decision 84 notices in English
     file: notices-p84-steps.yaml
     env:
       LANGUAGE: en
-      TAB: Notices
+      HOME: Home
+      TAB: Notices.*
       TITLE: Notices
       LEAD: Times are local to each shop or program.
       DELETION: We received your request to delete your account.

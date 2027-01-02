@@ -9,7 +9,7 @@ name: Decision 71A countries and a kept session (English)
     stopApp: true
 - openLink: ${APP_URL}
 - extendedWaitUntil:
-    visible: One wallet, many shops|Continue with Google|My wallet|Choose your shop for this shift|Programs at .*
+    visible: One wallet, many shops|Continue with Google|My wallet|Hello.*|Choose your shop for this shift|Programs at .*
     timeout: 480000
 - waitForAnimationToEnd
 - runFlow:
@@ -19,7 +19,7 @@ name: Decision 71A countries and a kept session (English)
       - tapOn: Sign in
 - runFlow:
     when:
-      visible: My wallet|Profile|Choose your shop for this shift|Programs at .*
+      visible: My wallet|Hello.*|Profile|Choose your shop for this shift|Programs at .*
     file: ../phase05/signout.yaml
 - extendedWaitUntil:
     visible: Country · Lebanon.*
@@ -113,13 +113,13 @@ name: Decision 71A countries and a kept session (English)
     element: Synthetic Customer 1
 - tapOn: Synthetic Customer 1
 - extendedWaitUntil:
-    visible: My wallet
+    visible: Hello.*
     timeout: 60000
 - launchApp:
     stopApp: true
 - openLink: ${APP_URL}
 - extendedWaitUntil:
-    visible: My wallet
+    visible: Hello.*
     timeout: 480000
 - runFlow: ../phase05/signout.yaml
 - launchApp:
@@ -128,5 +128,5 @@ name: Decision 71A countries and a kept session (English)
 - extendedWaitUntil:
     visible: Continue with Google
     timeout: 480000
-- assertNotVisible: My wallet
+- assertNotVisible: Hello.*
 - assertVisible: Country · Lebanon.*

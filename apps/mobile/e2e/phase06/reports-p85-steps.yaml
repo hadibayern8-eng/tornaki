@@ -28,7 +28,7 @@ appId: ${APP_ID}
 - extendedWaitUntil:
     visible: ${WAITING}
     timeout: 30000
-- assertVisible: ${SENT}
+- assertVisible: ${ON_FILE}
 - takeScreenshot: p85-2-waiting-${LANGUAGE}
 - tapOn: ${ESCALATE}
 - extendedWaitUntil:
@@ -85,7 +85,7 @@ appId: ${APP_ID}
 - extendedWaitUntil:
     visible: ${EXISTING}
     timeout: 30000
-- assertNotVisible: ${SENT}
+- assertNotVisible: ${ON_FILE}
 - takeScreenshot: p85-5-existing-${LANGUAGE}
 - back
 - extendedWaitUntil:
@@ -124,7 +124,6 @@ appId: ${APP_ID}
 - extendedWaitUntil:
     visible: ${ON_FILE}
     timeout: 30000
-- assertNotVisible: ${SENT}
 - assertVisible: ${WAITING}
 - back
 - extendedWaitUntil:
@@ -199,6 +198,7 @@ appId: ${APP_ID}
     visible: ${RECORD}.*
     timeout: 30000
 - back
+- tapOn: ${HOME}
 - tapOn: ${NOTICES}
 - scrollUntilVisible:
     element: ${REJECTED}
@@ -210,4 +210,5 @@ appId: ${APP_ID}
 - extendedWaitUntil:
     visible: ${REJECTED}
     timeout: 30000
+- back
 - tapOn: ${WALLET}

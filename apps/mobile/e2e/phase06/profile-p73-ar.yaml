@@ -12,7 +12,7 @@ name: Decision 73 Profile, language and sign-out (Arabic)
     timeout: 60000
 - openLink: ${APP_URL}
 - extendedWaitUntil:
-    visible: One wallet, many shops|Sign in|My wallet|Choose your shop for this shift|Programs at .*
+    visible: One wallet, many shops|Sign in|My wallet|Hello.*|Choose your shop for this shift|Programs at .*
     timeout: 480000
 - runFlow:
     file: ../phase05/signin.yaml
@@ -29,7 +29,7 @@ name: Decision 73 Profile, language and sign-out (Arabic)
     timeout: 60000
 - openLink: ${APP_URL}
 - extendedWaitUntil:
-    visible: محفظتي
+    visible: أهلًا.*
     timeout: 480000
 - tapOn: حسابي
 - extendedWaitUntil:
@@ -95,12 +95,10 @@ name: Decision 73 Profile, language and sign-out (Arabic)
 - extendedWaitUntil:
     visible: حسابك
     timeout: 30000
-# Notices from Profile return to Profile, those of the bar to the wallet. The row stands above the bar.
+# Notices from Profile return to Profile, those of the bell to Home; Back from Profile is Home (decision 87).
 - scrollUntilVisible:
     element: الإشعارات
-- tapOn:
-    text: الإشعارات
-    index: 0
+- tapOn: الإشعارات
 - extendedWaitUntil:
     visible: رجوع
     timeout: 30000
@@ -109,16 +107,18 @@ name: Decision 73 Profile, language and sign-out (Arabic)
 - extendedWaitUntil:
     visible: حسابك
     timeout: 30000
-- tapOn:
-    text: الإشعارات
-    index: 1
-- extendedWaitUntil:
-    notVisible: حسابك
-    timeout: 15000
-- assertVisible: حسابي
 - back
 - extendedWaitUntil:
-    visible: محفظتي
+    visible: أهلًا.*
+    timeout: 15000
+- tapOn: الإشعارات.*
+- extendedWaitUntil:
+    visible: رجوع
+    timeout: 30000
+- assertNotVisible: حسابي
+- back
+- extendedWaitUntil:
+    visible: أهلًا.*
     timeout: 30000
 # Cancel and Back keep the session; the answer ends it.
 - tapOn: حسابي

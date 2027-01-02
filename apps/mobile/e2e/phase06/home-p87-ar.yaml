@@ -1,0 +1,45 @@
+# Owner decision 87 (Stage C8), in Arabic: Home after a restart, both ways to the notices, the mark on the bell, and Back
+# from every page Home opens. Needs the synthetic state of scripts/mobile/phase06-p87-setup.mjs (local fakes and a
+# disposable database only), once for each run: the run sees the notices.
+# Run through scripts/mobile/run-maestro.mjs android apps/mobile/e2e/phase06/home-p87-ar.yaml
+appId: ${APP_ID}
+name: Decision 87 Home in Arabic
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: Development servers|Enter URL
+    timeout: 60000
+- openLink: ${APP_URL}
+- extendedWaitUntil:
+    visible: One wallet, many shops|Sign in|My wallet|Hello.*|Choose your shop for this shift|Programs at .*
+    timeout: 480000
+- runFlow:
+    file: ../phase05/signin.yaml
+    env:
+      PERSONA: Synthetic Customer 1
+      PROVIDER: Google
+- runFlow:
+    file: language-ar.yaml
+- runFlow:
+    file: home-p87-steps.yaml
+    env:
+      LANGUAGE: ar
+      HELLO: أهلًا.*
+      NOTICES: الإشعارات
+      NEW_NOTICES: الإشعارات. لديك إشعارات جديدة
+      LEAD: الأوقات بالتوقيت المحلي لكل متجر أو برنامج.
+      HANDOVER: أفاد أمين صندوق بأنه سلّمك مكافأة.
+      BACK: رجوع
+      TODAY: ينتهي الاستلام اليوم
+      QUESTION: هل استلمت هذه المكافأة؟
+      HISTORY: السجل
+      NEXT: مكافأتك التالية
+      TERMS: الشروط المنشورة
+      ALL: محفظتك
+      MY_WALLET: محفظتي
+      PROFILE: حسابي
+      YOUR_PROFILE: حسابك
+      WALLET: المحفظة
+- runFlow:
+    file: language-en.yaml

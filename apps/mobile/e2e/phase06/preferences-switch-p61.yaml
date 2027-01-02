@@ -11,7 +11,7 @@ name: Decision 61 account switch on one installation
     timeout: 60000
 - openLink: ${APP_URL}
 - extendedWaitUntil:
-    visible: My wallet
+    visible: Hello.*
     timeout: 480000
 - runFlow:
     file: ../phase05/signin.yaml

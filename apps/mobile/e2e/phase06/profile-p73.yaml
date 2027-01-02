@@ -12,7 +12,7 @@ name: Decision 73 Profile, language and sign-out (English)
     timeout: 60000
 - openLink: ${APP_URL}
 - extendedWaitUntil:
-    visible: One wallet, many shops|Sign in|My wallet|Choose your shop for this shift|Programs at .*
+    visible: One wallet, many shops|Sign in|My wallet|Hello.*|Choose your shop for this shift|Programs at .*
     timeout: 480000
 - runFlow:
     file: ../phase05/signin.yaml
@@ -83,12 +83,10 @@ name: Decision 73 Profile, language and sign-out (English)
 - extendedWaitUntil:
     visible: Your profile
     timeout: 30000
-# Notices from Profile return to Profile, those of the bar to the wallet. The row stands above the bar.
+# Notices from Profile return to Profile, those of the bell to Home; Back from Profile is Home (decision 87).
 - scrollUntilVisible:
     element: Notices
-- tapOn:
-    text: Notices
-    index: 0
+- tapOn: Notices
 - extendedWaitUntil:
     visible: Back
     timeout: 30000
@@ -97,16 +95,18 @@ name: Decision 73 Profile, language and sign-out (English)
 - extendedWaitUntil:
     visible: Your profile
     timeout: 30000
-- tapOn:
-    text: Notices
-    index: 1
-- extendedWaitUntil:
-    notVisible: Your profile
-    timeout: 15000
-- assertVisible: Profile
 - back
 - extendedWaitUntil:
-    visible: My wallet
+    visible: Hello.*
+    timeout: 15000
+- tapOn: Notices.*
+- extendedWaitUntil:
+    visible: Back
+    timeout: 30000
+- assertNotVisible: Profile
+- back
+- extendedWaitUntil:
+    visible: Hello.*
     timeout: 30000
 # Marking a language changes nothing until Save.
 - tapOn: Profile

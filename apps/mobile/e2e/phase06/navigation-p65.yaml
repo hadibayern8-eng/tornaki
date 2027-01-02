@@ -10,7 +10,7 @@ name: Decision 65 Back on every inner screen (English)
     stopApp: true
 - openLink: ${APP_URL}
 - extendedWaitUntil:
-    visible: One wallet, many shops|Sign in|My wallet|Choose your shop for this shift|Programs at .*
+    visible: One wallet, many shops|Sign in|My wallet|Hello.*|Choose your shop for this shift|Programs at .*
     timeout: 480000
 - runFlow:
     file: ../phase05/signin.yaml
@@ -69,11 +69,19 @@ name: Decision 65 Back on every inner screen (English)
 - scrollUntilVisible:
     element: My wallet
     direction: UP
-- tapOn: Notices
-- assertNotVisible: My wallet
+# Back from an area is Home, and the notices of Home's bell return there (decision 87).
 - back
 - extendedWaitUntil:
-    visible: My wallet
+    visible: Hello.*
+    timeout: 15000
+- tapOn: Notices.*
+- extendedWaitUntil:
+    visible: Times are local to each shop or program.
+    timeout: 30000
+- assertNotVisible: Hello.*
+- back
+- extendedWaitUntil:
+    visible: Hello.*
     timeout: 15000
 # Profile and what it opens are one level each (decision 73).
 - tapOn: Profile
@@ -87,8 +95,9 @@ name: Decision 65 Back on every inner screen (English)
     timeout: 15000
 - back
 - extendedWaitUntil:
-    visible: My wallet
+    visible: Hello.*
     timeout: 15000
+- tapOn: Wallet
 - scrollUntilVisible:
     element: Free coffee.*
 - tapOn: Free coffee.*

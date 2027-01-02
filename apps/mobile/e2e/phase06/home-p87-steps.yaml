@@ -1,0 +1,114 @@
+# Shared by home-p87.yaml and home-p87-ar.yaml (owner decision 87, Stage C8); the texts come from there. Starts on any
+# page of Synthetic Customer 1 that has the bar.
+appId: ${APP_ID}
+---
+# A restored session opens on Home: the question first, then the reward that ends first, and the way to the rest.
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: Development servers|Enter URL
+    timeout: 60000
+- openLink: ${APP_URL}
+- extendedWaitUntil:
+    visible: ${HELLO}
+    timeout: 480000
+- extendedWaitUntil:
+    visible: ${NEW_NOTICES}
+    timeout: 30000
+- extendedWaitUntil:
+    visible: Free juice.*
+    timeout: 30000
+- assertVisible: Free tea, .*${TODAY}.*
+- waitForAnimationToEnd
+- takeScreenshot: p87-1-home-${LANGUAGE}
+# The bell: the list, its first page shown, and Back at Home. The mark is gone.
+- tapOn: ${NEW_NOTICES}
+- extendedWaitUntil:
+    visible: ${LEAD}
+    timeout: 30000
+- assertVisible: ${BACK}
+- waitForAnimationToEnd
+- takeScreenshot: p87-2-notices-${LANGUAGE}
+# A notice opens its record, and Back returns to the list.
+- tapOn: ${HANDOVER}.*
+- extendedWaitUntil:
+    visible: ${QUESTION}
+    timeout: 30000
+- back
+- extendedWaitUntil:
+    visible: ${LEAD}
+    timeout: 30000
+- back
+- extendedWaitUntil:
+    visible: ${NOTICES}
+    timeout: 30000
+- assertVisible: ${HELLO}
+- assertNotVisible: ${NEW_NOTICES}
+- takeScreenshot: p87-3-seen-${LANGUAGE}
+# The question is answered on the reward's own page; here it is only opened. Back is Home.
+- tapOn: Free juice.*
+- extendedWaitUntil:
+    visible: ${QUESTION}
+    timeout: 30000
+- takeScreenshot: p87-4-question-${LANGUAGE}
+- back
+- extendedWaitUntil:
+    notVisible: ${BACK}
+    timeout: 30000
+- assertVisible: ${HELLO}
+# The history, and back.
+- tapOn: ${HISTORY}
+- extendedWaitUntil:
+    visible: ${BACK}
+    timeout: 30000
+- back
+- extendedWaitUntil:
+    notVisible: ${BACK}
+    timeout: 30000
+- assertVisible: ${HELLO}
+# The next card opens its own page, and Back returns to Home where it was left.
+- scrollUntilVisible:
+    element: ${NEXT}
+- scrollUntilVisible:
+    element: Coffee card.*
+- takeScreenshot: p87-5-next-${LANGUAGE}
+- tapOn: Coffee card.*
+- extendedWaitUntil:
+    visible: ${TERMS}
+    timeout: 30000
+- back
+- extendedWaitUntil:
+    notVisible: ${BACK}
+    timeout: 30000
+- assertVisible: Coffee card.*
+# The wallet from its row: an area beside Home, so its Back is Home.
+- scrollUntilVisible:
+    element: ${ALL}.*
+- tapOn: ${ALL}.*
+- extendedWaitUntil:
+    visible: ${MY_WALLET}
+    timeout: 30000
+- back
+- extendedWaitUntil:
+    visible: ${ALL}.*
+    timeout: 30000
+# The same notices from Profile return to Profile, and Profile's Back is Home.
+- tapOn: ${PROFILE}
+- extendedWaitUntil:
+    visible: ${YOUR_PROFILE}
+    timeout: 30000
+- scrollUntilVisible:
+    element: ${NOTICES}
+- tapOn: ${NOTICES}
+- extendedWaitUntil:
+    visible: ${LEAD}
+    timeout: 30000
+- back
+- extendedWaitUntil:
+    visible: ${YOUR_PROFILE}
+    timeout: 30000
+- back
+- extendedWaitUntil:
+    visible: ${HELLO}
+    timeout: 30000
+- tapOn: ${WALLET}

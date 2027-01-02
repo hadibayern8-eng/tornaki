@@ -11,7 +11,7 @@ name: Decision 85 reports in Arabic
     timeout: 60000
 - openLink: ${APP_URL}
 - extendedWaitUntil:
-    visible: One wallet, many shops|Sign in|My wallet|Choose your shop for this shift|Programs at .*
+    visible: One wallet, many shops|Sign in|My wallet|Hello.*|Choose your shop for this shift|Programs at .*
     timeout: 480000
 - runFlow:
     file: ../phase05/signin.yaml
@@ -31,7 +31,8 @@ name: Decision 85 reports in Arabic
       PROFILE: حسابي
       YOUR_PROFILE: حسابك
       HISTORY: السجل
-      NOTICES: الإشعارات
+      HOME: الرئيسية
+      NOTICES: الإشعارات.*
       NEW: Free tea
       OTHER: Free salad
       LOST: Free soup
@@ -40,7 +41,6 @@ name: Decision 85 reports in Arabic
       SHOP: المتجر الذي رفض التسليم
       TEXT: ماذا حدث؟
       SEND: إرسال البلاغ
-      SENT: أُرسل البلاغ .*
       WAITING: بانتظار المدير
       EXISTING: يوجد بلاغ سابق عن هذه المكافأة.*
       ON_FILE: "بلاغك مسجّل\\. الرقم المرجعي: .*"

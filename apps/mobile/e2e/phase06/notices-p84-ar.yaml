@@ -14,7 +14,7 @@ name: Decision 84 notices in Arabic
     timeout: 60000
 - openLink: ${APP_URL}
 - extendedWaitUntil:
-    visible: One wallet, many shops|Sign in|My wallet|Choose your shop for this shift|Programs at .*
+    visible: One wallet, many shops|Sign in|My wallet|Hello.*|Choose your shop for this shift|Programs at .*
     timeout: 480000
 - runFlow:
     file: ../phase05/signin.yaml
@@ -27,7 +27,8 @@ name: Decision 84 notices in Arabic
     file: notices-p84-steps.yaml
     env:
       LANGUAGE: ar
-      TAB: الإشعارات
+      HOME: الرئيسية
+      TAB: الإشعارات.*
       TITLE: الإشعارات
       LEAD: الأوقات بالتوقيت المحلي لكل متجر أو برنامج.
       DELETION: تلقّينا طلبك لحذف حسابك.
