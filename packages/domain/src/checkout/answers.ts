@@ -91,6 +91,8 @@ export interface OfferOption {
   currency: SpendCurrency;
   earnsLoyalty: boolean;
   remainingAtShop: number;
+  /** With its value, tells whether the payment needs a receipt (receipt.ts). One the app does not know says nothing. */
+  kind?: string;
 }
 
 const OFFER_OUTCOMES = [
@@ -332,6 +334,7 @@ export function readSaleList(
 /** GET /v1/shops/{shopId}/offers: what the cashier can attach now. */
 export function readOffers(answer: unknown): OfferOption[] | null {
   if (!isObject(answer)) return null;
-  const usable = (offer: unknown) => isOfferFacts(offer) && isObject(offer) && isCount(offer.remainingAtShop);
+  const usable = (offer: unknown) =>
+    isOfferFacts(offer) && isObject(offer) && isCount(offer.remainingAtShop) && optional(offer.kind, isText);
   return isListOf(answer.offers, usable) ? (answer.offers as OfferOption[]) : null;
 }

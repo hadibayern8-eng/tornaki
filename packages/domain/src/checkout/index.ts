@@ -5,3 +5,4 @@ export * from './offers.js';
 export * from './purchase-form.js';
 export * from './receipt-match.js';
 export * from './answers.js';
+export * from './preview.js';
