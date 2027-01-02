@@ -668,6 +668,14 @@ export const listPageQuery = z.object({
 });
 
 /**
+ * PUT /v1/me/notices/seen (customer; owner decision 87, C8-D07): the notices were shown, up to the `arrived` of the
+ * answer on screen. A mark that is only ever raised: sending it again changes nothing, so it needs no Idempotency-Key.
+ */
+export const noticesSeenRequest = z.strictObject({
+  arrived: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
+});
+
+/**
  * GET /v1/me/wallet: one page of the customer's programs (owner decision 66, D4). `current` holds those
  * with something still to earn or collect, `past` the others; without `view`, all of them as before.
  */

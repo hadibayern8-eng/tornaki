@@ -1,4 +1,16 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Inject, Param, Post, Query, Req } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Inject,
+  Param,
+  Post,
+  Put,
+  Query,
+  Req,
+} from '@nestjs/common';
 import { validIdempotencyKey } from '@tornaki/billing';
 import {
   caseResolutionRequest,
@@ -12,6 +24,7 @@ import {
   handoverReportRequest,
   historyQuery,
   listPageQuery,
+  noticesSeenRequest,
   purchaseKind,
   purchaseLookupQuery,
   returnCorrectionRequest,
@@ -53,7 +66,7 @@ const kindOf = (value: string) => parseBody(purchaseKind, value);
 
 /**
  * Phase 05 API (docs/architecture/data-api.md, Phase 05 API; docs/decisions/0021). Every route needs a
- * session; every mutating route an Idempotency-Key. Collection tokens travel only in request bodies.
+ * session; every mutating route an Idempotency-Key, but for the mark of the notices seen. Collection tokens travel only in request bodies.
  * Retailer routes are scoped by the shop in the path and the actor's assignments; customer routes by
  * the signed-in user; support routes by platform roles with MFA.
  */
@@ -408,6 +421,12 @@ export class RewardsController {
   @Get('me/notices')
   myNotices(@CurrentPrincipal() principal: Principal, @Query() query: unknown) {
     return this.wallet.notices(principal, parseBody(listPageQuery, query));
+  }
+
+  /** The notices on screen were shown (owner decision 87, C8-D07). Repeating it changes nothing: no key. */
+  @Put('me/notices/seen')
+  noticesSeen(@CurrentPrincipal() principal: Principal, @Body() body: unknown) {
+    return this.wallet.noticesSeen(principal, parseBody(noticesSeenRequest, body).arrived);
   }
 
   @Get('me/complaints')

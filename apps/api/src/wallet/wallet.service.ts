@@ -634,9 +634,21 @@ export class WalletService {
    * A notice about a purchase says which change it was, its shop and that shop's zone (owner decision 84, C7-D03):
    * read from the change it was stored with, so notices from before say it too. `recordedAt` is when the change was
    * made; `deliveredAt`, when its notice was. The change is the same customer's, or nothing of it is said.
+   *
+   * `arrived` and `seen` (owner decision 87, C8-D08) are read from the same snapshot as the page, so the number never
+   * counts a notice that the list could not have shown. New ones are there while `arrived` is greater.
    */
   async notices(principal: Principal, page: PageQuery) {
-    const own = this.db.selectFrom('customer_notices as n').where('n.customer_id', '=', principal.userId);
+    return this.db
+      .transaction()
+      .setIsolationLevel('repeatable read')
+      .setAccessMode('read only')
+      .execute((trx) => this.#noticesPage(trx, principal, page));
+  }
+
+  async #noticesPage(db: Kysely<Database>, principal: Principal, page: PageQuery) {
+    const counters = await this.#noticeCounters(db, principal.userId);
+    const own = db.selectFrom('customer_notices as n').where('n.customer_id', '=', principal.userId);
     const anchor = cursorAnchor(page.cursor, 'notices');
     if (anchor && !(await own.select('n.id').where('n.id', '=', anchor).executeTakeFirst()))
       throw invalidRequest('Unknown cursor');
@@ -708,7 +720,36 @@ export class WalletService {
         };
       }),
       nextCursor,
+      ...counters,
     };
+  }
+
+  /** How many notices the account received and was shown; an account without any has no row. */
+  async #noticeCounters(db: Kysely<Database>, customerId: string) {
+    const row = await db
+      .selectFrom('customer_notice_counters')
+      .select(['arrived', 'seen'])
+      .where('customer_id', '=', customerId)
+      .executeTakeFirst();
+    return { arrived: safeInteger(row?.arrived ?? 0), seen: safeInteger(row?.seen ?? 0) };
+  }
+
+  /**
+   * The customer was shown the notices up to `arrived`, the number that came with the list on screen (owner decision
+   * 87, C8-D07). Only ever raised: an older or repeated report changes nothing. A number above what arrived was never
+   * given out, and is refused.
+   */
+  async noticesSeen(principal: Principal, arrived: number) {
+    await this.db
+      .updateTable('customer_notice_counters')
+      .set({ seen: arrived })
+      .where('customer_id', '=', principal.userId)
+      .where('arrived', '>=', sql<string>`${arrived}`)
+      .where('seen', '<', sql<string>`${arrived}`)
+      .execute();
+    const counters = await this.#noticeCounters(this.db, principal.userId);
+    if (arrived > counters.arrived) throw invalidRequest('More notices than arrived');
+    return counters;
   }
 
   /**

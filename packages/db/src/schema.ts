@@ -1202,6 +1202,14 @@ export interface CustomerNoticesTable {
   delivered_at: Timestamp;
 }
 
+/** 0021: how many notices an account received, and how many it was shown. `arrived` is raised by the database only. */
+export interface CustomerNoticeCountersTable {
+  customer_id: string;
+  /** bigint: read as text by the driver (`safeInteger`). */
+  arrived: ColumnType<string, never, never>;
+  seen: ColumnType<string, never, number>;
+}
+
 // 0013_returns_rewards_complaints (phase 05; docs/decisions/0021-returns-rewards-complaints.md)
 
 export type PurchaseKind = 'sale' | 'outage_claim';
@@ -1624,6 +1632,7 @@ export interface Database {
   outage_claims: OutageClaimsTable;
   outage_evidence: OutageEvidenceTable;
   customer_notices: CustomerNoticesTable;
+  customer_notice_counters: CustomerNoticeCountersTable;
   ledger_operations: LedgerOperationsTable;
   contact_email_challenges: ContactEmailChallengesTable;
   programs: ProgramsTable;

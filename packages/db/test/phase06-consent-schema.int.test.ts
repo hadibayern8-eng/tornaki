@@ -98,14 +98,15 @@ async function contents() {
 }
 
 describe('0017 install, upgrade, rerun and rollback', () => {
-  it('installs cleanly from 0001 through 0020, reruns as a no-op, and the seed adds only the synthetic wordings', async () => {
+  it('installs cleanly from 0001 through 0021, reruns as a no-op, and the seed adds only the synthetic wordings', async () => {
     await dropSchema(pool);
     const result = await migrate(pool, MIGRATIONS_DIR);
-    expect(result.applied.slice(-4)).toEqual([
+    expect(result.applied.slice(-5)).toEqual([
       '0017_phase06_consent_devices',
       '0018_phase06_token_ownership',
       '0019_deletion_identity_proof',
       '0020_identity_change_proof',
+      '0021_notice_counters',
     ]);
     expect((await migrate(pool, MIGRATIONS_DIR)).applied).toEqual([]);
     for (const table of NEW_TABLES)
@@ -161,6 +162,7 @@ describe('0017 install, upgrade, rerun and rollback', () => {
     expect((await migrate(pool, MIGRATIONS_DIR)).applied).toEqual([
       '0019_deletion_identity_proof',
       '0020_identity_change_proof',
+      '0021_notice_counters',
     ]);
     expect((await migrate(pool, MIGRATIONS_DIR)).applied).toEqual([]);
     for (const table of NEW_TABLES)

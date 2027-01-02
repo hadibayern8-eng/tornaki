@@ -51,7 +51,10 @@ async function at0019() {
   await seed(t.pool, SEEDS_DIR, 'test');
 }
 const upgrade = async () =>
-  expect((await migrate(t.pool, MIGRATIONS_DIR)).applied).toEqual(['0020_identity_change_proof']);
+  expect((await migrate(t.pool, MIGRATIONS_DIR)).applied).toEqual([
+    '0020_identity_change_proof',
+    '0021_notice_counters',
+  ]);
 
 /** What the 0019 release wrote when it met a new subject: another row for the method, and its sessions left behind. */
 async function movedBy0019(from: VerifiedIdentity, to: VerifiedIdentity) {

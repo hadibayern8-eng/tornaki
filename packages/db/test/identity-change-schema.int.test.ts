@@ -2,14 +2,7 @@ import { copyFile, mkdtemp, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import {
-  FAKE_IDENTITY_ISSUER,
-  migrate,
-  REQUIRED_SCHEMA_VERSION,
-  seed,
-  SYNTHETIC_PERSONAS,
-  SYNTHETIC_PHONES,
-} from '../src/index.js';
+import { FAKE_IDENTITY_ISSUER, migrate, seed, SYNTHETIC_PERSONAS, SYNTHETIC_PHONES } from '../src/index.js';
 import { dropSchema, MIGRATIONS_DIR, SEEDS_DIR, testPool } from '../../../tests/support/integration.js';
 
 /**
@@ -91,8 +84,7 @@ async function contents() {
 
 describe('0020 install, upgrade, rerun and rollback', () => {
   it('upgrades a populated 0019 database: every row as before, two methods of a provider too; rerun does nothing', async () => {
-    expect(REQUIRED_SCHEMA_VERSION).toBe(VERSION);
-    await at0019();
+    const dir = await at0019();
     const google = await methodOf(C1);
     await method(C1, 'synthetic-second-google');
     const own = await methodOf(PHONE.userId);
@@ -111,8 +103,10 @@ describe('0020 install, upgrade, rerun and rollback', () => {
       (before.sessions as { deletion_proved_at: unknown }[]).map((row) => !!row.deletion_proved_at),
     ).toContain(true);
     expect((before.phone_challenges as unknown[]).length).toBe(3);
-    expect((await migrate(pool, MIGRATIONS_DIR)).applied).toEqual([VERSION]);
-    expect((await migrate(pool, MIGRATIONS_DIR)).applied).toEqual([]);
+    // Its own step alone; the migrations after it have their own tests.
+    await copyFile(join(MIGRATIONS_DIR, `${VERSION}.sql`), join(dir, `${VERSION}.sql`));
+    expect((await migrate(pool, dir)).applied).toEqual([VERSION]);
+    expect((await migrate(pool, dir)).applied).toEqual([]);
     expect(await contents()).toEqual(before);
     const left = await q(
       `SELECT (SELECT count(*)::int FROM identity_change_proofs) AS proofs,

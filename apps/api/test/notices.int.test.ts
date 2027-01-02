@@ -403,7 +403,7 @@ describe('pages', () => {
     for (const limit of [1, 4, 20]) expect(await notices(customer, limit)).toEqual(whole);
   });
 
-  it('3,000 notices of one customer: one query for a page, whatever its size, and no large table read whole', async () => {
+  it('3,000 notices of one customer: two queries for a page, whatever its size, and no large table read whole', async () => {
     await seedChangeNotices(CUSTOMER_1, 1, 3_000, 3);
     await seedChangeNotices(CUSTOMER_2, 2, 3_000, 3);
     await sql`ANALYZE`.execute(db);
@@ -412,7 +412,8 @@ describe('pages', () => {
     const counting = new Kysely<Database>({
       dialect: new PostgresDialect({ pool: pool as never }),
       log: (event) => {
-        if (event.level === 'query') sent.push(event.query);
+        // Not what opens and closes the snapshot both queries share (owner decision 87).
+        if (event.level === 'query' && /^\s*(select|with)/i.test(event.query.sql)) sent.push(event.query);
       },
     });
     const wallet = new WalletService(counting, h.clock, c.authz);
@@ -439,9 +440,9 @@ describe('pages', () => {
       }
     }
     console.log(`notices cost, 6,000 stored: ${cost.join('; ')}`);
-    console.log(plans[1]);
-    // A next page also looks its place up among the customer's own.
-    expect(counts).toEqual([1, 2, 1, 2, 1, 2]);
+    console.log(plans[3]);
+    // The counters and the page; a next page also looks its place up among the customer's own.
+    expect(counts).toEqual([2, 3, 2, 3, 2, 3]);
     for (const plan of plans)
       expect(plan).not.toMatch(/Seq Scan on (customer_notices|purchase_changes|purchase_change_lines)\b/);
   });
