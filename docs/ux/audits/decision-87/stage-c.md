@@ -2,7 +2,7 @@
 
 The customer's app, redrawn after Astra and corrected on the way. This page collects the results; each stage's own record stays the source. Back to the [record](README.md).
 
-**Stage C is not closed.** C8 waits for the independent verification and the owner.
+**Stage C is not closed.** C8 waits for the final verification, after the corrections of [decision 87A](README.md#7-decision-87a-three-corrections-and-the-approvals), and for the owner.
 
 The figures are **not added up**: a state can belong to two stages, stages counted different things, and C1 and C2 kept a list of differences instead of a matrix.
 
@@ -25,8 +25,8 @@ The figures are **not added up**: a state can belong to two stages, stages count
 
 | | Where |
 |---|---|
-| **Approved** | C1 to C7, each in its record. Two of them only for now: *Recover access* left out, one shared icon for the providers |
-| **Waiting for the owner** | Home: [look](look.md), numbers 5 to 11, and its [words](words.md) |
+| **Approved** | C1 to C8, each in its record. Three of them only for now: *Recover access* left out, one shared icon for the providers, and no photograph on a card until there are licensed ones |
+| **Waiting for the owner** | None |
 
 ## Deferred on purpose
 

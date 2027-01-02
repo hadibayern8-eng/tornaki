@@ -1,6 +1,6 @@
 # Words of Stage C8
 
-The 22 texts that Home adds, in both languages. **Only number 18 is approved; the others wait for the owner.** Back to the [record](README.md).
+The 22 texts that Home adds, in both languages. **All 22 are approved for development:** number 18 by C8-D04, the other 21 by [decision 87A](README.md#7-decision-87a-three-corrections-and-the-approvals). Back to the [record](README.md).
 
 - **The Arabic was not read by a native reader.** That is required before a pilot (C8-D11).
 - Cards, rewards, the question about a handover, *Refresh failed*, *Try again*, *Refresh* and the notes *One stamp left* and *New earning unavailable* keep the texts accepted in C1, C2 and C7.
@@ -13,7 +13,7 @@ The 22 texts that Home adds, in both languages. **Only number 18 is approved; th
 | 3 | `home.hello.any` | Hello | أهلًا بك | Greeting without a name | New |
 | 4 | `home.notices.new` | Notices. You have new ones | الإشعارات. لديك إشعارات جديدة | Read out for the bell while there are new notices | New |
 | 5 | `home.next` | Your next reward | مكافأتك التالية | Over the nearest card, when every card is known | Astra |
-| 6 | `home.progress` | Your progress | تقدّمك | Over the nearest card, when more cards are not known, or when it cannot earn now | New |
+| 6 | `home.progress` | Your progress | تقدّمك | Over the nearest card, when more cards are not known, when the last refresh failed, or when it cannot earn now | New |
 | 7 | `home.left` | {credit} left for {reward} | المتبقي: {credit} للحصول على {reward} | On the card; the wallet has *Reward: …* there | New |
 | 8 | `home.earning.unknown` | We could not check whether this card can earn right now. | تعذّر التحقق مما إذا كان الكسب بهذه البطاقة متاحًا الآن. | Under the card, when its program could not be read | New |
 | 9 | `home.reward.ready` | Ready for pickup until {date} | جاهزة للاستلام حتى {date} | On a ready reward | Astra, with the date |
@@ -29,7 +29,7 @@ The 22 texts that Home adds, in both languages. **Only number 18 is approved; th
 | 19 | `home.wallet` | Your wallet | محفظتك | The row to the wallet | New |
 | 20 | `home.wallet.body` | All your cards and rewards | كل بطاقاتك ومكافآتك | The same | New |
 | 21 | `home.wallet.rewards` | More rewards are waiting there | مكافآت أخرى بانتظارك هناك | The same, when Home does not show every reward | New |
-| 22 | `home.wallet.partial` | You have more cards there than Home shows | لديك هناك بطاقات أكثر مما تعرضه الرئيسية | The same, when cards were not read | New |
+| 22 | `home.wallet.partial` | You have more cards there than Home shows | لديك هناك بطاقات أكثر مما تعرضه الرئيسية | The same, when the wallet goes on after the cards read | New |
 
 ## Changed elsewhere (C7-R11, decided by the owner)
 

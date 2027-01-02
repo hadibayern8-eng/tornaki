@@ -311,6 +311,7 @@ Implemented under owner decision 51 ([0021](../decisions/0021-returns-rewards-co
 Something is new while `arrived` is greater than `seen`. They are counts, because notices share times and one with an earlier time can be stored later ([why](../ux/audits/decision-86/readiness.md)).
 
 - **Seen** is what the customer was shown: once the app displays the list, it reports the `arrived` of the answer it displays, which covers all pages of that snapshot. A notice that arrives meanwhile stays new.
+- **The app judges the numbers with their page** (decision 87A): both come from one snapshot, every notice is counted once and none is removed. An answer that contradicts this is a failed read and reports nothing. The rule: `countsPage` in `packages/domain/src/notices/counters.ts`.
 - **Nothing is concluded from silence.** A failed read, a failed report or an API from before 0021 clears nothing and claims nothing.
 - **Several devices:** each report only raises `seen`, so their order does not matter.
 - It does not say which notice is new, is no proof of reading and is used for nothing else. The website shows notices and does not report them.

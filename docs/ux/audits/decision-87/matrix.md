@@ -19,7 +19,7 @@ Function and look are counted apart. Neither says anything about the other.
 | Look, the 17 drawn states | |
 |---|---|
 | Exactly as drawn | 0 |
-| On Home, with [differences that wait for the owner](look.md) | 10 |
+| On Home, with [approved differences](look.md), one of them for now | 10 |
 | No page in the app: left out or deferred | 7 |
 
 ## States that work
@@ -33,7 +33,7 @@ Function and look are counted apart. Neither says anything about the other.
 | S07 | Two rewards ready | Works | Seen on the emulator [picture](evidence/android/main-411-en.png) | A row for each, earliest deadline first |
 | S08 | Pickup ends today | Works | Seen on the emulator [picture](evidence/android/main-411-en.png) | Said on the row, by the day where the program is |
 | S13 | Earning paused | Works | Seen on the emulator, answer simulated [picture](evidence/android/paused-411-en.png) | Progress without an invitation, blue note |
-| S15 | Last updated at 10:15 | Works | Seen on the emulator, answer simulated [picture](evidence/android/stale-411-en.png) | Data stay, with the time of the last good read; gone after a restart |
+| S15 | Last updated at 10:15 | Works | Seen on the emulator, answer simulated [picture](evidence/android/stale-411-en.png) | Data stay, with the time of the last good read; since [87A](README.md#7-decision-87a-three-corrections-and-the-approvals) nothing is called next meanwhile, which tests hold and the picture does not show yet; gone after a restart |
 | S16 | Loading your progress | Works | Seen on the emulator, answer simulated [picture](evidence/android/loading-411-en.png) | Neither empty nor new meanwhile |
 | S17 | Refresh unavailable | Works | Seen on the emulator, answer simulated [picture](evidence/android/failed-411-en.png) | An error with Try again |
 | S18 | New notices (not drawn) | Works | Seen on the emulator [picture](evidence/android/main-411-en.png) | A dot on the bell, said in words |
