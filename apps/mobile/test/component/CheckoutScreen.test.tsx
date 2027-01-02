@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { t } from '@tornaki/i18n';
 import { CheckoutScreen } from '../../src/CheckoutScreen';
 import { createCheckoutFlow, type CheckoutCall, type SaleView } from '../../src/checkout-flow';
 import type { Tile } from '../../src/cashier-tiles';
-import { purchaseQr, saleId, saleView } from '../support/fake-sales';
+import { previewOf, purchaseQr, saleId, saleView } from '../support/fake-sales';
 
 /**
  * Cashier checkout screens (phase 04; mobile design revision 01, CSH-04) rendered with React Native
@@ -55,10 +56,12 @@ function fakeApi(initial: SaleView | null = null) {
     headers?: Record<string, string>,
     body?: unknown,
   ) => {
-    state.sent.push({ method, path, key: headers?.['idempotency-key'], body });
-    if (state.hold && method === 'POST') await state.hold;
+    if (!path.endsWith('/program-selection'))
+      state.sent.push({ method, path, key: headers?.['idempotency-key'], body });
+    if (state.hold && method === 'POST' && !path.endsWith('/program-selection')) await state.hold;
     if (path.includes('/status?since=')) return new Promise<T>(() => undefined);
     if (path.endsWith('/offers')) return { offers: [] } as T;
+    if (path.endsWith('/program-selection')) return previewOf(body as never) as T;
     if (method === 'GET') return { sale: state.current } as T;
     if (path === '/v1/shops/s1/sales') {
       state.current = sale();
@@ -89,12 +92,21 @@ function flowWith(call: CheckoutCall) {
   return createCheckoutFlow({
     call,
     shopId: 's1',
-    programs: [{ programId: 'p1', input: tile.input as never }],
+    programs: [
+      { programId: 'p1', input: tile.input as never },
+      { programId: 'p9', input: tile.input as never },
+    ],
     locale: () => 'en',
     newId: () => `op-${(id += 1)}`,
     now: () => Date.now(),
     sleep: () => new Promise<void>(() => undefined),
   });
+}
+
+/** From the details, through the review, to the QR. */
+async function generate(locale: 'en' | 'ar' = 'en') {
+  await fireEvent.press(screen.getByText(t(locale, 'checkout.review')));
+  await fireEvent.press(screen.getByText(t(locale, 'checkout.generate')));
 }
 
 beforeEach(() => {
@@ -111,12 +123,12 @@ describe('purchase entry', () => {
     flow.open('p1');
     const view = await render(<CheckoutScreen flow={flow} locale="en" tiles={[tile]} />);
     await fireEvent.changeText(screen.getByLabelText('Coffee card. Number of Coffee cup'), '1e3');
-    await fireEvent.press(screen.getByText('Generate QR'));
+    await fireEvent.press(screen.getByText('Review purchase'));
     expect(screen.getByText('Use digits only, in one digit set.')).toBeTruthy();
     expect(api.state.sent.filter((request) => request.method === 'POST')).toHaveLength(0);
     const before = api.state.sent.length;
     await view.rerender(<CheckoutScreen flow={flow} locale="ar" tiles={[tile]} />);
-    expect(screen.getByText('إنشاء رمز QR')).toBeTruthy();
+    expect(screen.getByText('مراجعة الشراء')).toBeTruthy();
     expect(screen.getByDisplayValue('1e3')).toBeTruthy();
     expect(screen.getByText('استخدم أرقامًا فقط، من نوع واحد.')).toBeTruthy();
     expect(api.state.sent.length).toBe(before);
@@ -146,10 +158,10 @@ describe('review and reuse', () => {
     flow.open('p1');
     await render(<CheckoutScreen flow={flow} locale="en" tiles={[tile, second]} />);
     await fireEvent.changeText(screen.getByLabelText('Coffee card. Number of Coffee cup'), '2');
-    await fireEvent.press(screen.getByText('Same value as Coffee card'));
+    await fireEvent.press(screen.getByRole('button', { name: /^Second card/ }));
     expect(screen.getAllByDisplayValue('2')).toHaveLength(2);
-    await fireEvent.press(screen.getByText('Generate QR'));
-    expect(screen.getByText('Earns 2 in Coffee card')).toBeTruthy();
+    await generate();
+    expect(screen.getByText('2 stamps in Coffee card')).toBeTruthy();
   });
 });
 
@@ -160,7 +172,7 @@ describe('QR and countdown', () => {
     flow.open('p1');
     await render(<CheckoutScreen flow={flow} locale="en" tiles={[tile]} />);
     await fireEvent.changeText(screen.getByLabelText('Coffee card. Number of Coffee cup'), '2');
-    await fireEvent.press(screen.getByText('Generate QR'));
+    await generate();
     const qr = screen.getByTestId('purchase-qr');
     expect(qr.props.accessibilityLabel).toBe('Purchase QR code for sale ABCD2345. Valid for 300 seconds.');
     expect(screen.getByText('Valid for 5:00')).toBeTruthy();
@@ -178,8 +190,8 @@ describe('QR and countdown', () => {
     const flow = flowWith(api.call);
     flow.open('p1');
     await render(<CheckoutScreen flow={flow} locale="ar" tiles={[tile]} />);
-    await fireEvent.changeText(screen.getByLabelText('Coffee card. عدد Coffee cup'), '٢');
-    await fireEvent.press(screen.getByText('إنشاء رمز QR'));
+    await fireEvent.changeText(screen.getByLabelText(/^Coffee card\. عدد .?Coffee cup/), '٢');
+    await generate('ar');
     const qr = screen.getByTestId('purchase-qr');
     expect(qr.props.style).toMatchObject({ direction: 'ltr' });
     expect(screen.getByText('صالح لمدة ⁦5:00⁩')).toBeTruthy();
@@ -365,7 +377,7 @@ describe('sign-out', () => {
     flow.open('p1');
     const view = await render(<CheckoutScreen flow={flow} locale="en" tiles={[tile]} />);
     await fireEvent.changeText(screen.getByLabelText('Coffee card. Number of Coffee cup'), '2');
-    await fireEvent.press(screen.getByText('Generate QR'));
+    await generate();
     flow.close();
     await act(async () => release());
     expect(flow.getState().kind).toBe('form');

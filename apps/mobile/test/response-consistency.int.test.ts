@@ -115,9 +115,11 @@ describe('a contradictory release and an incomplete QR link', () => {
     await claim(await person('synthetic-customer-2'), flow.getState());
     flow.pause();
     flow.resumeVisible();
-    await waitFor(async () => ((flow.getState() as Sale).sale?.status === 'claimed' ? true : undefined));
-    flow.back();
-    expect(flow.getState().kind).toBe('closed');
+    // Once the scan is confirmed, the till is back at the programs by itself (decision 89, D88-F02).
+    await waitFor(async () => (flow.getState().kind === 'closed' ? true : undefined));
+    expect(flow.getState()).toMatchObject({
+      last: { saleId: sale.id, outcome: expect.stringMatching(/scanned|claimed/) },
+    });
     expect(requests('/sales')).toMatchObject({ sent: 2, keys: 1 });
     expect(await recorded()).toEqual({ sales: ['claimed'], credits: [1], offerUses: [] });
     flow.close();

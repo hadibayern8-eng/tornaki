@@ -29,13 +29,11 @@ export function CollectionScreen({
   flow,
   locale,
   timeZone,
-  shopName,
 }: {
   flow: CollectionFlow;
   locale: Locale;
   /** Null when the shop's programs do not tell it: times are then the phone's, and say so. */
   timeZone: string | null;
-  shopName?: string;
 }) {
   const state = useSyncExternalStore(flow.subscribe, flow.getState);
   const text = (key: MessageKey, params?: Record<string, string | number>) => t(locale, key, params);
@@ -80,7 +78,6 @@ export function CollectionScreen({
   const busy = state.kind === 'entry' ? state.busy : state.busy !== null;
   const frame = {
     locale,
-    context: shopName,
     back: { onPress: flow.back, held: !collectionCanGoBack(state) },
   };
   const toPrograms = (

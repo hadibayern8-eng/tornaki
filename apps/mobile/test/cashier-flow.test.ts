@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { createCashierFlow, type Call } from '../src/cashier-flow';
-import { tileView, type Tile, type TilesResponse } from '../src/cashier-tiles';
+import type { Tile, TilesResponse } from '../src/cashier-tiles';
+import { customerUi } from '../src/customer-ui';
 import { describeError } from '../src/error-info';
+import { tileLines } from '../src/till/text';
 
 /**
  * The cashier panel's state (decision 30): a language switch re-renders it without reading the
@@ -96,7 +98,8 @@ class FakeApi {
 /** What CashierTiles shows for the state in one language. */
 function shown(state: ReturnType<ReturnType<typeof createCashierFlow>['getState']>, locale: 'en' | 'ar') {
   if (state.kind === 'error') return [describeError(locale, state.error)];
-  if (state.kind === 'tiles') return state.data.tiles.map((entry) => tileView(entry, locale).title);
+  if (state.kind === 'tiles')
+    return state.data.tiles.map((entry) => `${entry.name}: ${tileLines(entry, customerUi(locale)).rule}`);
   return [];
 }
 
@@ -175,7 +178,7 @@ describe('cashier flow: shop changes, errors and retries', () => {
     expect(failed).toEqual({
       kind: 'error',
       error: { code: 'network' },
-      retry: { kind: 'tiles', shopId: 's1', canChange: true, canReconcile: false },
+      retry: { kind: 'tiles', shopId: 's1', canChange: true, canReconcile: false, role: null },
     });
     expect(shown(failed, 'en')).toEqual(['We cannot reach Tornaki. Check your connection and try again.']);
     expect(shown(failed, 'ar')).toEqual(['تعذّر الاتصال بـ Tornaki. تحقّق من اتصالك وحاول مجددًا.']);
@@ -316,7 +319,7 @@ describe('cashier flow: shift operation identity (ST-04, owner decision 37)', ()
     expect(flow.getState()).toEqual({
       kind: 'error',
       error: { code: 'network' },
-      retry: { kind: 'tiles', shopId: 's1', canChange: false, canReconcile: false },
+      retry: { kind: 'tiles', shopId: 's1', canChange: false, canReconcile: false, role: null },
     });
     await flow.retry();
     api.failing.clear();
@@ -375,5 +378,104 @@ describe('cashier flow: shift operation identity (ST-04, owner decision 37)', ()
     await retrying;
     expect(flow.getState()).toEqual({ kind: 'loading' });
     expect(api.count('GET /v1/shops/s1/program-tiles')).toBe(0);
+  });
+});
+
+/** Owner decision 89, D88-F05: the programs of an open shop are read again only where that is safe. */
+describe('cashier flow: the programs are read again', () => {
+  const TILES = 'GET /v1/shops/s1/program-tiles';
+  async function opened(idle = () => true) {
+    const api = new FakeApi();
+    let time = 0;
+    const flow = createCashierFlow(api.call, undefined, { idle, now: () => time });
+    await flow.start();
+    await flow.openShop('s1', true);
+    return { api, flow, wait: (ms: number) => (time += ms) };
+  }
+
+  it('on request: one read, no shift start, the tiles on screen meanwhile', async () => {
+    const { api, flow } = await opened();
+    const release = api.hold(TILES);
+    const first = flow.refresh();
+    expect(flow.getState()).toMatchObject({ kind: 'tiles', refreshing: true, data: { tiles: [tile] } });
+    await flow.refresh();
+    release();
+    await first;
+    expect(flow.getState()).toMatchObject({ refreshing: false, refreshError: null, canChange: true });
+    expect(api.count(TILES)).toBe(2);
+    expect(api.count('POST /v1/shops/s1/shift')).toBe(1);
+  });
+
+  it('a failed or unusable answer keeps the tiles and says so', async () => {
+    const { api, flow } = await opened();
+    api.failing.add(TILES);
+    await flow.refresh();
+    expect(flow.getState()).toMatchObject({
+      kind: 'tiles',
+      refreshing: false,
+      refreshError: { code: 'network' },
+      data: { tiles: [tile] },
+    });
+    api.failing.clear();
+    api.shops = [{ ...SHOP_1, name: '' }, SHOP_2];
+    await flow.refresh();
+    expect(flow.getState()).toMatchObject({ refreshError: { code: 'network' }, data: { shop: SHOP_1 } });
+    api.shops = [SHOP_1, SHOP_2];
+    await flow.refresh();
+    expect(flow.getState()).toMatchObject({ refreshError: null });
+  });
+
+  it('an assignment that ended leaves the shop: a retry reads the assignments again', async () => {
+    const { api, flow } = await opened();
+    api.refusing.set(TILES, { code: 'forbidden' });
+    await flow.refresh();
+    expect(flow.getState()).toMatchObject({ kind: 'error', retry: { kind: 'start' } });
+  });
+
+  it('never during a sale; an answer that arrives in one is put aside and asked for again after it', async () => {
+    let busy = true;
+    const { api, flow } = await opened(() => !busy);
+    await flow.refresh();
+    expect(api.count(TILES)).toBe(1);
+
+    busy = false;
+    const release = api.hold(TILES);
+    const reading = flow.refresh();
+    busy = true;
+    const before = flow.getState();
+    release();
+    await reading;
+    const after = flow.getState();
+    expect(after.kind === 'tiles' && before.kind === 'tiles' && after.data === before.data).toBe(true);
+    busy = false;
+    await flow.returned();
+    expect(api.count(TILES)).toBe(3);
+    await flow.returned();
+    expect(api.count(TILES)).toBe(3);
+  });
+
+  it('a late answer never replaces another shop, nor a closed panel', async () => {
+    const { api, flow } = await opened();
+    const release = api.hold(TILES);
+    const late = flow.refresh();
+    await flow.openShop('s2', true);
+    release();
+    await late;
+    expect(flow.getState()).toMatchObject({ data: { shop: SHOP_2, tiles: [] }, refreshing: false });
+  });
+
+  it('back in the foreground or from a sale only when old enough or known to be out of date', async () => {
+    const { api, flow, wait } = await opened();
+    await flow.foreground();
+    await flow.returned();
+    expect(api.count(TILES)).toBe(1);
+    flow.markOutdated();
+    await flow.returned();
+    expect(api.count(TILES)).toBe(2);
+    wait(16_000);
+    await flow.returned();
+    expect(api.count(TILES)).toBe(2);
+    await flow.foreground();
+    expect(api.count(TILES)).toBe(3);
   });
 });

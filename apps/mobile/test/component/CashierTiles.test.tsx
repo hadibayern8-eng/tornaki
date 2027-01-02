@@ -57,13 +57,13 @@ describe('CashierTiles with checkout', () => {
   it('renders the tiles once, opens the purchase form from a tile, and sends nothing on a language switch', async () => {
     const { sent, call } = api();
     const view = await render(<CashierTiles locale="en" call={call} />);
-    expect(await screen.findByText('Programs at Harbor Pages · Shop 1')).toBeTruthy();
+    expect(await screen.findByText('Harbor Pages · Shop 1')).toBeTruthy();
     expect(sent.filter((request) => request.endsWith('/program-tiles'))).toHaveLength(1);
-    await fireEvent.press(screen.getByLabelText('New purchase: Harbor coffee card'));
-    expect(await screen.findByText('Generate QR')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText(/^New purchase: Harbor coffee card\./));
+    expect(await screen.findByText('Review purchase')).toBeTruthy();
     const before = sent.length;
     await view.rerender(<CashierTiles locale="ar" call={call} />);
-    expect(screen.getByText('إنشاء رمز QR')).toBeTruthy();
+    expect(screen.getByText('مراجعة الشراء')).toBeTruthy();
     expect(sent.length).toBe(before);
   });
 

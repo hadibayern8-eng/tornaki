@@ -292,7 +292,6 @@ export const rewardsEn = {
     'We could not confirm the answer. Tap Try again: the same request is sent, and nothing is recorded twice.',
   'collect.noCode': 'Open this page by scanning the collection QR on the cashier’s screen.',
   // Cashier: reward collection (app)
-  'till.verify': 'Verify reward',
   'cashierReward.verify': 'Verify reward code',
   'cashierReward.code.label': 'Customer’s collection code',
   'cashierReward.code.submit': 'Verify',
@@ -758,7 +757,6 @@ export const rewardsAr: Record<keyof typeof rewardsEn, string> = {
   'collect.invalid': 'رمز الاستلام هذا غير صالح لهذا الحساب.',
   'collect.uncertain': 'تعذّر تأكيد الإجابة. اضغط حاول مجددًا: يُرسل الطلب نفسه ولا يُسجَّل شيء مرتين.',
   'collect.noCode': 'افتح هذه الصفحة بمسح رمز QR للاستلام الظاهر على شاشة أمين الصندوق.',
-  'till.verify': 'التحقق من المكافأة',
   'cashierReward.verify': 'التحقق من رمز المكافأة',
   'cashierReward.code.label': 'رمز الاستلام الخاص بالزبون',
   'cashierReward.code.submit': 'تحقّق',

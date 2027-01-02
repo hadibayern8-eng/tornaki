@@ -44,6 +44,7 @@ describe('checkout: where Back leads', () => {
   const on = (sale: Partial<SaleView>, state: Partial<Extract<CheckoutState, { kind: 'sale' }>> = {}) =>
     checkoutBack({
       kind: 'sale',
+      leaving: false,
       sale: saleView(sale),
       qr: null,
       skewMs: 0,

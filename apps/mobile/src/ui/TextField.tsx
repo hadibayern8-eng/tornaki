@@ -17,6 +17,8 @@ import { useFocus } from './use-focus';
 interface TextFieldProps extends Omit<TextInputProps, 'style' | 'accessibilityLabel' | 'editable'> {
   /** Shown inside the field, above the value, and read as its name. */
   label: string;
+  /** What a screen reader says when the label alone does not tell which field, as among several programs. */
+  name?: string;
   /** Guidance below the field. */
   hint?: string;
   /** Why the value was refused; replaces the hint and marks the field. */
@@ -33,6 +35,7 @@ interface TextFieldProps extends Omit<TextInputProps, 'style' | 'accessibilityLa
 /** A labeled field (components C15, C19, C21 and C56). The whole field opens the keyboard. */
 export function TextField({
   label,
+  name = label,
   hint,
   error,
   invalid = false,
@@ -73,7 +76,7 @@ export function TextField({
         <TextInput
           {...input}
           ref={field}
-          accessibilityLabel={label}
+          accessibilityLabel={name}
           accessibilityHint={below}
           accessibilityState={{ disabled }}
           editable={!disabled}

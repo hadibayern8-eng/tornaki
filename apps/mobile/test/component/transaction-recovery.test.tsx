@@ -54,7 +54,7 @@ async function phoneBack({ after = BACK_REPEAT_MS }: { after?: number } = {}) {
   await act(async () => void [...listeners].some((listener) => listener() === true));
 }
 const button = (name: string) => screen.getByRole('button', { name });
-const press = async (name: string) => fireEvent.press(await screen.findByRole('button', { name }));
+const press = async (name: string | RegExp) => fireEvent.press(await screen.findByRole('button', { name }));
 const headerBack = async () => {
   clock += BACK_REPEAT_MS;
   await press('Back');
@@ -135,12 +135,28 @@ function staff({ shops = SHOPS.slice(0, 1), manager = false } = {}) {
     signedIn(<CashierTiles locale={locale} call={wired.call} />, over);
   return { sales, collections, view, spoil: wired.spoil, left: wired.left };
 }
-const NEW = 'New purchase: Coffee card';
+const NEW = /^New purchase: Coffee card\./;
 const VERIFY = 'Verify reward';
 const CUPS = /Number of Cup/;
 const CODE = 'Customer’s collection code';
 const QUESTION = 'Discard changes?';
-const tiles = () => screen.findByRole('header', { name: 'Programs at Shop 1' });
+const tiles = () => screen.findByRole('header', { name: 'New purchase' });
+/** From the details to the QR: what is sent was shown once more before. */
+const generate = async () => {
+  await press('Review purchase');
+  await press('Generate QR');
+};
+const qrShown = () => screen.findByText('Sale ABCD2345');
+/** The reviewed purchase is still on screen as it was sent, with nothing left to type into. */
+const keptAsSent = (cups: string) => {
+  expect(screen.getByText(`Number of Cup: ${cups}`)).toBeTruthy();
+  expect(screen.queryByLabelText(CUPS)).toBeNull();
+};
+const reviewExits = async () => {
+  await headerBack();
+  await phoneBack();
+  await press('Change details');
+};
 const questions = () => screen.queryAllByText(QUESTION);
 
 describe('an unanswered purchase (MDA-056)', () => {
@@ -152,24 +168,22 @@ describe('an unanswered purchase (MDA-056)', () => {
       await press(NEW);
       await type(CUPS, '2');
       sales.fail('create', when);
-      await press('Generate QR');
+      await generate();
       await screen.findByText(/nothing is recorded twice/);
       for (let round = 0; round < 2; round += 1) {
-        await everyExit();
-        await type(CUPS, '9');
-        await type(/receipt/, 'R-9');
+        await reviewExits();
         await background();
       }
-      expect(valueOf(CUPS)).toBe('2');
-      expect(valueOf(/receipt/)).toBe('');
+      keptAsSent('2');
+      expect(screen.getByText('No receipt recorded')).toBeTruthy();
       expect(questions()).toHaveLength(0);
-      expect(button('Back to programs').props).toMatchObject({
+      expect(button('Change details').props).toMatchObject({
         accessibilityState: { disabled: true },
         accessibilityHint: t('en', 'app.back.held'),
       });
       expect(sales.writes).toBe(1);
       await press('Try again');
-      await screen.findByRole('header', { name: 'Sale ABCD2345' });
+      await qrShown();
       expect(new Set(sales.keys('create')).size).toBe(1);
       expect(sales.effects.filter((effect) => effect.startsWith('create'))).toEqual([`create ${saleId(1)}`]);
     },
@@ -181,13 +195,13 @@ describe('an unanswered purchase (MDA-056)', () => {
     await press(NEW);
     await type(CUPS, '2');
     const held = sales.hold('create');
-    await press('Generate QR');
+    await generate();
     await held.reached;
-    await everyExit();
+    await reviewExits();
     await press('Generate QR');
-    expect(valueOf(CUPS)).toBe('2');
+    keptAsSent('2');
     await act(async () => held.release());
-    await screen.findByRole('header', { name: 'Sale ABCD2345' });
+    await qrShown();
     expect(sales.effects).toEqual([`create ${saleId(1)}`]);
     expect(sales.writes).toBe(1);
   });
@@ -198,8 +212,9 @@ describe('an unanswered purchase (MDA-056)', () => {
     await press(NEW);
     await type(CUPS, '2');
     sales.fail('create', { code: 'offer_unavailable', status: 409 });
-    await press('Generate QR');
+    await generate();
     await screen.findByRole('alert');
+    await press('Change details');
     await type(CUPS, '');
     expect(valueOf(CUPS)).toBe('');
     await leaveButton();
@@ -212,18 +227,17 @@ describe('an unanswered purchase (MDA-056)', () => {
     await render(view());
     await press(NEW);
     await type(CUPS, '2');
-    await press('Generate QR');
+    await generate();
     await press('Edit');
     await type(CUPS, '4');
     sales.fail('qr', 'after');
-    await press('Generate QR');
+    await generate();
     await screen.findByText(/nothing is recorded twice/);
-    await everyExit();
-    await type(CUPS, '9');
-    expect(valueOf(CUPS)).toBe('4');
+    await reviewExits();
+    keptAsSent('4');
     expect(sales.keys('qr')).toHaveLength(1);
     await press('Try again');
-    await screen.findByRole('header', { name: 'Sale ABCD2345' });
+    await qrShown();
     expect(sales.keys('qr')[1]).toBe(sales.keys('qr')[0]);
     expect(sales.effects.slice(0, 3)).toEqual([
       `create ${saleId(1)}`,
@@ -238,7 +252,7 @@ describe('an unanswered purchase (MDA-056)', () => {
     await render(view());
     await press(NEW);
     await type(CUPS, '2');
-    await press('Generate QR');
+    await generate();
     sales.fail('edit', 'after');
     await press('Edit');
     await press('Edit');
@@ -250,7 +264,7 @@ describe('an unanswered purchase (MDA-056)', () => {
     const { sales, view } = staff({ shops: SHOPS, manager: true });
     sales.add({ status: 'approved', offerStatus: 'approved', version: 4 });
     await render(view());
-    await press('Shop 1, Retailer B');
+    await press('Shop 1, Retailer B · Cashier');
     const openSale = async () => {
       await press('Shift close');
       await fireEvent.press(await screen.findByText('Sale ABCD2345'));
@@ -263,8 +277,9 @@ describe('an unanswered purchase (MDA-056)', () => {
     await leaveButton();
     for (const shop of ['Shop 2', 'Shop 1']) {
       await press('Change shop');
-      await press(`${shop}, Retailer B`);
-      await screen.findByRole('header', { name: `Programs at ${shop}` });
+      await press(`${shop}, Retailer B · Cashier`);
+      await tiles();
+      expect(screen.getByText(shop)).toBeTruthy();
     }
     await openSale();
     await screen.findByText('Settlement pending');
@@ -385,24 +400,23 @@ describe('a successful answer that cannot be used (decisions 65B and 65C)', () =
     await press(NEW);
     await type(CUPS, '2');
     spoil('/sales', bad, { times: 2 });
-    await press('Generate QR');
+    await generate();
     for (let round = 0; round < 2; round += 1) {
       await screen.findByText(/nothing is recorded twice/);
-      await everyExit();
-      await type(CUPS, '9');
+      await reviewExits();
       await background();
-      expect(valueOf(CUPS)).toBe('2');
+      keptAsSent('2');
       expect(questions()).toHaveLength(0);
       expect(qrs()).toHaveLength(0);
       expect(screen.queryByText(/WXYZ2345/)).toBeNull();
-      expect(button('Back to programs').props).toMatchObject({ accessibilityState: { disabled: true } });
+      expect(button('Change details').props).toMatchObject({ accessibilityState: { disabled: true } });
       if (round === 0) await press('Try again');
     }
     await shown.rerender(view('ar'));
     expect(screen.getByText(/ولا يُسجَّل شيء مرتين/)).toBeTruthy();
     await shown.rerender(view());
     await press('Try again');
-    await screen.findByRole('header', { name: 'Sale ABCD2345' });
+    await qrShown();
     expect(sales.keys('create')).toHaveLength(3);
     expect(new Set(sales.keys('create')).size).toBe(1);
     expect(sales.effects.filter((effect) => effect.startsWith('create'))).toHaveLength(1);
@@ -417,24 +431,24 @@ describe('a successful answer that cannot be used (decisions 65B and 65C)', () =
     await render(view());
     await press(NEW);
     await type(CUPS, '2');
-    await press('Generate QR');
-    await screen.findByRole('header', { name: 'Sale ABCD2345' });
+    await generate();
+    await qrShown();
     spoil(`/${saleId(1)}`, bad, { method: 'GET' });
     await background();
     expect(left()).toBe(0);
     clock += BACK_REPEAT_MS;
-    for (const name of ['Back', 'Back to programs', 'Done']) {
+    for (const name of ['Back', 'Back to programs', 'Done', 'Next customer']) {
       const control = screen.queryByRole('button', { name });
       if (control) await fireEvent.press(control);
     }
     await phoneBack();
-    expect(screen.getByRole('header', { name: 'Sale ABCD2345' })).toBeTruthy();
+    expect(screen.getByText('Sale ABCD2345')).toBeTruthy();
     expect(qrs()).toHaveLength(1);
-    // The scan releases it.
+    // The scan releases it, and the cashier is back at the programs (D88-F02).
     sales.change(saleId(1), { status: 'scanned' });
     await background();
-    await phoneBack();
     await tiles();
+    expect(screen.getByText(/Sale ABCD2345 was scanned/)).toBeTruthy();
     expect(sales.effects).toEqual([`create ${saleId(1)}`]);
   });
 
@@ -667,7 +681,7 @@ describe('unsaved input (D5)', () => {
 
   it('a correction: only a change to the sale is asked about', async () => {
     const { sales } = await typed();
-    await press('Generate QR');
+    await generate();
     await press('Edit');
     await type(CUPS, '3');
     await leaveButton();

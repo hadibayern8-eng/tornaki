@@ -1,18 +1,22 @@
 import {
   buildPurchaseInputs,
+  isOfTheMoment,
   readCommandAnswer,
   readCreatedSale,
   readOffers,
+  readPurchasePreview,
   readSale,
   readSaleList,
+  reusableFrom,
   type FormProgram,
   type KnownSale,
   type OfferOption,
+  type PurchasePreview,
   type PurchaseQr,
   type SaleCommandName,
   type SaleView,
 } from '@tornaki/domain/checkout';
-import type { SpendCurrency } from '@tornaki/domain/programs';
+import type { PurchaseInputs, SpendCurrency } from '@tornaki/domain/programs';
 import { errorInfo, operationEnds, operationOutcome, UNUSABLE, type ErrorInfo } from './error-info';
 import { newOperationId } from './operation-id';
 import { REQUEST_MS, withDeadline } from './request-deadline';
@@ -44,6 +48,13 @@ import { createStore } from './store';
  * - Two paged lists open a sale: the cashier's parked and awaiting-payment sales, and the manager's
  *   shift-close reconciliation (the API refuses it to a cashier). A sale opened from the second goes
  *   back to it. Lists only read: every change is one of the commands above.
+ * - A purchase is entered, then reviewed (owner decision 89). The review asks the server what these details can
+ *   earn. That answer is advice: it belongs to exactly the inputs it was asked for, an edit or a newer question
+ *   drops it, and without it the QR can still be generated.
+ * - Once an ordinary purchase is scanned the cashier is back at the programs, with what became of it. Never
+ *   while an offer, a payment or an unanswered command is open, nor from a sale opened on purpose (D88-F02).
+ * - A customer who will not scan is let go by ending the QR with the existing `edit` command (D88-F06). The sale
+ *   then stays unscanned on the server: it is not cancelled, paid or credited, and the app does not say so.
  */
 export type CheckoutCall = <T>(
   method: string,
@@ -75,10 +86,39 @@ export interface SentCommand {
   body: Record<string, unknown>;
 }
 
+/** A program as the purchase form asks for it. `name` is set for one only a sale being corrected knows. */
+export type TillProgram = FormProgram & { name?: string };
+
+/** What the reviewed details can earn, as far as the server said. */
+export type PreviewState =
+  | { status: 'loading' }
+  | { status: 'ready'; value: PurchasePreview }
+  /** Not known; `error` when the server refused to say or could not be reached. */
+  | { status: 'unavailable'; error: ErrorInfo | null };
+
+/** How the sale before this one ended for the cashier: shown over the programs. */
+export interface LastSale {
+  saleId: string;
+  reference: string;
+  /** `unscanned`: its QR no longer works and nobody scanned it. */
+  outcome: 'scanned' | 'claimed' | 'unscanned';
+  /** It is being opened again. */
+  busy: boolean;
+  error: ErrorInfo | null;
+}
+
 export type CheckoutState =
-  | { kind: 'closed' }
+  | { kind: 'closed'; last?: LastSale }
   | {
       kind: 'form';
+      step: 'entry' | 'review';
+      /** The programs as they were when the form opened: a later tile read never changes an open purchase. */
+      programs: readonly TillProgram[];
+      /** The programs of this purchase, in the order they were added. */
+      shown: readonly string[];
+      /** On review: exactly what is sent, whatever the language is by then. */
+      reviewed: PurchaseInputs | null;
+      preview: PreviewState | null;
       /** The tile the cashier opened (its field first). */
       programId: string;
       fields: FormFields;
@@ -103,6 +143,8 @@ export type CheckoutState =
       error: ErrorInfo | null;
       /** A command whose answer was lost: shown as pending; Try again resends the same operation. */
       uncertain: SentCommand | null;
+      /** The customer will not scan: the cashier leaves as soon as the server ended the QR. */
+      leaving: boolean;
       connection: 'live' | 'retrying' | 'paused';
       /** The list the sale was opened from: going back returns there. */
       openedFrom: ListScope | null;
@@ -130,8 +172,12 @@ export const isFinal = (sale: SaleView) => sale.reconciledByOutage === true || F
  * creation is unconfirmed, or a sale the server still keeps the cashier on; those stay on screen, and
  * the deliberate buttons decide.
  */
-export function checkoutBack(state: CheckoutState): 'tiles' | ListScope | 'held' {
-  if (state.kind === 'form') return state.busy || state.unconfirmed || state.editing ? 'held' : 'tiles';
+export function checkoutBack(state: CheckoutState): 'tiles' | 'entry' | ListScope | 'held' {
+  if (state.kind === 'form') {
+    if (state.busy || state.unconfirmed) return 'held';
+    if (state.step === 'review') return 'entry';
+    return state.editing ? 'held' : 'tiles';
+  }
   if (state.kind !== 'sale') return 'tiles';
   if (state.busy) return 'held';
   if (state.openedFrom === 'reconciliation') return 'reconciliation';
@@ -146,6 +192,9 @@ export function checkoutCanLeave(state: CheckoutState): boolean {
   if (state.kind === 'form') return !state.busy && !state.unconfirmed;
   return checkoutBack(state) !== 'held';
 }
+
+/** Refusals which say that the programs on the tiles are no longer as the server has them. */
+const OUTDATED_TILES = new Set(['selection_inputs_invalid', 'nothing_to_credit', 'purchase_qr_unavailable']);
 
 /** Whether the form holds something typed or chosen that leaving would lose. */
 export function purchaseFormChanged({ fields, initial }: { fields: FormFields; initial: FormFields }) {
@@ -170,7 +219,10 @@ const AUTH_END = new Set(['unauthenticated', 'forbidden']);
 export interface CheckoutDeps {
   call: CheckoutCall;
   shopId: string;
-  programs: readonly FormProgram[];
+  /** The programs that can be sold now; read whenever a form opens. */
+  programs: readonly FormProgram[] | (() => readonly FormProgram[]);
+  /** The server showed that the tiles are out of date. */
+  onOutdated?: () => void;
   locale: () => 'en' | 'ar';
   newId?: () => string;
   /** Long-poll backoff after failures: base delay, jittered. */
@@ -224,6 +276,13 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
   /** The purchase or correction of the form on screen, as sent, until the server answers definitely. */
   let pendingPurchase: { key: string; path: string; body: unknown } | null = null;
   let openedFrom: ListScope | null = null;
+  /** The sale on screen was opened on purpose, not issued in this visit: it is left only on purpose. */
+  let reopened = false;
+  let leaving = false;
+  let last: LastSale | null = null;
+  /** Raised by every question about the review: an answer to an earlier one is dropped. */
+  let previews = 0;
+  const currentPrograms = () => (typeof deps.programs === 'function' ? deps.programs() : deps.programs);
   const unresolved = deps.unresolved ?? new Map<string, SentCommand>();
   const live = (gen: number) => !closed && gen === generation;
 
@@ -242,6 +301,43 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
     if (unresolved.get(saleId) === sent) unresolved.delete(saleId);
   }
 
+  function close() {
+    generation += 1;
+    previews += 1;
+    openedFrom = null;
+    leaving = false;
+    store.set({ kind: 'closed', ...(last ? { last } : {}) });
+  }
+
+  function closeWith(sale: SaleView, outcome: LastSale['outcome']) {
+    last = { saleId: sale.id, reference: sale.reference, outcome, busy: false, error: null };
+    close();
+  }
+
+  /**
+   * Back to the programs by itself, when the server says there is nothing left to do here: an ordinary purchase
+   * that was scanned, or a QR that ended because the customer would not scan. Returns whether it left.
+   */
+  function returned(): boolean {
+    const state = store.get();
+    if (state.kind !== 'sale' || state.busy || state.uncertain) return false;
+    const { sale } = state;
+    if (leaving && sale.status === 'editing') {
+      closeWith(sale, 'unscanned');
+      return true;
+    }
+    if (leaving && sale.status !== 'issued' && sale.status !== 'qr_expired') {
+      // The scan came first. An offer or a payment is then still to be finished here.
+      leaving = false;
+      patchSale({ leaving });
+    }
+    const scanned = sale.status === 'scanned' || sale.status === 'claimed';
+    if (!scanned || sale.offerStatus !== 'none' || sale.reconciledByOutage) return false;
+    if (reopened || openedFrom) return false;
+    closeWith(sale, sale.status === 'claimed' ? 'claimed' : 'scanned');
+    return true;
+  }
+
   function setSale(sale: SaleView, qr: PurchaseQr | null) {
     const current = store.get();
     const keepQr =
@@ -254,6 +350,7 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
       busy: null,
       error: null,
       uncertain: unresolvedOn(sale),
+      leaving,
       connection: visible ? 'live' : 'paused',
       openedFrom,
     });
@@ -296,6 +393,7 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
           uncertain: committed ? null : after.uncertain,
           error: committed ? null : after.error,
         });
+        if (returned()) return;
       } catch (failure) {
         if (!live(gen)) return;
         const info = errorInfo(failure);
@@ -331,6 +429,7 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
       const uncertain = unresolvedOn(sale);
       if (current.uncertain && !uncertain) setSale(sale, null);
       else store.set({ ...current, sale, skewMs: skewOf(sale), busy: null, uncertain });
+      returned();
     } catch {
       if (!live(gen)) return;
       patchSale({ busy: null, connection: 'retrying', uncertain: unresolved.get(saleId) ?? null });
@@ -367,8 +466,11 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
       resolve(sale.id, sent);
       if (!live(gen)) return;
       // A replay may find the sale already moved on: then there is nothing left to correct.
-      if (name === 'edit' && done.sale.status === 'editing') return openCorrection(done.sale);
-      showSale(done.sale, done.qr, gen);
+      if (name === 'edit' && done.sale.status === 'editing')
+        return leaving ? closeWith(done.sale, 'unscanned') : openCorrection(done.sale);
+      setSale(done.sale, done.qr);
+      if (leaving && returned()) return;
+      void pollLoop(gen);
       // A replayed issue never repeats the token: issue a fresh one (a new operation).
       if (name === 'qr' && done.sale.status === 'issued' && !done.qr) await command('qr', {});
     } catch (failure) {
@@ -393,16 +495,33 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
       // refusal stayed hidden behind Settlement pending).
       const now = saleOf(failure, shopId, sale);
       if (now) setSale(now, null);
-      patchSale({ busy: null, error: info, uncertain: null });
+      patchSale({ busy: null, uncertain: null });
+      // The scan won against "Customer won't scan": that is the outcome, not a failure.
+      if (leaving && returned()) return;
+      leaving = false;
+      patchSale({ error: info, leaving });
       void pollLoop(gen);
     }
   }
 
   /** The form of a sale the server opened for correction. */
   function openCorrection(sale: SaleView) {
-    const fields = fieldsFromSale(sale);
+    const programs = programsOf(sale);
+    const fields = fieldsFromSale(sale, programs);
+    const currency = sale.inputs.transactionSpendMinor === undefined ? undefined : sale.inputs.currency;
     store.set({
       kind: 'form',
+      step: 'entry',
+      programs,
+      shown: programs
+        .filter(
+          ({ programId, input }) =>
+            fields.programs[programId] !== undefined ||
+            (input.kind === 'transaction_spend' && input.currency === currency),
+        )
+        .map(({ programId }) => programId),
+      reviewed: null,
+      preview: null,
       programId: '',
       fields,
       initial: fields,
@@ -415,11 +534,33 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
     });
   }
 
-  function fieldsFromSale(sale: SaleView): FormFields {
+  /**
+   * The programs of a correction: those on the tiles, and those only the sale still names, such as one that
+   * ended since. Without them its values would be dropped from the corrected purchase without a word.
+   */
+  function programsOf(sale: SaleView): TillProgram[] {
+    const programs: TillProgram[] = [...currentPrograms()];
+    const { currency } = sale.inputs;
+    const names = new Map(
+      sale.selection?.options.flatMap((option) => option.programs.map((one) => [one.programId, one.name])),
+    );
+    for (const { programId, itemCount, eligibleSpendMinor } of sale.inputs.programs) {
+      if (programs.some((program) => program.programId === programId)) continue;
+      const name = names.get(programId);
+      const own = { programId, ...(name ? { name } : {}) };
+      if (itemCount !== undefined)
+        programs.push({ ...own, input: { kind: 'item_quantity', qualifyingItem: null, reuseKey: null } });
+      else if (eligibleSpendMinor !== undefined && currency)
+        programs.push({ ...own, input: { kind: 'eligible_spend', currency } });
+    }
+    return programs;
+  }
+
+  function fieldsFromSale(sale: SaleView, programs: readonly TillProgram[]): FormFields {
     const { inputs } = sale;
     const fields = emptyFields();
     for (const entry of inputs.programs) {
-      const program = deps.programs.find((candidate) => candidate.programId === entry.programId);
+      const program = programs.find((candidate) => candidate.programId === entry.programId);
       if (entry.itemCount !== undefined) fields.programs[entry.programId] = String(entry.itemCount);
       if (entry.eligibleSpendMinor !== undefined && program?.input.kind === 'eligible_spend')
         fields.programs[entry.programId] = majorText(entry.eligibleSpendMinor, program.input.currency);
@@ -439,9 +580,9 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
     return `${whole}${deps.locale() === 'ar' ? ',' : '.'}${String(minor % 100).padStart(2, '0')}`;
   }
 
-  function formInputs(fields: FormFields) {
+  function formInputs({ fields, programs }: Extract<CheckoutState, { kind: 'form' }>) {
     return buildPurchaseInputs(
-      deps.programs,
+      programs,
       { programs: fields.programs, transactionSpend: fields.transactionSpend },
       // Amounts are typed with ASCII separators in the app's field grammar of the current language.
       deps.locale(),
@@ -468,6 +609,47 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
           path: `/v1/shops/${shopId}/sales`,
           body: { ...details, ...(fields.offerId ? { offerId: fields.offerId } : {}) },
         };
+  }
+
+  function outdatedBy(code: string | undefined) {
+    if (OUTDATED_TILES.has(code ?? '')) deps.onOutdated?.();
+  }
+
+  /** Ask what the reviewed details can earn. It changes nothing, here or on the server. */
+  async function loadPreview() {
+    const asked = store.get();
+    if (asked.kind !== 'form' || asked.step !== 'review' || !asked.reviewed) return;
+    const mine = (previews += 1);
+    const { reviewed: inputs, programs, editing } = asked;
+    store.set({ ...asked, preview: { status: 'loading' } });
+    const show = (preview: PreviewState) => {
+      const state = store.get();
+      if (closed || mine !== previews || state.kind !== 'form' || state.reviewed !== inputs) return;
+      store.set({ ...state, preview });
+    };
+    try {
+      const answer = await call<unknown>('POST', `/v1/shops/${shopId}/program-selection`, {}, inputs);
+      const value = usable(readPurchasePreview(answer, { inputs, programs }));
+      const entered = new Set(inputs.programs?.map(({ programId }) => programId));
+      const moment = value.excluded.some(
+        ({ programId, reason }) => entered.has(programId) && isOfTheMoment(reason),
+      );
+      if (moment && !editing && mine === previews) deps.onOutdated?.();
+      // A correction is judged at the time of its purchase, which this answer is not about.
+      show(moment && editing ? { status: 'unavailable', error: null } : { status: 'ready', value });
+    } catch (failure) {
+      const error = errorInfo(failure);
+      if (mine === previews) outdatedBy(error.code);
+      show({ status: 'unavailable', error });
+    }
+  }
+
+  /** From the review back to the details; what was asked about them no longer counts. */
+  function toEntry() {
+    const state = store.get();
+    if (state.kind !== 'form' || state.busy || state.unconfirmed || state.step !== 'review') return;
+    previews += 1;
+    store.set({ ...state, step: 'entry', reviewed: null, preview: null, error: null });
   }
 
   /** Read a list from its start, or add its next page. A page never repeats a sale already shown. */
@@ -512,10 +694,7 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
   }
 
   function leave() {
-    if (!checkoutCanLeave(store.get())) return;
-    generation += 1;
-    openedFrom = null;
-    store.set({ kind: 'closed' });
+    if (checkoutCanLeave(store.get())) close();
   }
 
   return {
@@ -527,9 +706,17 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
       if (closed || !checkoutCanLeave(store.get())) return;
       const gen = ++generation;
       openedFrom = null;
+      reopened = false;
+      leaving = false;
       const fields = emptyFields();
+      const programs = currentPrograms();
       store.set({
         kind: 'form',
+        step: 'entry',
+        programs,
+        shown: programs.some((program) => program.programId === programId) ? [programId] : [],
+        reviewed: null,
+        preview: null,
         programId,
         fields,
         initial: fields,
@@ -547,8 +734,72 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
       const current = store.get();
       // A purchase whose answer is missing is shown as it was sent, until the server answers.
       if (current.kind !== 'form' || current.busy || current.unconfirmed) return;
-      store.set({ ...current, fields: update(current.fields), problems: {} });
+      // What was reviewed is no longer what is entered.
+      previews += 1;
+      store.set({
+        ...current,
+        step: 'entry',
+        reviewed: null,
+        preview: null,
+        fields: update(current.fields),
+        problems: {},
+      });
     },
+
+    /** The purchase also counts for this program. A value already typed for the same item is offered in it. */
+    addProgram(programId: string) {
+      const current = store.get();
+      if (current.kind !== 'form' || current.busy || current.unconfirmed) return;
+      if (current.shown.includes(programId)) return;
+      if (!current.programs.some((program) => program.programId === programId)) return;
+      const { programs } = current.fields;
+      const source = reusableFrom(current.programs, programId, programs);
+      const fields = source
+        ? { ...current.fields, programs: { ...programs, [programId]: programs[source] ?? '' } }
+        : current.fields;
+      store.set({ ...current, fields, shown: [...current.shown, programId], problems: {} });
+    },
+
+    /** The purchase no longer counts for this program: its value goes with it. */
+    removeProgram(programId: string) {
+      const current = store.get();
+      if (current.kind !== 'form' || current.busy || current.unconfirmed) return;
+      const shown = current.shown.filter((other) => other !== programId);
+      const { [programId]: _removed, ...programs } = current.fields.programs;
+      const transactionSpend = { ...current.fields.transactionSpend };
+      const inputOf = (id: string) => current.programs.find((program) => program.programId === id)?.input;
+      const input = inputOf(programId);
+      if (input?.kind === 'transaction_spend') {
+        const shared = shown.some((id) => {
+          const other = inputOf(id);
+          return other?.kind === 'transaction_spend' && other.currency === input.currency;
+        });
+        if (!shared) transactionSpend[input.currency] = '';
+      }
+      store.set({
+        ...current,
+        shown,
+        fields: { ...current.fields, programs, transactionSpend },
+        problems: {},
+      });
+    },
+
+    /** Check the details and show them once more, with what they can earn, before anything is issued. */
+    async review() {
+      const current = store.get();
+      if (current.kind !== 'form' || current.busy || current.unconfirmed) return;
+      const built = formInputs(current);
+      if (!built.ok) {
+        store.set({ ...current, problems: built.problems as Record<string, string> });
+        return;
+      }
+      store.set({ ...current, step: 'review', reviewed: built.inputs, problems: {}, error: null });
+      await loadPreview();
+    },
+    /** Ask again what the reviewed details can earn, after a failure. */
+    retryPreview: loadPreview,
+    /** From the review back to the details. */
+    change: toEntry,
 
     /**
      * Generate the QR: create the purchase, or issue the corrected QR after Edit. While an earlier one is
@@ -558,7 +809,9 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
       const current = store.get();
       if (current.kind !== 'form' || current.busy) return;
       if (!pendingPurchase) {
-        const built = formInputs(current.fields);
+        const built = current.reviewed
+          ? { ok: true as const, inputs: current.reviewed }
+          : formInputs(current);
         if (!built.ok) {
           store.set({ ...current, problems: built.problems as Record<string, string> });
           return;
@@ -584,6 +837,7 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
       } catch (failure) {
         if (operationEnds(operationOutcome(failure), current.unconfirmed) && pendingPurchase === sent)
           pendingPurchase = null;
+        outdatedBy(errorInfo(failure).code);
         if (!live(gen)) return;
         // Closed by an outage approval meanwhile: show the sale, there is nothing left to correct.
         const committed = current.editing && saleOf(failure, shopId, current.editing);
@@ -599,6 +853,21 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
       if (current.busy || current.uncertain) return;
       generation += 1;
       openCorrection(current.sale);
+    },
+    /**
+     * The customer will not scan. A QR that may still work is ended first, by the server; only then is the next
+     * customer served. One the server already ended needs no request.
+     */
+    async decline() {
+      const current = store.get();
+      if (current.kind !== 'sale' || current.busy || current.uncertain) return;
+      const { sale } = current;
+      if (sale.reconciledByOutage) return;
+      if (sale.status === 'qr_expired' || sale.status === 'editing') return closeWith(sale, 'unscanned');
+      if (sale.status !== 'issued') return;
+      leaving = true;
+      patchSale({ leaving });
+      await command('edit');
     },
     regenerate: () => command('qr', {}),
     park: () => command('park'),
@@ -641,16 +910,28 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
       if (closed || !checkoutCanLeave(list)) return;
       const gen = ++generation;
       const origin = list.kind === 'list' ? list.scope : null;
+      if (list.kind === 'closed' && last) {
+        last = { ...last, busy: true, error: null };
+        store.set({ kind: 'closed', last });
+      }
       const known = list.kind === 'list' ? list.sales.find(({ id }) => id === saleId) : undefined;
       const expect = { shopId, saleId, ...(known ? { known } : {}) };
       try {
         const sale = usable(readSale(await call<unknown>('GET', `/v1/sales/${saleId}`), expect));
         if (!live(gen)) return;
         openedFrom = origin;
+        reopened = true;
+        leaving = false;
+        last = null;
         showSale(sale, null, gen);
       } catch (failure) {
         const current = store.get();
-        if (live(gen) && current.kind === 'list') store.set({ ...current, error: errorInfo(failure) });
+        if (!live(gen)) return;
+        if (current.kind === 'list') store.set({ ...current, error: errorInfo(failure) });
+        else if (current.kind === 'closed' && last) {
+          last = { ...last, busy: false, error: errorInfo(failure) };
+          store.set({ kind: 'closed', last });
+        }
       }
     },
 
@@ -669,6 +950,7 @@ export function createCheckoutFlow(deps: CheckoutDeps) {
     back() {
       const to = checkoutBack(store.get());
       if (to === 'held') return;
+      if (to === 'entry') return toEntry();
       if (to === 'tiles') return leave();
       openedFrom = null;
       void loadList(to, false);

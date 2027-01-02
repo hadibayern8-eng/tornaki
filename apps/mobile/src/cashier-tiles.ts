@@ -1,10 +1,9 @@
-import { formatSpend, type SpendCurrency } from '@tornaki/domain/programs';
-import { isolateLtr, t, type Locale } from '@tornaki/i18n';
+import { isTilesAnswer, type SpendCurrency } from '@tornaki/domain/programs';
 
 /**
  * Cashier program tiles (phase 03; business flow: Cashier checkout, "one tile per active loyalty
- * program at the selected shop"). Pure view logic, shared by the screen and its tests: which
- * shops a staff member may choose, and how each tile reads in English and Arabic. The server
+ * program at the selected shop"): which shops a staff member may choose, and the tiles as the API sends
+ * them. How a tile reads: till/ProgramTile.tsx. The server
  * decides availability (assignment, program dates, effective entitlement); this only renders it.
  */
 export type TileStatus = 'available' | 'frozen' | 'inactive';
@@ -73,20 +72,31 @@ export interface TilesResponse {
   tiles: Tile[];
 }
 
+/** The tiles as the server sent them for this shop, or null when the answer cannot be used. */
+export const readTiles = (answer: unknown, shopId: string): TilesResponse | null =>
+  isTilesAnswer(answer, shopId) ? (answer as TilesResponse) : null;
+
 export interface AssignmentLike {
   role: 'owner' | 'manager' | 'cashier';
   retailer: { id: string; name: string };
   shop: { id: string; name: string } | null;
 }
 
+export interface StaffShop {
+  id: string;
+  name: string;
+  retailer: string;
+  role: 'manager' | 'cashier';
+}
+
 /** Shops where the person works the till: active cashier or manager assignments, one entry each. */
-export function cashierShops(
-  assignments: AssignmentLike[],
-): { id: string; name: string; retailer: string }[] {
-  const shops = new Map<string, { id: string; name: string; retailer: string }>();
-  for (const assignment of assignments) {
-    if (assignment.role === 'owner' || !assignment.shop) continue;
-    shops.set(assignment.shop.id, { ...assignment.shop, retailer: assignment.retailer.name });
+export function cashierShops(assignments: AssignmentLike[]): StaffShop[] {
+  const shops = new Map<string, StaffShop>();
+  for (const { role, shop, retailer } of assignments) {
+    if (role === 'owner' || !shop) continue;
+    // With both at one shop, the manager's is the one that says what may be done there.
+    if (shops.get(shop.id)?.role === 'manager') continue;
+    shops.set(shop.id, { ...shop, retailer: retailer.name, role });
   }
   return [...shops.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
@@ -98,89 +108,4 @@ export function cashierShops(
 export function commonZone(tiles: readonly Tile[]): string | null {
   const zones = new Set(tiles.map((tile) => tile.timeZone));
   return zones.size === 1 ? ([...zones][0] as string) : null;
-}
-
-const EMBLEM_GLYPH: Record<string, string> = {
-  cup: '☕',
-  bag: '🛍',
-  gift: '🎁',
-  star: '★',
-  heart: '♥',
-  leaf: '❦',
-  scissors: '✂',
-  book: '📖',
-};
-
-export interface TileView {
-  key: string;
-  glyph: string;
-  title: string;
-  earning: string;
-  /** What to enter at checkout, when the server described it. */
-  input: string | null;
-  reward: string;
-  exclusive: string | null;
-  endsAt: string;
-  status: string;
-  tone: 'success' | 'error' | 'muted';
-  /** A tile a cashier can act on in phase 04; frozen and inactive tiles are shown but disabled. */
-  enabled: boolean;
-}
-
-export function tileView(tile: Tile, locale: Locale): TileView {
-  // Inside Arabic text an amount is an isolated left-to-right run (owner decision 22): without
-  // the isolate, the formatter's leading RLM reorders "1 US$" to read "$US 1".
-  const money = (minor: number, currency: SpendCurrency) =>
-    locale === 'ar' ? isolateLtr(formatSpend(minor, currency, locale)) : formatSpend(minor, currency, locale);
-  const rule = tile.earning;
-  const earning =
-    rule.mechanic === 'stamps'
-      ? rule.qualifyingItem
-        ? t(locale, 'tiles.earn.stampsItem', {
-            perItem: rule.stampsPerItem,
-            item: rule.qualifyingItem,
-            threshold: rule.threshold,
-          })
-        : t(locale, 'tiles.earn.stamps', { perItem: rule.stampsPerItem, threshold: rule.threshold })
-      : rule.mechanic === 'visits'
-        ? t(locale, 'tiles.earn.visits', {
-            min: money(rule.minSpendMinor, rule.currency),
-            threshold: rule.threshold,
-          })
-        : t(locale, 'tiles.earn.points', {
-            points: rule.pointsPerUnit,
-            unit: money(rule.unitMinor, rule.currency),
-            threshold: rule.threshold,
-          });
-  const input = !tile.input
-    ? null
-    : tile.input.kind === 'item_quantity'
-      ? t(locale, 'tiles.input.item_quantity', {
-          item: tile.input.qualifyingItem ?? t(locale, 'tiles.input.anyItem'),
-        })
-      : t(locale, `tiles.input.${tile.input.kind}`, { currency: tile.input.currency });
-  const reward =
-    tile.reward.kind === 'item'
-      ? tile.reward.description
-      : 'percent' in tile.reward
-        ? `${tile.reward.description} (${tile.reward.percent}%)`
-        : `${tile.reward.description} (${money(tile.reward.amountMinor, tile.reward.currency)})`;
-  const ends = new Intl.DateTimeFormat(locale === 'ar' ? 'ar-LB-u-nu-latn' : 'en-GB', {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-    timeZone: tile.timeZone,
-  }).format(new Date(tile.endsAt));
-  return {
-    key: tile.programId,
-    glyph: EMBLEM_GLYPH[tile.emblem] ?? '★',
-    title: tile.name,
-    earning,
-    input,
-    reward: t(locale, 'tiles.reward', { reward }),
-    exclusive: tile.sharing === 'exclusive' ? t(locale, 'tiles.exclusive') : null,
-    endsAt: t(locale, 'tiles.endsAt', { date: ends }),
-    status: t(locale, `tiles.status.${tile.status}`),
-    tone: tile.status === 'available' ? 'success' : tile.status === 'frozen' ? 'error' : 'muted',
-    enabled: tile.status === 'available',
-  };
 }

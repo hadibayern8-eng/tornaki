@@ -1,4 +1,5 @@
 import { releasesCashier } from '@tornaki/domain/checkout';
+import type { PurchaseInputs } from '@tornaki/domain/programs';
 import type { CheckoutCall, SaleView } from '../../src/checkout-flow';
 import { gate, type Gate } from './controls';
 
@@ -87,6 +88,42 @@ const AFTER: Record<string, Partial<SaleView>> = {
   void: { status: 'voided' },
 };
 
+/** The server's answer for programs that share: one stamp an item, one point a dollar, one visit. */
+export function previewOf(inputs: PurchaseInputs) {
+  const { currency, transactionSpendMinor, programs = [] } = inputs;
+  const credited = programs.map(({ programId, itemCount, eligibleSpendMinor }) => ({
+    programId,
+    name: `Program ${programId}`,
+    version: 1,
+    ...(itemCount === undefined
+      ? {
+          template: 'spend_target',
+          quantity: Math.floor((eligibleSpendMinor ?? 0) / 100),
+          inputs: { spendMinor: eligibleSpendMinor, currency },
+        }
+      : { template: 'item_stamp_card', quantity: itemCount, inputs: { itemCount } }),
+  }));
+  const visit = {
+    programId: 'visits',
+    name: 'Visits',
+    version: 1,
+    template: 'visit_card',
+    quantity: 1,
+    inputs: { transactionSpendMinor, currency },
+  };
+  return {
+    automatic: true,
+    options: [
+      {
+        kind: 'sharing_set',
+        programs: transactionSpendMinor === undefined ? credited : [...credited, visit],
+      },
+    ],
+    excluded: [],
+    evaluatedAt: NOW,
+  };
+}
+
 type Failure = 'before' | 'after' | { code: string; status: number };
 
 /**
@@ -99,6 +136,12 @@ export class FakeSales {
   /** One entry per purchase created or command applied, never per request. */
   effects: string[] = [];
   requests: { method: string; path: string; key?: string; body?: unknown }[] = [];
+  /** What the purchase review asked, apart from `requests`: asking changes nothing. */
+  previews: PurchaseInputs[] = [];
+  /** Answers the next questions of the review instead of the usual answer. */
+  preview: ((inputs: PurchaseInputs) => unknown) | null = null;
+  /** What every new purchase carries besides what follows from its request. */
+  created: Partial<SaleView> = {};
   /** How many long polls still answer. */
   polls = 0;
   private applied = new Map<string, string>();
@@ -139,6 +182,10 @@ export class FakeSales {
     headers?: Record<string, string>,
     body?: unknown,
   ) => {
+    if (path.endsWith('/program-selection')) {
+      this.previews.push(body as PurchaseInputs);
+      return (await (this.preview ?? previewOf)(body as PurchaseInputs)) as T;
+    }
     const key = headers?.['idempotency-key'];
     this.requests.push({ method, path, ...(key ? { key } : {}), body });
     if (path.endsWith('/offers')) return { offers: [] } as T;
@@ -186,7 +233,13 @@ export class FakeSales {
   private apply(name: string, path: string, body: unknown): string {
     if (name === 'create') {
       const id = saleId(this.sales.size + 1);
-      this.add({ id, shopId: path.split('/')[3] as string });
+      const offered = (body as { offerId?: string } | undefined)?.offerId !== undefined;
+      this.add({
+        id,
+        shopId: path.split('/')[3] as string,
+        ...(offered ? { offerStatus: 'open' } : {}),
+        ...this.created,
+      });
       this.effects.push(`create ${id}`);
       return id;
     }

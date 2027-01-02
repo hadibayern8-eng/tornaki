@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { cashierShops, tileView, type Tile } from '../src/cashier-tiles';
+import { cashierShops, commonZone, type Tile } from '../src/cashier-tiles';
+import { customerUi } from '../src/customer-ui';
+import { tileLines } from '../src/till/text';
 
 /**
  * Phase 03 cashier tiles: the view logic behind the screen (React Native component tests arrive
@@ -27,147 +29,80 @@ describe('cashier shops', () => {
       { role: 'cashier', retailer: { id: 'r1', name: 'Retailer A' }, shop: { id: 's1', name: 'Shop 1' } },
       { role: 'manager', retailer: { id: 'r1', name: 'Retailer A' }, shop: { id: 's1', name: 'Shop 1' } },
     ]);
-    expect(shops.map((shop) => shop.id)).toEqual(['s1', 's2']);
+    expect(shops.map(({ id, role }) => `${id} ${role}`)).toEqual(['s1 manager', 's2 cashier']);
   });
 });
 
-describe('tile view', () => {
-  it('reads a stamp program in English, with the local end time', () => {
-    const view = tileView(tile(), 'en');
-    expect(view).toMatchObject({
-      title: 'Cedar coffee card',
-      earning: '1 stamp(s) per item · reward at 10',
-      reward: 'Reward: Free coffee',
+const read = (over: Partial<Tile>, locale: 'en' | 'ar' = 'en') => tileLines(tile(over), customerUi(locale));
+const POINTS = {
+  mechanic: 'points',
+  threshold: 100,
+  currency: 'USD',
+  unitMinor: 100,
+  pointsPerUnit: 2,
+} as const;
+
+describe('what a tile says', () => {
+  it('each mechanic in English, counted words in their own form, with the local end time', () => {
+    expect(read({})).toEqual({
       status: 'Available',
-      tone: 'success',
-      enabled: true,
-      exclusive: null,
+      rule: 'Qualifying item · 1 stamp',
+      reward: '10 stamps for Free coffee',
+      ends: 'Ends 15 Jul 2027, 22:00',
     });
-    expect(view.endsAt).toContain('22:00');
+    expect(
+      read({ earning: { mechanic: 'stamps', threshold: 1, stampsPerItem: 2, qualifyingItem: 'Cup' } }),
+    ).toMatchObject({ rule: 'Cup · 2 stamps', reward: '1 stamp for Free coffee' });
+    expect(
+      read({ earning: { mechanic: 'visits', threshold: 5, currency: 'USD', minSpendMinor: 500 } }),
+    ).toMatchObject({ rule: '$5 or more per purchase', reward: '5 visits for Free coffee' });
+    expect(
+      read({
+        earning: POINTS,
+        reward: { kind: 'discount', description: 'Discount', amountMinor: 500, currency: 'USD' },
+        sharing: 'exclusive',
+      }),
+    ).toMatchObject({
+      rule: '2 points per full $1',
+      reward: '100 points for Discount ($5)',
+      ends: 'Ends 15 Jul 2027, 22:00 · Exclusive',
+    });
   });
 
-  it('reads a points program in Arabic with Latin digits and the program currency', () => {
-    const view = tileView(
-      tile({
-        earning: { mechanic: 'points', threshold: 100, currency: 'USD', unitMinor: 100, pointsPerUnit: 2 },
+  it('Arabic uses its own plural forms, Western digits and isolated amounts and names', () => {
+    const stamps = (threshold: number) =>
+      read({ earning: { mechanic: 'stamps', threshold, stampsPerItem: 1, qualifyingItem: 'Cup' } }, 'ar')
+        .reward;
+    expect([2, 3, 11, 100].map((n) => stamps(n).split(' مقابل ')[0])).toEqual([
+      'ختمان',
+      '3 أختام',
+      '11 ختمًا',
+      '100 ختم',
+    ]);
+    expect(stamps(10)).toContain('\u2068Free coffee\u2069');
+    const view = read(
+      {
+        earning: { ...POINTS, pointsPerUnit: 1 },
         reward: { kind: 'discount', description: 'خصم', percent: 20 },
         sharing: 'exclusive',
         status: 'frozen',
-      }),
+      },
       'ar',
     );
-    expect(view.earning).toContain('2 نقطة/نقاط لكل');
-    expect(view.earning).toContain('100');
-    expect(view.reward).toBe('المكافأة: خصم (20%)');
-    expect(view.exclusive).toBe('حصري');
-    expect(view.status).toBe('متوقف: مزايا الخطة معلّقة');
-    expect(view.tone).toBe('error');
-    expect(view.enabled).toBe(false);
-    expect(view.endsAt).toMatch(/[0-9]/);
-    expect(view.endsAt).not.toMatch(/[٠-٩]/);
-  });
-
-  it('isolates each amount inside Arabic text so it keeps its order, and leaves English unchanged', () => {
-    const points = tile({
-      earning: { mechanic: 'points', threshold: 100, currency: 'USD', unitMinor: 100, pointsPerUnit: 1 },
-      reward: { kind: 'discount', description: 'Discount', amountMinor: 500, currency: 'USD' },
+    expect(view).toMatchObject({
+      status: 'متوقف: مزايا الخطة معلّقة',
+      reward: '100 نقطة مقابل خصم (20%)',
     });
-    const arabic = tileView(points, 'ar');
-    expect(arabic.earning).toContain('⁦‏1 US$⁩');
-    expect(arabic.reward).toBe('المكافأة: Discount (⁦‏5 US$⁩)');
-    const visits = tileView(
-      tile({ earning: { mechanic: 'visits', threshold: 5, currency: 'USD', minSpendMinor: 450 } }),
-      'ar',
-    );
-    expect(visits.earning).toContain('⁦‏4,50 US$⁩');
-    const english = tileView(points, 'en');
-    expect(english.earning).toBe('1 point(s) per $1 · reward at 100');
-    expect(english.reward).toBe('Reward: Discount ($5)');
-    expect(english.earning + english.reward).not.toMatch(/[⁦-⁩]/);
-  });
-
-  it('marks an inactive tile as not actionable', () => {
-    expect(tileView(tile({ status: 'inactive' }), 'en')).toMatchObject({
-      status: 'Inactive',
-      tone: 'muted',
-      enabled: false,
-    });
+    expect(view.rule).toMatch(/\u2066\u200f1\sUS\$\u2069/);
+    expect(view.ends).toContain('حصري');
+    expect(Object.values(view).join()).not.toMatch(/[٠-٩]/);
   });
 });
 
-describe('tiles for the three Basic templates', () => {
-  it('reads a visit card with its inclusive minimum and asks for the purchase total', () => {
-    const view = tileView(
-      tile({
-        template: 'visit_card',
-        earning: { mechanic: 'visits', threshold: 5, currency: 'USD', minSpendMinor: 500 },
-        input: {
-          kind: 'transaction_spend',
-          scope: 'transaction',
-          fields: ['transactionSpendMinor', 'currency'],
-          currency: 'USD',
-          minSpendMinor: 500,
-          minimumInclusive: true,
-          reuseKey: 'transaction_spend:USD',
-        },
-      }),
-      'en',
-    );
-    expect(view.earning).toBe('1 visit per purchase of $5 or more · reward at 5');
-    expect(view.input).toBe('Enter: purchase total (USD)');
-    const arabic = tileView(
-      tile({
-        earning: { mechanic: 'visits', threshold: 5, currency: 'USD', minSpendMinor: 500 },
-        input: {
-          kind: 'transaction_spend',
-          scope: 'transaction',
-          fields: [],
-          currency: 'USD',
-          minSpendMinor: 500,
-          minimumInclusive: true,
-          reuseKey: 'transaction_spend:USD',
-        },
-      }),
-      'ar',
-    );
-    expect(arabic.earning).toContain('زيارة واحدة');
-    expect(arabic.input).toBe('أدخِل: إجمالي عملية الشراء (USD)');
-  });
-
-  it('names the qualifying item of an item stamp card and the eligible spend of a spend target', () => {
-    const stamps = tileView(
-      tile({
-        earning: { mechanic: 'stamps', threshold: 10, stampsPerItem: 1, qualifyingItem: 'coffee cup' },
-        input: {
-          kind: 'item_quantity',
-          scope: 'program',
-          fields: ['itemCount'],
-          qualifyingItem: 'coffee cup',
-          reuseKey: 'item:coffee cup',
-        },
-      }),
-      'en',
-    );
-    expect(stamps).toMatchObject({
-      earning: '1 stamp(s) per coffee cup · reward at 10',
-      input: 'Enter: number of coffee cup',
-    });
-    const spend = tileView(
-      tile({
-        earning: { mechanic: 'points', threshold: 100, currency: 'USD', unitMinor: 100, pointsPerUnit: 1 },
-        input: {
-          kind: 'eligible_spend',
-          scope: 'program',
-          fields: ['eligibleSpendMinor', 'currency'],
-          currency: 'USD',
-          unitMinor: 100,
-          reuseKey: null,
-        },
-      }),
-      'en',
-    );
-    expect(spend.input).toBe('Enter: eligible spend (USD)');
-    // A tile from an older server, without input metadata, still renders.
-    expect(tileView(tile(), 'en').input).toBeNull();
+describe('the time zone of the shop', () => {
+  it('is the one its programs share, and otherwise unknown', () => {
+    expect(commonZone([tile(), tile({ programId: 'p2' })])).toBe('Asia/Beirut');
+    expect(commonZone([tile(), tile({ programId: 'p2', timeZone: 'Europe/Paris' })])).toBeNull();
+    expect(commonZone([])).toBeNull();
   });
 });

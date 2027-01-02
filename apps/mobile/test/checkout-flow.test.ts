@@ -154,7 +154,7 @@ describe('purchase entry', () => {
 });
 
 describe('QR, long poll and release', () => {
-  it('shows the QR, follows committed changes and stops polling once the cashier is released', async () => {
+  it('shows the QR, follows committed changes, and returns to the programs once it is scanned (D88-F02)', async () => {
     const { api, flow } = setup();
     flow.open('p1');
     flow.setField((fields) => ({ ...fields, programs: { p1: '2' } }));
@@ -165,8 +165,7 @@ describe('QR, long poll and release', () => {
     api.change({ status: 'scanned', releasesCashier: true, qrDeadline: null });
     await flush();
     await flush();
-    const after = flow.getState();
-    expect(after.kind === 'sale' && [after.sale.status, after.qr]).toEqual(['scanned', null]);
+    expect(flow.getState()).toMatchObject({ kind: 'closed', last: { outcome: 'scanned' } });
     const polls = api.count('/status?since=');
     await flush();
     expect(api.count('/status?since=')).toBe(polls);

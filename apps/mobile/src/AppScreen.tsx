@@ -2,6 +2,7 @@ import { createContext, useContext, type ReactNode } from 'react';
 import { t, type Locale } from '@tornaki/i18n';
 import { AppText, Button, LocaleArea, Screen, ScreenHeader, type ScreenRows } from './ui';
 import type { SessionEnding } from './sign-in-flow';
+import { ShopBar, usePlace } from './till/ShopBar';
 import { useKeyboardOpen } from './ui/use-keyboard-open';
 
 /** What every signed-in screen offers, whatever it shows. */
@@ -29,8 +30,6 @@ interface AppScreenProps<Row> {
   heading?: 'display';
   /** A control at the end of the header, beside the language. */
   trailing?: ReactNode;
-  /** Under the header, small: where the person is working. */
-  context?: string;
   /** Absent on a first screen. While `held`, the screen may not be left this way. */
   back?: { onPress: () => void; held?: boolean };
   rows?: ScreenRows<Row>;
@@ -52,10 +51,11 @@ function Frame<Row>({
   trailing,
   back,
   children,
+  place,
   staff = false,
   languageLink = staff,
   ...screen
-}: Omit<AppScreenProps<Row>, 'context'> & { staff?: boolean }) {
+}: AppScreenProps<Row> & { staff?: boolean; place?: ReactNode }) {
   const session = useSession();
   return (
     <LocaleArea locale={locale}>
@@ -88,6 +88,7 @@ function Frame<Row>({
           />
         }
       >
+        {place}
         {title !== undefined && (
           <AppText
             variant={heading ?? 'title'}
@@ -104,7 +105,7 @@ function Frame<Row>({
 }
 
 /** A customer's screen: cream, with the bottom bar on the first screen of each area. */
-export function CustomerScreen<Row>(props: Omit<AppScreenProps<Row>, 'context'>) {
+export function CustomerScreen<Row>(props: AppScreenProps<Row>) {
   return <Frame {...props} />;
 }
 
@@ -112,17 +113,27 @@ export function CustomerScreen<Row>(props: Omit<AppScreenProps<Row>, 'context'>)
  * A cashier's or manager's screen: the grey workspace, never the customer's bar. It always says who is
  * signed in and where, and signing out stays possible even while a sale keeps the cashier on it.
  */
-export function StaffScreen<Row>({ context, actions, children, ...props }: AppScreenProps<Row>) {
+export function StaffScreen<Row>({ actions, children, ...props }: AppScreenProps<Row>) {
   const session = useSession();
   const keyboardOpen = useKeyboardOpen();
   const name = session?.name ?? t(props.locale, 'signIn.done.unnamed');
   const signedIn = session && t(props.locale, 'signIn.done.as', { name });
-  // The sentence first: a line that began with a Latin shop name would run left to right in Arabic.
-  const where = [signedIn, context].filter(Boolean).join(' · ');
+  const place = usePlace();
   return (
     <Frame
       {...props}
       staff
+      place={
+        place ? (
+          <ShopBar locale={props.locale} place={place} who={signedIn} />
+        ) : (
+          signedIn && (
+            <AppText variant="supporting" tone="muted">
+              {signedIn}
+            </AppText>
+          )
+        )
+      }
       actions={
         <>
           {actions}
@@ -131,11 +142,6 @@ export function StaffScreen<Row>({ context, actions, children, ...props }: AppSc
         </>
       }
     >
-      {where !== '' && (
-        <AppText variant="supporting" tone="muted">
-          {where}
-        </AppText>
-      )}
       {children}
     </Frame>
   );

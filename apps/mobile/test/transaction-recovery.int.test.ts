@@ -129,10 +129,10 @@ describe('a reward verification whose answer is lost', () => {
     const everyWayOut = () => {
       flow.back();
       flow.close();
-      flow.open(coffee);
+      flow.open();
       flow.setCode('ZZZZZZ');
     };
-    flow.open(coffee);
+    flow.open();
     flow.setCode(code);
     lose('/reward-collections', when);
     await flow.verify();

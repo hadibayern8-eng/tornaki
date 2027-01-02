@@ -2,7 +2,7 @@
  * Locale catalogs shared by the web and mobile clients. Launch languages are English and
  * Arabic with full right-to-left support; French is deferred (owner decision, December 10,
  * 2026). Phase 01 covers the sign-in journey; phase 02 adds the landing page, retailer dashboard and
- * platform console (retail.ts); phase 03 adds loyalty programs and cashier tiles (programs.ts); phase 04 adds checkout, claims and outage receipts (checkout.ts); phase 05 adds wallet, collection, returns, complaints, support and deletion intake (rewards.ts); phase 06 checkpoint 2 adds feature flags and opening hours (foundations.ts); checkpoint 3 adds marketing preferences (preferences.ts); design stage C4 adds the customer's Profile (profile.ts) and the changes of the sign-in methods (sign-in-methods.ts); stage C6 adds the customer's history (history.ts); stage C7.1 adds the notices of the app (notices.ts); stage C7.2 adds its reports of a refused pickup (reports.ts); stage C8 adds the customer's Home (home.ts). Brand and provider names stay in Latin script.
+ * platform console (retail.ts); phase 03 adds loyalty programs and cashier tiles (programs.ts); phase 04 adds checkout, claims and outage receipts (checkout.ts); phase 05 adds wallet, collection, returns, complaints, support and deletion intake (rewards.ts); phase 06 checkpoint 2 adds feature flags and opening hours (foundations.ts); checkpoint 3 adds marketing preferences (preferences.ts); design stage C4 adds the customer's Profile (profile.ts) and the changes of the sign-in methods (sign-in-methods.ts); stage C6 adds the customer's history (history.ts); stage C7.1 adds the notices of the app (notices.ts); stage C7.2 adds its reports of a refused pickup (reports.ts); stage C8 adds the customer's Home (home.ts); stage D1 adds the cashier's workspace (till.ts). Brand and provider names stay in Latin script.
  */
 import { checkoutAr, checkoutEn } from './checkout.js';
 import { deletionAr, deletionEn } from './deletion.js';
@@ -17,6 +17,7 @@ import { reportsAr, reportsEn } from './reports.js';
 import { retailAr, retailEn } from './retail.js';
 import { rewardsAr, rewardsEn } from './rewards.js';
 import { signInMethodsAr, signInMethodsEn } from './sign-in-methods.js';
+import { tillAr, tillEn } from './till.js';
 
 export const LOCALES = ['en', 'ar'] as const;
 export type Locale = (typeof LOCALES)[number];
@@ -223,6 +224,7 @@ const en = {
   ...rewardsEn,
   ...historyEn,
   ...homeEn,
+  ...tillEn,
   ...noticesEn,
   ...reportsEn,
   ...foundationsEn,
@@ -353,6 +355,7 @@ const ar: Record<MessageKey, string> = {
   ...rewardsAr,
   ...historyAr,
   ...homeAr,
+  ...tillAr,
   ...noticesAr,
   ...reportsAr,
   ...foundationsAr,

@@ -61,10 +61,10 @@ export async function collectOnce({
   const everyWayOut = () => {
     flow.back();
     flow.close();
-    flow.open('other');
+    flow.open();
     flow.setCode('ZZZZZZ');
   };
-  flow.open('');
+  flow.open();
   flow.setCode(code);
   await flow.verify();
   // The QR is issued, and its answer cannot be used either.

@@ -71,7 +71,7 @@ async function headerBack(name = 'Back') {
   clock += BACK_REPEAT_MS;
   await fireEvent.press(screen.getByRole('button', { name }));
 }
-const press = async (name: string) => fireEvent.press(await screen.findByRole('button', { name }));
+const press = async (name: string | RegExp) => fireEvent.press(await screen.findByRole('button', { name }));
 const heading = (name: string) => screen.findByRole('header', { name });
 type Element = NonNullable<typeof screen.container>;
 const elements = (match: (element: Element) => boolean) => screen.container?.queryAll(match) ?? [];
@@ -428,14 +428,14 @@ describe('the cashier’s area', () => {
     };
     return { sales, call };
   }
-  const NEW = 'New purchase: Coffee card';
+  const NEW = /^New purchase: Coffee card\./;
   const VERIFY = 'Verify reward';
 
   it('Back from every screen returns to the programs, where the platform takes over', async () => {
     const { sales, call } = staffApi({ manager: true });
     await render(signedIn(<CashierTiles locale="en" call={call} />));
     for (const [open, title] of [
-      [NEW, 'New purchase'],
+      [NEW, 'Coffee card'],
       [VERIFY, 'Verify reward code'],
       ['Parked sales', 'Parked sales'],
       ['Shift close', 'Shift close'],
@@ -443,11 +443,11 @@ describe('the cashier’s area', () => {
       await press(open);
       await heading(title);
       expect(await phoneBack()).toBe(true);
-      await heading('Programs at Shop 1');
+      await heading('New purchase');
       await press(open);
       await heading(title);
       await headerBack();
-      await heading('Programs at Shop 1');
+      await heading('New purchase');
     }
     expect(await phoneBack()).toBe(false);
     expect(sales.writes).toBe(0);
@@ -459,11 +459,12 @@ describe('the cashier’s area', () => {
     await render(signedIn(<CashierTiles locale="en" call={call} />, { onSignOut }));
     await press(NEW);
     await fireEvent.changeText(await screen.findByLabelText(/Number of Cup/), '2');
+    await press('Review purchase');
     await press('Generate QR');
-    await heading('Sale ABCD2345');
+    await heading('Ask the customer to scan');
     expect(await phoneBack()).toBe(true);
     await headerBack();
-    await heading('Sale ABCD2345');
+    await heading('Ask the customer to scan');
     expect(screen.getByRole('button', { name: 'Back' }).props).toMatchObject({
       accessibilityState: { disabled: true },
       accessibilityHint: 'Finish this step first, with the buttons on this screen.',
@@ -492,15 +493,17 @@ describe('the cashier’s area', () => {
     await render(signedIn(<CashierTiles locale="en" call={call} />));
     await heading('Choose your shop for this shift');
     expect(await phoneBack()).toBe(false);
-    await press('Shop 1, Retailer B');
-    await heading('Programs at Shop 1');
+    await press('Shop 1, Retailer B · Cashier');
+    await heading('New purchase');
     expect(screen.getByText('Signed in as Synthetic Person')).toBeTruthy();
     expect(screen.queryByRole('tab')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Shift close' })).toBeNull();
     // Going back would start another shift: that stays a deliberate button.
     expect(await phoneBack()).toBe(false);
     await press(NEW);
-    expect(await screen.findByText('Signed in as Synthetic Person · Shop 1')).toBeTruthy();
+    await heading('Coffee card');
+    expect(screen.getByText('Shop 1')).toBeTruthy();
+    expect(screen.getByText('Signed in as Synthetic Person')).toBeTruthy();
   });
 
   it('no field shares its name with a button on any form (MDA-048)', async () => {
@@ -517,8 +520,8 @@ describe('the cashier’s area', () => {
         expect(names.filter((name) => !name || buttons.includes(name))).toEqual([]);
       };
       const back = () => headerBack(t(locale, 'signIn.cancel'));
-      await press(`${t(locale, 'checkout.new')}: Coffee card`);
-      await screen.findByRole('button', { name: t(locale, 'checkout.generate') });
+      await press(new RegExp(`^${t(locale, 'checkout.new')}: .?Coffee card`));
+      await screen.findByRole('button', { name: t(locale, 'checkout.review') });
       check(2);
       await back();
       await press(t(locale, 'till.verify'));
