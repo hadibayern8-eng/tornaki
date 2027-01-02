@@ -76,7 +76,11 @@ export function ListRow({
           </AppText>
         )}
         {status !== undefined && (
-          <AppText variant="supporting" tone="muted" style={attention && styles.attention}>
+          <AppText
+            variant="supporting"
+            tone={earned ? 'primary' : 'muted'}
+            style={attention && styles.attention}
+          >
             {status}
           </AppText>
         )}

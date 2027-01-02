@@ -233,6 +233,41 @@ describe('ListRow', () => {
   });
 });
 
+describe('the texts of a ListRow on its surface', () => {
+  const colorOf = (text: string) => styleOf(screen.getByText(text)).color as string;
+  const row = {
+    icon: 'gift',
+    title: 'Title',
+    supporting: 'Shop',
+    status: 'Status',
+    onPress: nothing,
+  } as const;
+
+  it('an earned row: every text in the text color of apricot, at least 4.5:1, also pressed (decision 87A, C8-03)', async () => {
+    await render(<ListRow {...row} earned />);
+    for (const text of ['Title', 'Shop', 'Status']) {
+      expect(colorOf(text)).toBe(color['reward.earned.text']);
+      for (const surface of ['reward.earned.background', 'action.secondary.hover'] as const)
+        expect(contrast(colorOf(text), color[surface])).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it.each([
+    ['plain', {}, 'text.primary', 'text.muted'],
+    ['attention', { attention: true }, 'text.primary', 'status.warning.text'],
+    ['tinted', { tinted: true }, 'text.primary', 'text.muted'],
+    ['selected', { selected: true }, 'text.primary', 'text.muted'],
+    ['disabled', { disabled: true }, 'text.muted', 'text.muted'],
+  ] as const)('a row that is %s keeps its colors', async (_name, over, title, status) => {
+    await render(<ListRow {...row} {...over} />);
+    expect([colorOf('Title'), colorOf('Shop'), colorOf('Status')]).toEqual([
+      color[title],
+      color['text.muted'],
+      color[status],
+    ]);
+  });
+});
+
 describe('messages and waiting', () => {
   it('announces an error at once, and a notice only when asked', async () => {
     const view = await render(<Banner tone="error" message="No connection" />);
