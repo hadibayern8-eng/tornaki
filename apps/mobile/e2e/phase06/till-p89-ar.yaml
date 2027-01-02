@@ -1,0 +1,65 @@
+# Decision 89 (Stage D1) in Arabic: till-p89.yaml, with the same preparation and variables. It leaves the app in
+# English.
+appId: ${APP_ID}
+name: Decision 89 the till (Arabic)
+---
+- runFlow:
+    when:
+      notVisible: New purchase
+    commands:
+      - launchApp:
+          stopApp: true
+      # A link sent while Expo Go is still opening its own home screen is lost.
+      - extendedWaitUntil:
+          visible: Development servers
+          timeout: 60000
+      - openLink: ${APP_URL}
+      - extendedWaitUntil:
+          visible: One wallet, many shops|Sign in|My wallet|Hello.*|Choose your shop for this shift|New purchase
+          timeout: 480000
+      - runFlow:
+          file: ../phase05/signin.yaml
+          env:
+            PERSONA: Synthetic Cashier B
+            PROVIDER: Google
+- scrollUntilVisible:
+    element: العربية
+    direction: UP
+- tapOn: العربية
+- runFlow:
+    file: till-p89-steps.yaml
+    env:
+      PROGRAMS: عملية شراء جديدة
+      NEW: 'عملية شراء جديدة: .*Harbor coffee card.*'
+      MORE: 'زيادة واحد: .*Harbor coffee card.*'
+      LESS: 'إنقاص واحد: .*Harbor coffee card.*'
+      CUPS: .*Harbor coffee card.*عدد .*Coffee cup.*
+      POINTS: .*Harbor points.*
+      REMOVE: إزالة .*Harbor points.*
+      SPEND: .*Harbor points.*المبلغ المؤهل.*
+      # A comma: the decimal sign of the app's Arabic (decision 32).
+      AMOUNT: '7,50'
+      REVIEW: مراجعة الشراء
+      ADVICE: محسوب من هذه التفاصيل.*
+      CHOICE: يختار الزبون واحدًا مما يلي:.*
+      CHANGE: تغيير التفاصيل
+      GENERATE: إنشاء رمز QR
+      QR: اطلب من الزبون مسح الرمز
+      WAITING: بانتظار المسح…
+      EDIT: تعديل
+      EDITING: الرمز السابق لم يعد يعمل.*
+      CREDITED: تم مسح العملية .*|أُضيف رصيد العملية .*
+      TEA: .*Synthetic tea offer.*
+      NO_LOYALTY: مع هذا العرض لا تكسب عملية الشراء.*
+      DECLINE: الزبون لا يرغب في المسح
+      KEEP: متابعة الانتظار
+      END: إنهاء الرمز
+      UNSCANNED: لم تُمسح العملية .*
+      VERIFY: التحقق من المكافأة
+      CODE_LABEL: رمز الاستلام الخاص بالزبون
+      TO_PROGRAMS: العودة إلى البرامج
+      DISCARD: تجاهل التغييرات
+- scrollUntilVisible:
+    element: English
+    direction: UP
+- tapOn: English

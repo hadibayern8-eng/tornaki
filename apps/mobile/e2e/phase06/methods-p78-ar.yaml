@@ -13,7 +13,7 @@ name: Decision 78 Sign-in methods (Arabic)
     timeout: 60000
 - openLink: ${APP_URL}
 - extendedWaitUntil:
-    visible: One wallet, many shops|Sign in|My wallet|محفظتي|Hello.*|أهلًا.*|Choose your shop for this shift|Programs at .*
+    visible: One wallet, many shops|Sign in|My wallet|محفظتي|Hello.*|أهلًا.*|Choose your shop for this shift|New purchase
     timeout: 480000
 - runFlow:
     file: ../phase05/signin.yaml

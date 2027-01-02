@@ -5,7 +5,7 @@ appId: ${APP_ID}
 # The bar's Profile also counts: a wallet left scrolled down has its title out of view (decision 66).
 - waitForAnimationToEnd
 - extendedWaitUntil:
-    visible: One wallet, many shops|Sign in|My wallet|Profile|Hello.*|Choose your shop for this shift|Programs at .*
+    visible: One wallet, many shops|Sign in|My wallet|Profile|Hello.*|Choose your shop for this shift|New purchase
     timeout: 60000
 # The welcome page, once on each phone (decision 70).
 - runFlow:
@@ -15,7 +15,7 @@ appId: ${APP_ID}
       - tapOn: Sign in
 - runFlow:
     when:
-      visible: My wallet|Hello.*|Profile|Choose your shop for this shift|Programs at .*
+      visible: My wallet|Hello.*|Profile|Choose your shop for this shift|New purchase
     file: signout.yaml
 - extendedWaitUntil:
     visible: Continue with Google
@@ -29,7 +29,7 @@ appId: ${APP_ID}
     element: ${PERSONA}
 - tapOn: ${PERSONA}
 - extendedWaitUntil:
-    visible: Hello.*|Choose your shop for this shift|Programs at .*
+    visible: Hello.*|Choose your shop for this shift|New purchase
     timeout: 60000
 # A customer arrives on Home (decision 87). The flows after this one start on the wallet, which its tab opens.
 - runFlow:

@@ -11,7 +11,7 @@ name: Decision 53 held handover answer (Arabic)
     stopApp: true
 - openLink: ${APP_URL}
 - extendedWaitUntil:
-    visible: One wallet, many shops|Sign in|My wallet|Hello.*|Choose your shop for this shift|Programs at .*
+    visible: One wallet, many shops|Sign in|My wallet|Hello.*|Choose your shop for this shift|New purchase
     timeout: 480000
 # A restored session: let Home finish loading, so the shared sign-out taps a settled screen.
 - extendedWaitUntil:

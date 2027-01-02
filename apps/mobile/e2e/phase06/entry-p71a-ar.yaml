@@ -9,7 +9,7 @@ name: Decision 71A countries and a kept session (Arabic)
     stopApp: true
 - openLink: ${APP_URL}
 - extendedWaitUntil:
-    visible: One wallet, many shops|Continue with Google|My wallet|Hello.*|Choose your shop for this shift|Programs at .*
+    visible: One wallet, many shops|Continue with Google|My wallet|Hello.*|Choose your shop for this shift|New purchase
     timeout: 480000
 - waitForAnimationToEnd
 - runFlow:
@@ -19,7 +19,7 @@ name: Decision 71A countries and a kept session (Arabic)
       - tapOn: Sign in
 - runFlow:
     when:
-      visible: My wallet|Hello.*|Profile|Choose your shop for this shift|Programs at .*
+      visible: My wallet|Hello.*|Profile|Choose your shop for this shift|New purchase
     file: ../phase05/signout.yaml
 # With nothing typed, the link opens the language page.
 - tapOn: العربية

@@ -13,7 +13,7 @@ name: Decision 65B unusable successful answers (English)
 ---
 - runFlow:
     when:
-      notVisible: Programs at .*
+      notVisible: New purchase
     commands:
       - launchApp:
           stopApp: true
@@ -23,7 +23,7 @@ name: Decision 65B unusable successful answers (English)
           timeout: 60000
       - openLink: ${APP_URL}
       - extendedWaitUntil:
-          visible: One wallet, many shops|Sign in|My wallet|Hello.*|Choose your shop for this shift|Programs at .*
+          visible: One wallet, many shops|Sign in|My wallet|Hello.*|Choose your shop for this shift|New purchase
           timeout: 480000
       - runFlow:
           file: ../phase05/signin.yaml
@@ -33,11 +33,14 @@ name: Decision 65B unusable successful answers (English)
 - runFlow:
     file: recovery-p65b-steps.yaml
     env:
-      PROGRAMS: Programs at .*
-      NEW: 'New purchase: Harbor coffee card'
+      PROGRAMS: New purchase
+      NEW: 'New purchase: Harbor coffee card.*'
       CUPS: .*Harbor coffee card.*Number of Coffee cup.*
       BACK: Back
       TO_PROGRAMS: Back to programs
+      REVIEW: Review purchase
+      CHANGE: Change details
+      ENTERED: Number of Coffee cup.*2
       GENERATE: Generate QR
       RETRY: Try again
       UNCERTAIN: .*nothing is recorded twice.*
@@ -46,7 +49,7 @@ name: Decision 65B unusable successful answers (English)
       VOID: Void sale
       BILL: Bill cancelled
       VOIDED: Purchase cancelled.
-      VERIFY_TILE: 'Verify reward code: Harbor coffee card'
+      VERIFY_TILE: Verify reward
       CODE_LABEL: Customer’s collection code
       VERIFY: Verify
       RESERVED: Reserved for you for .*

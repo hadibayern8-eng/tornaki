@@ -8,12 +8,11 @@ name: Phase 05 cashier expiry, reissue and handover report (Arabic)
     direction: UP
 - tapOn: العربية
 - extendedWaitUntil:
-    visible: التحقق من رمز المكافأة
+    visible: التحقق من المكافأة
     timeout: 30000
 - takeScreenshot: p05-cashier-tiles-ar
 - tapOn:
-    text: التحقق من رمز المكافأة
-    index: 0
+    text: التحقق من المكافأة
 - extendedWaitUntil:
     visible: رمز الاستلام الخاص بالزبون
     timeout: 30000

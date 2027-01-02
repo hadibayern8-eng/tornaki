@@ -15,6 +15,10 @@ appId: ${APP_ID}
 - inputText: '2'
 - hideKeyboard
 - scrollUntilVisible:
+    element: ${REVIEW}
+    timeout: 60000
+- tapOn: ${REVIEW}
+- scrollUntilVisible:
     element: ${GENERATE}
     timeout: 60000
 - tapOn: ${GENERATE}
@@ -26,19 +30,17 @@ appId: ${APP_ID}
 - back
 - waitForAnimationToEnd
 - scrollUntilVisible:
-    element: ${TO_PROGRAMS}
+    element: ${CHANGE}
     timeout: 60000
-- tapOn: ${TO_PROGRAMS}
+- tapOn: ${CHANGE}
 - waitForAnimationToEnd
 - scrollUntilVisible:
-    element: ${CUPS}
+    element: ${ENTERED}
     direction: UP
     timeout: 60000
-- tapOn: ${CUPS}
-- waitForAnimationToEnd
-- assertVisible: '2'
+- assertNotVisible: ${CUPS}
 - tapOn: ${BACK}
-- assertVisible: '2'
+- assertVisible: ${ENTERED}
 - scrollUntilVisible:
     element: ${RETRY}
     timeout: 60000

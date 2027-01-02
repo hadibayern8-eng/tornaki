@@ -5,7 +5,7 @@ name: Decision 65B unusable successful answers (Arabic)
 ---
 - runFlow:
     when:
-      notVisible: Programs at .*
+      notVisible: New purchase
     commands:
       - launchApp:
           stopApp: true
@@ -15,7 +15,7 @@ name: Decision 65B unusable successful answers (Arabic)
           timeout: 60000
       - openLink: ${APP_URL}
       - extendedWaitUntil:
-          visible: One wallet, many shops|Sign in|My wallet|Hello.*|Choose your shop for this shift|Programs at .*
+          visible: One wallet, many shops|Sign in|My wallet|Hello.*|Choose your shop for this shift|New purchase
           timeout: 480000
       - runFlow:
           file: ../phase05/signin.yaml
@@ -26,11 +26,14 @@ name: Decision 65B unusable successful answers (Arabic)
 - runFlow:
     file: recovery-p65b-steps.yaml
     env:
-      PROGRAMS: البرامج في .*
-      NEW: 'عملية شراء جديدة: Harbor coffee card'
-      CUPS: .*Harbor coffee card.*عدد Coffee cup.*
+      PROGRAMS: عملية شراء جديدة
+      NEW: 'عملية شراء جديدة: .*Harbor coffee card.*'
+      CUPS: .*Harbor coffee card.*عدد .*Coffee cup.*
       BACK: رجوع
       TO_PROGRAMS: العودة إلى البرامج
+      REVIEW: مراجعة الشراء
+      CHANGE: تغيير التفاصيل
+      ENTERED: عدد .*Coffee cup.*2.*
       GENERATE: إنشاء رمز QR
       RETRY: حاول مجددًا
       UNCERTAIN: .*ولا يُسجَّل شيء مرتين.*
@@ -39,7 +42,7 @@ name: Decision 65B unusable successful answers (Arabic)
       VOID: إلغاء العملية
       BILL: أُلغيت الفاتورة
       VOIDED: أُلغيت عملية الشراء.
-      VERIFY_TILE: 'التحقق من رمز المكافأة: Harbor coffee card'
+      VERIFY_TILE: التحقق من المكافأة
       CODE_LABEL: رمز الاستلام الخاص بالزبون
       VERIFY: تحقّق
       RESERVED: محجوزة لك لمدة .*

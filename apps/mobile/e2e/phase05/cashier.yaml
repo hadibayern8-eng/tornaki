@@ -8,7 +8,7 @@ name: Phase 05 cashier collection (code, reservation, QR)
     stopApp: true
 - openLink: ${APP_URL}
 - extendedWaitUntil:
-    visible: One wallet, many shops|Sign in|My wallet|Hello.*|Choose your shop for this shift|Programs at .*
+    visible: One wallet, many shops|Sign in|My wallet|Hello.*|Choose your shop for this shift|New purchase
     timeout: 480000
 - runFlow:
     file: signin.yaml
@@ -17,12 +17,11 @@ name: Phase 05 cashier collection (code, reservation, QR)
       PROVIDER: Google
 # Staff open the cashier panel, never the customer area.
 - extendedWaitUntil:
-    visible: Verify reward code
+    visible: Verify reward
     timeout: 60000
 - takeScreenshot: p05-cashier-tiles-en
 - tapOn:
-    text: Verify reward code
-    index: 0
+    text: Verify reward
 - extendedWaitUntil:
     visible: Customer’s collection code
     timeout: 30000

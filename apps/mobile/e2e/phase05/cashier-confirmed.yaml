@@ -9,5 +9,5 @@ name: Phase 05 cashier sees the confirmed collection
 - takeScreenshot: p05-cashier-confirmed-en
 - tapOn: Back to programs
 - extendedWaitUntil:
-    visible: Verify reward code
+    visible: Verify reward
     timeout: 30000

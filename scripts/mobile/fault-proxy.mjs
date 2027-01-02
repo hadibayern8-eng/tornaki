@@ -43,6 +43,9 @@ const matches = (rule, method, path) =>
 createServer((incoming, outgoing) => {
   const rules = read();
   const path = incoming.url ?? '/';
+  // Every request gets its own connection. Android sends a request again by itself when a connection that
+  // served an earlier one is reset, and the app would never notice the lost answer.
+  outgoing.shouldKeepAlive = false;
   const fail = (rules.failOnce ?? []).findIndex((rule) => matches(rule, incoming.method, path));
   if (fail >= 0) {
     rules.failOnce.splice(fail, 1);
@@ -73,6 +76,8 @@ createServer((incoming, outgoing) => {
       headers: { ...incoming.headers, host: target.host },
     },
     (answer) => {
+      delete answer.headers.connection;
+      delete answer.headers['keep-alive'];
       if (lose || broken) {
         // The API has answered, so it committed: the app gets nothing usable.
         answer.resume();

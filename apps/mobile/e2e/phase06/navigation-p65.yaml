@@ -10,7 +10,7 @@ name: Decision 65 Back on every inner screen (English)
     stopApp: true
 - openLink: ${APP_URL}
 - extendedWaitUntil:
-    visible: One wallet, many shops|Sign in|My wallet|Hello.*|Choose your shop for this shift|Programs at .*
+    visible: One wallet, many shops|Sign in|My wallet|Hello.*|Choose your shop for this shift|New purchase
     timeout: 480000
 - runFlow:
     file: ../phase05/signin.yaml
@@ -135,12 +135,12 @@ name: Decision 65 Back on every inner screen (English)
     timeout: 30000
 - back
 - extendedWaitUntil:
-    visible: Programs at .*
+    visible: New purchase
     timeout: 15000
 - scrollUntilVisible:
-    element: 'Verify reward code: Harbor coffee card'
+    element: Verify reward
     direction: UP
-- tapOn: 'Verify reward code: Harbor coffee card'
+- tapOn: Verify reward
 - tapOn: Customer’s collection code
 - inputText: AAAA2222
 # One tap with the keyboard open sends the code (MDA-019).
@@ -151,13 +151,16 @@ name: Decision 65 Back on every inner screen (English)
 # The keyboard closed when the code was sent: the field is locked meanwhile (decision 65A).
 - back
 - extendedWaitUntil:
-    visible: Programs at .*
+    visible: New purchase
     timeout: 15000
 # A purchase whose code is shown is held: Back changes nothing and cancels nothing.
-- tapOn: 'New purchase: Harbor coffee card'
+- tapOn: 'New purchase: Harbor coffee card.*'
 - tapOn: .*Harbor coffee card.*Number of Coffee cup.*
 - inputText: '1'
 - hideKeyboard
+- scrollUntilVisible:
+    element: Review purchase
+- tapOn: Review purchase
 - scrollUntilVisible:
     element: Generate QR
 - tapOn: Generate QR
@@ -189,7 +192,7 @@ name: Decision 65 Back on every inner screen (English)
     timeout: 30000
 - back
 - extendedWaitUntil:
-    visible: Programs at .*
+    visible: New purchase
     timeout: 15000
 - runFlow:
     file: ../phase05/signout.yaml
