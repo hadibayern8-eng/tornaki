@@ -142,9 +142,9 @@ export function HomeScreen({ flow, state, ui }: ViewProps) {
 }
 
 /** What the wallet has beyond this page. Nothing is counted. */
-function walletLine({ moreRewards, complete }: HomeContent, growing: boolean, ui: Ui): string {
+function walletLine({ moreRewards, more }: HomeContent, growing: boolean, ui: Ui): string {
   if (moreRewards) return ui.text('home.wallet.rewards');
-  return ui.text(complete || growing ? 'home.wallet.body' : 'home.wallet.partial');
+  return ui.text(!more || growing ? 'home.wallet.body' : 'home.wallet.partial');
 }
 
 const styles = StyleSheet.create({ group: { gap: space[2] } });

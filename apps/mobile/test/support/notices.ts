@@ -71,5 +71,12 @@ export function record(raw: Notice): NoticeRecord {
 /** The notices of minutes `from` to `to`. */
 export const noticeRows = (from: number, to: number) =>
   Array.from({ length: to - from + 1 }, (_, index) => notice(from + index));
+/** The first page with its numbers, as the API sends them together: 20 notices, and a place for more when there are. */
+export const marked = (
+  arrived: number,
+  seen: number,
+  rows = noticeRows(1, Math.min(arrived, 20)),
+  more = arrived > rows.length,
+) => ({ ...noticesPage(rows, more), arrived, seen });
 /** The path of the page after the notice `n`. */
 export const noticesAfter = (n: number) => `${NOTICES}?cursor=notices.${uuid(n)}`;

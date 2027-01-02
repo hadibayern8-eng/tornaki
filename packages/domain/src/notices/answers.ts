@@ -10,6 +10,7 @@ import {
 import { CHANGE_KINDS, type PurchaseChangeKind, type PurchaseRef } from '../history/answers.js';
 import { readListCursor } from '../list-cursor.js';
 import { isValidTimeZone } from '../programs/zoned-time.js';
+import { countsPage, readNoticeCounters, type NoticesPlace } from './counters.js';
 
 /**
  * The customer's notices as the app keeps them (owner decision 84, Stage C7.1): a page of `GET /v1/me/notices`,
@@ -20,6 +21,7 @@ import { isValidTimeZone } from '../programs/zoned-time.js';
  *   never guessed: `change` is null. The same holds for a kind of change of the future.
  * - What is missing leaves a row without a way on. What is damaged, or contradicts itself, refuses the page, so that
  *   a wrong record never replaces a good one.
+ * - The numbers of decision 87 are judged with the page: `countsPage`. An answer that has neither is from before them.
  * - `deliveredAt` is when the notice was delivered; `change.recordedAt`, when the change was made. They come from
  *   two processes, so neither is judged by the other.
  */
@@ -150,8 +152,16 @@ function readNotice(value: unknown): NoticeRecord | null {
 
 const time = (instant: string) => Date.parse(instant);
 
-/** One page of `GET /v1/me/notices`, or null when it cannot be believed. */
-export function readNoticesPage(value: unknown): NoticesPage | null {
+/** One page of `GET /v1/me/notices` at its place in the list, or null when it cannot be believed. */
+export function readNoticesPage(value: unknown, place: NoticesPlace = {}): NoticesPage | null {
+  const page = readPage(value);
+  if (!page || !isObject(value)) return null;
+  if (known(value.arrived) === null && known(value.seen) === null) return page;
+  const counters = readNoticeCounters(value);
+  return counters && countsPage(counters, page, place) ? page : null;
+}
+
+function readPage(value: unknown): NoticesPage | null {
   if (!isObject(value) || !Array.isArray(value.notices)) return null;
   const read = value.notices.map(readNotice);
   if (read.some((row) => row === null)) return null;

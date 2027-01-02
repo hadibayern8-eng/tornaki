@@ -130,7 +130,13 @@ describe('what is not known is not said (C8-D02, D04)', () => {
   });
   it('cards still missing: the nearest known one, and not complete', () => {
     const content = homeContent(cards([card('a')], [], { nextCursor: 'wallet-current.1' }), now);
-    expect(content).toMatchObject({ card: { id: 'a' }, complete: false });
+    expect(content).toMatchObject({ card: { id: 'a' }, complete: false, more: true });
+  });
+  it('an end that was given up, or a reading that failed since, is no full picture (decision 87A, C8-01)', () => {
+    // Both leave no place to go on from, as a wallet read to its end does; only the warning tells them apart.
+    const old = homeContent(cards([card('a')], [], { stale: true }), now);
+    expect(old).toMatchObject({ card: { id: 'a' }, complete: false, empty: false, more: false });
+    expect(homeContent(cards([card('a')]), now)).toMatchObject({ complete: true, more: false });
   });
   it('the next deadline is the first thing shown that ends', () => {
     const content = homeContent(

@@ -51,7 +51,7 @@ async function notices(customer: Principal, limit = 50): Promise<NoticeRecord[]>
   let cursor: string | undefined;
   for (let pages = 0; pages < 50; pages += 1) {
     const answer = await r.wallet.notices(customer, { limit, ...(cursor ? { cursor } : {}) });
-    const page = readNoticesPage(answer);
+    const page = readNoticesPage(answer, { above: all.length });
     if (!page) throw new Error(`the app refuses this page: ${JSON.stringify(answer)}`);
     all.push(...page.records);
     if (page.nextCursor === null) return all;

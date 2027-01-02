@@ -5,7 +5,7 @@ import { hasNew, SEEN_PATH } from '../src/notices/notice-mark';
 import { CURRENT, NOW, card, cardsApi, detail, earned, rewardPage, wallet } from './support/cards';
 import { flush } from './support/controls';
 import { HISTORY, historyPage } from './support/history';
-import { NOTICES, notice, noticeRows, noticesAfter, noticesPage } from './support/notices';
+import { NOTICES, marked, notice, noticeRows, noticesAfter, noticesPage } from './support/notices';
 
 /**
  * Home as it reads, fails and is returned to, and the mark for new notices (owner decision 87, Stage C8). The server
@@ -13,11 +13,6 @@ import { NOTICES, notice, noticeRows, noticesAfter, noticesPage } from './suppor
  */
 const DOWN = { fail: { code: 'network' } };
 const program = (id: string) => `/v1/me/programs/${id}`;
-const marked = (arrived: number, seen: number, rows = noticeRows(1, 1), more = false) => ({
-  ...noticesPage(rows, more),
-  arrived,
-  seen,
-});
 const COFFEE = card('coffee', { balance: 7 });
 const LUNCH = card('lunch', { balance: 9 });
 
@@ -264,6 +259,105 @@ describe('each part fails alone', () => {
   });
 });
 
+describe('only a whole and current reading names the next card (decision 87A, C8-01)', () => {
+  const REFUSED = { fail: { code: 'invalid_request', status: 400 } };
+  const reads = (sent: string[]) => sent.filter((path) => path.startsWith(CURRENT));
+
+  it('a refused place: the cards stay, one of them can earn, and still nothing is complete', async () => {
+    const { all, answers } = long(2);
+    const [first = [], rest = []] = all;
+    const id = first[0]?.id ?? '';
+    const { api, flow, state, content, earning } = customer({
+      ...answers,
+      [program(id)]: detail(first[0] ?? COFFEE),
+      [after(first)]: REFUSED,
+    });
+    await flow.start();
+    expect(state().wallet).toMatchObject({ loaded: true, nextCursor: null, stale: true });
+    expect(content()).toMatchObject({ card: { id }, complete: false, empty: false });
+    expect(earning()).toMatchObject({ programId: id, status: 'known', detail: { earningOpen: true } });
+    // Coming back to Home asks for nothing and claims nothing.
+    api.sent.length = 0;
+    flow.selectTab('profile');
+    flow.back();
+    await flush();
+    expect(reads(api.sent)).toEqual([]);
+    expect(content().complete).toBe(false);
+    // Try again reads from the newest card, and a whole reading says it again.
+    api.answers[after(first)] = pageOf(rest, false);
+    await flow.home.retry();
+    expect(reads(api.sent)).toEqual([CURRENT, after(first)]);
+    expect(content()).toMatchObject({ card: { id }, complete: true });
+    expect(state().wallet).toMatchObject({ stale: false, error: null });
+  });
+
+  it('pages that lead back: asked for once more, then given up, and never complete', async () => {
+    const { all, answers } = long(2);
+    const [first = [], rest = []] = all;
+    const { api, flow, state, content } = customer({ ...answers, [after(first)]: pageOf(first, true) });
+    await flow.start();
+    expect(state().wallet.stale).toBeFalsy();
+    expect(content().complete).toBe(false);
+    await flow.home.retry();
+    expect(state().wallet).toMatchObject({ nextCursor: null, stale: true });
+    expect(state().wallet.items).toHaveLength(50);
+    expect(content()).toMatchObject({ complete: false, empty: false });
+    api.answers[after(first)] = pageOf(rest, false);
+    await flow.home.retry();
+    expect(content().complete).toBe(true);
+    expect(state().wallet.items).toHaveLength(100);
+  });
+
+  it('a failed refresh over a whole reading: the same card, no longer called next, until one succeeds', async () => {
+    const { api, flow, content, earning } = customer();
+    await flow.start();
+    expect(content()).toMatchObject({ card: { id: 'lunch' }, complete: true });
+    api.answers[CURRENT] = DOWN;
+    api.answers[program('lunch')] = DOWN;
+    await flow.refresh();
+    expect(content()).toMatchObject({ card: { id: 'lunch' }, complete: false, empty: false });
+    expect(earning()).toEqual({ programId: 'lunch', status: 'unknown' });
+    api.answers[CURRENT] = wallet([COFFEE, LUNCH]);
+    api.answers[program('lunch')] = detail(LUNCH);
+    await flow.home.retry();
+    expect(content()).toMatchObject({ card: { id: 'lunch' }, complete: true });
+  });
+
+  it('an empty wallet whose refresh failed is not called empty', async () => {
+    const { api, flow, content } = customer({ [CURRENT]: wallet([]) });
+    await flow.start();
+    api.answers[CURRENT] = DOWN;
+    await flow.refresh();
+    expect(content()).toMatchObject({ complete: false, empty: false });
+  });
+
+  it('beyond 200 cards: a place refused in the wallet completes nothing on Home', async () => {
+    const { answers, all } = long(4, true);
+    const { flow, state, content } = customer({ ...answers, [after(all[3] ?? [])]: REFUSED });
+    await flow.start();
+    expect(content()).toMatchObject({ complete: false, more: true });
+    flow.selectTab('wallet');
+    await flow.moreWallet();
+    expect(state().wallet.items).toHaveLength(200);
+    expect(content()).toMatchObject({ complete: false, more: false });
+  });
+
+  it('a later page under the warning does not make the cards above it current', async () => {
+    const { answers, all } = long(1, true);
+    const second = after(all[0] ?? []);
+    const { api, flow, state, content } = customer({ ...answers, [second]: DOWN });
+    await flow.start();
+    api.answers[CURRENT] = DOWN;
+    await flow.refresh();
+    expect(state().wallet.stale).toBe(true);
+    api.answers[second] = pageOf(many(51, 20), false);
+    await flow.moreWallet();
+    expect(state().wallet.items).toHaveLength(70);
+    expect(state().wallet).toMatchObject({ stale: true, error: { code: 'network' }, loading: false });
+    expect(content().complete).toBe(false);
+  });
+});
+
 describe('late answers', () => {
   it('a reading from before the background never replaces the one after it', async () => {
     const { api, flow, state, opened } = customer();
@@ -435,7 +529,7 @@ describe('Back to Home', () => {
 
 describe('the mark for new notices (C8-D06 to D08)', () => {
   async function onList(arrived: number, seen: number, answers = {}) {
-    const all = customer({ [NOTICES]: marked(arrived, seen, noticeRows(1, 2)), ...answers });
+    const all = customer({ [NOTICES]: marked(arrived, seen), ...answers });
     all.api.answers[SEEN_PATH] = { arrived, seen: arrived };
     await all.opened();
     all.flow.openNotices('home');
@@ -456,7 +550,7 @@ describe('the mark for new notices (C8-D06 to D08)', () => {
   });
 
   it('the list shown reports the number of its own reading, once; the answer clears the mark', async () => {
-    const { flow, mark, puts } = await onList(30, 4, { [NOTICES]: marked(30, 4, noticeRows(1, 20), true) });
+    const { flow, mark, puts } = await onList(30, 4);
     expect(mark()).toBe(true);
     flow.noticesShown();
     flow.noticesShown();
@@ -475,8 +569,8 @@ describe('the mark for new notices (C8-D06 to D08)', () => {
   });
 
   it('a later page brings no later number: only that of the first page is reported', async () => {
-    const { api, flow, puts } = await onList(22, 0, { [NOTICES]: marked(22, 0, noticeRows(1, 20), true) });
-    api.answers[noticesAfter(20)] = marked(25, 0, noticeRows(21, 25));
+    const { api, flow, puts } = await onList(22, 0);
+    api.answers[noticesAfter(20)] = marked(25, 0, noticeRows(21, 25), false);
     await flow.notices.more();
     flow.noticesShown();
     await flush();
@@ -521,6 +615,92 @@ describe('the mark for new notices (C8-D06 to D08)', () => {
       expect(puts).toEqual([]);
       expect(mark()).toBe(true);
     }
+  });
+
+  it.each([
+    ['no notice, and three arrived', { ...noticesPage([]), arrived: 3, seen: 0 }],
+    ['fewer notices than arrived, and no more of them', marked(5, 0, noticeRows(1, 2), false)],
+    ['more notices than arrived', marked(1, 0, noticeRows(1, 2))],
+    ['another page, and none left for it', marked(2, 0, noticeRows(1, 2), true)],
+    ['one number only', { ...noticesPage(noticeRows(1, 2)), arrived: 2 }],
+    ['numbers that are none', { ...noticesPage([]), arrived: '3', seen: 0 }],
+  ])(
+    'an answer with %s is none: no report, the list and the mark stay (decision 87A, C8-02)',
+    async (_what, bad) => {
+      // As the first answer: the list is not there, and nothing is marked.
+      const first = customer({ [NOTICES]: bad });
+      await first.flow.start();
+      first.flow.openNotices('home');
+      await flush();
+      first.flow.noticesShown();
+      await flush();
+      expect(first.puts).toEqual([]);
+      expect(first.flow.notices.mark.getState()).toBeNull();
+      expect(first.flow.notices.getState()).toMatchObject({ loaded: false, error: {} });
+      // Over a good list.
+      const { api, flow, puts, mark } = await onList(2, 1);
+      api.answers[NOTICES] = bad;
+      await flow.refresh();
+      flow.noticesShown();
+      await flush();
+      expect(puts).toEqual([]);
+      expect(mark()).toBe(true);
+      expect(flow.notices.mark.getState()).toEqual({ arrived: 2, seen: 1 });
+      expect(flow.notices.getState()).toMatchObject({ stale: true, loaded: true });
+      expect(flow.notices.getState().items).toHaveLength(2);
+      // The next good one is shown and reported.
+      api.answers[NOTICES] = marked(3, 1, noticeRows(0, 2));
+      api.answers[SEEN_PATH] = { arrived: 3, seen: 3 };
+      await flow.refresh();
+      flow.noticesShown();
+      await flush();
+      expect(puts).toEqual([{ arrived: 3 }]);
+      expect(mark()).toBe(false);
+    },
+  );
+
+  it('fewer arrived than the list already shows: the number never goes back, so the answer is none', async () => {
+    const { api, flow, puts } = await onList(2, 1);
+    api.answers[NOTICES] = { ...noticesPage([]), arrived: 0, seen: 0 };
+    await flow.refresh();
+    flow.noticesShown();
+    await flush();
+    expect(flow.notices.getState().items).toHaveLength(2);
+    expect(flow.notices.getState().stale).toBe(true);
+    expect(puts).toEqual([]);
+  });
+
+  it('an account without notices: nothing to show, mark or report', async () => {
+    const { flow, mark, puts } = await onList(0, 0);
+    flow.noticesShown();
+    await flush();
+    expect(flow.notices.getState()).toMatchObject({ loaded: true, items: [], error: null });
+    expect([mark(), puts]).toEqual([false, []]);
+  });
+
+  it('a later page is judged by its place: more may have arrived since, never fewer than are there', async () => {
+    const { api, flow, puts } = await onList(22, 0);
+    api.answers[noticesAfter(20)] = marked(21, 0, noticeRows(21, 22), false);
+    await flow.notices.more();
+    expect(flow.notices.getState().items).toHaveLength(20);
+    expect(flow.notices.getState().error).not.toBeNull();
+    api.answers[noticesAfter(20)] = marked(23, 0, noticeRows(21, 22), false);
+    await flow.notices.more();
+    expect(flow.notices.getState()).toMatchObject({ error: null, nextCursor: null });
+    expect(flow.notices.getState().items).toHaveLength(22);
+    flow.noticesShown();
+    await flush();
+    expect(puts).toEqual([{ arrived: 22 }]);
+  });
+
+  it('another phone was shown more meanwhile: its later numbers hold', async () => {
+    const { api, flow, mark, puts } = await onList(2, 1);
+    api.answers[SEEN_PATH] = { arrived: 4, seen: 4 };
+    flow.noticesShown();
+    await flush();
+    expect(puts).toEqual([{ arrived: 2 }]);
+    expect(flow.notices.mark.getState()).toEqual({ arrived: 4, seen: 4 });
+    expect(mark()).toBe(false);
   });
 
   it('an older answer that comes late brings no mark back', async () => {

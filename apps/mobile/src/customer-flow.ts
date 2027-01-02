@@ -767,13 +767,16 @@ export function createCustomerFlow(input: {
     const last = pages.at(-1)?.page;
     if (!last) return;
     const { nextCursor, serverTime: time } = last;
+    // A later page does not bring the cards above it up to date: their warning stays (decision 87A, C8-01).
+    const { stale: old = false, error } = state()[list];
+    const stale = old && !fresh;
     const done = {
       nextCursor,
       serverTime: time,
       loading,
-      error: null,
+      error: stale ? error : null,
       loaded: true,
-      stale: false,
+      stale,
       readAt: readFrom,
     };
     showLists(settled, { [list]: { ...state()[list], ...done } });

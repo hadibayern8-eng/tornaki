@@ -9,7 +9,7 @@ import { BackProvider } from '../../src/ui';
 import { color } from '../../src/ui/theme';
 import { CURRENT, NOW, card, cardsApi, detail, earned, rewardPage, wallet } from '../support/cards';
 import { HISTORY, historyPage } from '../support/history';
-import { NOTICES, noticeRows, noticesPage } from '../support/notices';
+import { NOTICES, marked } from '../support/notices';
 
 /**
  * Home as rendered (owner decision 87, Stage C8; Astra CUS-05-013): each state in both languages, what a screen
@@ -32,7 +32,6 @@ const program = (id: string) => `/v1/me/programs/${id}`;
 const COFFEE = card('coffee');
 const BOOKS = card('books', { name: 'Book card', brand: 'Harbor Pages', balance: 10, completed: true });
 const ready = (over = {}) => earned('books', { id: 'r1', description: 'Free bookmark', ...over });
-const marked = (arrived: number, seen: number) => ({ ...noticesPage(noticeRows(1, 1)), arrived, seen });
 
 async function show(
   answers: Parameters<typeof cardsApi>[0],
@@ -95,6 +94,9 @@ describe.each(LOCALES)('Home (%s)', (locale) => {
     // Only a ready reward has the apricot surface.
     const style = StyleSheet.flatten(screen.getByRole('button', { name: /^Free bookmark/ }).props.style);
     expect(style.backgroundColor).toBe(color['reward.earned.background']);
+    // How it stands is as easy to read there as its name (decision 87A, C8-03).
+    const status = screen.getByText(locale === 'en' ? /^Ready for pickup until/ : /^جاهزة للاستلام حتى/);
+    expect(StyleSheet.flatten(status.props.style).color).toBe(color['reward.earned.text']);
     expect(screen.queryByRole('alert')).toBeNull();
     expect(texts()).not.toMatch(/Discover|Scan purchase|اكتشف/);
   });
@@ -133,9 +135,33 @@ describe.each(LOCALES)('Home (%s)', (locale) => {
     expect(texts()).toMatch(/2026/);
     expect(screen.getByText('Coffee card')).toBeTruthy();
     expect(screen.getByText('Free bookmark')).toBeTruthy();
+    // What was read before is not called next, and nothing says that cards are missing (decision 87A, C8-01).
+    expect(screen.queryByRole('header', { name: t(locale, 'home.next') })).toBeNull();
+    expect(screen.getByRole('header', { name: t(locale, 'home.progress') })).toBeTruthy();
+    expect(labels()).toContain(`${text('home.wallet')}, ${text('home.wallet.body')}`);
     api.answers[CURRENT] = wallet([COFFEE]);
     await press(t(locale, 'signIn.retry'));
     expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('header', { name: t(locale, 'home.next') })).toBeTruthy();
+  });
+
+  it('a place refused after the first page: the progress under the warning, until all is read', async () => {
+    const place = 'wallet-current.00000000-0000-4000-8000-0000000000a1';
+    const path = `${CURRENT}&cursor=${place}`;
+    const { api } = await show(
+      {
+        [CURRENT]: wallet([COFFEE], [], place),
+        [path]: { fail: { code: 'invalid_request', status: 400 } },
+      },
+      locale,
+    );
+    expect(screen.getByRole('header', { name: t(locale, 'card.stale.error') })).toBeTruthy();
+    expect(screen.getByRole('header', { name: t(locale, 'home.progress') })).toBeTruthy();
+    expect(screen.queryByRole('header', { name: t(locale, 'home.next') })).toBeNull();
+    api.answers[path] = wallet([card('lunch', { name: 'Lunch card', balance: 1 })]);
+    await press(t(locale, 'signIn.retry'));
+    expect(screen.queryByRole('header', { name: t(locale, 'card.stale.error') })).toBeNull();
+    expect(screen.getByRole('header', { name: t(locale, 'home.next') })).toBeTruthy();
   });
 
   it('a question comes first and is no ordinary pickup; neither is a reported or a paused reward', async () => {

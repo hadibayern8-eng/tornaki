@@ -10,7 +10,9 @@ import type { Cards, ProgramCardView, RewardSummary } from '../customer-flow';
  *   not shown: the server would refuse it. The wallet has them all.
  * - The next card (C8-D02) is the one nearest to its own target. The shares are compared exactly, never rounded, and
  *   stamps are never compared with points. Equal shares: the one that ends first, then by its ID.
- * - While cards are missing, nothing is called next, and no list is called empty.
+ * - While cards are missing, or those shown may be out of date, nothing is called next, and no list is called empty.
+ *   A place to go on from that was given up leaves none, as the end of the wallet does, but under the warning
+ *   (`stale`); so does a failed refresh. Only a wallet without it was read to its end (decision 87A, C8-01).
  */
 
 /** As many rewards as Home shows. */
@@ -39,8 +41,10 @@ export interface HomeContent {
   moreRewards: boolean;
   /** The nearest card of those known. */
   card: ProgramCardView | null;
-  /** Every current card is known: only then is `card` the next one. */
+  /** Every current card is known, as it is now: only then is `card` the next one. */
   complete: boolean;
+  /** The wallet goes on after the cards known here. */
+  more: boolean;
   /** There is really no current card. */
   empty: boolean;
   /** The first moment at which something shown here stops being true. */
@@ -110,7 +114,8 @@ export function homeContent(wallet: Cards, now: number): HomeContent {
     );
   const rewards = all.slice(0, HOME_REWARDS);
   const card = nearestCard(wallet.items, wallet.rewards, now);
-  const complete = wallet.loaded && wallet.nextCursor === null;
+  const more = wallet.nextCursor !== null;
+  const complete = wallet.loaded && !wallet.stale && !more;
   // A deadline says something only where the pickup is open; a question and a pause do not end with it here.
   const ends = [
     ...rewards
@@ -123,7 +128,8 @@ export function homeContent(wallet: Cards, now: number): HomeContent {
     moreRewards: all.length > rewards.length,
     card,
     complete,
-    empty: complete && !wallet.stale && wallet.items.length === 0,
+    more,
+    empty: complete && wallet.items.length === 0,
     nextDeadline: ends.length > 0 ? Math.min(...ends) : null,
   };
 }

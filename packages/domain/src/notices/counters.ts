@@ -20,6 +20,30 @@ export function readNoticeCounters(value: unknown): NoticeCounters | null {
   return { arrived, seen };
 }
 
+/** Where a page of the notices stands; nothing of it for the first page of a list not shown yet. */
+export interface NoticesPlace {
+  /** Notices of the same list above this page; 0 is the first page. */
+  above?: number;
+  /** Notices the app shows already, in whatever place. */
+  shown?: number;
+}
+
+/**
+ * Whether the numbers that came with a page can be true of it (decision 87A, C8-02). The API reads both at one moment,
+ * counts every notice once and never removes one. So all that are known have arrived, and one more when another page
+ * follows. A first page with nothing after it has them all. Below it that is not so: notices that arrived since stand
+ * above, and only the number tells of them.
+ */
+export function countsPage(
+  { arrived }: NoticeCounters,
+  { records, nextCursor }: { records: readonly unknown[]; nextCursor: string | null },
+  { above = 0, shown = 0 }: NoticesPlace,
+): boolean {
+  const told = above + records.length;
+  if (arrived < Math.max(shown, nextCursor === null ? told : told + 1)) return false;
+  return above > 0 || nextCursor !== null || arrived === told;
+}
+
 /** What two answers say together, in whatever order they came: the later of each number. */
 export const laterCounters = (known: NoticeCounters | null, read: NoticeCounters): NoticeCounters => ({
   arrived: Math.max(known?.arrived ?? 0, read.arrived),

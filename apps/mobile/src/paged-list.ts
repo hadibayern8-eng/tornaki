@@ -49,8 +49,14 @@ export function createPagedList<T extends { id: string }>(input: {
   path: string;
   /** The field of the answer that holds its rows. */
   field: string;
-  /** A page checked whole, or null when it cannot be believed. */
-  read: (answer: unknown) => { records: T[]; nextCursor: string | null } | null;
+  /**
+   * A page checked whole, or null when it cannot be believed. Its place: how many records of the same reading stand
+   * above it, and how many are shown.
+   */
+  read: (
+    answer: unknown,
+    place: { above: number; shown: number },
+  ) => { records: T[]; nextCursor: string | null } | null;
   /** The instant the list is ordered by. */
   at: (record: T) => string;
   /** Whether nothing of a record changes any more. Without it, none ever does. */
@@ -82,8 +88,8 @@ export function createPagedList<T extends { id: string }>(input: {
       'GET',
       `${path}?limit=${limit}${after === null ? '' : `&cursor=${encodeURIComponent(after)}`}`,
     );
-  function believed(answer: unknown) {
-    const page = input.read(answer);
+  function believed(answer: unknown, above: number) {
+    const page = input.read(answer, { above, shown: state().items.length });
     if (!page) throw UNREADABLE;
     return page;
   }
@@ -123,7 +129,7 @@ export function createPagedList<T extends { id: string }>(input: {
       let first: unknown;
       for (let pages = 0; pages < most; pages += 1) {
         const answer = await ask(cursor, pages === 0 ? PAGE : LONGER_PAGE);
-        const page = believed(answer);
+        const page = believed(answer, fresh.size);
         if (pages === 0) first = answer;
         if (mine !== latest || closed) return;
         const { records, nextCursor } = page;
@@ -166,8 +172,8 @@ export function createPagedList<T extends { id: string }>(input: {
         givenUp = trail.giveUp();
         throw UNREADABLE;
       }
-      const { records, nextCursor } = believed(answer);
       const { items } = state();
+      const { records, nextCursor } = believed(answer, items.length);
       if (!follows(items.at(-1), records[0])) throw UNREADABLE;
       trail.follow({ rows: records, nextCursor });
       const known = new Set(items.map(({ id }) => id));

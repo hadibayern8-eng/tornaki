@@ -5,6 +5,7 @@ import {
   changeNotice,
   deletionNotice,
   notice,
+  noticeRows,
   noticesPage,
   older,
   reportNotice,
@@ -163,6 +164,56 @@ describe('the order and the next page', () => {
     const notices = [notice(1), notice(2)];
     expect(readNoticesPage({ notices, nextCursor })).toBeNull();
     expect(readNoticesPage(noticesPage(notices, true))?.nextCursor).toBe(`notices.${uuid(2)}`);
+  });
+
+  /** The page of the notices `from` to `to`, with the numbers that came with it. */
+  const counted = (from: number, to: number, more: boolean, numbers: object) => ({
+    ...noticesPage(noticeRows(from, to), more),
+    ...numbers,
+  });
+  it.each([
+    ['an account without notices', 1, 0, false, { arrived: 0, seen: 0 }],
+    ['all of them on one page', 1, 2, false, { arrived: 2, seen: 1 }],
+    ['the first 20 of 30', 1, 20, true, { arrived: 30, seen: 0 }],
+    ['the first 20 of 21', 1, 20, true, { arrived: 21, seen: 21 }],
+    ['an API without the numbers', 1, 2, false, {}],
+    ['the same, its list empty', 1, 0, false, {}],
+  ])('a first page can be %s', (_name, from, to, more, numbers) =>
+    expect(readNoticesPage(counted(from, to, more, numbers))?.records).toHaveLength(to - from + 1),
+  );
+
+  it.each([
+    ['empty, although some arrived', 1, 0, false, { arrived: 3, seen: 0 }],
+    ['empty, although all were seen', 1, 0, false, { arrived: 3, seen: 3 }],
+    ['more than arrived', 1, 2, false, { arrived: 1, seen: 0 }],
+    ['the last one with fewer than arrived', 1, 2, false, { arrived: 3, seen: 0 }],
+    ['followed by another when all are here', 1, 2, true, { arrived: 2, seen: 0 }],
+    ['one number only', 1, 2, false, { arrived: 2 }],
+    ['the other number only', 1, 2, false, { seen: 0 }],
+    ['more seen than arrived', 1, 2, false, { arrived: 2, seen: 3 }],
+    ['a number below zero', 1, 2, false, { arrived: 2, seen: -1 }],
+    ['a number that is text', 1, 2, false, { arrived: '2', seen: 0 }],
+    ['a broken number', 1, 2, false, { arrived: 2.5, seen: 0 }],
+  ])('a first page cannot be %s (decision 87A, C8-02)', (_name, from, to, more, numbers) =>
+    expect(readNoticesPage(counted(from, to, more, numbers))).toBeNull(),
+  );
+
+  it.each([
+    [false, 22, true],
+    [false, 25, true],
+    [false, 21, false],
+    [true, 23, true],
+    [true, 22, false],
+  ])('below 20 others, two more (another page: %s) with %i arrived: %s', (more, arrived, good) =>
+    expect(readNoticesPage(counted(21, 22, more, { arrived, seen: 0 }), { above: 20 }) !== null).toBe(good),
+  );
+
+  it('fewer arrived than the app already shows cannot be; a notice told twice counts once', () => {
+    const page = counted(1, 2, false, { arrived: 2, seen: 0 });
+    expect(readNoticesPage(page, { shown: 2 })).not.toBeNull();
+    expect(readNoticesPage(page, { shown: 3 })).toBeNull();
+    const twice = { ...noticesPage([notice(1), notice(1)]), arrived: 1, seen: 0 };
+    expect(readNoticesPage(twice)?.records).toHaveLength(1);
   });
 
   it('an empty page promises nothing', () => {
